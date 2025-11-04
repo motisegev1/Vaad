@@ -1,0 +1,5 @@
+  };
+
+  // UPDATED: handleSubmit - creates separate payment record for each month
+  const handleSubmit = async () => {
+    setIsProcessing(true);

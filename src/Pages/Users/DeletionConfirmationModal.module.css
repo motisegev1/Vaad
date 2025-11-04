@@ -1,0 +1,544 @@
+/* DeletionConfirmationModal.module.css */
+
+/* ========== CSS Variables (reusing from main component) ========== */
+:root {
+  --primary-color: #4a6da7;
+  --primary-dark: #3a5a8c;
+  --primary-light: #6b8bc7;
+  --secondary-color: #54b689;
+  --secondary-dark: #48a178;
+  --accent-color: #f39c12;
+  --light-gray: #f4f6f8;
+  --medium-gray: #e1e5eb;
+  --border-color: #e1e5eb;
+  --text-color: #333;
+  --text-light: #666;
+  --text-muted: #999;
+  --danger-color: #dc3545;
+  --danger-light: rgba(220, 53, 69, 0.1);
+  --warning-color: #ffc107;
+  --success-color: #28a745;
+  --shadow-light: 0 2px 4px rgba(0, 0, 0, 0.05);
+  --shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --shadow-heavy: 0 8px 32px rgba(0, 0, 0, 0.12);
+  --border-radius: 8px;
+  --border-radius-small: 6px;
+  --transition: all 0.2s ease;
+}
+
+/* ========== Modal Overlay ========== */
+.modalOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+  backdrop-filter: blur(2px);
+  animation: fadeIn 0.2s ease-out;
+  direction: rtl;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ========== Modal Container ========== */
+.modalContainer {
+  background: white;
+  border-radius: 12px;
+  box-shadow: var(--shadow-heavy);
+  max-width: 500px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: slideIn 0.3s ease-out;
+  position: relative;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ========== Modal Header ========== */
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border-color);
+  background: linear-gradient(135deg, #fef9e7 0%, #fff8e1 100%);
+  border-top-right-radius: 12px;
+  border-top-left-radius: 12px;
+}
+
+.headerContent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.warningIcon {
+  color: #f59e0b;
+  flex-shrink: 0;
+}
+
+.modalTitle {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-color);
+  margin: 0;
+}
+
+.closeButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-light);
+  cursor: pointer;
+  padding: 8px;
+  border-radius: var(--border-radius-small);
+  transition: var(--transition);
+  flex-shrink: 0;
+}
+
+.closeButton:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+  color: var(--text-color);
+}
+
+/* ========== Modal Body ========== */
+.modalBody {
+  padding: 24px;
+  space-y: 16px;
+}
+
+/* ========== User Info Card ========== */
+.userInfoCard {
+  background: rgba(59, 130, 246, 0.05);
+  padding: 16px;
+  border-radius: var(--border-radius);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  margin-bottom: 16px;
+}
+
+.userInfoHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.userIcon {
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+.userInfoTitle {
+  font-weight: 600;
+  color: #1e40af;
+  font-size: 14px;
+}
+
+.userDetail {
+  font-size: 13px;
+  color: #1d4ed8;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.userDetail:last-child {
+  margin-bottom: 0;
+}
+
+/* ========== Warning Card ========== */
+.warningCard {
+  background: rgba(245, 158, 11, 0.05);
+  padding: 16px;
+  border-radius: var(--border-radius);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  margin-bottom: 20px;
+}
+
+.warningHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.warningHeaderIcon {
+  color: #f59e0b;
+  flex-shrink: 0;
+}
+
+.warningHeaderText {
+  font-weight: 600;
+  color: #d97706;
+  font-size: 14px;
+}
+
+.warningDescription {
+  font-size: 13px;
+  color: #b45309;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+.dependenciesList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.dependencyItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #b45309;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.dependencyItem:last-child {
+  margin-bottom: 0;
+}
+
+.dependencyBullet {
+  width: 6px;
+  height: 6px;
+  background-color: #f59e0b;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ========== Actions Section ========== */
+.actionsSection {
+  margin-top: 20px;
+}
+
+.actionsSectionTitle {
+  font-weight: 600;
+  color: var(--text-color);
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+
+/* ========== Action Options ========== */
+.actionOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 2px solid var(--border-color);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: var(--transition);
+  margin-bottom: 8px;
+  background: white;
+}
+
+.actionOption:last-child {
+  margin-bottom: 0;
+}
+
+.actionOption:hover {
+  background-color: rgba(74, 109, 167, 0.02);
+  border-color: rgba(74, 109, 167, 0.3);
+}
+
+.actionOption.selected {
+  background-color: rgba(74, 109, 167, 0.05);
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 1px rgba(74, 109, 167, 0.1);
+}
+
+.radioInput {
+  margin-top: 2px;
+  accent-color: var(--primary-color);
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.actionContent {
+  flex: 1;
+}
+
+.actionTitle {
+  font-weight: 600;
+  color: var(--text-color);
+  margin-bottom: 4px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.actionTitle.danger {
+  color: var(--danger-color);
+}
+
+.actionDescription {
+  font-size: 12px;
+  color: var(--text-light);
+  line-height: 1.4;
+}
+
+/* ========== Modal Footer ========== */
+.modalFooter {
+  display: flex;
+  gap: 12px;
+  padding: 20px 24px;
+  border-top: 1px solid var(--border-color);
+  background-color: #fafbfc;
+  border-bottom-right-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+
+.cancelButton {
+  flex: 1;
+  padding: 12px 20px;
+  color: var(--text-light);
+  background-color: white;
+  border: 2px solid var(--border-color);
+  border-radius: var(--border-radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.cancelButton:hover {
+  background-color: var(--light-gray);
+  border-color: var(--text-light);
+  color: var(--text-color);
+}
+
+.confirmButton {
+  flex: 1;
+  padding: 12px 20px;
+  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  color: white;
+  border: none;
+  border-radius: var(--border-radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  box-shadow: var(--shadow-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.confirmButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-medium);
+  background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-color) 100%);
+}
+
+.confirmButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  background: var(--medium-gray);
+}
+
+.loadingSpinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top: 2px solid white;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* ========== Responsive Design ========== */
+@media (max-width: 640px) {
+  .modalOverlay {
+    padding: 8px;
+    align-items: flex-end;
+  }
+
+  .modalContainer {
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+    max-height: 85vh;
+  }
+
+  .modalHeader {
+    padding: 16px 20px;
+  }
+
+  .modalTitle {
+    font-size: 16px;
+  }
+
+  .modalBody {
+    padding: 20px;
+  }
+
+  .modalFooter {
+    padding: 16px 20px;
+    flex-direction: column;
+  }
+
+  .cancelButton,
+  .confirmButton {
+    width: 100%;
+    padding: 14px 20px;
+  }
+
+  .actionOption {
+    padding: 12px;
+  }
+
+  .actionTitle {
+    font-size: 13px;
+  }
+
+  .actionDescription {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 480px) {
+  .modalOverlay {
+    padding: 0;
+  }
+
+  .modalContainer {
+    border-radius: 0;
+    max-height: 100vh;
+    height: 100vh;
+  }
+
+  .modalHeader {
+    padding: 12px 16px;
+  }
+
+  .modalBody {
+    padding: 16px;
+  }
+
+  .modalFooter {
+    padding: 12px 16px;
+  }
+
+  .userInfoCard,
+  .warningCard {
+    padding: 12px;
+  }
+
+  .actionOption {
+    padding: 10px;
+  }
+}
+
+/* ========== High Contrast Mode Support ========== */
+@media (prefers-contrast: high) {
+  .modalContainer {
+    border: 3px solid var(--text-color);
+  }
+
+  .actionOption {
+    border-width: 3px;
+  }
+
+  .actionOption.selected {
+    border-width: 3px;
+    border-color: var(--text-color);
+  }
+
+  .confirmButton,
+  .cancelButton {
+    border-width: 3px;
+  }
+}
+
+/* ========== Reduced Motion Support ========== */
+@media (prefers-reduced-motion: reduce) {
+  .modalOverlay,
+  .modalContainer,
+  .actionOption,
+  .confirmButton,
+  .cancelButton,
+  .closeButton {
+    animation: none;
+    transition: none;
+  }
+
+  .loadingSpinner {
+    animation: none;
+    border-top-color: transparent;
+    border-right-color: white;
+  }
+}
+
+/* ========== Focus Management ========== */
+.actionOption:focus-within {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.radioInput:focus {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.confirmButton:focus,
+.cancelButton:focus,
+.closeButton:focus {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+/* ========== Print Styles ========== */
+@media print {
+  .modalOverlay {
+    position: static;
+    background: none;
+    padding: 0;
+  }
+
+  .modalContainer {
+    box-shadow: none;
+    max-width: 100%;
+    max-height: none;
+  }
+
+  .modalFooter {
+    display: none;
+  }
+}
