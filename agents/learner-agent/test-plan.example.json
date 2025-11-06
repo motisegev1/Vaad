@@ -1,0 +1,149 @@
+{
+  "test_cases": [
+    {
+      "id": "login-001",
+      "title": "User can log in with valid credentials",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/login"
+        },
+        {
+          "action": "assertVisible",
+          "selector": "input[name='username']"
+        },
+        {
+          "action": "type",
+          "selector": "input[name='username']",
+          "value": "testuser"
+        },
+        {
+          "action": "type",
+          "selector": "input[name='password']",
+          "value": "password123"
+        },
+        {
+          "action": "click",
+          "selector": "button[type='submit']"
+        },
+        {
+          "action": "wait",
+          "timeout": 2000
+        },
+        {
+          "action": "assertVisible",
+          "selector": ".dashboard"
+        }
+      ],
+      "expected": "User successfully logs in and sees dashboard",
+      "tags": ["auth", "critical"]
+    },
+    {
+      "id": "nav-001",
+      "title": "Navigation menu is responsive",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "assertVisible",
+          "selector": "nav"
+        },
+        {
+          "action": "assertStyle",
+          "selector": "nav",
+          "expected": {
+            "display": "flex"
+          }
+        }
+      ],
+      "expected": "Navigation displays correctly across all breakpoints"
+    },
+    {
+      "id": "form-001",
+      "title": "Contact form submission works",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/contact"
+        },
+        {
+          "action": "type",
+          "selector": "input[name='name']",
+          "value": "John Doe"
+        },
+        {
+          "action": "type",
+          "selector": "input[name='email']",
+          "value": "john@example.com"
+        },
+        {
+          "action": "type",
+          "selector": "textarea[name='message']",
+          "value": "This is a test message"
+        },
+        {
+          "action": "click",
+          "selector": "button[type='submit']"
+        },
+        {
+          "action": "wait",
+          "timeout": 2000
+        },
+        {
+          "action": "assertText",
+          "selector": ".success-message",
+          "expected": "Thank you for your message!"
+        }
+      ],
+      "expected": "Form submits successfully and shows confirmation",
+      "tags": ["forms", "critical"]
+    },
+    {
+      "id": "search-001",
+      "title": "Search functionality returns results",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "type",
+          "selector": "input[type='search']",
+          "value": "test query"
+        },
+        {
+          "action": "click",
+          "selector": "button.search-btn"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "assertVisible",
+          "selector": ".search-results"
+        }
+      ],
+      "expected": "Search returns and displays results",
+      "tags": ["search"]
+    }
+  ],
+  "environment": {
+    "base_url": "http://localhost:3000",
+    "bundle_type": "CRA",
+    "branch": "main"
+  },
+  "run_options": {
+    "headless": true,
+    "retries": 2,
+    "timeout_ms": 30000,
+    "breakpoints": [
+      { "width": 375, "height": 667 },
+      { "width": 768, "height": 1024 },
+      { "width": 1920, "height": 1080 }
+    ],
+    "redact_pii": false
+  }
+}

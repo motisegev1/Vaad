@@ -1,0 +1,184 @@
+{
+  "test_cases": [
+    {
+      "id": "design-landing-mobile-001",
+      "title": "Landing page design on mobile (375px)",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Landing page displays beautifully on mobile with no horizontal scroll",
+      "viewport": { "width": 375, "height": 667 },
+      "tags": ["design", "mobile", "responsive"]
+    },
+    {
+      "id": "design-landing-mobile-small-001",
+      "title": "Landing page design on small mobile (360px)",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Landing page adapts to very small screens",
+      "viewport": { "width": 360, "height": 640 },
+      "tags": ["design", "mobile", "responsive"]
+    },
+    {
+      "id": "design-landing-tablet-001",
+      "title": "Landing page design on tablet",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Landing page looks good on tablet",
+      "viewport": { "width": 768, "height": 1024 },
+      "tags": ["design", "tablet", "responsive"]
+    },
+    {
+      "id": "design-landing-desktop-001",
+      "title": "Landing page design on desktop",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Landing page looks professional on desktop",
+      "viewport": { "width": 1920, "height": 1080 },
+      "tags": ["design", "desktop"]
+    },
+    {
+      "id": "design-login-mobile-001",
+      "title": "Login form design on mobile",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/#/app"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Login form is beautiful and usable on mobile",
+      "viewport": { "width": 375, "height": 667 },
+      "tags": ["design", "mobile", "auth"]
+    },
+    {
+      "id": "design-login-tablet-001",
+      "title": "Login form design on tablet",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/#/app"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Login form looks good on tablet",
+      "viewport": { "width": 768, "height": 1024 },
+      "tags": ["design", "tablet", "auth"]
+    },
+    {
+      "id": "design-login-desktop-001",
+      "title": "Login form design on desktop",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/#/app"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Login form is centered and professional on desktop",
+      "viewport": { "width": 1920, "height": 1080 },
+      "tags": ["design", "desktop", "auth"]
+    },
+    {
+      "id": "design-scroll-landing-001",
+      "title": "Landing page full scroll capture",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Full landing page captured to see entire design",
+      "viewport": { "width": 1366, "height": 768 },
+      "tags": ["design", "visual"]
+    }
+  ],
+  "environment": {
+    "base_url": "http://localhost:3000",
+    "bundle_type": "CRA",
+    "branch": "main",
+    "react_version": "18.x"
+  },
+  "run_options": {
+    "headless": true,
+    "retries": 0,
+    "timeout_ms": 10000,
+    "breakpoints": [
+      { "width": 360, "height": 640 },
+      { "width": 375, "height": 667 },
+      { "width": 414, "height": 896 },
+      { "width": 768, "height": 1024 },
+      { "width": 1366, "height": 768 },
+      { "width": 1920, "height": 1080 }
+    ],
+    "redact_pii": false
+  }
+}
