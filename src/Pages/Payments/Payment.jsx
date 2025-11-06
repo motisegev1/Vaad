@@ -2920,8 +2920,8 @@ export default function PaymentPage() {
 
           {!isLoadingPayments && !paymentsError && (
             <>
-              <div className={styles.tableContainer}>
-                <table className={styles.usersTable}>
+              <div className={`table-container ${styles.tableContainer}`}>
+                <table className={`table ${styles.usersTable}`}>
                   <thead>
                     <tr>
                       <th>שנה</th>
@@ -2945,52 +2945,52 @@ export default function PaymentPage() {
                     ) : (
                       currentGroupedPayments.map((group, index) => (
                         <tr key={`${group.apartmentNumber}-${group.year}`}>
-                          <td>{group.year}</td>
-                          <td>
+                          <td data-label="שנה">{group.year}</td>
+                          <td data-label="שם דייר">
                             {group.tenantName || group.tenantEmail}
                           </td>
-                          <td>
+                          <td data-label="דירה">
                             {group.apartmentNumber}
                             {group.buildingNumber && ` (בניין ${group.buildingNumber})`}
                           </td>
-                          <td>
+                          <td data-label="חודשים שולמו">
                             <span className={styles.monthsBadge}>
                               {formatMonthsNumeric(group.months, `table-${group.apartmentNumber}-${group.year}`)}
                             </span>
                           </td>
-                          <td>{formatAmount(group.totalAmount)}</td>
-                          <td>
+                          <td data-label="סה״כ סכום">{formatAmount(group.totalAmount)}</td>
+                          <td data-label="אמצעי תשלום">
                             <div className={styles.paymentMethodsContainer}>
                               {group.paymentMethods.map((method, idx) => (
                                 <PaymentMethodBadge key={idx} method={method} />
                               ))}
                             </div>
                           </td>
-                          <td>
+                          <td data-label="קבלות">
                             {group.hasReceipts ? (
-                              <span className={styles.hasReceiptsBadge}>
+                              <span className={`table-badge table-badge-success ${styles.hasReceiptsBadge}`}>
                                 <Receipt className={styles.badgeIcon} />
                                 יש קבלות
                               </span>
                             ) : (
-                              <span className={styles.noReceiptsBadge}>
+                              <span className={`table-badge table-badge-neutral ${styles.noReceiptsBadge}`}>
                                 אין קבלות
                               </span>
                             )}
                           </td>
-                          <td>
+                          <td data-label="קבצי אימייל">
                             {group.hasEmailFiles ? (
-                              <span className={styles.hasEmailFilesBadge}>
+                              <span className={`table-badge table-badge-info ${styles.hasEmailFilesBadge}`}>
                                 <Mail className={styles.badgeIcon} />
                                 יש קבצי אימייל
                               </span>
                             ) : (
-                              <span className={styles.noEmailFilesBadge}>
+                              <span className={`table-badge table-badge-neutral ${styles.noEmailFilesBadge}`}>
                                 אין קבצי אימייל
                               </span>
                             )}
                           </td>
-                          <td className={styles.actionsCell}>
+                          <td data-label="פעולות" className={styles.actionsCell}>
                             <PaymentActionDropdown
                               group={group}
                               onViewDetails={handleViewDetails}
