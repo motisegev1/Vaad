@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import ReactDOM from 'react-dom';
+import { createPortal } from 'react-dom';
 import styles from './UsersManagement.module.css';
 import {
   Search,
@@ -458,47 +458,9 @@ const SmartDeletionModal = ({ isOpen, onClose, user, buildingId, apartmentId, on
   );
 };
 
-// ActionDropdown Component - With React Portal
-const UserActionDropdown = ({ user, buildingId, apartmentId, onEdit, onDelete, loading }) => {
+// Action Menu Modal Component (replaces dropdown)
+const ActionMenu = ({ user, buildingId, apartmentId, onEdit, onDelete, loading }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const dropdownRef = useRef(null);
-  const buttonRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-          buttonRef.current && !buttonRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (isOpen && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setPosition({
-        top: rect.bottom + window.scrollY + 5,
-        left: rect.left + window.scrollX
-      });
-    }
-  }, [isOpen]);
-
-  const handleToggle = () => {
-    if (!isOpen && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setPosition({
-        top: rect.bottom + window.scrollY + 5,
-        left: rect.left + window.scrollX
-      });
-    }
-    setIsOpen(!isOpen);
-  };
 
   // Quick actions for common operations
   const handleQuickRemoveFromApartment = async () => {
@@ -552,43 +514,53 @@ const UserActionDropdown = ({ user, buildingId, apartmentId, onEdit, onDelete, l
     label: '🗑️ אפשרויות הסרה',
     onClick: () => onDelete(user),
     disabled: loading,
-    className: styles.dangerAction
+    isDanger: true
   });
+
+  const handleActionClick = (action) => {
+    if (!action.disabled) {
+      action.onClick();
+      setIsOpen(false);
+    }
+  };
 
   return (
     <>
       <button
-        ref={buttonRef}
-        className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={handleToggle}
+        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+        onClick={() => setIsOpen(true)}
         disabled={loading}
+        aria-label="פתח תפריט פעולות"
       >
         <span>⋯</span>
       </button>
-      {isOpen && ReactDOM.createPortal(
-        <div
-          ref={dropdownRef}
-          className={styles.dropdownMenuPortal}
-          style={{
-            position: 'fixed',
-            top: `${position.top}px`,
-            left: `${position.left}px`,
-            zIndex: 2147483647
-          }}
-        >
-          {actions.map((action, index) => (
-            <button
-              key={index}
-              className={`${styles.dropdownItem} ${action.className || ''} ${action.disabled ? styles.disabled : ''}`}
-              onClick={() => {
-                action.onClick();
-                setIsOpen(false);
-              }}
-              disabled={action.disabled}
-            >
-              {action.label}
-            </button>
-          ))}
+
+      {isOpen && createPortal(
+        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.actionMenuHeader}>
+              <h3>פעולות</h3>
+              <button
+                className={styles.closeButton}
+                onClick={() => setIsOpen(false)}
+                aria-label="סגור"
+              >
+                ✕
+              </button>
+            </div>
+            <div className={styles.actionMenuContent}>
+              {actions.map((action, index) => (
+                <button
+                  key={index}
+                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                  onClick={() => handleActionClick(action)}
+                  disabled={action.disabled}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>,
         document.body
       )}
@@ -1703,7 +1675,7 @@ const Users = () => {
                       )}
                       {visibleColumns.actions && (
                         <td className={styles.actionsCell} onClick={(e) => e.stopPropagation()}>
-                          <UserActionDropdown
+                          <ActionMenu
                             user={user}
                             buildingId={getBuildingId()}
                             apartmentId={user.ApartmentID}

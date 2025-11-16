@@ -2681,7 +2681,8 @@ body {
   display: inline-block;
 }
 
-.dropdownTrigger {
+/* ========== Action Menu Modal Styles ========== */
+.actionMenuTrigger {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2692,38 +2693,59 @@ body {
   border-radius: 0.375rem;
   cursor: pointer;
   transition: var(--transition);
+  font-size: 1rem;
   color: var(--text-light);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.dropdownTrigger:hover {
+.actionMenuTrigger:hover {
   background: var(--light-gray);
-  border-color: var(--text-light);
+  border-color: var(--medium-gray);
   color: var(--text-color);
 }
 
-.dropdownTrigger.disabled {
+.actionMenuTrigger.disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.dropdownMenuPortal {
-  background: white;
-  border: 1px solid var(--border-color);
-  border-radius: 0.5rem;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-  min-width: 12rem;
-  padding: 0.5rem 0;
-  animation: dropdownFadeIn 0.15s ease-out;
+.modalOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease-out;
 }
 
-.dropdownMenu.dropdownUp {
-  transform: translateY(-0.25rem);
-}
-
-@keyframes dropdownFadeIn {
+@keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(-0.5rem);
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.actionMenuModal {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  width: 100%;
+  max-width: 320px;
+  animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
@@ -2731,38 +2753,81 @@ body {
   }
 }
 
-.dropdownItem {
+.actionMenuHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.actionMenuHeader h3 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.closeButton {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 12px;
-  background: white;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
   border: none;
+  background: transparent;
+  border-radius: 0.375rem;
   cursor: pointer;
-  font-size: 14px;
-  color: var(--text-color);
+  color: var(--text-light);
+  font-size: 1.25rem;
   transition: var(--transition);
-  text-align: right;
 }
 
-.dropdownItem:hover {
+.closeButton:hover {
   background: var(--light-gray);
-  color: var(--primary-color);
+  color: var(--text-color);
 }
 
-.dropdownItem:disabled {
+.actionMenuContent {
+  padding: 0.5rem;
+}
+
+.actionMenuItem {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: none;
+  background: none;
+  text-align: right;
+  font-size: 1rem;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: var(--transition);
+  border-radius: 0.5rem;
+  margin-bottom: 0.25rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.actionMenuItem:hover {
+  background: var(--light-gray);
+}
+
+.actionMenuItem.disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.dropdownItem.dangerAction {
+.actionMenuItem.disabled:hover {
+  background: none;
+}
+
+.actionMenuItem.dangerAction {
   color: var(--danger-color);
 }
 
-.dropdownItem.dangerAction:hover:not(:disabled) {
+.actionMenuItem.dangerAction:hover {
   background: var(--danger-light);
-  color: var(--danger-color);
 }
 
 /* ========== Column Settings Styles ========== */

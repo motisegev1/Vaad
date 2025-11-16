@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import styles from './PersonalInformation.module.css';
-import { 
-  addPersonalInformation, 
-  updatePersonalInformation, 
-  deletePersonalInformation, 
-  getPersonalInformation 
+import {
+  addPersonalInformation,
+  updatePersonalInformation,
+  deletePersonalInformation,
+  getPersonalInformation
 } from '../../Fetch/fetchPersonalInformation';
-import { Edit, Trash, MoreVertical, Eye, EyeOff } from 'lucide-react';
+import { Edit, Trash, Eye, EyeOff } from 'lucide-react';
 
 export default function PersonalInformation({ buildingId = 1 }) {
   const location = useLocation();
@@ -627,67 +628,72 @@ export default function PersonalInformation({ buildingId = 1 }) {
     }
   };
 
-  // Action Dropdown Component
-  const ActionDropdown = ({ item }) => {
+  // Action Menu Modal Component
+  const ActionMenu = ({ item, onEdit, onDelete, loading }) => {
     const [isOpen, setIsOpen] = useState(false);
-    const dropdownRef = useRef(null);
-
-    useEffect(() => {
-      const handleClickOutside = (event) => {
-        if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-          setIsOpen(false);
-        }
-      };
-
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
-      };
-    }, []);
 
     const actions = [
       {
-        label: <><Edit size={16} /> ערוך</>,
-        onClick: () => startEditPersonalInfo(item),
+        label: '✏️ ערוך',
+        onClick: () => onEdit(item),
         disabled: loading
       },
       {
-        label: <><Trash size={16} /> מחק</>,
-        onClick: () => handleDeletePersonalInfo(item.Id || item.id),
+        label: '🗑️ מחק',
+        onClick: () => onDelete(item.Id || item.id),
         disabled: loading,
-        className: styles.dangerAction
+        isDanger: true
       }
     ];
 
+    const handleActionClick = (action) => {
+      if (!action.disabled) {
+        action.onClick();
+        setIsOpen(false);
+      }
+    };
+
     return (
-      <div className={styles.dropdown} ref={dropdownRef}>
+      <>
         <button
-          className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-          onClick={() => setIsOpen(!isOpen)}
+          className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+          onClick={() => setIsOpen(true)}
           disabled={loading}
+          aria-label="פתח תפריט פעולות"
         >
-          <MoreVertical size={16} />
+          <span>⋯</span>
         </button>
-        {isOpen && (
-          <div className={styles.dropdownMenu}>
-            {actions.map((action, index) => (
-              <button
-                key={index}
-                className={`${styles.dropdownItem} ${action.className || ''} ${action.disabled ? styles.disabled : ''}`}
-                onClick={() => {
-                  if (!action.disabled) {
-                    action.onClick();
-                    setIsOpen(false);
-                  }
-                }}
-                disabled={action.disabled}
-              >
-                {action.label}
-              </button>
-            ))}
-          </div>
+
+        {isOpen && createPortal(
+          <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+            <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+              <div className={styles.actionMenuHeader}>
+                <h3>פעולות</h3>
+                <button
+                  className={styles.closeButton}
+                  onClick={() => setIsOpen(false)}
+                  aria-label="סגור"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className={styles.actionMenuContent}>
+                {actions.map((action, index) => (
+                  <button
+                    key={index}
+                    className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                    onClick={() => handleActionClick(action)}
+                    disabled={action.disabled}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>,
+          document.body
         )}
-      </div>
+      </>
     );
   };
 
@@ -715,7 +721,12 @@ export default function PersonalInformation({ buildingId = 1 }) {
                   <span>{item.Subject || item.subject}</span>
                 </div>
                 <div className={styles.cardHeaderActions}>
-                  <ActionDropdown item={item} />
+                  <ActionMenu
+                    item={item}
+                    onEdit={startEditPersonalInfo}
+                    onDelete={handleDeletePersonalInfo}
+                    loading={loading}
+                  />
                 </div>
               </div>
 

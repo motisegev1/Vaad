@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import ReactDOM from 'react-dom';
+import { createPortal } from 'react-dom';
 import styles from './Expenses.module.css';
 import './InvoiceScanner.css'; // Import scanner styles
 import InvoiceScanner from './InvoiceScanner'; // Import the scanner component
@@ -37,132 +37,79 @@ import {
 import { addExpenses, updateExpenses, deleteExpenses, getExpenses } from '../../Fetch/fetchExpenses';
 import { deleteImage, getImage } from '../../Fetch/fetchUploadImage';
 
-// Expense Action Dropdown Component
-const ExpenseActionDropdown = ({ expense, onEdit, onDelete, onViewInvoice, loading }) => {
+// Action Menu Modal Component (replaces dropdown)
+const ActionMenu = ({ expense, onEdit, onDelete, onViewInvoice, loading }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const buttonRef = useRef(null);
-  const dropdownRef = useRef(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (buttonRef.current && !buttonRef.current.contains(event.target) &&
-          dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    const handleScroll = () => {
-      if (isOpen && buttonRef.current) {
-        updatePosition();
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('scroll', handleScroll, true);
-    
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('scroll', handleScroll, true);
-    };
-  }, [isOpen]);
-
-  const updatePosition = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      const dropdownHeight = 200;
-      const dropdownWidth = 192;
-      
-      // Check if there's space below
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      
-      let top = rect.bottom + 2;
-      let left = rect.left;
-      
-      // Position above if no space below
-      if (spaceBelow < dropdownHeight && spaceAbove > dropdownHeight) {
-        top = rect.top - dropdownHeight - 2;
-      }
-      
-      // Adjust horizontal position if needed
-      if (left + dropdownWidth > window.innerWidth) {
-        left = rect.right - dropdownWidth;
-      }
-      
-      if (left < 0) left = 0;
-      
-      setPosition({ top, left });
-    }
-  };
-
-  const handleToggle = () => {
-    if (!isOpen) {
-      updatePosition();
-    }
-    setIsOpen(!isOpen);
-  };
-
-  const actions = [
-    {
-      label: '✏️ ערוך',
-      onClick: () => onEdit(expense.expenseID),
-      disabled: loading
-    }
-  ];
+  const actions = [];
 
   // Add view invoice action if invoice exists
   if (expense.invoiceImage || expense.receiptImageURL) {
-    actions.unshift({
+    actions.push({
       label: '📄 הצג חשבונית',
       onClick: () => onViewInvoice(expense.invoiceImage || expense.receiptImageURL),
       disabled: loading
     });
   }
 
+  actions.push({
+    label: '✏️ ערוך',
+    onClick: () => onEdit(expense.expenseID),
+    disabled: loading
+  });
+
   // Add delete action
   actions.push({
     label: '🗑️ מחק',
     onClick: () => onDelete(expense.expenseID),
     disabled: loading,
-    className: styles.dangerAction
+    isDanger: true
   });
+
+  const handleActionClick = (action) => {
+    if (!action.disabled) {
+      action.onClick();
+      setIsOpen(false);
+    }
+  };
 
   return (
     <>
       <button
-        ref={buttonRef}
-        className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={handleToggle}
+        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+        onClick={() => setIsOpen(true)}
         disabled={loading}
+        aria-label="פתח תפריט פעולות"
       >
         <span>⋯</span>
       </button>
-      
-      {isOpen && ReactDOM.createPortal(
-        <div 
-          ref={dropdownRef}
-          className={styles.dropdownMenuPortal}
-          style={{
-            position: 'fixed',
-            top: `${position.top}px`,
-            left: `${position.left}px`,
-            zIndex: 2147483647
-          }}
-        >
-          {actions.map((action, index) => (
-            <button
-              key={index}
-              className={`${styles.dropdownItem} ${action.className || ''} ${action.disabled ? styles.disabled : ''}`}
-              onClick={() => {
-                action.onClick();
-                setIsOpen(false);
-              }}
-              disabled={action.disabled}
-            >
-              {action.label}
-            </button>
-          ))}
+
+      {isOpen && createPortal(
+        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.actionMenuHeader}>
+              <h3>פעולות</h3>
+              <button
+                className={styles.closeButton}
+                onClick={() => setIsOpen(false)}
+                aria-label="סגור"
+              >
+                ✕
+              </button>
+            </div>
+            <div className={styles.actionMenuContent}>
+              {actions.map((action, index) => (
+                <button
+                  key={index}
+                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                  onClick={() => handleActionClick(action)}
+                  disabled={action.disabled}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>,
         document.body
       )}
@@ -1883,7 +1830,7 @@ const Expenses = () => {
                       )}
                       {visibleColumns.actions && (
                         <td className={styles.actionsCell}>
-                          <ExpenseActionDropdown
+                          <ActionMenu
                             expense={expense}
                             onEdit={handleEditMode}
                             onDelete={handleDeleteExpense}

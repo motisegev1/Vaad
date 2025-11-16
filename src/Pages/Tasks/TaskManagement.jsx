@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import styles from './TaskManagement.module.css';
 import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTasks';
 import { getAllSuppliers, commonServiceTypes } from '../../Fetch/fetchSupplier';
 import { uploadImage, deleteImage, getImage, validateFile, formatFileSize } from '../../Fetch/fetchUploadImage';
-import { Edit, Trash, MoreVertical, ExternalLink, Mail, Upload, Camera, Eye } from 'lucide-react';
+import { Edit, Trash, ExternalLink, Mail, Upload, Camera, Eye } from 'lucide-react';
 
 // External link utilities - Create this file if it doesn't exist
 const generateExternalTaskLink = async (buildingId, taskId) => {
@@ -1055,90 +1056,92 @@ ${externalUrl}
     }
   };
 
-  // Action Dropdown Component
-  const ActionDropdown = ({ task }) => {
+  // Action Menu Modal Component
+  const ActionMenu = ({ task, onEdit, onDelete, onWhatsAppShare, onGenerateLink, onEmailShare, loading }) => {
     const [isOpen, setIsOpen] = useState(false);
-    const dropdownRef = useRef(null);
-
-    useEffect(() => {
-      const handleClickOutside = (event) => {
-        if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-          setIsOpen(false);
-        }
-      };
-
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
-      };
-    }, []);
-
     const isCompleted = (task.Status || task.status) === 'הושלם';
 
     const actions = [
       {
         label: '📱 שתף WhatsApp',
-        onClick: () => handleWhatsAppShare(task),
+        onClick: () => onWhatsAppShare(task),
         disabled: loading,
         title: 'שתף ב-WhatsApp' + (isCompleted ? ' (כולל הודעה שהמשימה הושלמה)' : ' עם קישור לעדכון')
       },
       {
-        label: <><ExternalLink size={16} /> קישור חיצוני</>,
-        onClick: () => handleGenerateExternalLink(task),
+        label: '🔗 קישור חיצוני',
+        onClick: () => onGenerateLink(task),
         disabled: loading || isCompleted,
-        title: isCompleted ? 'המשימה הושלמה - אין צורך בקישור עדכון' : 'צור קישור חיצוני לעדכון המשימה',
-        className: isCompleted ? styles.disabledAction : ''
+        title: isCompleted ? 'המשימה הושלמה - אין צורך בקישור עדכון' : 'צור קישור חיצוני לעדכון המשימה'
       },
       {
-        label: <><Mail size={16} /> שתף באימייל</>,
-        onClick: () => handleEmailShare(task),
+        label: '📧 שתף באימייל',
+        onClick: () => onEmailShare(task),
         disabled: loading || isCompleted,
-        title: isCompleted ? 'המשימה הושלמה - אין צורך בשיתוף' : 'שתף באימייל עם קישור לעדכון',
-        className: isCompleted ? styles.disabledAction : ''
+        title: isCompleted ? 'המשימה הושלמה - אין צורך בשיתוף' : 'שתף באימייל עם קישור לעדכון'
       },
       {
-        label: <><Edit size={16} /> ערוך</>,
-        onClick: () => startEditTask(task),
+        label: '✏️ ערוך',
+        onClick: () => onEdit(task),
         disabled: loading
       },
       {
-        label: <><Trash size={16} /> מחק</>,
-        onClick: () => handleDeleteTask(task.TasksID || task.tasksID),
+        label: '🗑️ מחק',
+        onClick: () => onDelete(task.TasksID || task.tasksID),
         disabled: loading,
-        className: styles.dangerAction
+        isDanger: true
       }
     ];
 
+    const handleActionClick = (action) => {
+      if (!action.disabled) {
+        action.onClick();
+        setIsOpen(false);
+      }
+    };
+
     return (
-      <div className={styles.dropdown} ref={dropdownRef}>
+      <>
         <button
-          className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-          onClick={() => setIsOpen(!isOpen)}
+          className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+          onClick={() => setIsOpen(true)}
           disabled={loading}
+          aria-label="פתח תפריט פעולות"
         >
-          <MoreVertical size={16} />
+          <span>⋯</span>
         </button>
-        {isOpen && (
-          <div className={styles.dropdownMenu}>
-            {actions.map((action, index) => (
-              <button
-                key={index}
-                className={`${styles.dropdownItem} ${action.className || ''} ${action.disabled ? styles.disabled : ''}`}
-                onClick={() => {
-                  if (!action.disabled) {
-                    action.onClick();
-                    setIsOpen(false);
-                  }
-                }}
-                disabled={action.disabled}
-                title={action.title}
-              >
-                {action.label}
-              </button>
-            ))}
-          </div>
+
+        {isOpen && createPortal(
+          <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+            <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+              <div className={styles.actionMenuHeader}>
+                <h3>פעולות</h3>
+                <button
+                  className={styles.closeButton}
+                  onClick={() => setIsOpen(false)}
+                  aria-label="סגור"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className={styles.actionMenuContent}>
+                {actions.map((action, index) => (
+                  <button
+                    key={index}
+                    className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                    onClick={() => handleActionClick(action)}
+                    disabled={action.disabled}
+                    title={action.title}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>,
+          document.body
         )}
-      </div>
+      </>
     );
   };
 
@@ -1172,7 +1175,15 @@ ${externalUrl}
                   <span className={`${styles.statusBadge} ${getStatusClass(task.Status || task.status)}`}>
                     {task.Status || task.status}
                   </span>
-                  <ActionDropdown task={task} />
+                  <ActionMenu
+                    task={task}
+                    onEdit={startEditTask}
+                    onDelete={handleDeleteTask}
+                    onWhatsAppShare={handleWhatsAppShare}
+                    onGenerateLink={handleGenerateExternalLink}
+                    onEmailShare={handleEmailShare}
+                    loading={loading}
+                  />
                 </div>
               </div>
 
@@ -1257,7 +1268,15 @@ ${externalUrl}
                     {task.TaskUser || task.taskUser}
                   </td>
                   <td className={styles.actionsCell}>
-                    <ActionDropdown task={task} />
+                    <ActionMenu
+                      task={task}
+                      onEdit={startEditTask}
+                      onDelete={handleDeleteTask}
+                      onWhatsAppShare={handleWhatsAppShare}
+                      onGenerateLink={handleGenerateExternalLink}
+                      onEmailShare={handleEmailShare}
+                      loading={loading}
+                    />
                   </td>
                 </tr>
               ))

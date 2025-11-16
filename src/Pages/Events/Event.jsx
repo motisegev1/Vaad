@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
@@ -25,14 +26,90 @@ import {
     ChevronDown,
     MapPin,
     Phone,
-    Mail,
-    MoreVertical
+    Mail
 } from 'lucide-react';
+
+// Action Menu Modal Component
+const ActionMenu = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations, loading }) => {
+    const [isOpen, setIsOpen] = useState(false);
+
+    const actions = [
+        {
+            label: '📱 שתף WhatsApp',
+            onClick: () => onWhatsAppShare(event),
+            disabled: loading
+        },
+        {
+            label: '📧 שלח הזמנות',
+            onClick: () => onSendInvitations(event),
+            disabled: loading
+        },
+        {
+            label: '✏️ ערוך',
+            onClick: () => onEdit(event),
+            disabled: loading
+        },
+        {
+            label: '🗑️ מחק',
+            onClick: () => onDelete(event.id),
+            disabled: loading,
+            isDanger: true
+        }
+    ];
+
+    const handleActionClick = (action) => {
+        if (!action.disabled) {
+            action.onClick();
+            setIsOpen(false);
+        }
+    };
+
+    return (
+        <>
+            <button
+                className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+                onClick={() => setIsOpen(true)}
+                disabled={loading}
+                aria-label="פתח תפריט פעולות"
+            >
+                <span>⋯</span>
+            </button>
+
+            {isOpen && createPortal(
+                <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+                    <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+                        <div className={styles.actionMenuHeader}>
+                            <h3>פעולות</h3>
+                            <button
+                                className={styles.closeButton}
+                                onClick={() => setIsOpen(false)}
+                                aria-label="סגור"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div className={styles.actionMenuContent}>
+                            {actions.map((action, index) => (
+                                <button
+                                    key={index}
+                                    className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                                    onClick={() => handleActionClick(action)}
+                                    disabled={action.disabled}
+                                >
+                                    {action.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+        </>
+    );
+};
 
 // EventCard Component for Mobile View
 const EventCard = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations, getStatusClass, loading }) => {
-    const [showActions, setShowActions] = useState(false);
-
     return (
         <div className={styles.dataCard}>
             <div className={styles.cardHeader}>
@@ -44,33 +121,14 @@ const EventCard = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations
                     <span className={`${styles.statusBadge} ${getStatusClass(event.status)}`}>
                         {event.status}
                     </span>
-                    <div className={styles.mobileActionsDropdown}>
-                        <button
-                            className={styles.mobileActionsButton}
-                            onClick={() => setShowActions(!showActions)}
-                        >
-                            <MoreVertical size={16} />
-                        </button>
-                        {showActions && (
-                            <div className={styles.mobileActionsMenu}>
-                                <button onClick={() => { onWhatsAppShare(event); setShowActions(false); }}>
-                                    📱 שתף WhatsApp
-                                </button>
-                                <button onClick={() => { onSendInvitations(event); setShowActions(false); }}>
-                                    📧 שלח הזמנות
-                                </button>
-                                <button onClick={() => { onEdit(event); setShowActions(false); }}>
-                                    <Edit size={14} /> ערוך
-                                </button>
-                                <button
-                                    onClick={() => { onDelete(event.id); setShowActions(false); }}
-                                    className={styles.dangerAction}
-                                >
-                                    <Trash size={14} /> מחק
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    <ActionMenu
+                        event={event}
+                        onEdit={onEdit}
+                        onDelete={onDelete}
+                        onWhatsAppShare={onWhatsAppShare}
+                        onSendInvitations={onSendInvitations}
+                        loading={loading}
+                    />
                 </div>
             </div>
             <div className={styles.cardBody}>
@@ -489,134 +547,6 @@ ${approvalLink}
         }
     };
 
-    // Dropdown Actions Component
-    const ActionDropdown = ({ event }) => {
-        const [isOpen, setIsOpen] = useState(false);
-        const dropdownRef = useRef(null);
-        const menuRef = useRef(null);
-
-        useEffect(() => {
-            const handleClickOutside = (event) => {
-                if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-                    setIsOpen(false);
-                }
-            };
-
-            const handleScroll = () => {
-                setIsOpen(false);
-            };
-
-            const handleResize = () => {
-                setIsOpen(false);
-            };
-
-            if (isOpen) {
-                document.addEventListener('mousedown', handleClickOutside);
-                window.addEventListener('scroll', handleScroll, true);
-                window.addEventListener('resize', handleResize);
-            }
-
-            return () => {
-                document.removeEventListener('mousedown', handleClickOutside);
-                window.removeEventListener('scroll', handleScroll, true);
-                window.removeEventListener('resize', handleResize);
-            };
-        }, [isOpen]);
-
-        // Position dropdown menu when opened
-        useEffect(() => {
-            if (isOpen && dropdownRef.current && menuRef.current) {
-                const trigger = dropdownRef.current.querySelector(`.${styles.dropdownTrigger}`);
-                const menu = menuRef.current;
-
-                if (trigger) {
-                    const triggerRect = trigger.getBoundingClientRect();
-                    const menuHeight = menu.offsetHeight;
-                    const windowHeight = window.innerHeight;
-                    const scrollY = window.scrollY;
-
-                    // Check if there's enough space below
-                    const spaceBelow = windowHeight - triggerRect.bottom;
-                    const spaceAbove = triggerRect.top;
-
-                    if (spaceBelow >= menuHeight || spaceBelow >= spaceAbove) {
-                        // Position below
-                        menu.style.top = `${triggerRect.bottom + scrollY + 2}px`;
-                    } else {
-                        // Position above
-                        menu.style.top = `${triggerRect.top + scrollY - menuHeight - 2}px`;
-                    }
-
-                    // Horizontal positioning - check if we need to align right
-                    const spaceRight = window.innerWidth - triggerRect.left;
-                    const menuWidth = menu.offsetWidth;
-
-                    if (spaceRight >= menuWidth) {
-                        // Position normally (left-aligned)
-                        menu.style.left = `${triggerRect.left + window.scrollX}px`;
-                        menu.style.right = 'auto';
-                    } else {
-                        // Position right-aligned
-                        menu.style.right = `${window.innerWidth - triggerRect.right - window.scrollX}px`;
-                        menu.style.left = 'auto';
-                    }
-                }
-            }
-        }, [isOpen]);
-
-        const actions = [
-            {
-                label: '📱 שתף WhatsApp',
-                onClick: () => handleWhatsAppShare(event),
-                disabled: loading
-            },
-            {
-                label: '📧 שלח הזמנות',
-                onClick: () => handleSendInvitations(event),
-                disabled: loading
-            },
-            {
-                label: <><Edit size={16} /> ערוך</>,
-                onClick: () => handleEditEvent(event),
-                disabled: loading
-            },
-            {
-                label: <><Trash size={16} /> מחק</>,
-                onClick: () => handleDelete(event.id),
-                disabled: loading,
-                className: styles.dangerAction
-            }
-        ];
-
-        return (
-            <div className={styles.dropdown} ref={dropdownRef}>
-                <button
-                    className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-                    onClick={() => setIsOpen(!isOpen)}
-                    disabled={loading}
-                >
-                    <MoreVertical size={16} />
-                </button>
-                {isOpen && (
-                    <div className={styles.dropdownMenu} ref={menuRef}>
-                        {actions.map((action, index) => (
-                            <button
-                                key={index}
-                                className={`${styles.dropdownItem} ${action.className || ''} ${action.disabled ? styles.disabled : ''}`}
-                                onClick={() => {
-                                    action.onClick();
-                                    setIsOpen(false);
-                                }}
-                                disabled={action.disabled}
-                            >
-                                {action.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
-            </div>
-        );
-    };
 
     // Show EventForm if form is active
     if (showForm) {
@@ -840,7 +770,14 @@ ${approvalLink}
                                                 </div>
                                             </td>
                                             <td className={styles.actionsCell}>
-                                                <ActionDropdown event={event} />
+                                                <ActionMenu
+                                                    event={event}
+                                                    onEdit={handleEditEvent}
+                                                    onDelete={handleDelete}
+                                                    onWhatsAppShare={handleWhatsAppShare}
+                                                    onSendInvitations={handleSendInvitations}
+                                                    loading={loading}
+                                                />
                                             </td>
                                         </tr>
                                     ))

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './Message.module.css';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
@@ -29,7 +30,7 @@ const MessageCard = ({ message, onEdit, onDelete, onWhatsAppShare, onSendEmails,
         <span className={styles.dateBadge}>
           {formatDate(message.createDate)}
         </span>
-        <ActionDropdown
+        <ActionMenu
           message={message}
           onEdit={onEdit}
           onDelete={onDelete}
@@ -196,53 +197,9 @@ const MessageForm = ({ message, onSave, onCancel }) => {
   );
 };
 
-// Dropdown Actions Component
-const ActionDropdown = ({ message, onEdit, onDelete, onWhatsAppShare, onSendEmails, loading }) => {
+// Action Menu Modal Component (replaces dropdown)
+const ActionMenu = ({ message, onEdit, onDelete, onWhatsAppShare, onSendEmails, loading }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [dropUp, setDropUp] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const dropdownRef = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  // Calculate dropdown position
-  const handleToggle = () => {
-    if (!isOpen && dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect();
-      const windowHeight = window.innerHeight;
-      const windowWidth = window.innerWidth;
-      const dropdownHeight = 200; // Approximate dropdown height
-      const dropdownWidth = 192; // 12rem = 192px
-
-      // Calculate vertical position
-      const spaceBelow = windowHeight - rect.bottom;
-      const shouldDropUp = spaceBelow < dropdownHeight && rect.top > dropdownHeight;
-
-      // Calculate horizontal position
-      let left = rect.right - dropdownWidth; // Align right edge
-      if (left < 0) left = rect.left; // If off-screen left, align left edge
-      if (left + dropdownWidth > windowWidth) left = windowWidth - dropdownWidth - 10; // Ensure it fits
-
-      // Set position
-      setPosition({
-        top: shouldDropUp ? rect.top - dropdownHeight : rect.bottom + 4,
-        left: Math.max(10, left) // Ensure at least 10px from edge
-      });
-      setDropUp(shouldDropUp);
-    }
-    setIsOpen(!isOpen);
-  };
 
   const actions = [
     {
@@ -264,43 +221,58 @@ const ActionDropdown = ({ message, onEdit, onDelete, onWhatsAppShare, onSendEmai
       label: '🗑️ מחק',
       onClick: () => onDelete(message.id),
       disabled: loading,
-      className: styles.dangerAction
+      isDanger: true
     }
   ];
 
+  const handleActionClick = (action) => {
+    if (!action.disabled) {
+      action.onClick();
+      setIsOpen(false);
+    }
+  };
+
   return (
-    <div className={styles.dropdown} ref={dropdownRef}>
+    <>
       <button
-        className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={handleToggle}
+        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+        onClick={() => setIsOpen(true)}
         disabled={loading}
+        aria-label="פתח תפריט פעולות"
       >
         <span>⋯</span>
       </button>
-      {isOpen && (
-        <div
-          className={`${styles.dropdownMenu} ${dropUp ? styles.dropdownUp : ''}`}
-          style={{
-            top: `${position.top}px`,
-            left: `${position.left}px`
-          }}
-        >
-          {actions.map((action, index) => (
-            <button
-              key={index}
-              className={`${styles.dropdownItem} ${action.className || ''} ${action.disabled ? styles.disabled : ''}`}
-              onClick={() => {
-                action.onClick();
-                setIsOpen(false);
-              }}
-              disabled={action.disabled}
-            >
-              {action.label}
-            </button>
-          ))}
-        </div>
+
+      {isOpen && createPortal(
+        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.actionMenuHeader}>
+              <h3>פעולות</h3>
+              <button
+                className={styles.closeButton}
+                onClick={() => setIsOpen(false)}
+                aria-label="סגור"
+              >
+                ✕
+              </button>
+            </div>
+            <div className={styles.actionMenuContent}>
+              {actions.map((action, index) => (
+                <button
+                  key={index}
+                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                  onClick={() => handleActionClick(action)}
+                  disabled={action.disabled}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 };
 
@@ -615,7 +587,7 @@ const Messages = () => {
                       </td>
                       <td>{formatDate(message.createDate)}</td>
                       <td className={styles.actionsCell}>
-                        <ActionDropdown
+                        <ActionMenu
                           message={message}
                           onEdit={handleEditMessage}
                           onDelete={handleDeleteMessage}

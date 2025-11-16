@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './ManagementCompany.module.css';
 import {
   Search,
@@ -25,75 +26,72 @@ import ManagementCompanyForm from './ManagementCompanyForm';
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
 
-// Management Company Action Dropdown Component
-const CompanyActionDropdown = ({ company, onEdit, onDelete, loading }) => {
+// Management Company Action Menu Modal Component
+const ActionMenu = ({ company, onEdit, onDelete, loading }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
-
-  const toggleDropdown = () => setIsOpen(!isOpen);
-
-  const handleActionClick = (actionFn) => {
-    setIsOpen(false);
-    actionFn();
-  };
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
 
   const actions = [
     {
-      label: 'ערוך',
+      label: '✏️ ערוך',
       onClick: () => onEdit(company),
-      icon: <Edit size={16} />
+      disabled: loading
     },
     {
-      label: 'מחק',
+      label: '🗑️ מחק',
       onClick: () => onDelete(company.ManagementCompanyID),
-      className: 'dangerAction',
-      icon: <Trash size={16} />
+      disabled: loading,
+      isDanger: true
     }
   ];
 
+  const handleActionClick = (action) => {
+    if (!action.disabled) {
+      action.onClick();
+      setIsOpen(false);
+    }
+  };
+
   return (
-    <div className={styles.dropdown} ref={dropdownRef}>
+    <>
       <button
-        className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={toggleDropdown}
+        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+        onClick={() => setIsOpen(true)}
         disabled={loading}
-        aria-haspopup="true"
-        aria-expanded={isOpen}
-        title="פעולות נוספות"
+        aria-label="פתח תפריט פעולות"
       >
-        <MoreVertical size={16} />
+        <span>⋯</span>
       </button>
 
-      {isOpen && (
-        <div className={styles.dropdownMenu}>
-          {actions.map((action, index) => (
-            <button
-              key={index}
-              className={`${styles.dropdownItem} ${action.className || ''}`}
-              onClick={() => handleActionClick(action.onClick)}
-              disabled={loading}
-            >
-              {action.icon}
-              <span>{action.label}</span>
-            </button>
-          ))}
-        </div>
+      {isOpen && createPortal(
+        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.actionMenuHeader}>
+              <h3>פעולות</h3>
+              <button
+                className={styles.closeButton}
+                onClick={() => setIsOpen(false)}
+                aria-label="סגור"
+              >
+                ✕
+              </button>
+            </div>
+            <div className={styles.actionMenuContent}>
+              {actions.map((action, index) => (
+                <button
+                  key={index}
+                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                  onClick={() => handleActionClick(action)}
+                  disabled={action.disabled}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 };
 
@@ -750,7 +748,7 @@ const ManagementCompany = () => {
                           </button>
                         </td>
                         <td className={styles.actionsCell}>
-                          <CompanyActionDropdown
+                          <ActionMenu
                             company={company}
                             onEdit={handleEditCompany}
                             onDelete={handleDeleteCompany}
