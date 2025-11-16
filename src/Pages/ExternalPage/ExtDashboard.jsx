@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Calendar, Clock, CheckCircle, DollarSign, BarChart2, Users, AlertTriangle, Mail, RefreshCw, X, CreditCard, MessageSquare } from "lucide-react";
+import { Calendar, Clock, CheckCircle, DollarSign, BarChart2, Users, AlertTriangle, Mail, RefreshCw, X, CreditCard, MessageSquare, Smartphone } from "lucide-react";
 import { listEvents } from '../../Fetch/fetchEvent';
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsersExternalDashboard } from '../../Fetch/fetchUser';
@@ -2346,24 +2346,30 @@ export default function BuildingCommitteeDashboard() {
 
           {/* QR Code Section for App Access */}
           <div style={tvStyles.card}>
-            <div style={tvStyles.cardHeader}>
-              <div style={{
-                width: "1.5rem",
-                height: "1.5rem",
-                backgroundColor: "#3b82f6",
-                borderRadius: "0.25rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
+            <div style={{
+              background: "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)",
+              borderRadius: "0.75rem",
+              padding: "1rem",
+              marginBottom: "0.75rem",
+              boxShadow: "0 4px 12px rgba(59, 130, 246, 0.3)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.75rem"
+            }}>
+              <Smartphone style={{ color: "white", width: "2rem", height: "2rem" }} />
+              <h2 style={{
+                fontSize: "1.3rem",
+                fontWeight: "700",
+                color: "white",
+                margin: 0,
+                lineHeight: "1.4",
+                textAlign: "center",
+                textShadow: "0 2px 4px rgba(0,0,0,0.2)"
               }}>
-                <div style={{
-                  width: "0.75rem",
-                  height: "0.75rem",
-                  backgroundColor: "white",
-                  borderRadius: "0.125rem"
-                }}></div>
-              </div>
-              <h2 style={tvStyles.cardTitle}>גישה למערכת</h2>
+                סורקים ונכנסים לניהול חכם<br/>
+                כל מה שצריך על הבניין במקום אחד
+              </h2>
             </div>
             <div style={{
               ...tvStyles.cardContent,
