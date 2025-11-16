@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Search, Filter, Calendar, RotateCcw, X, MessageSquare } from 'lucide-react';
 import {
@@ -9,6 +10,80 @@ import {
 } from '../../Fetch/fetchElectricVehicleConsumption';
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import styles from './ElectricVehicleList.module.css';
+
+// Action Menu Modal Component
+const ActionMenu = ({ consumption, onEdit, onDelete, onWhatsAppShare, loading }) => {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const actions = [
+    {
+      label: '📱 שלח WhatsApp',
+      onClick: () => onWhatsAppShare(consumption),
+      disabled: loading
+    },
+    {
+      label: '✏️ ערוך',
+      onClick: () => onEdit(consumption),
+      disabled: loading
+    },
+    {
+      label: '🗑️ מחק',
+      onClick: () => onDelete(consumption.id),
+      disabled: loading,
+      isDanger: true
+    }
+  ];
+
+  const handleActionClick = (action) => {
+    if (!action.disabled) {
+      action.onClick();
+      setIsOpen(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
+        onClick={() => setIsOpen(true)}
+        disabled={loading}
+        aria-label="פתח תפריט פעולות"
+      >
+        <span>⋯</span>
+      </button>
+
+      {isOpen && createPortal(
+        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
+          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.actionMenuHeader}>
+              <h3>פעולות</h3>
+              <button
+                className={styles.closeButton}
+                onClick={() => setIsOpen(false)}
+                aria-label="סגור"
+              >
+                ✕
+              </button>
+            </div>
+            <div className={styles.actionMenuContent}>
+              {actions.map((action, index) => (
+                <button
+                  key={index}
+                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
+                  onClick={() => handleActionClick(action)}
+                  disabled={action.disabled}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+};
 
 const ElectricVehicleList = () => {
   const navigate = useNavigate();
@@ -352,27 +427,13 @@ const ElectricVehicleList = () => {
                         {formatAmount(balance)}
                       </td>
                       <td>
-                        <div className={styles.actions}>
-                          <button
-                            className={styles.whatsappButton}
-                            onClick={() => handleWhatsAppShare(consumption)}
-                            title="שלח ב-WhatsApp"
-                          >
-                            <MessageSquare size={16} />
-                          </button>
-                          <button
-                            className={styles.editButton}
-                            onClick={() => navigate(`/app/electric-vehicle/edit/${consumption.id}`)}
-                          >
-                            ערוך
-                          </button>
-                          <button
-                            className={styles.deleteButton}
-                            onClick={() => handleDelete(consumption.id)}
-                          >
-                            מחק
-                          </button>
-                        </div>
+                        <ActionMenu
+                          consumption={consumption}
+                          onEdit={(cons) => navigate(`/app/electric-vehicle/edit/${cons.id}`)}
+                          onDelete={handleDelete}
+                          onWhatsAppShare={handleWhatsAppShare}
+                          loading={loading}
+                        />
                       </td>
                     </tr>
                   );
@@ -450,26 +511,13 @@ const ElectricVehicleList = () => {
                     </div>
 
                     <div className={styles.mobileCardActions}>
-                      <button
-                        className={styles.whatsappButton}
-                        onClick={() => handleWhatsAppShare(consumption)}
-                        title="שלח ב-WhatsApp"
-                      >
-                        <MessageSquare size={16} />
-                        WhatsApp
-                      </button>
-                      <button
-                        className={styles.editButton}
-                        onClick={() => navigate(`/app/electric-vehicle/edit/${consumption.id}`)}
-                      >
-                        ערוך
-                      </button>
-                      <button
-                        className={styles.deleteButton}
-                        onClick={() => handleDelete(consumption.id)}
-                      >
-                        מחק
-                      </button>
+                      <ActionMenu
+                        consumption={consumption}
+                        onEdit={(cons) => navigate(`/app/electric-vehicle/edit/${cons.id}`)}
+                        onDelete={handleDelete}
+                        onWhatsAppShare={handleWhatsAppShare}
+                        loading={loading}
+                      />
                     </div>
                   </div>
                 );
