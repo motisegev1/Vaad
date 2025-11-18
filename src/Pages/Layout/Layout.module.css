@@ -2765,3 +2765,246 @@ body.rtl .subscriptionStatus {
 body.ltr .subscriptionStatus {
   text-align: left;
 }
+/* Settings Dropdown Styles */
+.settingsDropdownContainer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settingsButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+  color: #64748b;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  border: 2px solid #e2e8f0;
+}
+
+.settingsButton:hover {
+  background: #e2e8f0;
+  color: #374151;
+  transform: scale(1.05);
+}
+
+.settingsButton:active {
+  transform: scale(0.95);
+}
+
+.settingsDropdownOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(2px);
+  z-index: 999;
+}
+
+.settingsDropdownMenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 280px;
+  background: linear-gradient(to bottom, #ffffff, #f8fafc);
+  border-radius: 16px;
+  box-shadow: 
+    0 25px 50px -12px rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(0, 0, 0, 0.05),
+    0 10px 20px rgba(74, 109, 167, 0.15);
+  z-index: 1000;
+  overflow: hidden;
+  animation: slideDown 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.settingsDropdownHeader {
+  padding: 1rem 1.25rem;
+  background: linear-gradient(135deg, #4a6da7 0%, #2d4a7c 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.settingsDropdownHeader h3 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: white;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.settingsDropdownContent {
+  padding: 0.5rem;
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.settingsMenuItem {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  background: linear-gradient(white, white) padding-box,
+              linear-gradient(135deg, rgba(74, 109, 167, 0.15), rgba(107, 139, 199, 0.08)) border-box;
+  text-align: right;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 0.625rem;
+  margin-bottom: 0.375rem;
+  position: relative;
+  overflow: hidden;
+  border: 2px solid transparent;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05),
+              inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.settingsMenuItem:hover {
+  background: linear-gradient(135deg, #f0f4ff 0%, #e8f0fe 100%) padding-box,
+              linear-gradient(135deg, var(--item-color, #4a6da7), rgba(107, 139, 199, 0.6)) border-box;
+  border-color: transparent;
+  transform: translateX(-4px);
+  box-shadow: 0 4px 16px rgba(74, 109, 167, 0.2),
+              0 2px 8px rgba(74, 109, 167, 0.1),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.settingsMenuItem:active {
+  transform: translateX(-2px) scale(0.98);
+}
+
+.settingsMenuItem:last-child {
+  margin-bottom: 0;
+}
+
+.settingsMenuItemActive {
+  background: linear-gradient(135deg, #e8f0fe 0%, #dbeafe 100%) padding-box,
+              linear-gradient(135deg, var(--item-color, #4a6da7), #6b8bc7) border-box;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(74, 109, 167, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+}
+
+.settingsMenuItemIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 0.75rem;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1), rgba(107, 139, 199, 0.05));
+  color: var(--item-color, #4a6da7);
+  transition: all 0.3s ease;
+}
+
+.settingsMenuItem:hover .settingsMenuItemIcon {
+  background: linear-gradient(135deg, var(--item-color, #4a6da7), rgba(107, 139, 199, 0.6));
+  color: white;
+  transform: scale(1.1);
+}
+
+.settingsMenuItemLabel {
+  flex: 1;
+  text-align: right;
+  font-size: 0.95rem;
+}
+
+/* Dark Mode Settings Dropdown */
+.darkMode .settingsButton {
+  background: linear-gradient(135deg, #374151, #4b5563);
+  color: #e5e7eb;
+  border: 1px solid #6b7280;
+}
+
+.darkMode .settingsButton:hover {
+  background: linear-gradient(135deg, #4b5563, #6b7280);
+  color: #f3f4f6;
+}
+
+.darkMode .settingsDropdownMenu {
+  background: linear-gradient(to bottom, #1f2937, #111827);
+  border: 1px solid #374151;
+}
+
+.darkMode .settingsDropdownHeader {
+  background: linear-gradient(135deg, #374151, #1f2937);
+  border-bottom: 1px solid #4b5563;
+}
+
+.darkMode .settingsMenuItem {
+  background: linear-gradient(#1f2937, #1f2937) padding-box,
+              linear-gradient(135deg, rgba(107, 139, 199, 0.2), rgba(74, 109, 167, 0.1)) border-box;
+  color: #e5e7eb;
+}
+
+.darkMode .settingsMenuItem:hover {
+  background: linear-gradient(135deg, #374151 0%, #4b5563 100%) padding-box,
+              linear-gradient(135deg, var(--item-color, #6b8bc7), rgba(107, 139, 199, 0.6)) border-box;
+  color: #f3f4f6;
+}
+
+.darkMode .settingsMenuItemActive {
+  background: linear-gradient(135deg, #4b5563 0%, #374151 100%) padding-box,
+              linear-gradient(135deg, var(--item-color, #6b8bc7), #4a6da7) border-box;
+  color: #f9fafb;
+}
+
+.darkMode .settingsMenuItemIcon {
+  background: linear-gradient(135deg, rgba(107, 139, 199, 0.15), rgba(74, 109, 167, 0.1));
+}
+
+.darkMode .settingsMenuItem:hover .settingsMenuItemIcon {
+  background: linear-gradient(135deg, var(--item-color, #6b8bc7), rgba(107, 139, 199, 0.7));
+}
+
+/* RTL Settings Dropdown */
+body.rtl .settingsDropdownMenu {
+  right: auto;
+  left: 0;
+}
+
+body.ltr .settingsDropdownMenu {
+  right: 0;
+  left: auto;
+}
+
+body.rtl .settingsMenuItem {
+  text-align: right;
+}
+
+body.ltr .settingsMenuItem {
+  text-align: left;
+}
+
+body.rtl .settingsMenuItemIcon {
+  margin-left: 0.75rem;
+  margin-right: 0;
+}
+
+body.ltr .settingsMenuItemIcon {
+  margin-right: 0.75rem;
+  margin-left: 0;
+}

@@ -722,6 +722,10 @@ const Layout = ({ userData, onLogout }) => {
     // Sub-menu state
     const [expandedMenus, setExpandedMenus] = useState(new Set());
 
+    // Settings dropdown state
+    const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
+    const [selectedSettingsTab, setSelectedSettingsTab] = useState(null);
+
     // Keep admin sub-menu expanded when navigating between admin pages
     useEffect(() => {
         if (location.pathname.startsWith('/app/admin-dashboard')) {
@@ -1239,6 +1243,79 @@ const Layout = ({ userData, onLogout }) => {
         return userData?.email === 'motisegev1@gmail.com';
     };
 
+    // Settings menu items for admin
+    const getSettingsMenuItems = () => {
+        if (!isAdmin()) return [];
+
+        return [
+            {
+                id: 'admin-dashboard-overview',
+                label: 'דשבורד כללי',
+                icon: <span style={{fontSize: '18px'}}>₪</span>,
+                path: '/app/admin-dashboard?tab=dashboard',
+                color: '#3b82f6'
+            },
+            {
+                id: 'admin-buildings',
+                label: 'ניהול בניינים',
+                icon: <Building size={18} />,
+                path: '/app/admin-dashboard?tab=buildings',
+                color: '#10b981'
+            },
+            {
+                id: 'admin-suppliers',
+                label: 'ניהול ספקים',
+                icon: <Users size={18} />,
+                path: '/app/admin-dashboard?tab=suppliers',
+                color: '#f59e0b'
+            },
+            {
+                id: 'admin-users',
+                label: 'ניהול משתמשים',
+                icon: <Users size={18} />,
+                path: '/app/admin-dashboard?tab=users',
+                color: '#8b5cf6'
+            },
+            {
+                id: 'admin-payment-history',
+                label: 'היסטוריית תשלומים',
+                icon: <History size={18} />,
+                path: '/app/admin-dashboard?tab=payment-history',
+                color: '#f97316'
+            },
+            {
+                id: 'admin-billing',
+                label: 'לוח בקרה חיוב',
+                icon: <CreditCard size={18} />,
+                path: '/app/admin-dashboard?tab=billing-dashboard',
+                color: '#06b6d4'
+            },
+            {
+                id: 'admin-payment-form',
+                label: 'טופס תשלום',
+                icon: <Receipt size={18} />,
+                path: '/app/admin-dashboard?tab=payment-form',
+                color: '#84cc16'
+            },
+            {
+                id: 'admin-subscription-history',
+                label: 'היסטוריית מנויים',
+                icon: <FileText size={18} />,
+                path: '/app/admin-dashboard?tab=subscription-history',
+                color: '#ec4899'
+            },
+            {
+                id: 'admin-backups',
+                label: 'גיבויים',
+                icon: <Database size={18} />,
+                path: '/app/admin-dashboard?tab=backups',
+                color: '#6366f1'
+            }
+        ];
+    };
+
+    const settingsMenuItems = getSettingsMenuItems();
+
     // Menu items for authenticated users
     const getFilteredMenuItems = () => {
         const baseMenuItems = [
@@ -1258,81 +1335,6 @@ const Layout = ({ userData, onLogout }) => {
                 color: '#8b5cf6',
                 requiresAccess: false
             },
-            // Add admin dashboard button only for admin user
-            ...(isAdmin() ? [{
-                id: 'admin-dashboard',
-                label: 'ניהול מערכת',
-                icon: <Shield size={20} />,
-                path: '/app/admin-dashboard',
-                color: '#dc2626',
-                requiresAccess: false,
-                hasSubMenu: true,
-                subItems: [
-                    {
-                        id: 'admin-dashboard-overview',
-                        label: 'דשבורד כללי',
-                        icon: <span style={{fontSize: '18px'}}>₪</span>,
-                        path: '/app/admin-dashboard?tab=dashboard',
-                        color: '#3b82f6'
-                    },
-                    {
-                        id: 'admin-buildings',
-                        label: 'ניהול בניינים',
-                        icon: <Building size={18} />,
-                        path: '/app/admin-dashboard?tab=buildings',
-                        color: '#10b981'
-                    },
-                    {
-                        id: 'admin-suppliers',
-                        label: 'ניהול ספקים',
-                        icon: <Users size={18} />,
-                        path: '/app/admin-dashboard?tab=suppliers',
-                        color: '#f59e0b'
-                    },
-                    {
-                        id: 'admin-users',
-                        label: 'ניהול משתמשים',
-                        icon: <Users size={18} />,
-                        path: '/app/admin-dashboard?tab=users',
-                        color: '#8b5cf6'
-                    },
-                    {
-                        id: 'admin-payment-history',
-                        label: 'היסטוריית תשלומים',
-                        icon: <History size={18} />,
-                        path: '/app/admin-dashboard?tab=payment-history',
-                        color: '#f97316'
-                    },
-                    {
-                        id: 'admin-billing',
-                        label: 'לוח בקרה חיוב',
-                        icon: <CreditCard size={18} />,
-                        path: '/app/admin-dashboard?tab=billing-dashboard',
-                        color: '#06b6d4'
-                    },
-                    {
-                        id: 'admin-payment-form',
-                        label: 'טופס תשלום',
-                        icon: <Receipt size={18} />,
-                        path: '/app/admin-dashboard?tab=payment-form',
-                        color: '#84cc16'
-                    },
-                    {
-                        id: 'admin-subscription-history',
-                        label: 'היסטוריית מנויים',
-                        icon: <FileText size={18} />,
-                        path: '/app/admin-dashboard?tab=subscription-history',
-                        color: '#ec4899'
-                    },
-                    {
-                        id: 'admin-backups',
-                        label: 'גיבויים',
-                        icon: <Database size={18} />,
-                        path: '/app/admin-dashboard?tab=backups',
-                        color: '#6366f1'
-                    }
-                ]
-            }] : []),
             {
                 id: 'users',
                 label: t('users'),
@@ -1486,6 +1488,15 @@ const Layout = ({ userData, onLogout }) => {
 
     const handleUserProfileClick = () => {
         navigate('/app/profile');
+        if (isMobile) {
+            setSidebarOpen(false);
+        }
+    };
+
+    const handleSettingsMenuClick = (menuItem) => {
+        setSelectedSettingsTab(menuItem.id);
+        setIsSettingsDropdownOpen(false);
+        navigate(menuItem.path);
         if (isMobile) {
             setSidebarOpen(false);
         }
@@ -1723,6 +1734,48 @@ const Layout = ({ userData, onLogout }) => {
                                 hasNewMessages={hasNewMessages}
                                 onNotificationClick={handleNotificationClick}
                             />
+
+                            {/* Settings Gear Icon (Admin only) */}
+                            {isAdmin() && (
+                                <div className={styles.settingsDropdownContainer}>
+                                    <button
+                                        className={styles.settingsButton}
+                                        onClick={() => setIsSettingsDropdownOpen(!isSettingsDropdownOpen)}
+                                        title="ניהול מערכת"
+                                    >
+                                        <Settings size={20} />
+                                    </button>
+
+                                    {isSettingsDropdownOpen && (
+                                        <>
+                                            <div
+                                                className={styles.settingsDropdownOverlay}
+                                                onClick={() => setIsSettingsDropdownOpen(false)}
+                                            />
+                                            <div className={styles.settingsDropdownMenu}>
+                                                <div className={styles.settingsDropdownHeader}>
+                                                    <h3>ניהול מערכת</h3>
+                                                </div>
+                                                <div className={styles.settingsDropdownContent}>
+                                                    {settingsMenuItems.map((item) => (
+                                                        <button
+                                                            key={item.id}
+                                                            className={`${styles.settingsMenuItem} ${selectedSettingsTab === item.id ? styles.settingsMenuItemActive : ''}`}
+                                                            onClick={() => handleSettingsMenuClick(item)}
+                                                            style={{ '--item-color': item.color }}
+                                                        >
+                                                            <div className={styles.settingsMenuItemIcon}>
+                                                                {item.icon}
+                                                            </div>
+                                                            <span className={styles.settingsMenuItemLabel}>{item.label}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
 
                             {userData && (
                                 <div
