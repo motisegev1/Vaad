@@ -1468,17 +1468,6 @@ export default function Dashboard({ userData }) {
                         </div>
                     ) : null}
                 </div>
-
-                <div className={styles.dashboardButtons}>
-                    <button
-                        className={styles.refreshButton}
-                        onClick={refreshDashboardData}
-                        disabled={isDashboardLoading}
-                    >
-                        <RefreshCw size={16} className={isDashboardLoading ? styles.rotating : ''} />
-                        <span>{isDashboardLoading ? 'מרענן...' : 'רענן נתונים'}</span>
-                    </button>
-                </div>
             </div>
 
             {/* Loading indicator */}
