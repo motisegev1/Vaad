@@ -8,7 +8,7 @@ import {
     Menu, X, Users, CreditCard, CheckSquare,
     Calendar, Bell, Settings, Home, User, LogOut, ChevronRight, HelpCircle,
     Building, ChevronDown, MessageSquare, Shield, AlertTriangle, Mail, Info, Clock, Plus,
-    History, Receipt, FileText, Database, Zap
+    History, Receipt, FileText, Database, Zap, BarChart3
 } from 'lucide-react';
 import styles from './Layout.module.css';
 import { getUserBuildings } from '../../Fetch/fetchBuilding';
@@ -1248,6 +1248,14 @@ const Layout = ({ userData, onLogout }) => {
                 icon: <Home size={20} />,
                 path: '/app/dashboard',
                 color: '#3b82f6',
+                requiresAccess: false
+            },
+            {
+                id: 'reports',
+                label: 'דוחות מתקדמים',
+                icon: <BarChart3 size={20} />,
+                path: '/app/reports',
+                color: '#8b5cf6',
                 requiresAccess: false
             },
             // Add admin dashboard button only for admin user

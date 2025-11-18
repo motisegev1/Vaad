@@ -777,14 +777,6 @@ const Reports = ({ onNavigateBack }) => {
             {/* Header */}
             <div className={styles.reportsHeader}>
                 <div className={styles.headerTop}>
-                    <button
-                        className={styles.backButton}
-                        onClick={handleNavigateBack}
-                    >
-                        <ArrowRight size={20} />
-                        חזור לדשבורד
-                    </button>
-
                     <h1 className={styles.reportsTitle}>דוחות מתקדמים</h1>
 
                     <button
@@ -793,7 +785,7 @@ const Reports = ({ onNavigateBack }) => {
                         disabled={isLoading}
                     >
                         <RefreshCw size={16} className={isLoading ? styles.rotating : ''} />
-                        {isLoading ? 'טוען...' : 'רענן נתונים'}
+                        {isLoading ? 'טוען...' : 'רענן'}
                     </button>
                 </div>
 
@@ -861,17 +853,6 @@ const Reports = ({ onNavigateBack }) => {
                     {activeReport === 'tasks' && renderTasksReport()}
                 </div>
             )}
-
-            {/* Footer */}
-            <div className={styles.reportsFooter}>
-                <button
-                    className={styles.finishButton}
-                    onClick={handleNavigateBack}
-                >
-                    <X size={16} />
-                    סיום
-                </button>
-            </div>
         </div>
     );
 };
