@@ -628,6 +628,10 @@ const Reports = ({ onNavigateBack }) => {
                         <div className={styles.statLabel}>סה"כ הכנסות</div>
                     </div>
                     <div className={styles.statCard}>
+                        <div className={styles.statValue}>₪{expensesStats.total.toLocaleString()}</div>
+                        <div className={styles.statLabel}>סה"כ הוצאות</div>
+                    </div>
+                    <div className={styles.statCard}>
                         <div className={styles.statValue} style={{ color: netProfitStats.growth > 0 ? colors.revenue : colors.expenses }}>
                             {netProfitStats.growth > 0 ? '+' : ''}{netProfitStats.growth.toFixed(1)}%
                         </div>
