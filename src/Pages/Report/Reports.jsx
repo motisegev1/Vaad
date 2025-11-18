@@ -360,6 +360,9 @@ const Reports = ({ onNavigateBack }) => {
             case 'variableExpenses':
                 field = 'variableExpenses';
                 break;
+            case 'netProfit':
+                field = 'netProfit';
+                break;
             default:
                 field = 'total';
         }
