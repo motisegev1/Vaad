@@ -595,7 +595,6 @@ export default function Dashboard({ userData }) {
     const [isUnpaidModalOpen, setIsUnpaidModalOpen] = useState(false);
     const [reminderNotification, setReminderNotification] = useState(null);
 
-    const [isActionsDropdownOpen, setIsActionsDropdownOpen] = useState(false);
     const [isWhatsappDropdownOpen, setIsWhatsappDropdownOpen] = useState(false);
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
 
@@ -1474,36 +1473,14 @@ export default function Dashboard({ userData }) {
                 </div>
 
                 <div className={styles.dashboardButtons}>
-                    <div className={styles.actionsDropdown}>
-                        <button
-                            className={styles.actionsButton}
-                            onClick={() => setIsActionsDropdownOpen(!isActionsDropdownOpen)}
-                            disabled={isDashboardLoading}
-                        >
-                            <span>פעולות</span>
-                            <ChevronDown
-                                size={16}
-                                className={`${styles.chevronIcon} ${isActionsDropdownOpen ? styles.rotated : ''}`}
-                            />
-                        </button>
-
-                        {isActionsDropdownOpen && (
-                            <div className={styles.dropdownMenu}>
-                                <button
-                                    className={styles.dropdownItem}
-                                    onClick={() => {
-                                        refreshDashboardData();
-                                        setIsActionsDropdownOpen(false);
-                                    }}
-                                    disabled={isDashboardLoading}
-                                >
-                                    <RefreshCw size={16} className={isDashboardLoading ? styles.rotating : ''} />
-                                    <span>{isDashboardLoading ? 'מרענן...' : 'רענן נתונים'}</span>
-                                </button>
-
-                            </div>
-                        )}
-                    </div>
+                    <button
+                        className={styles.refreshButton}
+                        onClick={refreshDashboardData}
+                        disabled={isDashboardLoading}
+                    >
+                        <RefreshCw size={16} className={isDashboardLoading ? styles.rotating : ''} />
+                        <span>{isDashboardLoading ? 'מרענן...' : 'רענן נתונים'}</span>
+                    </button>
                 </div>
             </div>
 
