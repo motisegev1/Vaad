@@ -783,19 +783,6 @@ const Reports = ({ onNavigateBack }) => {
         <div className={styles.reportsContainer}>
             {/* Header */}
             <div className={styles.reportsHeader}>
-                <div className={styles.headerTop}>
-                    <h1 className={styles.reportsTitle}>דוחות מתקדמים</h1>
-
-                    <button
-                        className={styles.refreshButton}
-                        onClick={loadReportsData}
-                        disabled={isLoading}
-                    >
-                        <RefreshCw size={16} className={isLoading ? styles.rotating : ''} />
-                        {isLoading ? 'טוען...' : 'רענן'}
-                    </button>
-                </div>
-
                 <div className={styles.controlsSection}>
                     <div className={styles.yearSelector}>
                         <Calendar size={16} />
