@@ -1,5 +1,6 @@
 // components/Layout/Layout.jsx - FIXED SUBSCRIPTION LOGIC
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useDarkMode } from '../../contexts/DarkModeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -1737,7 +1738,7 @@ const Layout = ({ userData, onLogout }) => {
 
                             {/* Settings Gear Icon (Admin only) */}
                             {isAdmin() && (
-                                <div className={styles.settingsDropdownContainer}>
+                                <>
                                     <button
                                         className={styles.settingsButton}
                                         onClick={() => setIsSettingsDropdownOpen(!isSettingsDropdownOpen)}
@@ -1746,17 +1747,20 @@ const Layout = ({ userData, onLogout }) => {
                                         <Settings size={20} />
                                     </button>
 
-                                    {isSettingsDropdownOpen && (
-                                        <>
-                                            <div
-                                                className={styles.settingsDropdownOverlay}
-                                                onClick={() => setIsSettingsDropdownOpen(false)}
-                                            />
-                                            <div className={styles.settingsDropdownMenu}>
-                                                <div className={styles.settingsDropdownHeader}>
+                                    {isSettingsDropdownOpen && createPortal(
+                                        <div className={styles.settingsModalOverlay} onClick={() => setIsSettingsDropdownOpen(false)}>
+                                            <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
+                                                <div className={styles.settingsModalHeader}>
                                                     <h3>ניהול מערכת</h3>
+                                                    <button
+                                                        className={styles.settingsCloseButton}
+                                                        onClick={() => setIsSettingsDropdownOpen(false)}
+                                                        aria-label="סגור"
+                                                    >
+                                                        ✕
+                                                    </button>
                                                 </div>
-                                                <div className={styles.settingsDropdownContent}>
+                                                <div className={styles.settingsModalContent}>
                                                     {settingsMenuItems.map((item) => (
                                                         <button
                                                             key={item.id}
@@ -1772,9 +1776,10 @@ const Layout = ({ userData, onLogout }) => {
                                                     ))}
                                                 </div>
                                             </div>
-                                        </>
+                                        </div>,
+                                        document.body
                                     )}
-                                </div>
+                                </>
                             )}
 
                             {userData && (
