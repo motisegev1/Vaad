@@ -1322,9 +1322,6 @@ export default function Dashboard({ userData }) {
 
     useEffect(() => {
         const handleClickOutside = (event) => {
-            if (isActionsDropdownOpen && !event.target.closest(`.${styles.actionsDropdown}`)) {
-                setIsActionsDropdownOpen(false);
-            }
             if (isWhatsappDropdownOpen && !event.target.closest(`.${styles.whatsappDropdown}`)) {
                 setIsWhatsappDropdownOpen(false);
             }
@@ -1334,7 +1331,7 @@ export default function Dashboard({ userData }) {
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
         };
-    }, [isActionsDropdownOpen, isWhatsappDropdownOpen]);
+    }, [isWhatsappDropdownOpen]);
 
     // Enhanced table rendering with double-click functionality
     const renderTable = (title, icon, data, columns, onViewAll, containerClass = '') => (
