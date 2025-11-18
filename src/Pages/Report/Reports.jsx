@@ -589,7 +589,7 @@ const Reports = ({ onNavigateBack }) => {
                                 <Tooltip
                                     formatter={(value, name) => [
                                         `₪${value.toLocaleString()}`,
-                                        name === 'fixedExpenses' ? 'הוצאות קבועות' : 'הוצאות משתנות'
+                                        name === 'fixedExpenses' ? 'הוצאות קבועות' : name === 'variableExpenses' ? 'הוצאות משתנות' : name
                                     ]}
                                     labelStyle={{ direction: 'rtl' }}
                                 />
