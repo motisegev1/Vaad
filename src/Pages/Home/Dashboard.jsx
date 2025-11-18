@@ -23,7 +23,6 @@ import { sendPaymentReminderEmail } from '../../Fetch/fetchSendEmailNotification
 import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
 import RecurringExpensesPopup from '../../Pages/Expenses/RecurringExpensesPopup';
 
-import Reports from '../Report/Reports';
 
 // Import whatsapp functions
 import { sendWhatsAppMessage, createDebtMessage, createSummaryReport, createSummaryReportWithPhones } from '../../utils/whatsappUtils';
@@ -597,7 +596,6 @@ export default function Dashboard({ userData }) {
     const [reminderNotification, setReminderNotification] = useState(null);
 
     const [isActionsDropdownOpen, setIsActionsDropdownOpen] = useState(false);
-    const [showReports, setShowReports] = useState(false);
     const [isWhatsappDropdownOpen, setIsWhatsappDropdownOpen] = useState(false);
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
 
@@ -1503,26 +1501,9 @@ export default function Dashboard({ userData }) {
                                     <span>{isDashboardLoading ? 'מרענן...' : 'רענן נתונים'}</span>
                                 </button>
 
-                                <button
-                                    className={styles.dropdownItem}
-                                    onClick={() => {
-                                        setShowReports(true);
-                                        setIsActionsDropdownOpen(false);
-                                    }}
-                                >
-                                    <BarChart3 size={16} />
-                                    <span>דוחות מתקדמים</span>
-                                </button>
                             </div>
                         )}
                     </div>
-                    {showReports && (
-                        <div className={styles.reportsOverlay}>
-                            <div className={styles.reportsModal}>
-                                <Reports onNavigateBack={() => setShowReports(false)} />
-                            </div>
-                        </div>
-                    )}
                 </div>
             </div>
 

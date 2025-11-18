@@ -47,6 +47,7 @@ import Announcement from './Pages/Announcement/Announcement';
 import Settings from './Pages/Settings/Settings';
 import Profile from './Pages/Profile/Profile';
 import Issue from './Pages/Issues/Issue';
+import Reports from './Pages/Report/Reports';
 import ExtDashboard from './Pages/ExternalPage/ExtDashboard';
 import ExternalTaskPage from './Pages/ExternalTaskPage/ExternalTaskPage';
 import PersonalInformation from './Pages/PersonalInformation/PersonalInformation';
@@ -781,6 +782,7 @@ function AppContent() {
           >
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard userData={userData} />} />
+            <Route path="reports" element={<Reports />} />
 
             {/* Keep the old admin route for backward compatibility */}
             <Route
