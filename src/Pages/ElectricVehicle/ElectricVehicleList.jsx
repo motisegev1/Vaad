@@ -388,7 +388,7 @@ const ElectricVehicleList = () => {
           <p className={styles.paid}>{formatAmount(totalPaid)}</p>
         </div>
         <div className={styles.summaryCard}>
-          <h3>יתרת חוב</h3>
+          <h3>יתרת חוב לדייר</h3>
           <p className={styles.unpaid}>{formatAmount(totalUnpaid)}</p>
         </div>
       </div>

@@ -4,7 +4,8 @@ import styles from './Expenses.module.css';
 import './InvoiceScanner.css'; // Import scanner styles
 import InvoiceScanner from './InvoiceScanner'; // Import the scanner component
 import ExpenseExcelUpload from './ExpenseExcelUpload'; // Import the Excel upload component
-import ExpensesModal from './ExpensesModal'; // Import the new modal component
+import ExpensesModal from './ExpensesModal'; // Import the modal component (for column settings, filters)
+import ExpenseForm from './ExpenseForm'; // Import the new expense form component
 import RecurringExpensesPopup from './RecurringExpensesPopup';
 import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
 import {
@@ -133,7 +134,7 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
     { key: 'actions', label: 'פעולות', icon: Settings }
   ];
 
-  return (
+  return createPortal(
     <div className={styles.modalOverlay} onClick={onClose}>
       <div className={`${styles.modalContent} ${styles.columnSettingsModal}`} onClick={e => e.stopPropagation()}>
         <div className={styles.modalHeader}>
@@ -193,7 +194,8 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -1481,7 +1483,38 @@ const Expenses = () => {
     };
   }, [selectedInvoiceImage]);
 
-  // renderModal function removed - now using ExpensesModal component
+  // renderModal function removed - now using ExpenseForm component
+
+  // Show ExpenseForm if form is active (similar to UserForm)
+  if (showForm || editingExpense) {
+    return (
+      <ExpenseForm
+        expense={editingExpense}
+        newExpense={newExpense}
+        isEditing={!!editingExpense}
+        categories={categories}
+        expenseTypes={expenseTypes}
+        paymentMethods={paymentMethods}
+        checks={checks}
+        setChecks={setChecks}
+        validationErrors={validationErrors}
+        setValidationErrors={setValidationErrors}
+        loading={loading}
+        error={error}
+        isUploading={isUploading}
+        fileInputRef={fileInputRef}
+        cameraInputRef={cameraInputRef}
+        onExpenseInputChange={handleExpenseInputChange}
+        onPaymentMethodChange={handlePaymentMethodChange}
+        onFileUpload={handleFileUpload}
+        onCameraCapture={handleCameraCapture}
+        onRemoveUploadedFile={removeUploadedFile}
+        onSave={editingExpense ? handleSaveEdit : handleAddExpense}
+        onCancel={closeModal}
+        formatFileSize={formatFileSize}
+      />
+    );
+  }
 
   // Loading state
   if (loading && !showForm && !editingExpense) {
@@ -1914,34 +1947,6 @@ const Expenses = () => {
         </>
       )}
 
-      {/* Expenses Modal */}
-      <ExpensesModal
-        isOpen={showForm || !!editingExpense}
-        onClose={closeModal}
-        isEditing={!!editingExpense}
-        expense={editingExpense}
-        newExpense={newExpense}
-        categories={categories}
-        expenseTypes={expenseTypes}
-        paymentMethods={paymentMethods}
-        checks={checks}
-        setChecks={setChecks}
-        validationErrors={validationErrors}
-        setValidationErrors={setValidationErrors}
-        loading={loading}
-        error={error}
-        isUploading={isUploading}
-        fileInputRef={fileInputRef}
-        cameraInputRef={cameraInputRef}
-        onExpenseInputChange={handleExpenseInputChange}
-        onPaymentMethodChange={handlePaymentMethodChange}
-        onFileUpload={handleFileUpload}
-        onCameraCapture={handleCameraCapture}
-        onRemoveUploadedFile={removeUploadedFile}
-        onSave={editingExpense ? handleSaveEdit : handleAddExpense}
-        formatFileSize={formatFileSize}
-      />
-
       {/* Expense Excel Upload Modal - NEW */}
       {showExpenseUpload && (
         <ExpenseExcelUpload
@@ -1994,7 +1999,7 @@ const Expenses = () => {
       />
 
       {/* Filters Modal */}
-      {showFilters && (
+      {showFilters && createPortal(
         <div className={styles.modalOverlay} onClick={() => setShowFilters(false)}>
           <div className={`${styles.modalContent} ${styles.filtersModal}`} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
@@ -2091,7 +2096,8 @@ const Expenses = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Success Animation */}

@@ -46,12 +46,10 @@
 
 .table th:first-child {
     padding-right: var(--space-lg);
-    border-radius: var(--radius-lg) 0 0 0;
 }
 
 .table th:last-child {
     padding-left: var(--space-lg);
-    border-radius: 0 var(--radius-lg) 0 0;
 }
 
 /* Table Body */

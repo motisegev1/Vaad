@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './ExpensesModal.module.css';
 import { Plus, X, Upload, Camera, Trash } from 'lucide-react';
 
@@ -51,7 +52,7 @@ const ExpensesModal = ({
 
   const currentExpense = isEditing ? expense : newExpense;
 
-  return (
+  return createPortal(
     <div className={styles.modalOverlay}>
       <div className={styles.modalContent}>
         {/* Modal Header */}
@@ -484,7 +485,8 @@ const ExpensesModal = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
