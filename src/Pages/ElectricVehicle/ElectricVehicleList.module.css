@@ -380,7 +380,8 @@
   background-color: white;
   border-radius: var(--border-radius);
   box-shadow: var(--shadow-medium);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .table {
