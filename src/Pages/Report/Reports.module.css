@@ -278,7 +278,7 @@
   text-align: center;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .statCard::before {
@@ -304,6 +304,8 @@
   color: #1e293b;
   margin: 0 0 0.5rem 0;
   line-height: 1.2;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .statLabel {
@@ -799,10 +801,18 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 1.25rem;
   }
-  
+
   .chartWrapper {
     min-height: 350px;
     padding: 1.25rem;
+  }
+
+  .statValue {
+    font-size: 1.75rem;
+  }
+
+  .summaryStats {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   }
 }
 
