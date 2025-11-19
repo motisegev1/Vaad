@@ -261,7 +261,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
         Email: '', // Start empty - will generate when phone is entered
         Phone: '',
         PasswordHash: generatedPassword,
-        IsManager: 'כן', // Default to 'כן' (Yes) for new users in management
+        IsManager: 'לא', // Default to 'לא' (No) for new users
         IsVaad: 'לא',
         IsTenant: 'כן', // Default to 'כן' (Yes) for new users
         RelationshipType: 'שוכר',
