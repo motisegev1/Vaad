@@ -10,7 +10,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
     Email: '', // Will be auto-generated if empty
     Phone: '',
     PasswordHash: '', // Will be auto-generated
-    IsManager: 'כן', // Default to 'כן' (Yes) for new users in management
+    IsManager: 'לא', // Default to 'לא' (No) for new users
     IsVaad: 'לא',
     IsTenant: 'כן', // Also default tenant to 'כן' for new users
     RelationshipType: 'שוכר',
