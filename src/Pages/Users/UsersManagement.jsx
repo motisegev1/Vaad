@@ -686,7 +686,7 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
     { key: 'actions', label: 'פעולות', icon: Settings }
   ];
 
-  return (
+  return createPortal(
     <div className={styles.modalOverlay} onClick={onClose}>
       <div className={`${styles.modalContent} ${styles.columnSettingsModal}`} onClick={e => e.stopPropagation()}>
         <div className={styles.modalHeader}>
@@ -746,7 +746,8 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
