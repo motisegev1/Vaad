@@ -66,6 +66,12 @@
   z-index: 1;
 }
 
+.headerContent {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .header h1 {
   font-size: 32px;
   font-weight: 700;
@@ -75,6 +81,28 @@
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+}
+
+.periodDisplay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1) 0%, rgba(107, 139, 199, 0.08) 100%);
+  border: 2px solid rgba(74, 109, 167, 0.2);
+  border-radius: var(--border-radius-small);
+  color: var(--primary-color);
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 2px 8px rgba(74, 109, 167, 0.1);
+}
+
+.periodDisplay svg {
+  color: var(--primary-color);
+}
+
+.periodDisplay span {
+  white-space: nowrap;
 }
 
 .headerActions {

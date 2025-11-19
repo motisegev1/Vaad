@@ -227,7 +227,17 @@ const ElectricVehicleList = () => {
   return (
     <div className={styles.container}>
       <div className={styles.header}>
-        <h1>ניהול צריכת חשמל</h1>
+        <div className={styles.headerContent}>
+          <h1>ניהול צריכת חשמל</h1>
+          {(filterMonth || filterYear) && (
+            <div className={styles.periodDisplay}>
+              <Calendar size={16} />
+              <span>
+                {filterMonth ? `${filterMonth}/` : ''}{filterYear}
+              </span>
+            </div>
+          )}
+        </div>
         <div className={styles.headerActions}>
           <button
             className={styles.filterButton}
