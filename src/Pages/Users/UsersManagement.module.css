@@ -395,24 +395,39 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--secondary-color) 0%, var(--secondary-dark) 100%);
-  color: white;
-  border: none;
-  padding: 16px 12px;
+  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  color: var(--primary-color);
+  border: 2px solid #e2e8f0;
+  padding: 16px 14px;
   cursor: pointer;
   transition: var(--transition);
-  border-left: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 0 var(--border-radius-large) var(--border-radius-large) 0;
   position: relative;
   z-index: 101;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.dropdownToggle svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.5;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dropdownToggle:hover {
-  background: linear-gradient(135deg, var(--secondary-dark) 0%, var(--secondary-color) 100%);
+  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+  border-color: var(--primary-color);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(74, 109, 167, 0.2);
+}
+
+.dropdownToggle:hover svg {
+  transform: scale(1.15) rotate(180deg);
+  color: #1d4ed8;
 }
 
 .dropdownToggle:focus {
-  outline: 2px solid rgba(255, 255, 255, 0.5);
+  outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
 
