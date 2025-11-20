@@ -258,6 +258,8 @@
 
 .reportIcon {
   flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
 }
 
 /* ========================================
@@ -279,16 +281,6 @@
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   overflow: visible;
-}
-
-.statCard::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, #3b82f6, #1d4ed8);
 }
 
 .statCard:hover {

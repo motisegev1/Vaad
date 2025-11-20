@@ -6,7 +6,7 @@ import {
 } from 'recharts';
 import {
     ArrowRight, Download, Filter, Calendar, TrendingUp, Users,
-    DollarSign, CheckSquare, ArrowLeft, X, RefreshCw
+    DollarSign, CheckSquare, ArrowLeft, X, RefreshCw, ChartColumn, TrendingDown
 } from 'lucide-react';
 
 // Import fetch functions
@@ -408,7 +408,7 @@ const Reports = ({ onNavigateBack }) => {
         <div className={styles.reportSection}>
             <div className={styles.reportHeader}>
                 <div className={styles.reportTitle}>
-                    <DollarSign size={24} className={styles.reportIcon} style={{ color: colors.revenue }} />
+                    <TrendingDown size={24} className={styles.reportIcon} style={{ color: colors.revenue }} />
                     <h2>דוח הכנסות {selectedYear}</h2>
                 </div>
                 <div className={styles.summaryStats}>
@@ -720,7 +720,7 @@ const Reports = ({ onNavigateBack }) => {
         <div className={styles.reportSection}>
             <div className={styles.reportHeader}>
                 <div className={styles.reportTitle}>
-                    <DollarSign size={24} className={styles.reportIcon} style={{ color: colors.netProfit }} />
+                    <ChartColumn size={20} className={styles.reportIcon} style={{ color: colors.netProfit }} />
                     <h2>יתרה {selectedYear}</h2>
                 </div>
                 <div className={styles.summaryStats}>
@@ -911,7 +911,7 @@ const Reports = ({ onNavigateBack }) => {
                             className={`${styles.tabButton} ${activeReport === 'revenue' ? styles.active : ''}`}
                             onClick={() => setActiveReport('revenue')}
                         >
-                            <DollarSign size={18} />
+                            <TrendingDown size={20} />
                             הכנסות
                         </button>
                         <button
@@ -925,7 +925,7 @@ const Reports = ({ onNavigateBack }) => {
                             className={`${styles.tabButton} ${activeReport === 'netProfit' ? styles.active : ''}`}
                             onClick={() => setActiveReport('netProfit')}
                         >
-                            <DollarSign size={18} />
+                            <ChartColumn size={20} />
                             יתרה
                         </button>
                         <button
