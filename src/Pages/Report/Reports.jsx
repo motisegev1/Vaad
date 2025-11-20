@@ -476,9 +476,46 @@ const Reports = ({ onNavigateBack }) => {
     );
 
 
+    // Process fixed expenses by supplier
+    const processFixedExpensesBySupplier = () => {
+        const supplierData = {};
+
+        // Process only fixed expenses (ExpenseType = "קבועה")
+        expensesData.forEach(expense => {
+            const expenseDate = new Date(expense.Date || expense.date);
+            const expenseType = expense.ExpenseType || expense.expenseType;
+
+            if (expenseDate.getFullYear() === selectedYear && expenseType === 'קבועה') {
+                // Get supplier name from PaidTo or Vendor field
+                const supplier = expense.PaidTo || expense.paidTo || expense.Vendor || expense.vendor || 'לא צוין';
+
+                if (!supplierData[supplier]) {
+                    supplierData[supplier] = {
+                        name: supplier,
+                        total: 0,
+                        count: 0,
+                        monthlyAverage: 0
+                    };
+                }
+
+                supplierData[supplier].total += expense.Amount || expense.amount || 0;
+                supplierData[supplier].count += 1;
+            }
+        });
+
+        // Calculate monthly average for each supplier
+        Object.values(supplierData).forEach(supplier => {
+            supplier.monthlyAverage = supplier.count > 0 ? supplier.total / supplier.count : 0;
+        });
+
+        // Convert to array and sort by total (descending)
+        return Object.values(supplierData).sort((a, b) => b.total - a.total);
+    };
+
     const renderExpensesReport = () => {
         const fixedExpensesData = processFixedExpensesData();
         const variableExpensesData = processVariableExpensesData();
+        const fixedExpensesBySupplier = processFixedExpensesBySupplier();
 
         // Calculate stats for fixed and variable expenses
         const fixedExpensesStats = getSummaryStats(fixedExpensesData, 'fixedExpenses');
@@ -601,6 +638,78 @@ const Reports = ({ onNavigateBack }) => {
                                 <Bar dataKey="variableExpenses" fill="#f59e0b" name="הוצאות משתנות" />
                             </BarChart>
                         </ResponsiveContainer>
+                    </div>
+
+                    {/* New Section: Fixed Expenses by Supplier */}
+                    <div className={styles.chartWrapper} style={{ gridColumn: '1 / -1' }}>
+                        <h3>הוצאות קבועות חודשיות לפי ספק</h3>
+                        {fixedExpensesBySupplier.length > 0 ? (
+                            <div className={styles.supplierExpensesContainer}>
+                                <div className={styles.supplierExpensesTable}>
+                                    <div className={styles.supplierExpensesHeader}>
+                                        <div className={styles.supplierNameColumn}>ספק</div>
+                                        <div className={styles.supplierAmountColumn}>סה"כ שנתי</div>
+                                        <div className={styles.supplierAmountColumn}>ממוצע חודשי</div>
+                                        <div className={styles.supplierCountColumn}>מספר תשלומים</div>
+                                    </div>
+                                    {fixedExpensesBySupplier.map((supplier, index) => (
+                                        <div key={index} className={styles.supplierExpensesRow}>
+                                            <div className={styles.supplierNameColumn}>{supplier.name}</div>
+                                            <div className={styles.supplierAmountColumn}>
+                                                ₪{supplier.total.toLocaleString()}
+                                            </div>
+                                            <div className={styles.supplierAmountColumn}>
+                                                ₪{Math.round(supplier.monthlyAverage).toLocaleString()}
+                                            </div>
+                                            <div className={styles.supplierCountColumn}>{supplier.count}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className={styles.supplierExpensesChart}>
+                                    <h4>ספקים מובילים</h4>
+                                    <div style={{ direction: 'ltr' }}>
+                                        <ResponsiveContainer width="100%" height={400}>
+                                            <BarChart
+                                                data={fixedExpensesBySupplier.slice(0, 10)}
+                                                layout="vertical"
+                                                margin={{ top: 10, right: 20, left: 160, bottom: 10 }}
+                                            >
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                                                <XAxis
+                                                    type="number"
+                                                    tickFormatter={(value) => `₪${value.toLocaleString()}`}
+                                                />
+                                                <YAxis
+                                                    dataKey="name"
+                                                    type="category"
+                                                    width={150}
+                                                    style={{ fontSize: '13px', fontWeight: '500' }}
+                                                />
+                                                <Tooltip
+                                                    formatter={(value) => [`₪${value.toLocaleString()}`, 'סכום שנתי']}
+                                                    labelStyle={{ direction: 'rtl', fontWeight: 600 }}
+                                                    contentStyle={{
+                                                        background: 'rgba(255, 255, 255, 0.98)',
+                                                        border: '2px solid #10b981',
+                                                        borderRadius: '8px',
+                                                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)'
+                                                    }}
+                                                />
+                                                <Bar
+                                                    dataKey="total"
+                                                    fill="#10b981"
+                                                    radius={[0, 8, 8, 0]}
+                                                />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className={styles.noDataMessage}>
+                                <p>לא נמצאו הוצאות קבועות עבור שנה זו</p>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
