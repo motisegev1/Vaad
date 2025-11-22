@@ -300,6 +300,7 @@ export default function PaymentPage() {
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedApartmentFilter, setSelectedApartmentFilter] = useState(""); // For apartment number filtering
+  const [showOneTimePaymentsOnly, setShowOneTimePaymentsOnly] = useState(false); // Filter for one-time payments
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [paymentsError, setPaymentsError] = useState("");
@@ -363,6 +364,7 @@ export default function PaymentPage() {
   // Month selection
   const [selectedMonths, setSelectedMonths] = useState([]);
   const [paymentYear, setPaymentYear] = useState(new Date().getFullYear().toString());
+  const [paymentType, setPaymentType] = useState("regular"); // "regular" or "one_time"
 
   // Users dropdown
   const [users, setUsers] = useState([]);
@@ -863,8 +865,9 @@ export default function PaymentPage() {
       const userData = JSON.parse(localStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
-
-      const newMonthsToPayFor = getNewlySelectedMonths();
+      // For one-time payments, use selectedMonths directly
+      // For regular payments, use getNewlySelectedMonths() to filter out already paid months
+      const newMonthsToPayFor = paymentType === "one_time" ? selectedMonths : getNewlySelectedMonths();
 
       if (newMonthsToPayFor.length === 0) {
         alert('אנא בחר לפחות חודש אחד חדש לתשלום');
@@ -890,7 +893,7 @@ export default function PaymentPage() {
           Date: new Date(`${paymentYear}-${month.padStart(2, '0')}-01`).toISOString(),
           Amount: monthlyAmount,
           PaymentMethod: getPaymentMethodName(paymentMethod),
-          PaymentType: "ועד בית",
+          PaymentType: paymentType === "one_time" ? "חד פעמי" : "ועד בית",
           AdditionalDetails: additionalPaymentDetails,
           CheckNumber: paymentMethod === "check" ? checkNumber : null,
           TenantEmail: email,
@@ -1335,6 +1338,16 @@ export default function PaymentPage() {
       setSelectedMonths(selectedMonths.filter(month => alreadyPaidMonths.includes(month)));
     } else {
       setSelectedMonths([...alreadyPaidMonths, ...unpaidMonths]);
+    }
+  };
+
+  const handlePaymentTypeChange = (type) => {
+    setPaymentType(type);
+
+    // If "one_time" (תשלום חד פעמי) is selected, uncheck all months and only select current month
+    if (type === "one_time") {
+      const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
+      setSelectedMonths([currentMonth]);
     }
   };
 
@@ -1901,7 +1914,12 @@ export default function PaymentPage() {
     setCheckNumber(latestPayment.checkNumber || latestPayment.CheckNumber || "");
 
     const paymentTypeText = latestPayment.paymentType || latestPayment.PaymentType;
-    // Payment type is fixed to ועד בית
+    // Set payment type based on the payment's PaymentType field
+    if (paymentTypeText === "חד פעמי") {
+      setPaymentType("one_time");
+    } else {
+      setPaymentType("regular");
+    }
 
     // Updated payment method mapping
     const method = latestPayment.paymentMethod || latestPayment.PaymentMethod;
@@ -2055,25 +2073,56 @@ export default function PaymentPage() {
   };
 
   // Filter grouped payments based on search term and apartment filter
-  const filteredGroupedPayments = groupedPayments.filter(group => {
-    // Search term filter
-    const matchesSearch = !searchTerm || (() => {
-      const searchLower = searchTerm.toLowerCase();
-      return (
-        group.tenantName?.toLowerCase().includes(searchLower) ||
-        group.apartmentNumber?.toString().includes(searchTerm) ||
-        group.totalAmount?.toString().includes(searchTerm) ||
-        group.paymentMethods.some(method => method.toLowerCase().includes(searchLower)) ||
-        group.year?.toString().includes(searchTerm)
-      );
-    })();
+  const filteredGroupedPayments = groupedPayments
+    .map(group => {
+      // If one-time filter is active, filter the paymentDetails to only show one-time payments
+      if (showOneTimePaymentsOnly) {
+        const oneTimePayments = group.paymentDetails?.filter(payment =>
+          payment.PaymentType === "חד פעמי" || payment.paymentType === "חד פעמי"
+        ) || [];
 
-    // Apartment filter
-    const matchesApartment = !selectedApartmentFilter ||
-      group.apartmentNumber?.toString() === selectedApartmentFilter;
+        // If no one-time payments in this group, return null to filter it out later
+        if (oneTimePayments.length === 0) {
+          return null;
+        }
 
-    return matchesSearch && matchesApartment;
-  });
+        // Recalculate group totals based only on one-time payments
+        const totalAmount = oneTimePayments.reduce((sum, p) => sum + (p.amount || p.Amount || 0), 0);
+        const months = new Set(oneTimePayments.map(p => new Date(p.date || p.Date).getMonth() + 1));
+        const paymentMethods = new Set(oneTimePayments.map(p => p.paymentMethod || p.PaymentMethod));
+
+        return {
+          ...group,
+          paymentDetails: oneTimePayments,
+          totalAmount,
+          months: Array.from(months).sort((a, b) => a - b),
+          paymentMethods: Array.from(paymentMethods)
+        };
+      }
+
+      return group;
+    })
+    .filter(group => {
+      if (!group) return false;
+
+      // Search term filter
+      const matchesSearch = !searchTerm || (() => {
+        const searchLower = searchTerm.toLowerCase();
+        return (
+          group.tenantName?.toLowerCase().includes(searchLower) ||
+          group.apartmentNumber?.toString().includes(searchTerm) ||
+          group.totalAmount?.toString().includes(searchTerm) ||
+          group.paymentMethods.some(method => method.toLowerCase().includes(searchLower)) ||
+          group.year?.toString().includes(searchTerm)
+        );
+      })();
+
+      // Apartment filter
+      const matchesApartment = !selectedApartmentFilter ||
+        group.apartmentNumber?.toString() === selectedApartmentFilter;
+
+      return matchesSearch && matchesApartment;
+    });
 
   // Get unique apartment numbers for filter dropdown
   const getUniqueApartmentNumbers = () => {
@@ -2195,14 +2244,25 @@ export default function PaymentPage() {
     );
     setAlreadyPaidMonths(paidMonths);
 
-    // Initialize selectedMonths with only paid months for the selected tenant
-    // Clear any previously selected months since we might be looking at a different apartment
-    setSelectedMonths(paidMonths);
-    console.log('Payment.jsx - Setting selectedMonths (tenant selection):', {
-      paidMonths,
-      tenantEmail: tenant.email,
-      apartmentNum: tenant.apartmentNumber || apartmentNumber
-    });
+    // Initialize selectedMonths based on payment type
+    // If "one_time" payment is selected, only select current month
+    // Otherwise, initialize with paid months
+    if (paymentType === "one_time") {
+      const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
+      setSelectedMonths([currentMonth]);
+      console.log('Payment.jsx - Setting selectedMonths (tenant selection - one_time):', {
+        currentMonth,
+        tenantEmail: tenant.email,
+        apartmentNum: tenant.apartmentNumber || apartmentNumber
+      });
+    } else {
+      setSelectedMonths(paidMonths);
+      console.log('Payment.jsx - Setting selectedMonths (tenant selection):', {
+        paidMonths,
+        tenantEmail: tenant.email,
+        apartmentNum: tenant.apartmentNumber || apartmentNumber
+      });
+    }
 
     let vaadAmount = null;
 
@@ -2264,28 +2324,48 @@ export default function PaymentPage() {
         apartmentNumber,
         paymentYear
       );
-      
+
       console.log('🔍 useEffect: Calculated paid months result:', paidMonths);
-      
+
       setAlreadyPaidMonths(paidMonths);
 
-      // Initialize selectedMonths with only paid months when apartment/year changes
-      // Clear any previously selected months since we're looking at a different apartment
-      setSelectedMonths(paidMonths);
-      console.log('Payment.jsx - useEffect Setting selectedMonths (cleared and reset):', {
-        paidMonths,
-        tenantEmail,
-        apartmentNumber,
-        paymentYear
-      });
+      // Initialize selectedMonths based on payment type
+      // If "one_time" payment is selected, unselect all and only select current month
+      // Otherwise, initialize with paid months when apartment/year changes
+      if (paymentType === "one_time") {
+        const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
+        setSelectedMonths([currentMonth]);
+        console.log('Payment.jsx - useEffect Setting selectedMonths (one_time):', {
+          currentMonth,
+          clearedAll: true,
+          tenantEmail,
+          apartmentNumber,
+          paymentYear
+        });
+      } else {
+        setSelectedMonths(paidMonths);
+        console.log('Payment.jsx - useEffect Setting selectedMonths (cleared and reset):', {
+          paidMonths,
+          tenantEmail,
+          apartmentNumber,
+          paymentYear
+        });
+      }
     } else {
       // Clear paid months if we don't have apartment or year
       setAlreadyPaidMonths([]);
     }
-  }, [apartmentNumber, paymentYear, selectedTenant, groupedPayments]);
+  }, [apartmentNumber, paymentYear, selectedTenant, groupedPayments, paymentType]);
 
   // Additional useEffect to ensure alreadyPaidMonths are always included in selectedMonths
+  // BUT: If payment type is "one_time", skip this and only keep current month selected
   useEffect(() => {
+    if (paymentType === "one_time") {
+      // For one-time payments, don't auto-include paid months
+      console.log('Payment.jsx - Skipping paid months sync for one_time payment');
+      return;
+    }
+
     if (alreadyPaidMonths.length > 0) {
       setSelectedMonths(prev => {
         // Get currently selected months that are not already paid
@@ -2304,7 +2384,7 @@ export default function PaymentPage() {
       // When there are no paid months, keep the current selection
       console.log('Payment.jsx - No paid months to sync');
     }
-  }, [alreadyPaidMonths]);
+  }, [alreadyPaidMonths, paymentType]);
 
   const filteredUsers = users.filter(user => {
     if (!tenantSearchTerm) return true;
@@ -2600,7 +2680,7 @@ export default function PaymentPage() {
                   <span className={styles.successDetailsLabel}>תקופת תשלום:</span> {getNewlySelectedMonthNames()} {paymentYear}
                 </p>
                 <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>סוג תשלום:</span> ועד בית
+                  <span className={styles.successDetailsLabel}>סוג תשלום:</span> {paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום וועד בית"}
                 </p>
                 <p className={styles.successDetailsItem}>
                   <span className={styles.successDetailsLabel}>סכום לחודש:</span> ₪{parseFloat(amount).toLocaleString()}
@@ -2747,12 +2827,26 @@ export default function PaymentPage() {
                 ))}
               </select>
 
-              {(searchTerm || selectedApartmentFilter) && (
-                <button 
+              {/* One-time payment filter checkbox */}
+              <label className={styles.checkboxFilter}>
+                <input
+                  type="checkbox"
+                  checked={showOneTimePaymentsOnly}
+                  onChange={(e) => {
+                    setShowOneTimePaymentsOnly(e.target.checked);
+                    setCurrentPage(1);
+                  }}
+                />
+                <span>תשלומים חד פעמיים בלבד</span>
+              </label>
+
+              {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly) && (
+                <button
                   className={styles.clearFiltersButton}
                   onClick={() => {
                     setSearchTerm('');
                     setSelectedApartmentFilter('');
+                    setShowOneTimePaymentsOnly(false);
                     setCurrentPage(1);
                   }}
                   title="נקה מסננים"
@@ -3160,6 +3254,19 @@ export default function PaymentPage() {
 
               <div className={styles.formGrid}>
                 <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>סוג תשלום *</label>
+                  <select
+                    value={paymentType}
+                    onChange={(e) => handlePaymentTypeChange(e.target.value)}
+                    className={styles.formInput}
+                    required
+                  >
+                    <option value="regular">תשלום וועד בית</option>
+                    <option value="one_time">תשלום חד פעמי</option>
+                  </select>
+                </div>
+
+                <div className={styles.formGroup}>
                   <label className={styles.formLabel}>שנת תשלום *</label>
                   <select
                     value={paymentYear}
@@ -3521,7 +3628,7 @@ export default function PaymentPage() {
                 onClick={isEditMode ? handleUpdatePayment : handleSubmit}
                 disabled={isProcessing ||
                   !apartmentNumber ||
-                  getNewlySelectedMonths().length === 0 ||
+                  (paymentType === "one_time" ? selectedMonths.length === 0 : getNewlySelectedMonths().length === 0) ||
                   !paymentYear ||
                   !amount ||
                   (!isEditMode && !selectedTenant)}

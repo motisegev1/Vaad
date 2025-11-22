@@ -2763,6 +2763,47 @@
   transform: translateX(-100%);
 }
 
+/* Auto-close countdown bar */
+.autoCloseBar {
+  position: relative;
+  height: 30px;
+  background: #f3f4f6;
+  margin-top: 12px;
+  border-radius: 0 0 12px 12px;
+  overflow: hidden;
+}
+
+.autoCloseProgress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  width: 0%;
+}
+
+.autoCloseText {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  z-index: 1;
+  white-space: nowrap;
+}
+
+/* Animations */
+@keyframes autoCloseAnimation {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
 /* Animations */
 @keyframes fadeIn {
   from {

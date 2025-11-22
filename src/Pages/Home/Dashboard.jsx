@@ -499,8 +499,133 @@ const UnpaidApartmentCard = ({
     </div>
 );
 
+// Custom hook for counting animation
+const useCountAnimation = (end, duration = 1000) => {
+    const [count, setCount] = useState(0);
+    const [hasAnimated, setHasAnimated] = useState(false);
+
+    useEffect(() => {
+        if (end === 0 || hasAnimated) {
+            setCount(end);
+            return;
+        }
+
+        setHasAnimated(true);
+        const startTime = Date.now();
+        const startValue = 0;
+
+        const animate = () => {
+            const now = Date.now();
+            const progress = Math.min((now - startTime) / duration, 1);
+
+            // Easing function for smooth animation
+            const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+            const currentCount = Math.floor(startValue + (end - startValue) * easeOutQuart);
+
+            setCount(currentCount);
+
+            if (progress < 1) {
+                requestAnimationFrame(animate);
+            } else {
+                setCount(end);
+            }
+        };
+
+        requestAnimationFrame(animate);
+    }, [end, duration, hasAnimated]);
+
+    return count;
+};
+
+// Stat Cards Component with counting animation
+const StatCards = ({ usersLength, currentMonthIncome, currentMonthExpenses, currentMonthNetProfit, tasksCount, isDashboardLoading, t }) => {
+    const animatedUsersLength = useCountAnimation(usersLength, 800);
+    const animatedIncome = useCountAnimation(currentMonthIncome, 1000);
+    const animatedExpenses = useCountAnimation(currentMonthExpenses, 1000);
+    const animatedNetProfit = useCountAnimation(currentMonthNetProfit, 1200);
+    const animatedTasksCount = useCountAnimation(tasksCount, 900);
+
+    return (
+        <div className={`${styles.statCards} ${isDashboardLoading ? styles.loading : ''}`}>
+            <div className={`${styles.statCard} ${styles.statIconBlue}`}>
+                <div className={styles.statContent}>
+                    <p className={styles.statLabel}>{t('totalResidents')}</p>
+                    <p className={styles.statValue}>{animatedUsersLength}</p>
+                </div>
+                <div className={styles.statIcon}>
+                    <Users size={28} className={styles.iconBlue} />
+                </div>
+            </div>
+
+            <div className={`${styles.statCard} ${styles.statIconGreen}`}>
+                <div className={styles.statContent}>
+                    <p className={styles.statLabel}>{t('thisMonthIncome')}</p>
+                    <p className={styles.statValue}>₪{animatedIncome.toLocaleString()}</p>
+                </div>
+                <div className={styles.statIcon}>
+                    <span style={{fontSize: '32px', color: '#10b981'}}>₪</span>
+                </div>
+            </div>
+
+            <div className={`${styles.statCard} ${styles.statIconRed}`}>
+                <div className={styles.statContent}>
+                    <p className={styles.statLabel}>{t('thisMonthExpenses')}</p>
+                    <p className={styles.statValue}>₪{animatedExpenses.toLocaleString()}</p>
+                </div>
+                <div className={styles.statIcon}>
+                    <CreditCard size={28} className={styles.iconRed} />
+                </div>
+            </div>
+
+            <div className={`${styles.statCard} ${currentMonthNetProfit >= 0 ? styles.statIconGreen : styles.statIconRed}`}>
+                <div className={styles.statContent}>
+                    <p className={styles.statLabel}>{t('netProfit')}</p>
+                    <p className={styles.statValue}>₪{animatedNetProfit.toLocaleString()}</p>
+                </div>
+                <div className={styles.statIcon}>
+                    <CreditCard size={28} className={currentMonthNetProfit >= 0 ? styles.iconGreen : styles.iconRed} />
+                </div>
+            </div>
+
+            <div className={`${styles.statCard} ${styles.statIconPurple}`}>
+                <div className={styles.statContent}>
+                    <p className={styles.statLabel}>{t('upcomingTasks')}</p>
+                    <p className={styles.statValue}>{animatedTasksCount}</p>
+                </div>
+                <div className={styles.statIcon}>
+                    <CheckSquare size={28} className={styles.iconPurple} />
+                </div>
+            </div>
+        </div>
+    );
+};
+
 // Backup Status Popup Component with Beautiful Animations
 const BackupStatusPopup = ({ isOpen, onClose, status }) => {
+    const [countdown, setCountdown] = React.useState(null);
+
+    React.useEffect(() => {
+        // Start countdown only when status is complete, skipped, or error (not when creating)
+        if (isOpen && !status.isCreating) {
+            const duration = status.error ? 5 : 4; // 5 seconds for errors, 4 for success/skipped
+            setCountdown(duration);
+
+            const interval = setInterval(() => {
+                setCountdown(prev => {
+                    if (prev <= 1) {
+                        clearInterval(interval);
+                        return 0;
+                    }
+                    return prev - 1;
+                });
+            }, 1000);
+
+            return () => clearInterval(interval);
+        } else {
+            setCountdown(null);
+        }
+    }, [isOpen, status.isCreating, status.error]);
+
     if (!isOpen) return null;
 
     const getStatusIcon = () => {
@@ -561,6 +686,21 @@ const BackupStatusPopup = ({ isOpen, onClose, status }) => {
                 {status.isCreating && (
                     <div className={styles.progressBar}>
                         <div className={styles.progressBarFill}></div>
+                    </div>
+                )}
+
+                {/* Auto-close countdown timer */}
+                {!status.isCreating && countdown !== null && countdown > 0 && (
+                    <div className={styles.autoCloseBar}>
+                        <div
+                            className={styles.autoCloseProgress}
+                            style={{
+                                animation: `autoCloseAnimation ${status.error ? 5 : 4}s linear forwards`
+                            }}
+                        ></div>
+                        <div className={styles.autoCloseText}>
+                            סגירה אוטומטית בעוד {countdown} שניות...
+                        </div>
                     </div>
                 )}
             </div>
@@ -1478,57 +1618,15 @@ export default function Dashboard({ userData }) {
             )}
 
             {/* Stat Cards */}
-            <div className={`${styles.statCards} ${isDashboardLoading ? styles.loading : ''}`}>
-                <div className={`${styles.statCard} ${styles.statIconBlue}`}>
-                    <div className={styles.statContent}>
-                        <p className={styles.statLabel}>{t('totalResidents')}</p>
-                        <p className={styles.statValue}>{usersLength}</p>
-                    </div>
-                    <div className={styles.statIcon}>
-                        <Users size={28} className={styles.iconBlue} />
-                    </div>
-                </div>
-
-                <div className={`${styles.statCard} ${styles.statIconGreen}`}>
-                    <div className={styles.statContent}>
-                        <p className={styles.statLabel}>{t('thisMonthIncome')}</p>
-                        <p className={styles.statValue}>₪{currentMonthIncome.toLocaleString()}</p>
-                    </div>
-                    <div className={styles.statIcon}>
-                        <span style={{fontSize: '32px', color: '#10b981'}}>₪</span>
-                    </div>
-                </div>
-
-                <div className={`${styles.statCard} ${styles.statIconRed}`}>
-                    <div className={styles.statContent}>
-                        <p className={styles.statLabel}>{t('thisMonthExpenses')}</p>
-                        <p className={styles.statValue}>₪{currentMonthExpenses.toLocaleString()}</p>
-                    </div>
-                    <div className={styles.statIcon}>
-                        <CreditCard size={28} className={styles.iconRed} />
-                    </div>
-                </div>
-
-                <div className={`${styles.statCard} ${currentMonthNetProfit >= 0 ? styles.statIconGreen : styles.statIconRed}`}>
-                    <div className={styles.statContent}>
-                        <p className={styles.statLabel}>{t('netProfit')}</p>
-                        <p className={styles.statValue}>₪{currentMonthNetProfit.toLocaleString()}</p>
-                    </div>
-                    <div className={styles.statIcon}>
-                        <BarChart3 size={28} className={currentMonthNetProfit >= 0 ? styles.iconGreen : styles.iconRed} />
-                    </div>
-                </div>
-
-                <div className={`${styles.statCard} ${styles.statIconPurple}`}>
-                    <div className={styles.statContent}>
-                        <p className={styles.statLabel}>{t('upcomingTasks')}</p>
-                        <p className={styles.statValue}>{tasksData?.tasks?.length || 0}</p>
-                    </div>
-                    <div className={styles.statIcon}>
-                        <CheckSquare size={28} className={styles.iconPurple} />
-                    </div>
-                </div>
-            </div>
+            <StatCards
+                usersLength={usersLength}
+                currentMonthIncome={currentMonthIncome}
+                currentMonthExpenses={currentMonthExpenses}
+                currentMonthNetProfit={currentMonthNetProfit}
+                tasksCount={tasksData?.tasks?.length || 0}
+                isDashboardLoading={isDashboardLoading}
+                t={t}
+            />
 
             {/* Desktop Tables */}
             <div className={styles.tablesGrid}>

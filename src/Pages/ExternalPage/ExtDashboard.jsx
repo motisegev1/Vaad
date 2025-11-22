@@ -1322,75 +1322,6 @@ export default function BuildingCommitteeDashboard() {
     fetchUnpaidUsersData();
   }, [buildingId]);
 
-  // Fetch next meeting data - dependent on buildingId state
-  useEffect(() => {
-    const fetchNextMeeting = async () => {
-      if (!buildingId) return;
-
-      try {
-        setLoadingNextMeeting(true);
-        setNextMeetingError(null);
-
-        const events = await listEvents(buildingId);
-
-        if (events && events.length > 0) {
-          const currentDate = new Date();
-
-          const futureMeetingEvents = events.filter(event => {
-            const eventDate = new Date(event.date);
-            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
-
-            const isCommitteeMeeting = event.value === "ישיבת וועד";
-            const isFutureOrToday = eventDateOnly >= currentDateOnly;
-
-            return isCommitteeMeeting && isFutureOrToday;
-          });
-
-          if (futureMeetingEvents.length > 0) {
-            const sortedMeetings = futureMeetingEvents.sort((a, b) => new Date(a.date) - new Date(b.date));
-            const nextCommitteeMeeting = sortedMeetings[0];
-
-            let agenda = [];
-
-            if (nextCommitteeMeeting.topicsDiscussed) {
-              if (typeof nextCommitteeMeeting.topicsDiscussed === 'string') {
-                try {
-                  agenda = JSON.parse(nextCommitteeMeeting.topicsDiscussed);
-                } catch (e) {
-                  agenda = nextCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
-                }
-              } else if (Array.isArray(nextCommitteeMeeting.topicsDiscussed)) {
-                agenda = nextCommitteeMeeting.topicsDiscussed;
-              }
-            }
-
-            setNextMeeting({
-              date: safeDateFormat(nextCommitteeMeeting.date),
-              time: nextCommitteeMeeting.time,
-              name: nextCommitteeMeeting.name,
-              agenda: agenda,
-              status: nextCommitteeMeeting.status,
-              location: nextCommitteeMeeting.location
-            });
-          } else {
-            setNextMeeting(null);
-          }
-        } else {
-          setNextMeeting(null);
-        }
-      } catch (error) {
-        setNextMeetingError(`שגיאה בטעינת נתוני הישיבה הבאה: ${error.message}`);
-      } finally {
-        setLoadingNextMeeting(false);
-      }
-    };
-
-    fetchNextMeeting();
-  }, [buildingId]);
-
-
-
   // Get priority badge style
   const getPriorityStyle = (priority) => {
     switch (priority) {
@@ -1613,12 +1544,12 @@ export default function BuildingCommitteeDashboard() {
       border: "1px solid #fca5a5"
     },
     meetingDateText: {
-      fontSize: "1.4rem",
+      fontSize: "1.7rem",
       fontWeight: "800",
       margin: 0
     },
     meetingTime: {
-      fontSize: "1.2rem",
+      fontSize: "1.7rem",
       fontWeight: "600",
       margin: "0.25rem 0 0 0"
     },
