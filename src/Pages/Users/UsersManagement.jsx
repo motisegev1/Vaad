@@ -30,15 +30,21 @@ import {
   Eye,
   EyeOff,
   Columns,
-  RotateCcw
+  RotateCcw,
+  Database,
+  Plus,
+  Check,
+  BarChart3
 } from 'lucide-react';
 import {
   getListUsers,
+  getUsersWithCustomColumns,
   getUserDeletionOptions,
   executeUserDeletionAction,
   removeUserFromApartment,
   removeManagerRole
 } from '../../Fetch/fetchUser';
+import { getRelatedTablesSchema } from '../../Fetch/fetchTableSchema';
 import UserForm from './UserForm';
 import ExcelUpload from './ExcelUpload';
 
@@ -671,8 +677,153 @@ const UserCard = ({ user, buildingId, onEdit, onDelete, getRoleDisplay, getRoleC
   );
 };
 
+// Related Tables Modal Component
+const RelatedTablesModal = ({ isOpen, onClose, onAddColumn, customColumns = [] }) => {
+  const [relatedTables, setRelatedTables] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const [expandedTable, setExpandedTable] = React.useState(null);
+  const [error, setError] = React.useState(null);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      loadRelatedTables();
+      setExpandedTable(null); // Reset expanded state when modal opens
+    }
+  }, [isOpen]);
+
+  const loadRelatedTables = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await getRelatedTablesSchema('Users');
+      setRelatedTables(response.tables || []);
+    } catch (err) {
+      console.error('Error loading related tables:', err);
+      if (err.message.includes('401')) {
+        setError('שגיאת הרשאה. אנא וודא שה-Backend API פועל ושאתה מחובר למערכת.');
+      } else if (err.message.includes('Failed to fetch')) {
+        setError('לא ניתן להתחבר ל-API. אנא וודא שה-Backend פועל על https://localhost:7204');
+      } else {
+        setError('שגיאה בטעינת הטבלאות. אנא נסה שנית.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAddColumn = (tableName, column) => {
+    onAddColumn(tableName, column);
+    // Don't close the modal - let user close it manually with the סגור button
+  };
+
+  const toggleTable = (index) => {
+    setExpandedTable(expandedTable === index ? null : index);
+  };
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <div className={styles.modalOverlay} onClick={onClose}>
+      <div className={`${styles.modalContent} ${styles.relatedTablesModal}`} onClick={e => e.stopPropagation()}>
+        <div className={styles.modalHeader}>
+          <h3>
+            <Database size={20} />
+            הוסף עמודות מטבלאות קשורות
+          </h3>
+          <p>בחר עמודות מטבלאות שקשורות למשתמשים</p>
+          <button
+            onClick={onClose}
+            className={styles.userModalCloseButton}
+            aria-label="סגור"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className={styles.relatedTablesContent}>
+          {loading ? (
+            <div className={styles.loadingState}>
+              <Loader size={32} className={styles.spinner} />
+              <p>טוען טבלאות...</p>
+            </div>
+          ) : error ? (
+            <div className={styles.errorState}>
+              <AlertTriangle size={32} />
+              <p>{error}</p>
+              <button onClick={loadRelatedTables} className={styles.retryButton}>
+                נסה שנית
+              </button>
+            </div>
+          ) : relatedTables.length === 0 ? (
+            <div className={styles.emptyState}>
+              <Database size={32} />
+              <p>לא נמצאו טבלאות קשורות</p>
+            </div>
+          ) : (
+            <div className={styles.tablesGrid}>
+              {relatedTables.map((table, index) => {
+                const isExpanded = expandedTable === index;
+                return (
+                  <div key={index} className={styles.tableCard}>
+                    <div
+                      className={styles.tableCardHeader}
+                      onClick={() => toggleTable(index)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <Database size={18} />
+                      <h4>{table.displayName}</h4>
+                      <span className={styles.tableBadge}>{table.relationshipType}</span>
+                      {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                    </div>
+                    {isExpanded && (
+                      <div className={styles.columnsList}>
+                        {(table.columns || []).map((column, colIndex) => {
+                          const columnKey = `${table.tableName.toLowerCase()}_${column.name.toLowerCase()}`;
+                          const isAdded = customColumns.some(col => col.key === columnKey);
+
+                          return (
+                            <div key={colIndex} className={styles.columnItem}>
+                              <div className={styles.columnInfo}>
+                                <span className={styles.columnName}>{column.displayName}</span>
+                                <span className={styles.columnType}>{column.type}</span>
+                              </div>
+                              <button
+                                onClick={() => handleAddColumn(table.tableName, column)}
+                                className={styles.addColumnButton}
+                                title={isAdded ? 'העמודה כבר נוספה' : `הוסף ${column.displayName}`}
+                                disabled={isAdded}
+                                style={{ opacity: isAdded ? 0.5 : 1, cursor: isAdded ? 'not-allowed' : 'pointer' }}
+                              >
+                                <Plus size={16} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className={styles.modalActions}>
+          <button
+            onClick={onClose}
+            className={styles.confirmButton}
+          >
+            סגור
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
 // Column Settings Modal Component
-const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns, isDragEnabled, toggleDragEnabled }) => {
+const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns, isDragEnabled, toggleDragEnabled, onOpenRelatedTables, customColumns, onRemoveCustomColumn }) => {
   if (!isOpen) return null;
 
   const columnOptions = [
@@ -715,13 +866,51 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
             />
             <div className={styles.dragToggleContent}>
               <ArrowUpDown size={16} />
-              <span>שינוי עמודות</span>
+              <span>{isDragEnabled ? 'מבוטל' : 'שינוי עמודות'}</span>
               <span className={styles.dragToggleHint}>
                 {isDragEnabled ? 'מאופשר - גרור עמודות לשינוי סדר' : 'מבוטל'}
               </span>
             </div>
           </label>
         </div>
+
+        {/* Add Related Tables Button */}
+        <div className={styles.addRelatedTablesSection}>
+          <button
+            onClick={onOpenRelatedTables}
+            className={styles.addRelatedTablesButton}
+            title="הוסף עמודות מטבלאות קשורות"
+          >
+            <Database size={18} />
+            <span>הוסף עמודות מטבלאות קשורות</span>
+            <Plus size={16} />
+          </button>
+        </div>
+
+        {/* Custom Columns Section */}
+        {customColumns && customColumns.length > 0 && (
+          <div className={styles.customColumnsSection}>
+            <h4 className={styles.sectionTitle}>
+              <Database size={16} />
+              עמודות מותאמות אישית
+            </h4>
+            <div className={styles.customColumnsList}>
+              {customColumns.map(col => (
+                <div key={col.key} className={styles.customColumnItem}>
+                  <span className={styles.customColumnLabel}>{col.label}</span>
+                  <span className={styles.customColumnSource}>מ{col.tableName}</span>
+                  <button
+                    onClick={() => onRemoveCustomColumn(col.key)}
+                    className={styles.removeCustomColumnButton}
+                    title="הסר עמודה מותאמת אישית"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className={styles.columnOptionsContainer}>
           {columnOptions.map(({ key, label, icon: Icon }) => (
@@ -770,8 +959,72 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
   );
 };
 
+// Summary Modal Component
+const SummaryModal = ({ isOpen, columnLabel, data, onClose }) => {
+  if (!isOpen) return null;
+
+  const totalOccurrences = data.reduce((sum, item) => sum + item.count, 0);
+
+  return createPortal(
+    <div className={styles.modalOverlay} onClick={onClose}>
+      <div className={styles.summaryModalContent} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.modalHeader}>
+          <BarChart3 size={24} />
+          <h3>סיכום למופעים - {columnLabel}</h3>
+          <button onClick={onClose} className={styles.closeButton}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className={styles.summaryStats}>
+          <div className={styles.summaryStat}>
+            <span className={styles.summaryStatLabel}>סה"כ רשומות:</span>
+            <span className={styles.summaryStatValue}>{totalOccurrences}</span>
+          </div>
+          <div className={styles.summaryStat}>
+            <span className={styles.summaryStatLabel}>ערכים ייחודיים:</span>
+            <span className={styles.summaryStatValue}>{data.length}</span>
+          </div>
+        </div>
+
+        <div className={styles.summaryTableContainer}>
+          <table className={styles.summaryTable}>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ערך</th>
+                <th>מופעים</th>
+                <th>אחוז</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((item, index) => (
+                <tr key={index}>
+                  <td>{index + 1}</td>
+                  <td className={styles.summaryValue}>{item.value}</td>
+                  <td className={styles.summaryCount}>{item.count}</td>
+                  <td className={styles.summaryPercentage}>
+                    {((item.count / totalOccurrences) * 100).toFixed(1)}%
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className={styles.modalActions}>
+          <button onClick={onClose} className={styles.confirmButton}>
+            סגור
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
 // Sort Menu Component
-const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, onSort, onAddSecondarySort, onClearSort, sortLevels, columnSum, isNumericColumn }) => {
+const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, onSort, onAddSecondarySort, onClearSort, sortLevels, columnSum, isNumericColumn, onShowSummary }) => {
   if (!isOpen) return null;
 
   // Find if this column is in the sort levels and at what position
@@ -861,6 +1114,18 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, 
             </>
           )}
 
+          <div className={styles.sortMenuDivider}></div>
+          <button
+            onClick={() => {
+              onShowSummary();
+              onClose();
+            }}
+            className={styles.sortMenuOption}
+          >
+            <BarChart3 size={16} />
+            סיכום למופעים
+          </button>
+
           {isNumericColumn && columnSum !== null && (
             <>
               <div className={styles.sortMenuDivider}></div>
@@ -932,6 +1197,14 @@ const Users = () => {
 
   const [draggedColumn, setDraggedColumn] = useState(null);
   const [showColumnSettings, setShowColumnSettings] = useState(false);
+  const [showRelatedTablesModal, setShowRelatedTablesModal] = useState(false);
+
+  // Custom columns from related tables
+  const [customColumns, setCustomColumns] = useState(() => {
+    const saved = localStorage.getItem('usersTable_customColumns');
+    return saved ? JSON.parse(saved) : [];
+    // Format: [{ key: 'building_address', label: 'כתובת בניין', tableName: 'Building', columnName: 'Address', type: 'string' }]
+  });
 
   // Drag and drop enabled state
   const [isDragEnabled, setIsDragEnabled] = useState(() => {
@@ -950,6 +1223,14 @@ const Users = () => {
     isOpen: false,
     columnKey: null,
     position: { x: 0, y: 0 }
+  });
+
+  // Summary modal state
+  const [summaryModal, setSummaryModal] = useState({
+    isOpen: false,
+    columnKey: null,
+    columnLabel: null,
+    data: []
   });
 
   // Smart deletion modal state
@@ -1013,6 +1294,19 @@ const Users = () => {
   };
 
   const resetColumns = () => {
+    const confirmMessage = `האם אתה בטוח שברצונך לאפס את ההגדרות?
+
+הפעולה תבצע את השינויים הבאים:
+• החזרת כל העמודות למצב ברירת המחדל
+• איפוס סדר העמודות
+• מחיקת כל העמודות המותאמות אישית שהוספת מטבלאות קשורות
+
+לא ניתן לבטל פעולה זו.`;
+
+    if (!window.confirm(confirmMessage)) {
+      return;
+    }
+
     const defaultColumns = {
       name: true,
       phone: true,
@@ -1030,6 +1324,10 @@ const Users = () => {
     const defaultOrder = ['name', 'phone', 'floor', 'apartment', 'relationshipType', 'monthlyAmount', 'permissions', 'actions'];
     setColumnOrder(defaultOrder);
     localStorage.setItem('usersTable_columnOrder', JSON.stringify(defaultOrder));
+
+    // Clear custom columns
+    setCustomColumns([]);
+    localStorage.removeItem('usersTable_customColumns');
   };
 
   // Drag and drop handlers for column reordering
@@ -1068,6 +1366,71 @@ const Users = () => {
 
   const handleDrop = (e) => {
     e.preventDefault();
+  };
+
+  // Related tables handlers
+  const handleAddColumnFromRelatedTable = (tableName, column) => {
+    // Create a unique key for the custom column
+    const columnKey = `${tableName.toLowerCase()}_${column.name.toLowerCase()}`;
+
+    // Check if column already exists
+    if (customColumns.some(col => col.key === columnKey)) {
+      return;
+    }
+
+    // Create the new custom column
+    const newColumn = {
+      key: columnKey,
+      label: column.displayName,
+      tableName: tableName,
+      columnName: column.name,
+      type: column.type,
+      sortable: true,
+      sortKey: columnKey
+    };
+
+    // Add to custom columns
+    const updatedCustomColumns = [...customColumns, newColumn];
+    setCustomColumns(updatedCustomColumns);
+    localStorage.setItem('usersTable_customColumns', JSON.stringify(updatedCustomColumns));
+
+    // Add to visible columns
+    const updatedVisibleColumns = { ...visibleColumns, [columnKey]: true };
+    setVisibleColumns(updatedVisibleColumns);
+    localStorage.setItem('usersTable_visibleColumns', JSON.stringify(updatedVisibleColumns));
+
+    // Add to column order (before 'actions' column)
+    const actionsIndex = columnOrder.indexOf('actions');
+    const newColumnOrder = [...columnOrder];
+    newColumnOrder.splice(actionsIndex, 0, columnKey);
+    setColumnOrder(newColumnOrder);
+    localStorage.setItem('usersTable_columnOrder', JSON.stringify(newColumnOrder));
+
+    // Refresh the data to include the new column
+    loadUsers();
+  };
+
+  const handleOpenRelatedTables = () => {
+    setShowColumnSettings(false);
+    setShowRelatedTablesModal(true);
+  };
+
+  const handleRemoveCustomColumn = (columnKey) => {
+    // Remove from customColumns
+    const updated = customColumns.filter(col => col.key !== columnKey);
+    setCustomColumns(updated);
+    localStorage.setItem('usersTable_customColumns', JSON.stringify(updated));
+
+    // Remove from columnOrder
+    const newOrder = columnOrder.filter(key => key !== columnKey);
+    setColumnOrder(newOrder);
+    localStorage.setItem('usersTable_columnOrder', JSON.stringify(newOrder));
+
+    // Remove from visibleColumns
+    const newVisible = { ...visibleColumns };
+    delete newVisible[columnKey];
+    setVisibleColumns(newVisible);
+    localStorage.setItem('usersTable_visibleColumns', JSON.stringify(newVisible));
   };
 
   // Sort menu handlers
@@ -1128,6 +1491,94 @@ const Users = () => {
     return sum;
   };
 
+  const calculateColumnSummary = (columnKey) => {
+    if (!columnKey || !columnDefinitions[columnKey]) return [];
+
+    const column = columnDefinitions[columnKey];
+    const sortKey = column.sortKey;
+
+    // Count occurrences of each unique value
+    const occurrences = {};
+
+    filteredResidents.forEach(resident => {
+      let value = null;
+
+      // Extract value based on the column
+      if (customColumns.some(col => col.key === columnKey)) {
+        // Custom column
+        value = resident[columnKey];
+      } else {
+        // Standard column
+        switch (sortKey) {
+          case 'name':
+            value = resident.Name;
+            break;
+          case 'apartment':
+            value = resident.ApartmentNumber;
+            break;
+          case 'floor':
+            value = resident.FloorNumber;
+            break;
+          case 'phone':
+            value = resident.PhoneNumber;
+            break;
+          case 'email':
+            value = resident.Email;
+            break;
+          case 'relationshipType':
+            value = resident.RelationshipType;
+            break;
+          case 'role':
+            value = resident.IsTenant === 'כן' || resident.IsTenant === true ? 'דייר' :
+                    resident.IsVaad === 'כן' || resident.IsVaad === true ? 'ועד' :
+                    resident.IsManager === 'כן' || resident.IsManager === true ? 'מנהל' : 'אחר';
+            break;
+          case 'monthlyAmount':
+            value = resident.VaadMonthly;
+            break;
+          default:
+            value = resident[sortKey];
+        }
+      }
+
+      // Convert to string for grouping and normalize
+      let valueStr;
+      if (value === null || value === undefined || value === '') {
+        valueStr = 'לא זמין';
+      } else {
+        // Convert to string and trim whitespace
+        valueStr = String(value).trim();
+        // If empty after trim, mark as not available
+        if (valueStr === '') {
+          valueStr = 'לא זמין';
+        }
+      }
+
+      if (occurrences[valueStr]) {
+        occurrences[valueStr]++;
+      } else {
+        occurrences[valueStr] = 1;
+      }
+    });
+
+    // Convert to array and sort by count (descending)
+    return Object.entries(occurrences)
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count);
+  };
+
+  const handleShowSummary = () => {
+    if (sortMenuState.columnKey) {
+      const summaryData = calculateColumnSummary(sortMenuState.columnKey);
+      setSummaryModal({
+        isOpen: true,
+        columnKey: sortMenuState.columnKey,
+        columnLabel: columnDefinitions[sortMenuState.columnKey]?.label || '',
+        data: summaryData
+      });
+    }
+  };
+
   const handleSortSelection = (direction, addAsSecondary = false) => {
     if (sortMenuState.columnKey) {
       const column = columnDefinitions[sortMenuState.columnKey];
@@ -1164,16 +1615,33 @@ const Users = () => {
   };
 
   // Column definitions with labels and sortability
-  const columnDefinitions = {
-    name: { label: 'שם', sortable: true, sortKey: 'name' },
-    phone: { label: 'טלפון', sortable: true, sortKey: 'phone' },
-    floor: { label: 'קומה', sortable: true, sortKey: 'floor' },
-    apartment: { label: 'דירה', sortable: true, sortKey: 'apartment' },
-    relationshipType: { label: 'סוג קשר', sortable: true, sortKey: 'relationshipType' },
-    monthlyAmount: { label: 'סכום חודשי', sortable: true, sortKey: 'monthlyAmount' },
-    permissions: { label: 'הרשאות משתמש', sortable: false },
-    actions: { label: 'פעולות', sortable: false }
-  };
+  // Merge base columns with custom columns
+  const columnDefinitions = React.useMemo(() => {
+    const baseColumns = {
+      name: { label: 'שם', sortable: true, sortKey: 'name' },
+      phone: { label: 'טלפון', sortable: true, sortKey: 'phone' },
+      floor: { label: 'קומה', sortable: true, sortKey: 'floor' },
+      apartment: { label: 'דירה', sortable: true, sortKey: 'apartment' },
+      relationshipType: { label: 'סוג קשר', sortable: true, sortKey: 'relationshipType' },
+      monthlyAmount: { label: 'סכום חודשי', sortable: true, sortKey: 'monthlyAmount' },
+      permissions: { label: 'הרשאות משתמש', sortable: false },
+      actions: { label: 'פעולות', sortable: false }
+    };
+
+    // Add custom columns from related tables
+    customColumns.forEach(col => {
+      baseColumns[col.key] = {
+        label: col.label,
+        sortable: col.sortable,
+        sortKey: col.sortKey,
+        isCustom: true,
+        tableName: col.tableName,
+        columnName: col.columnName
+      };
+    });
+
+    return baseColumns;
+  }, [customColumns]);
 
   // Helper function to get sort value for a single column
   const getSortValue = (item, column) => {
@@ -1398,6 +1866,13 @@ const Users = () => {
     };
   }, []);
 
+  // Reload users when custom columns change
+  useEffect(() => {
+    if (residents.length > 0) {
+      loadUsers();
+    }
+  }, [customColumns.length]);
+
   // Improved outside click handler for UsersManagement
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -1431,31 +1906,56 @@ const Users = () => {
         return;
       }
 
-      const data = await getListUsers(buildingId);
+      // Use the custom columns endpoint if there are custom columns, otherwise use the regular endpoint
+      const data = customColumns.length > 0
+        ? await getUsersWithCustomColumns(buildingId)
+        : await getListUsers(buildingId);
 
-      const transformedData = data.map(user => ({
-        UserID: user.userID || user.UserID,
-        FullName: user.fullName || user.FullName,
-        Email: user.email || user.Email,
-        Phone: user.phone || user.Phone,
-        PasswordHash: user.passwordHash || user.PasswordHash || '', // Add password field
-        IsVaad: user.isVaad || user.IsVaad || false,
-        IsTenant: user.isTenant || user.IsTenant || false,
-        IsManager: user.isManager || user.IsManager || false,
-        RelationshipType: user.relationshipType || user.RelationshipType || 'שוכר',
-        OwnerName: user.ownerName || user.OwnerName || '',
-        OwnerPhone: user.ownerPhone || user.OwnerPhone || '',
-        TenantName: user.tenantName || user.TenantName || '', // Add tenant name
-        TenantPhone: user.tenantPhone || user.TenantPhone || '', // Add tenant phone
-        ApartmentNumber: user.apartmentNumber || user.ApartmentNumber || 'לא צוין',
-        FloorNumber: user.floorNumber || user.FloorNumber || 'לא צוין',
-        VaadMonthly: user.vaadMonthly || user.VaadMonthly || 0,
-        ApartmentID: user.apartmentID || user.ApartmentID || null,
-        BuildingId: user.buildingID || user.BuildingID || buildingId,
-        City: user.city || user.City || 'תל אביב',
-        ParkingNumber: user.parkingNumber || user.ParkingNumber || '',
-        ChargingStation: user.chargingStation || user.ChargingStation || false
-      }));
+      console.log('📊 Fetched user data:', data);
+      console.log('🔧 Custom columns:', customColumns);
+
+      const transformedData = data.map(user => {
+        console.log('👤 Raw user data:', user);
+
+        // Start with base fields
+        const transformed = {
+          UserID: user.userID || user.UserID,
+          FullName: user.fullName || user.FullName,
+          Email: user.email || user.Email,
+          Phone: user.phone || user.Phone,
+          PasswordHash: user.passwordHash || user.PasswordHash || '',
+          IsVaad: user.isVaad || user.IsVaad || false,
+          IsTenant: user.isTenant || user.IsTenant || false,
+          IsManager: user.isManager || user.IsManager || false,
+          RelationshipType: user.relationshipType || user.RelationshipType || 'שוכר',
+          OwnerName: user.ownerName || user.OwnerName || '',
+          OwnerPhone: user.ownerPhone || user.OwnerPhone || '',
+          TenantName: user.tenantName || user.TenantName || '',
+          TenantPhone: user.tenantPhone || user.TenantPhone || '',
+          ApartmentNumber: user.apartmentNumber || user.ApartmentNumber || 'לא צוין',
+          FloorNumber: user.floorNumber || user.FloorNumber || 'לא צוין',
+          VaadMonthly: user.vaadMonthly || user.VaadMonthly || 0,
+          ApartmentID: user.apartmentID || user.ApartmentID || null,
+          BuildingId: user.buildingID || user.BuildingID || buildingId,
+          City: user.city || user.City || 'תל אביב',
+          ParkingNumber: user.parkingNumber || user.ParkingNumber || '',
+          ChargingStation: user.chargingStation || user.ChargingStation || false
+        };
+
+        // Add custom column fields if they exist
+        customColumns.forEach(col => {
+          const key = col.key;
+          if (user[key] !== undefined) {
+            transformed[key] = user[key];
+            console.log(`✅ Added custom column ${key}:`, user[key]);
+          } else {
+            console.log(`❌ Custom column ${key} not found in user data`);
+          }
+        });
+
+        console.log('🎯 Transformed user:', transformed);
+        return transformed;
+      });
 
       // Debug: Check for duplicate emails in the transformed data
       const emailCount = {};
@@ -1854,6 +2354,17 @@ const Users = () => {
 
       <div className={styles.actions}>
         <div className={styles.filtersContainer}>
+          {isDragEnabled && (
+            <button
+              onClick={toggleDragEnabled}
+              className={styles.confirmDragButton}
+              title="אישור שינויים"
+            >
+              <Check size={18} />
+              <span>שמור</span>
+            </button>
+          )}
+
           <div className={styles.searchBar}>
             <input
               type="text"
@@ -1866,19 +2377,14 @@ const Users = () => {
           </div>
 
           <div className={styles.apartmentFilter}>
-            <select
+            <input
+              type="text"
               value={selectedApartment}
               onChange={(e) => setSelectedApartment(e.target.value)}
-              className={styles.apartmentSelect}
-              aria-label="סינון לפי דירה"
-            >
-              <option value="">כל הדירות</option>
-              {uniqueApartments.map(apartment => (
-                <option key={apartment} value={apartment}>
-                  דירה {apartment}
-                </option>
-              ))}
-            </select>
+              className={styles.apartmentInput}
+              placeholder="הזן מספר דירה"
+              aria-label="חיפוש מספר דירה"
+            />
             <Home size={18} className={styles.filterIcon} />
           </div>
 
@@ -2084,6 +2590,28 @@ const Users = () => {
                             </td>
                           );
                         default:
+                          // Check if it's a custom column
+                          const columnDef = columnDefinitions[columnKey];
+                          if (columnDef && columnDef.isCustom) {
+                            // Get the value from the user object using the column key
+                            const value = user[columnKey] ?? user[columnDef.key] ?? 'לא זמין';
+
+                            // Format the value based on type
+                            let displayValue = value;
+                            if (value === null || value === undefined || value === '') {
+                              displayValue = 'לא זמין';
+                            } else if (typeof value === 'boolean') {
+                              displayValue = value ? 'כן' : 'לא';
+                            } else if (columnDef.type === 'int' || columnDef.type === 'number') {
+                              displayValue = value.toString();
+                            }
+
+                            return (
+                              <td key={columnKey} className={styles.customColumn} title={`${columnDef.label} מ${columnDef.tableName}`}>
+                                {displayValue}
+                              </td>
+                            );
+                          }
                           return null;
                       }
                     };
@@ -2218,6 +2746,17 @@ const Users = () => {
         resetColumns={resetColumns}
         isDragEnabled={isDragEnabled}
         toggleDragEnabled={toggleDragEnabled}
+        onOpenRelatedTables={handleOpenRelatedTables}
+        customColumns={customColumns}
+        onRemoveCustomColumn={handleRemoveCustomColumn}
+      />
+
+      {/* Related Tables Modal */}
+      <RelatedTablesModal
+        isOpen={showRelatedTablesModal}
+        onClose={() => setShowRelatedTablesModal(false)}
+        onAddColumn={handleAddColumnFromRelatedTable}
+        customColumns={customColumns}
       />
 
       {/* Sort Menu */}
@@ -2234,6 +2773,15 @@ const Users = () => {
         sortLevels={sortLevels}
         columnSum={sortMenuState.columnKey ? calculateColumnSum(sortMenuState.columnKey) : null}
         isNumericColumn={sortMenuState.columnKey ? ['monthlyAmount', 'floor', 'apartment'].includes(columnDefinitions[sortMenuState.columnKey]?.sortKey) : false}
+        onShowSummary={handleShowSummary}
+      />
+
+      {/* Summary Modal */}
+      <SummaryModal
+        isOpen={summaryModal.isOpen}
+        columnLabel={summaryModal.columnLabel}
+        data={summaryModal.data}
+        onClose={() => setSummaryModal({ isOpen: false, columnKey: null, columnLabel: null, data: [] })}
       />
     </div>
   );

@@ -3301,6 +3301,29 @@ body {
   box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
 }
 
+.filterInput {
+  padding: 12px 16px;
+  border: 2px solid var(--border-color);
+  border-radius: var(--border-radius);
+  font-size: 14px;
+  background: white;
+  min-width: 150px;
+  transition: var(--transition);
+  direction: rtl;
+  text-align: right;
+}
+
+.filterInput::placeholder {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+.filterInput:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+}
+
 .checkboxFilter {
   display: flex;
   align-items: center;

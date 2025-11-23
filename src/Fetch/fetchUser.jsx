@@ -117,6 +117,21 @@ export const getListUsers = async (buildingId) => {
   }
 };
 
+export const getUsersWithCustomColumns = async (buildingId) => {
+  try {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/GetUsersWithCustomColumns/${buildingId}`);
+
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.message || 'GetUsersWithCustomColumns failed');
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw error;
+  }
+};
+
 export const getUsersByUserId = async (userId) => {
   try {
     const response = await authenticatedFetchWithRefresh(

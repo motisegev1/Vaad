@@ -2811,21 +2811,17 @@ export default function PaymentPage() {
               </div>
               
               {/* Apartment Filter */}
-              <select
+              <input
+                type="text"
                 value={selectedApartmentFilter}
                 onChange={(e) => {
                   setSelectedApartmentFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className={styles.filterSelect}
-              >
-                <option value="">כל הדירות</option>
-                {getUniqueApartmentNumbers().map(apartmentNumber => (
-                  <option key={apartmentNumber} value={apartmentNumber}>
-                    דירה {apartmentNumber}
-                  </option>
-                ))}
-              </select>
+                className={styles.filterInput}
+                placeholder="הזן מספר דירה"
+                aria-label="חיפוש מספר דירה"
+              />
 
               {/* One-time payment filter checkbox */}
               <label className={styles.checkboxFilter}>
