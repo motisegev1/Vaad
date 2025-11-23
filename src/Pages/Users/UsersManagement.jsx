@@ -672,7 +672,7 @@ const UserCard = ({ user, buildingId, onEdit, onDelete, getRoleDisplay, getRoleC
 };
 
 // Column Settings Modal Component
-const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns }) => {
+const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns, isDragEnabled, toggleDragEnabled }) => {
   if (!isOpen) return null;
 
   const columnOptions = [
@@ -702,6 +702,25 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
           >
             <X size={20} />
           </button>
+        </div>
+
+        {/* Drag and drop toggle */}
+        <div className={styles.dragToggleContainer}>
+          <label className={styles.dragToggleLabel}>
+            <input
+              type="checkbox"
+              checked={isDragEnabled}
+              onChange={toggleDragEnabled}
+              className={styles.columnCheckbox}
+            />
+            <div className={styles.dragToggleContent}>
+              <ArrowUpDown size={16} />
+              <span>שינוי עמודות</span>
+              <span className={styles.dragToggleHint}>
+                {isDragEnabled ? 'מאופשר - גרור עמודות לשינוי סדר' : 'מבוטל'}
+              </span>
+            </div>
+          </label>
         </div>
 
         <div className={styles.columnOptionsContainer}>
@@ -751,6 +770,115 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
   );
 };
 
+// Sort Menu Component
+const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, onSort, onAddSecondarySort, onClearSort, sortLevels, columnSum, isNumericColumn }) => {
+  if (!isOpen) return null;
+
+  // Find if this column is in the sort levels and at what position
+  const currentSortIndex = sortLevels.findIndex(s => s.column === sortKey);
+  const isCurrentColumn = currentSortIndex !== -1;
+  const currentDirection = isCurrentColumn ? sortLevels[currentSortIndex].direction : null;
+
+  return createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 999
+        }}
+        onClick={onClose}
+      />
+      {/* Menu */}
+      <div
+        className={styles.sortMenu}
+        style={{
+          position: 'fixed',
+          top: `${position.y}px`,
+          left: `${position.x}px`,
+          zIndex: 1000
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className={styles.sortMenuHeader}>
+          <ArrowUpDown size={16} />
+          <span>מיון: {columnLabel}</span>
+          <button onClick={onClose} className={styles.sortMenuClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <div className={styles.sortMenuOptions}>
+          <button
+            onClick={() => onSort('asc', false)}
+            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'asc' && currentSortIndex === 0 ? styles.activeSortOption : ''}`}
+          >
+            <ChevronUp size={16} />
+            מיון עולה (א-ת)
+            {isCurrentColumn && currentDirection === 'asc' && currentSortIndex === 0 && <span className={styles.checkMark}>✓</span>}
+          </button>
+          <button
+            onClick={() => onSort('desc', false)}
+            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'desc' && currentSortIndex === 0 ? styles.activeSortOption : ''}`}
+          >
+            <ChevronDown size={16} />
+            מיון יורד (ת-א)
+            {isCurrentColumn && currentDirection === 'desc' && currentSortIndex === 0 && <span className={styles.checkMark}>✓</span>}
+          </button>
+
+          <div className={styles.sortMenuDivider}></div>
+
+          <button
+            onClick={() => onAddSecondarySort('asc')}
+            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0 ? styles.activeSortOption : ''}`}
+          >
+            <ChevronUp size={16} />
+            <span className={styles.secondarySortLabel}>הוסף מיון משני עולה</span>
+            {isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0 && <span className={styles.sortBadge}>{currentSortIndex + 1}</span>}
+          </button>
+          <button
+            onClick={() => onAddSecondarySort('desc')}
+            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0 ? styles.activeSortOption : ''}`}
+          >
+            <ChevronDown size={16} />
+            <span className={styles.secondarySortLabel}>הוסף מיון משני יורד</span>
+            {isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0 && <span className={styles.sortBadge}>{currentSortIndex + 1}</span>}
+          </button>
+
+          {sortLevels.length > 0 && (
+            <>
+              <div className={styles.sortMenuDivider}></div>
+              <button
+                onClick={onClearSort}
+                className={styles.sortMenuOption}
+              >
+                <X size={16} />
+                נקה את כל המיונים
+              </button>
+            </>
+          )}
+
+          {isNumericColumn && columnSum !== null && (
+            <>
+              <div className={styles.sortMenuDivider}></div>
+              <div className={styles.columnSumDisplay}>
+                <span className={styles.sumLabel}>סה"כ:</span>
+                <span className={styles.sumValue}>
+                  {sortKey === 'monthlyAmount' ? `₪${columnSum.toLocaleString()}` : columnSum.toLocaleString()}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};
+
 // Enhanced Stats Card Component
 const StatCard = ({ icon: Icon, title, value, color = "primary" }) => {
   return (
@@ -795,11 +923,34 @@ const Users = () => {
       actions: true
     };
   });
+
+  // Column order state - for drag and drop reordering
+  const [columnOrder, setColumnOrder] = useState(() => {
+    const saved = localStorage.getItem('usersTable_columnOrder');
+    return saved ? JSON.parse(saved) : ['name', 'phone', 'floor', 'apartment', 'relationshipType', 'monthlyAmount', 'permissions', 'actions'];
+  });
+
+  const [draggedColumn, setDraggedColumn] = useState(null);
   const [showColumnSettings, setShowColumnSettings] = useState(false);
 
-  // Sorting states - Changed to default sort by apartment
-  const [sortColumn, setSortColumn] = useState('apartment');
-  const [sortDirection, setSortDirection] = useState('asc');
+  // Drag and drop enabled state
+  const [isDragEnabled, setIsDragEnabled] = useState(() => {
+    const saved = localStorage.getItem('usersTable_dragEnabled');
+    return saved ? JSON.parse(saved) : false;
+  });
+
+  // Sorting states - Support multiple sort levels
+  const [sortLevels, setSortLevels] = useState(() => {
+    const saved = localStorage.getItem('usersTable_sortLevels');
+    return saved ? JSON.parse(saved) : [{ column: 'apartment', direction: 'asc' }];
+  });
+
+  // Sort menu state
+  const [sortMenuState, setSortMenuState] = useState({
+    isOpen: false,
+    columnKey: null,
+    position: { x: 0, y: 0 }
+  });
 
   // Smart deletion modal state
   const [smartDeletionModal, setSmartDeletionModal] = useState({
@@ -855,6 +1006,12 @@ const Users = () => {
     localStorage.setItem('usersTable_visibleColumns', JSON.stringify(newVisibleColumns));
   };
 
+  const toggleDragEnabled = () => {
+    const newValue = !isDragEnabled;
+    setIsDragEnabled(newValue);
+    localStorage.setItem('usersTable_dragEnabled', JSON.stringify(newValue));
+  };
+
   const resetColumns = () => {
     const defaultColumns = {
       name: true,
@@ -868,9 +1025,249 @@ const Users = () => {
     };
     setVisibleColumns(defaultColumns);
     localStorage.setItem('usersTable_visibleColumns', JSON.stringify(defaultColumns));
+
+    // Also reset column order
+    const defaultOrder = ['name', 'phone', 'floor', 'apartment', 'relationshipType', 'monthlyAmount', 'permissions', 'actions'];
+    setColumnOrder(defaultOrder);
+    localStorage.setItem('usersTable_columnOrder', JSON.stringify(defaultOrder));
   };
 
-  // Sorting function
+  // Drag and drop handlers for column reordering
+  const handleDragStart = (e, columnKey) => {
+    setDraggedColumn(columnKey);
+    e.dataTransfer.effectAllowed = 'move';
+    e.target.style.opacity = '0.5';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleDragEnter = (e, columnKey) => {
+    e.preventDefault();
+    if (draggedColumn && draggedColumn !== columnKey) {
+      const newOrder = [...columnOrder];
+      const draggedIndex = newOrder.indexOf(draggedColumn);
+      const targetIndex = newOrder.indexOf(columnKey);
+
+      // Remove dragged column and insert at target position
+      newOrder.splice(draggedIndex, 1);
+      newOrder.splice(targetIndex, 0, draggedColumn);
+
+      setColumnOrder(newOrder);
+    }
+  };
+
+  const handleDragEnd = (e) => {
+    e.target.style.opacity = '1';
+    setDraggedColumn(null);
+    // Save to localStorage
+    localStorage.setItem('usersTable_columnOrder', JSON.stringify(columnOrder));
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+  };
+
+  // Sort menu handlers
+  const handleColumnHeaderClick = (e, columnKey, isSortable) => {
+    if (!isSortable) return;
+
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setSortMenuState({
+      isOpen: true,
+      columnKey: columnKey,
+      position: {
+        x: rect.left,
+        y: rect.bottom
+      }
+    });
+  };
+
+  const closeSortMenu = () => {
+    setSortMenuState({
+      isOpen: false,
+      columnKey: null,
+      position: { x: 0, y: 0 }
+    });
+  };
+
+  // Calculate sum for numeric columns
+  const calculateColumnSum = (columnKey) => {
+    const column = columnDefinitions[columnKey];
+    if (!column) return null;
+
+    const sortKey = column.sortKey;
+
+    // Define which columns are numeric
+    const numericColumns = ['monthlyAmount', 'floor', 'apartment'];
+    if (!numericColumns.includes(sortKey)) return null;
+
+    // Calculate sum from filtered residents (what user sees)
+    let sum = 0;
+    filteredResidents.forEach(resident => {
+      let value = 0;
+      switch (sortKey) {
+        case 'monthlyAmount':
+          value = parseFloat(resident.VaadMonthly) || 0;
+          break;
+        case 'floor':
+          value = parseFloat(resident.FloorNumber) || 0;
+          break;
+        case 'apartment':
+          value = parseFloat(resident.ApartmentNumber) || 0;
+          break;
+        default:
+          value = 0;
+      }
+      sum += value;
+    });
+
+    return sum;
+  };
+
+  const handleSortSelection = (direction, addAsSecondary = false) => {
+    if (sortMenuState.columnKey) {
+      const column = columnDefinitions[sortMenuState.columnKey];
+      if (column && column.sortable) {
+        let newSortLevels;
+
+        if (addAsSecondary) {
+          // Add as secondary sort (append to existing)
+          // Remove if already exists first
+          newSortLevels = sortLevels.filter(s => s.column !== column.sortKey);
+          // Add to the end
+          newSortLevels.push({ column: column.sortKey, direction });
+        } else {
+          // Set as primary sort (replace all)
+          newSortLevels = [{ column: column.sortKey, direction }];
+        }
+
+        setSortLevels(newSortLevels);
+        localStorage.setItem('usersTable_sortLevels', JSON.stringify(newSortLevels));
+      }
+    }
+    closeSortMenu();
+  };
+
+  const handleAddSecondarySort = (direction) => {
+    handleSortSelection(direction, true);
+  };
+
+  const handleClearSort = () => {
+    const defaultSort = [{ column: 'apartment', direction: 'asc' }];
+    setSortLevels(defaultSort);
+    localStorage.setItem('usersTable_sortLevels', JSON.stringify(defaultSort));
+    closeSortMenu();
+  };
+
+  // Column definitions with labels and sortability
+  const columnDefinitions = {
+    name: { label: 'שם', sortable: true, sortKey: 'name' },
+    phone: { label: 'טלפון', sortable: true, sortKey: 'phone' },
+    floor: { label: 'קומה', sortable: true, sortKey: 'floor' },
+    apartment: { label: 'דירה', sortable: true, sortKey: 'apartment' },
+    relationshipType: { label: 'סוג קשר', sortable: true, sortKey: 'relationshipType' },
+    monthlyAmount: { label: 'סכום חודשי', sortable: true, sortKey: 'monthlyAmount' },
+    permissions: { label: 'הרשאות משתמש', sortable: false },
+    actions: { label: 'פעולות', sortable: false }
+  };
+
+  // Helper function to get sort value for a single column
+  const getSortValue = (item, column) => {
+    switch (column) {
+      case 'apartment':
+        return item.ApartmentNumber;
+      case 'floor':
+        return item.FloorNumber;
+      case 'name':
+        return (item.FullName || '').toLowerCase();
+      case 'email':
+        return (item.Email || '').toLowerCase();
+      case 'phone':
+        return (item.Phone || '').toLowerCase();
+      case 'relationshipType':
+        return (item.RelationshipType || '').toLowerCase();
+      case 'monthlyAmount':
+        return parseFloat(item.VaadMonthly) || 0;
+      default:
+        return '';
+    }
+  };
+
+  // Compare function for a single column
+  const compareValues = (a, b, column, direction) => {
+    let valueA = getSortValue(a, column);
+    let valueB = getSortValue(b, column);
+
+    // Handle apartment numbers specially
+    if (column === 'apartment') {
+      if (!valueA || valueA === 'לא צוין') valueA = direction === 'asc' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER;
+      if (!valueB || valueB === 'לא צוין') valueB = direction === 'asc' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER;
+
+      const numA = parseInt(valueA);
+      const numB = parseInt(valueB);
+
+      if (!isNaN(numA) && !isNaN(numB)) {
+        return direction === 'asc' ? numA - numB : numB - numA;
+      } else if (!isNaN(numA)) {
+        return direction === 'asc' ? -1 : 1;
+      } else if (!isNaN(numB)) {
+        return direction === 'asc' ? 1 : -1;
+      } else {
+        const result = String(valueA).localeCompare(String(valueB));
+        return direction === 'asc' ? result : -result;
+      }
+    }
+
+    // Handle floor numbers specially
+    if (column === 'floor') {
+      if (!valueA || valueA === 'לא צוין') valueA = direction === 'asc' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER;
+      if (!valueB || valueB === 'לא צוין') valueB = direction === 'asc' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER;
+
+      const floorA = parseInt(valueA);
+      const floorB = parseInt(valueB);
+
+      if (!isNaN(floorA) && !isNaN(floorB)) {
+        return direction === 'asc' ? floorA - floorB : floorB - floorA;
+      }
+    }
+
+    // Handle monthly amount (numeric)
+    if (column === 'monthlyAmount') {
+      return direction === 'asc' ? valueA - valueB : valueB - valueA;
+    }
+
+    // Handle strings
+    if (typeof valueA === 'string' && typeof valueB === 'string') {
+      const result = valueA.localeCompare(valueB);
+      return direction === 'asc' ? result : -result;
+    }
+
+    // Default comparison
+    if (valueA < valueB) return direction === 'asc' ? -1 : 1;
+    if (valueA > valueB) return direction === 'asc' ? 1 : -1;
+    return 0;
+  };
+
+  // Multi-level sorting function
+  const sortDataMultiLevel = (data, sortLevels) => {
+    if (!sortLevels || sortLevels.length === 0) return data;
+
+    return [...data].sort((a, b) => {
+      // Try each sort level until we find a difference
+      for (let i = 0; i < sortLevels.length; i++) {
+        const { column, direction } = sortLevels[i];
+        const result = compareValues(a, b, column, direction);
+        if (result !== 0) return result;
+      }
+      return 0;
+    });
+  };
+
+  // Sorting function (kept for backward compatibility)
   const sortData = (data, column, direction) => {
     if (!column) return data;
 
@@ -924,6 +1321,21 @@ const Users = () => {
           valueB = (b.Email || '').toLowerCase();
           break;
 
+        case 'phone':
+          valueA = (a.Phone || '').toLowerCase();
+          valueB = (b.Phone || '').toLowerCase();
+          break;
+
+        case 'relationshipType':
+          valueA = (a.RelationshipType || '').toLowerCase();
+          valueB = (b.RelationshipType || '').toLowerCase();
+          break;
+
+        case 'monthlyAmount':
+          valueA = parseFloat(a.VaadMonthly) || 0;
+          valueB = parseFloat(b.VaadMonthly) || 0;
+          return direction === 'asc' ? valueA - valueB : valueB - valueA;
+
         default:
           return 0;
       }
@@ -939,27 +1351,31 @@ const Users = () => {
     });
   };
 
-  // Handle column header click for sorting
-  const handleSort = (column) => {
-    let newDirection = 'asc';
-
-    if (sortColumn === column) {
-      newDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-    }
-
-    setSortColumn(column);
-    setSortDirection(newDirection);
-  };
-
   // Get sort icon for column header
   const getSortIcon = (column) => {
-    if (sortColumn !== column) {
+    // Find if this column is in the sort levels
+    const sortIndex = sortLevels.findIndex(s => s.column === column);
+
+    if (sortIndex === -1) {
       return <ArrowUpDown size={14} className={styles.sortIcon} />;
     }
 
-    return sortDirection === 'asc'
+    const { direction } = sortLevels[sortIndex];
+    const icon = direction === 'asc'
       ? <ChevronUp size={14} className={styles.sortIconActive} />
       : <ChevronDown size={14} className={styles.sortIconActive} />;
+
+    // Show sort level badge if it's a secondary sort
+    if (sortIndex > 0) {
+      return (
+        <span className={styles.sortWithBadge}>
+          {icon}
+          <span className={styles.sortLevelBadge}>{sortIndex + 1}</span>
+        </span>
+      );
+    }
+
+    return icon;
   };
 
   // Load users data
@@ -1118,18 +1534,19 @@ const Users = () => {
       });
     }
 
-    filtered = sortData(filtered, sortColumn, sortDirection);
+    filtered = sortDataMultiLevel(filtered, sortLevels);
 
     setFilteredResidents(filtered);
     setCurrentPage(1);
-  }, [searchTerm, selectedApartment, residents, activeTab, sortColumn, sortDirection]);
+  }, [searchTerm, selectedApartment, residents, activeTab, sortLevels]);
 
   // Clear filters function
   const clearFilters = () => {
     setSearchTerm('');
     setSelectedApartment('');
-    setSortColumn('apartment');
-    setSortDirection('asc');
+    const defaultSort = [{ column: 'apartment', direction: 'asc' }];
+    setSortLevels(defaultSort);
+    localStorage.setItem('usersTable_sortLevels', JSON.stringify(defaultSort));
   };
 
   // Pagination
@@ -1465,7 +1882,7 @@ const Users = () => {
             <Home size={18} className={styles.filterIcon} />
           </div>
 
-          {(searchTerm || selectedApartment || sortColumn !== 'apartment') && (
+          {(searchTerm || selectedApartment || sortLevels.length > 1 || sortLevels[0]?.column !== 'apartment') && (
             <button
               className={styles.clearFiltersButton}
               onClick={clearFilters}
@@ -1586,108 +2003,105 @@ const Users = () => {
             <table className={styles.usersTable} role="table">
               <thead>
                 <tr role="row">
-                  {visibleColumns.name && (
-                    <th
-                      className={styles.sortableHeader}
-                      onClick={() => handleSort('name')}
-                      title="לחץ למיון לפי שם"
-                      role="columnheader"
-                      aria-sort={sortColumn === 'name' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      tabIndex="0"
-                    >
-                      שם {getSortIcon('name')}
-                    </th>
-                  )}
-                  {visibleColumns.phone && (
-                    <th role="columnheader">טלפון</th>
-                  )}
-                  {visibleColumns.floor && (
-                    <th
-                      className={styles.sortableHeader}
-                      onClick={() => handleSort('floor')}
-                      title="לחץ למיון לפי קומה"
-                      role="columnheader"
-                      aria-sort={sortColumn === 'floor' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      tabIndex="0"
-                    >
-                      קומה {getSortIcon('floor')}
-                    </th>
-                  )}
-                  {visibleColumns.apartment && (
-                    <th
-                      className={styles.sortableHeader}
-                      onClick={() => handleSort('apartment')}
-                      title="לחץ למיון לפי מספר דירה"
-                      role="columnheader"
-                      aria-sort={sortColumn === 'apartment' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      tabIndex="0"
-                    >
-                      דירה {getSortIcon('apartment')}
-                    </th>
-                  )}
-                  {visibleColumns.relationshipType && (
-                    <th role="columnheader">סוג קשר</th>
-                  )}
-                  {visibleColumns.monthlyAmount && (
-                    <th role="columnheader">סכום חודשי</th>
-                  )}
-                  {visibleColumns.permissions && (
-                    <th role="columnheader">הרשאות משתמש</th>
-                  )}
-                  {visibleColumns.actions && (
-                    <th role="columnheader">פעולות</th>
-                  )}
+                  {columnOrder.map(columnKey => {
+                    if (!visibleColumns[columnKey]) return null;
+
+                    const column = columnDefinitions[columnKey];
+                    const isSortable = column.sortable;
+                    const isDragging = draggedColumn === columnKey;
+
+                    return (
+                      <th
+                        key={columnKey}
+                        className={`${isSortable ? styles.sortableHeader : ''} ${isDragging ? styles.dragging : ''}`}
+                        onClick={isSortable ? (e) => handleColumnHeaderClick(e, columnKey, isSortable) : undefined}
+                        title={
+                          isSortable && isDragEnabled
+                            ? `לחץ לאפשרויות מיון. גרור להזזת עמודה`
+                            : isSortable
+                            ? `לחץ לאפשרויות מיון`
+                            : isDragEnabled
+                            ? 'גרור להזזת עמודה'
+                            : ''
+                        }
+                        role="columnheader"
+                        aria-sort={
+                          isSortable && sortLevels[0]?.column === column.sortKey
+                            ? (sortLevels[0]?.direction === 'asc' ? 'ascending' : 'descending')
+                            : 'none'
+                        }
+                        tabIndex="0"
+                        draggable={isDragEnabled}
+                        onDragStart={isDragEnabled ? (e) => handleDragStart(e, columnKey) : undefined}
+                        onDragOver={isDragEnabled ? handleDragOver : undefined}
+                        onDragEnter={isDragEnabled ? (e) => handleDragEnter(e, columnKey) : undefined}
+                        onDragEnd={isDragEnabled ? handleDragEnd : undefined}
+                        onDrop={isDragEnabled ? handleDrop : undefined}
+                        style={{ cursor: isDragging ? 'grabbing' : (isDragEnabled ? 'grab' : (isSortable ? 'pointer' : 'default')) }}
+                      >
+                        {column.label} {isSortable && getSortIcon(column.sortKey)}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
                 {currentResidents.length > 0 ? (
-                  currentResidents.map((user, index) => (
-                    <tr 
-                      key={`${user.UserID}-${user.Email}-${index}`} 
-                      role="row"
-                      onClick={() => handleRowClick(user)}
-                      className={styles.clickableRow}
-                      title="לחץ לצפייה בפרטים"
-                    >
-                      {visibleColumns.name && (
-                        <td className={styles.userName}>{user.FullName}</td>
-                      )}
-                      {visibleColumns.phone && (
-                        <td>{user.Phone}</td>
-                      )}
-                      {visibleColumns.floor && (
-                        <td>{user.FloorNumber || 'לא צוין'}</td>
-                      )}
-                      {visibleColumns.apartment && (
-                        <td>{user.ApartmentNumber || 'לא צוין'}</td>
-                      )}
-                      {visibleColumns.relationshipType && (
-                        <td>{user.RelationshipType || 'לא צוין'}</td>
-                      )}
-                      {visibleColumns.monthlyAmount && (
-                        <td>₪{user.VaadMonthly || 0}</td>
-                      )}
-                      {visibleColumns.permissions && (
-                        <td>
-                          <span className={`${styles.roleBadge} ${getRoleColor(user)}`}>
-                            {getRoleDisplay(user)}
-                          </span>
-                        </td>
-                      )}
-                      {visibleColumns.actions && (
-                        <td className={styles.actionsCell} onClick={(e) => e.stopPropagation()}>
-                          <ActionMenu
-                            user={user}
-                            buildingId={getBuildingId()}
-                            apartmentId={user.ApartmentID}
-                            onEdit={handleEditUser}
-                            onDelete={handleDeleteUser}
-                            loading={loading}
-                          />
-                        </td>
-                      )}
-                    </tr>
-                  ))
+                  currentResidents.map((user, index) => {
+                    const renderCell = (columnKey) => {
+                      switch (columnKey) {
+                        case 'name':
+                          return <td key={columnKey} className={styles.userName}>{user.FullName}</td>;
+                        case 'phone':
+                          return <td key={columnKey}>{user.Phone}</td>;
+                        case 'floor':
+                          return <td key={columnKey}>{user.FloorNumber || 'לא צוין'}</td>;
+                        case 'apartment':
+                          return <td key={columnKey}>{user.ApartmentNumber || 'לא צוין'}</td>;
+                        case 'relationshipType':
+                          return <td key={columnKey}>{user.RelationshipType || 'לא צוין'}</td>;
+                        case 'monthlyAmount':
+                          return <td key={columnKey}>₪{user.VaadMonthly || 0}</td>;
+                        case 'permissions':
+                          return (
+                            <td key={columnKey}>
+                              <span className={`${styles.roleBadge} ${getRoleColor(user)}`}>
+                                {getRoleDisplay(user)}
+                              </span>
+                            </td>
+                          );
+                        case 'actions':
+                          return (
+                            <td key={columnKey} className={styles.actionsCell} onClick={(e) => e.stopPropagation()}>
+                              <ActionMenu
+                                user={user}
+                                buildingId={getBuildingId()}
+                                apartmentId={user.ApartmentID}
+                                onEdit={handleEditUser}
+                                onDelete={handleDeleteUser}
+                                loading={loading}
+                              />
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    };
+
+                    return (
+                      <tr
+                        key={`${user.UserID}-${user.Email}-${index}`}
+                        role="row"
+                        onClick={() => handleRowClick(user)}
+                        className={styles.clickableRow}
+                        title="לחץ לצפייה בפרטים"
+                      >
+                        {columnOrder.map(columnKey =>
+                          visibleColumns[columnKey] ? renderCell(columnKey) : null
+                        )}
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
                     <td colSpan={Object.values(visibleColumns).filter(Boolean).length} className={styles.noResults}>
@@ -1802,6 +2216,24 @@ const Users = () => {
         visibleColumns={visibleColumns}
         toggleColumn={toggleColumn}
         resetColumns={resetColumns}
+        isDragEnabled={isDragEnabled}
+        toggleDragEnabled={toggleDragEnabled}
+      />
+
+      {/* Sort Menu */}
+      <SortMenu
+        isOpen={sortMenuState.isOpen}
+        columnKey={sortMenuState.columnKey}
+        columnLabel={sortMenuState.columnKey ? columnDefinitions[sortMenuState.columnKey]?.label : ''}
+        sortKey={sortMenuState.columnKey ? columnDefinitions[sortMenuState.columnKey]?.sortKey : null}
+        position={sortMenuState.position}
+        onClose={closeSortMenu}
+        onSort={handleSortSelection}
+        onAddSecondarySort={handleAddSecondarySort}
+        onClearSort={handleClearSort}
+        sortLevels={sortLevels}
+        columnSum={sortMenuState.columnKey ? calculateColumnSum(sortMenuState.columnKey) : null}
+        isNumericColumn={sortMenuState.columnKey ? ['monthlyAmount', 'floor', 'apartment'].includes(columnDefinitions[sortMenuState.columnKey]?.sortKey) : false}
       />
     </div>
   );

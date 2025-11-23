@@ -1568,6 +1568,40 @@ body {
   color: var(--primary-color);
 }
 
+/* Draggable column styles - only show when draggable="true" */
+.usersTable thead th[draggable="true"] {
+  position: relative;
+  user-select: none;
+}
+
+.usersTable thead th[draggable="true"]::before {
+  content: '⋮⋮';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  color: #9ca3af;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.usersTable thead th[draggable="true"]:hover::before {
+  opacity: 1;
+  color: var(--primary-color);
+}
+
+.usersTable thead th[draggable="false"]::before,
+.usersTable thead th:not([draggable])::before {
+  display: none;
+}
+
+.usersTable thead th.dragging {
+  opacity: 0.5;
+  background: rgba(74, 109, 167, 0.15);
+  border: 2px dashed var(--primary-color);
+}
+
 /* ========== USER FORM STYLES - COMPLETE ========== */
 
 .userFormContainer {
@@ -3511,6 +3545,54 @@ body {
   box-shadow: var(--shadow-light);
 }
 
+/* Drag toggle container */
+.dragToggleContainer {
+  padding: 16px;
+  border-bottom: 2px solid var(--light-gray);
+  background: rgba(74, 109, 167, 0.03);
+}
+
+.dragToggleLabel {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  width: 100%;
+  margin: 0;
+}
+
+.dragToggleContent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: white;
+  border-radius: var(--border-radius-small);
+  border: 2px solid var(--border-color);
+  transition: var(--transition);
+  flex: 1;
+}
+
+.dragToggleLabel input[type="checkbox"]:checked ~ .dragToggleContent {
+  background: rgba(74, 109, 167, 0.1);
+  border-color: var(--primary-color);
+}
+
+.dragToggleLabel:hover .dragToggleContent {
+  border-color: var(--primary-light);
+}
+
+.dragToggleContent span:first-of-type {
+  font-weight: 600;
+  font-size: 0.95rem;
+  flex: 1;
+}
+
+.dragToggleHint {
+  font-size: 0.85rem;
+  color: #6b7280;
+  font-weight: 400 !important;
+}
+
 .columnOptionsContainer {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -3903,4 +3985,160 @@ max-width: 88vw;
   .columnOptionsContainer::-webkit-scrollbar-thumb:hover {
     background: var(--primary-dark);
   }
+}
+
+/* Sort Menu Styles */
+.sortMenu {
+  background: white;
+  border-radius: var(--border-radius-large);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  min-width: 200px;
+  overflow: hidden;
+  z-index: 1000;
+}
+
+.sortMenuHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
+  color: white;
+  font-weight: 600;
+  font-size: 0.95rem;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.sortMenuHeader span {
+  flex: 1;
+}
+
+.sortMenuClose {
+  background: transparent;
+  border: none;
+  color: white;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.sortMenuClose:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.sortMenuOptions {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  gap: 4px;
+}
+
+.sortMenuOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-small);
+  color: #374151;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: right;
+  position: relative;
+}
+
+.sortMenuOption:hover {
+  background: rgba(74, 109, 167, 0.1);
+  border-color: var(--primary-light);
+  color: var(--primary-color);
+}
+
+.activeSortOption {
+  background: rgba(74, 109, 167, 0.15);
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+.checkMark {
+  margin-right: auto;
+  color: var(--primary-color);
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+.sortMenuDivider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 4px 0;
+}
+
+.secondarySortLabel {
+  flex: 1;
+  font-size: 0.85rem;
+}
+
+.sortBadge {
+  background: var(--primary-color);
+  color: white;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: bold;
+  margin-right: auto;
+}
+
+.sortWithBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+
+.sortLevelBadge {
+  background: var(--primary-color);
+  color: white;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: bold;
+}
+
+/* Column Sum Display Styles */
+.columnSumDisplay {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(74, 109, 167, 0.08);
+  border-radius: var(--border-radius-small);
+  margin: 0;
+}
+
+.sumLabel {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #374151;
+}
+
+.sumValue {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--primary-color);
+  direction: ltr;
 }
