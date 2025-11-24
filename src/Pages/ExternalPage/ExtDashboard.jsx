@@ -1278,48 +1278,155 @@ export default function BuildingCommitteeDashboard() {
       return 'לא זמין';
     }
   };
-  // Fetch last meeting data - dependent on buildingId state
+  // Fetch meetings data - dependent on buildingId state
   useEffect(() => {
-    const fetchUnpaidUsersData = async () => {
+    const fetchMeetingsData = async () => {
       if (!buildingId) return;
 
       try {
-        setLoadingUnpaidUsers(true);
-        setUnpaidUsersError(null);
+        setLoadingMeeting(true);
+        setLoadingNextMeeting(true);
+        setMeetingError(null);
+        setNextMeetingError(null);
 
-        const [usersList, payments, buildingData] = await Promise.all([
-          getListUsersExternalDashboard(buildingId),
-          getListPaymentsByBuildingId(buildingId),
-          fetchBuildings(1, 1000, '').then(result => {
-            // Find the specific building from the results
-            const building = result.items?.find(b => b.buildingID === parseInt(buildingId));
-            return building;
-          }).catch(() => null) // Handle building fetch gracefully
-        ]);
+        const events = await listEvents(buildingId);
 
-        setUsers(usersList || []);
+        if (events && events.length > 0) {
+          const currentDate = new Date();
 
-        if (usersList && payments) {
-          // Enhanced building creation date handling - try multiple possible field names
-          const buildingCreateDate = buildingData?.createDate ||
-            buildingData?.CreatedDate ||
-            buildingData?.data?.createDate ||
-            null;
+          // Process last meeting
+          const meetingEvents = events.filter(event => {
+            const isCommitteeMeeting = event.value === "ישיבת וועד";
 
+            // Check if the meeting is completed
+            const isCompleted = event.status === "הסתיים" || event.status === "completed";
 
-          // Use the improved calculation function
-          const unpaid = calculateUnpaidUsers(usersList, payments, buildingCreateDate);
-          setUnpaidUsers(unpaid);
+            // Also include meetings that are in the past (even if status isn't explicitly "completed")
+            const eventDate = new Date(event.date);
+
+            // Create date-only comparison (ignoring time)
+            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
+
+            // For same-day meetings, also check time if available
+            let isPastMeeting = eventDateOnly < currentDateOnly;
+
+            if (eventDateOnly.getTime() === currentDateOnly.getTime() && event.time) {
+              // If it's today, check if the meeting time has passed
+              const [hours, minutes] = event.time.split(':').map(num => parseInt(num, 10));
+              const meetingDateTime = new Date(eventDate);
+              meetingDateTime.setHours(hours, minutes, 0, 0);
+
+              // Add some buffer time (e.g., 1 hour) to consider a meeting as "finished"
+              const bufferTime = 60 * 60 * 1000; // 1 hour in milliseconds
+              isPastMeeting = new Date().getTime() > (meetingDateTime.getTime() + bufferTime);
+            }
+
+            return isCommitteeMeeting && (isCompleted || isPastMeeting);
+          });
+
+          if (meetingEvents.length > 0) {
+            // Sort by date descending to get the most recent meeting
+            const sortedMeetings = meetingEvents.sort((a, b) => new Date(b.date) - new Date(a.date));
+            const lastCommitteeMeeting = sortedMeetings[0];
+
+            let topics = [];
+            let decisions = [];
+
+            // Parse topics discussed
+            if (lastCommitteeMeeting.topicsDiscussed) {
+              if (typeof lastCommitteeMeeting.topicsDiscussed === 'string') {
+                try {
+                  topics = JSON.parse(lastCommitteeMeeting.topicsDiscussed);
+                } catch (e) {
+                  topics = lastCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
+                }
+              } else if (Array.isArray(lastCommitteeMeeting.topicsDiscussed)) {
+                topics = lastCommitteeMeeting.topicsDiscussed;
+              }
+            }
+
+            // Parse decisions
+            if (lastCommitteeMeeting.decisions) {
+              if (typeof lastCommitteeMeeting.decisions === 'string') {
+                try {
+                  decisions = JSON.parse(lastCommitteeMeeting.decisions);
+                } catch (e) {
+                  decisions = lastCommitteeMeeting.decisions.split(',').map(decision => decision.trim()).filter(decision => decision.length > 0);
+                }
+              } else if (Array.isArray(lastCommitteeMeeting.decisions)) {
+                decisions = lastCommitteeMeeting.decisions;
+              }
+            }
+
+            setLastMeeting({
+              date: safeDateFormat(lastCommitteeMeeting.date),
+              time: lastCommitteeMeeting.time,
+              name: lastCommitteeMeeting.name,
+              topics: topics,
+              decisions: decisions,
+              status: lastCommitteeMeeting.status,
+              location: lastCommitteeMeeting.location
+            });
+          } else {
+            setLastMeeting(null);
+          }
+
+          // Process next meeting
+          const futureMeetingEvents = events.filter(event => {
+            const eventDate = new Date(event.date);
+            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
+            const isCommitteeMeeting = event.value === "ישיבת וועד";
+            const isFutureOrToday = eventDateOnly >= currentDateOnly;
+            return isCommitteeMeeting && isFutureOrToday;
+          });
+
+          if (futureMeetingEvents.length > 0) {
+            const sortedMeetings = futureMeetingEvents.sort((a, b) => new Date(a.date) - new Date(b.date));
+            const nextCommitteeMeeting = sortedMeetings[0];
+
+            let agenda = [];
+            if (nextCommitteeMeeting.topicsDiscussed) {
+              if (typeof nextCommitteeMeeting.topicsDiscussed === 'string') {
+                try {
+                  agenda = JSON.parse(nextCommitteeMeeting.topicsDiscussed);
+                } catch (e) {
+                  agenda = nextCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
+                }
+              } else if (Array.isArray(nextCommitteeMeeting.topicsDiscussed)) {
+                agenda = nextCommitteeMeeting.topicsDiscussed;
+              }
+            }
+
+            setNextMeeting({
+              date: safeDateFormat(nextCommitteeMeeting.date),
+              time: nextCommitteeMeeting.time,
+              name: nextCommitteeMeeting.name,
+              agenda: agenda,
+              status: nextCommitteeMeeting.status,
+              location: nextCommitteeMeeting.location
+            });
+          } else {
+            setNextMeeting(null);
+          }
+        } else {
+          setLastMeeting(null);
+          setNextMeeting(null);
         }
 
       } catch (error) {
-        setUnpaidUsersError(`שגיאה בטעינת נתוני חייבים: ${error.message}`);
+        setMeetingError(`שגיאה בטעינת נתוני ישיבות: ${error.message}`);
+        setNextMeetingError(`שגיאה בטעינת נתוני ישיבות: ${error.message}`);
+        setLastMeeting(null);
+        setNextMeeting(null);
       } finally {
-        setLoadingUnpaidUsers(false);
+        setLoadingMeeting(false);
+        setLoadingNextMeeting(false);
       }
     };
 
-    fetchUnpaidUsersData();
+    fetchMeetingsData();
   }, [buildingId]);
 
   // Get priority badge style
@@ -1560,13 +1667,13 @@ export default function BuildingCommitteeDashboard() {
     listTitle: {
       fontWeight: "700",
       marginBottom: "0.5rem",
-      fontSize: "1.3rem",
+      fontSize: "1.7rem",
       color: "#374151"
     },
     bulletedList: {
       listStyleType: "disc",
       paddingRight: "1.5rem",
-      fontSize: "1.2rem",
+      fontSize: "1.7rem",
       lineHeight: "1.4",
       color: "#4b5563"
     },

@@ -3425,6 +3425,7 @@ export default function PaymentPage() {
                   type="number"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
+                  onWheel={(e) => e.target.blur()}
                   className={`${styles.formInput} ${selectedTenant && (() => {
                     let hasAmount = false;
 
