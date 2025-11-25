@@ -574,103 +574,106 @@ const ActionMenu = ({ user, buildingId, apartmentId, onEdit, onDelete, loading }
   );
 };
 
-// Enhanced UserCard Component for Mobile View
+// Enhanced UserCard Component for Mobile View - Modern Profile Card Design
 const UserCard = ({ user, buildingId, onEdit, onDelete, getRoleDisplay, getRoleColor }) => {
+  const [showMenu, setShowMenu] = useState(false);
+
+  // Generate initials from name for avatar
+  const getInitials = (name) => {
+    if (!name) return 'U';
+    const parts = name.trim().split(' ');
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return name.substring(0, 2).toUpperCase();
+  };
+
+  // Get background color based on role
+  const getAvatarColor = (user) => {
+    if (user.IsManager === "כן") return '#A78BFA'; // Purple
+    if (user.IsVaad === "כן") return '#FCD34D'; // Yellow
+    if (user.IsTenant === "כן") return '#86EFAC'; // Green
+    return '#86EFAC'; // Green default
+  };
+
+  // Get role text based on permissions
+  const getUserRole = (user) => {
+    const roles = [];
+    if (user.IsManager === "כן") roles.push('מנהל');
+    if (user.IsVaad === "כן") roles.push('חבר ועד');
+    if (user.IsTenant === "כן" && roles.length === 0) roles.push('דייר');
+    return roles.join(', ') || 'דייר';
+  };
+
+  const handleMenuToggle = () => {
+    setShowMenu(!showMenu);
+  };
+
+  const handleEdit = () => {
+    setShowMenu(false);
+    onEdit(user);
+  };
+
+  const handleDelete = () => {
+    setShowMenu(false);
+    onDelete(user);
+  };
+
   return (
-    <div className={styles.dataCard}>
-      <div className={styles.cardHeader}>
-        <div className={styles.cardTitle}>
-          <div className={styles.cardIcon}>
-            <User size={18} />
-          </div>
-          <span>{user.FullName}</span>
-        </div>
-        <span className={`${styles.roleBadge} ${getRoleColor(user)}`}>
-          {getRoleDisplay(user)}
-        </span>
-      </div>
+    <div className={styles.profileCard}>
+      {/* Menu Button - Top Right */}
+      <div className={styles.menuContainer}>
+        <button
+          className={styles.menuBtn}
+          onClick={handleMenuToggle}
+          aria-label="תפריט פעולות"
+        >
+          <MoreVertical size={20} />
+        </button>
 
-      <div className={styles.cardBody}>
-        <div className={styles.cardInfo}>
-          <Mail size={16} />
-          <span>{user.Email}</span>
-        </div>
-
-        <div className={styles.cardInfo}>
-          <Phone size={16} />
-          <span>{user.Phone}</span>
-        </div>
-
-        <div className={styles.cardInfo}>
-          <Building size={16} />
-          <span>קומה: {user.FloorNumber || 'לא צוין'}</span>
-        </div>
-
-        <div className={styles.cardInfo}>
-          <Home size={16} />
-          <span>דירה: {user.ApartmentNumber || 'לא צוין'}</span>
-        </div>
-
-        <div className={styles.cardInfo}>
-          <UsersIcon size={16} />
-          <span>הגדרות: {user.RelationshipType || 'לא צוין'}</span>
-        </div>
-
-        <div className={styles.cardInfo}>
-          <MapPin size={16} />
-          <span>סכום חודשי: ₪{user.VaadMonthly || 0}</span>
-        </div>
-
-        {user.ParkingNumber && (
-          <div className={styles.cardInfo}>
-            <MapPin size={16} />
-            <span>חניות: {user.ParkingNumber}</span>
-          </div>
-        )}
-
-        {user.ChargingStation !== undefined && user.ChargingStation !== null && (
-          <div className={styles.cardInfo}>
-            <MapPin size={16} />
-            <span>עמדת טעינה: {user.ChargingStation ? 'כן' : 'לא'}</span>
-          </div>
-        )}
-
-        {/* Owner Information - Show only for tenants */}
-        {user.RelationshipType === 'שוכר' && (user.OwnerName || user.OwnerPhone) && (
+        {showMenu && (
           <>
-            {user.OwnerName && (
-              <div className={styles.cardInfo}>
-                <User size={16} />
-                <span>שם בעלים: {user.OwnerName}</span>
-              </div>
-            )}
-            {user.OwnerPhone && (
-              <div className={styles.cardInfo}>
-                <Phone size={16} />
-                <span>טלפון בעלים: {user.OwnerPhone}</span>
-              </div>
-            )}
+            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
+            <div className={styles.menuDropdown}>
+              <button className={styles.menuItem} onClick={handleEdit}>
+                <Edit size={16} />
+                <span>ערוך</span>
+              </button>
+              <button className={`${styles.menuItem} ${styles.menuItemDanger}`} onClick={handleDelete}>
+                <Trash size={16} />
+                <span>מחק</span>
+              </button>
+            </div>
           </>
         )}
+      </div>
 
+      {/* Avatar Section */}
+      <div
+        className={styles.profileAvatar}
+        style={{ backgroundColor: getAvatarColor(user) }}
+      >
+        <span className={styles.avatarInitials}>{getInitials(user.FullName)}</span>
+      </div>
 
-        <div className={styles.cardActions}>
-          <button
-            className={styles.editButton}
-            onClick={() => onEdit(user)}
-            title="עריכה"
-            aria-label={`עריכת ${user.FullName}`}
-          >
-            <Edit size={18} />
-          </button>
-          <button
-            className={styles.deleteButton}
-            onClick={() => onDelete(user)}
-            title="אפשרויות הסרה"
-            aria-label={`הסרת ${user.FullName}`}
-          >
-            <Trash size={18} />
-          </button>
+      {/* User Info Section */}
+      <div className={styles.profileInfo}>
+        <h2 className={styles.profileName}>{user.FullName}</h2>
+        <p className={styles.profileUsername}>{user.RelationshipType || 'לא צוין'}</p>
+        <p className={styles.profileRole}>דירה {user.ApartmentNumber || '-'}</p>
+        <p className={styles.profilePhone} dir="ltr">{user.Phone || '054-0000000'}</p>
+      </div>
+
+      {/* Stats Section */}
+      <div className={styles.profileStats}>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>דירה</div>
+          <div className={styles.statValue}>{user.ApartmentNumber || '-'}</div>
+        </div>
+        <div className={styles.statDivider}></div>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>דמי ועד</div>
+          <div className={styles.statValue}>₪{user.VaadMonthly || 0}</div>
         </div>
       </div>
     </div>
@@ -1166,9 +1169,9 @@ const Users = () => {
   const [selectedApartment, setSelectedApartment] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [residentsPerPage, setResidentsPerPage] = useState(10);
-  const [activeTab, setActiveTab] = useState('all');
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showFileUpload, setShowFileUpload] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -2003,12 +2006,6 @@ const Users = () => {
     // Always filter to show only tenants by default
     filtered = filtered.filter(r => r.IsTenant === 'כן' || r.IsTenant === true);
 
-    if (activeTab === 'committee') {
-      filtered = filtered.filter(r => r.IsVaad || r.IsManager);
-    } else if (activeTab === 'residents') {
-      filtered = filtered.filter(r => r.IsTenant);
-    }
-
     if (selectedApartment) {
       filtered = filtered.filter(resident =>
         String(resident.ApartmentNumber) === selectedApartment
@@ -2038,7 +2035,7 @@ const Users = () => {
 
     setFilteredResidents(filtered);
     setCurrentPage(1);
-  }, [searchTerm, selectedApartment, residents, activeTab, sortLevels]);
+  }, [searchTerm, selectedApartment, residents, sortLevels]);
 
   // Clear filters function
   const clearFilters = () => {
@@ -2298,59 +2295,33 @@ const Users = () => {
   }
 
   return (
-    <div className={styles.usersManagement}>
-      <div className={styles.header}>
-        <div>
-          <h1>ניהול דיירים</h1>
+    <>
+      <div className={styles.usersManagement}>
+        <div className={styles.header}>
+          <div>
+            <h1>ניהול דיירים</h1>
+          </div>
+          <div className={styles.stats}>
+            <StatCard
+              icon={UsersIcon}
+              title="סה״כ דיירים"
+              value={totalResidents}
+              color="primary"
+            />
+            <StatCard
+              icon={Shield}
+              title="חברי ועד"
+              value={totalCommitteeMembers}
+              color="secondary"
+            />
+            <StatCard
+              icon={Settings}
+              title="מנהלים"
+              value={totalAdmins}
+              color="danger"
+            />
+          </div>
         </div>
-        <div className={styles.stats}>
-          <StatCard
-            icon={UsersIcon}
-            title="סה״כ דיירים"
-            value={totalResidents}
-            color="primary"
-          />
-          <StatCard
-            icon={Shield}
-            title="חברי ועד"
-            value={totalCommitteeMembers}
-            color="secondary"
-          />
-          <StatCard
-            icon={Settings}
-            title="מנהלים"
-            value={totalAdmins}
-            color="danger"
-          />
-        </div>
-      </div>
-
-      <div className={styles.tabs}>
-        <button
-          className={`${styles.tab} ${activeTab === 'all' ? styles.active : ''}`}
-          onClick={() => setActiveTab('all')}
-          aria-pressed={activeTab === 'all'}
-        >
-          <UsersIcon size={18} />
-          כל הדיירים ({totalResidents})
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'committee' ? styles.active : ''}`}
-          onClick={() => setActiveTab('committee')}
-          aria-pressed={activeTab === 'committee'}
-        >
-          <Shield size={18} />
-          ועד ומנהלים ({totalCommitteeMembers})
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'residents' ? styles.active : ''}`}
-          onClick={() => setActiveTab('residents')}
-          aria-pressed={activeTab === 'residents'}
-        >
-          <UsersIcon size={18} />
-          דיירים ({totalTenants})
-        </button>
-      </div>
 
       <div className={styles.actions}>
         <div className={styles.filtersContainer}>
@@ -2784,6 +2755,76 @@ const Users = () => {
         onClose={() => setSummaryModal({ isOpen: false, columnKey: null, columnLabel: null, data: [] })}
       />
     </div>
+
+    {/* Mobile Search Button - Rendered outside main container */}
+    {!showMobileSearch && createPortal(
+      <button
+        className={styles.mobileSearchButton}
+        onClick={() => setShowMobileSearch(true)}
+        aria-label="פתח חיפוש"
+      >
+        <Search size={22} />
+        {(searchTerm || selectedApartment) && (
+          <span className={styles.searchIndicatorDot}></span>
+        )}
+      </button>,
+      document.body
+    )}
+
+    {/* Mobile Search Modal */}
+    {showMobileSearch && createPortal(
+      <div className={styles.mobileSearchModal}>
+        <div className={styles.mobileSearchHeader}>
+          <h3>חיפוש וסינון</h3>
+          <button
+            className={styles.mobileSearchClose}
+            onClick={() => setShowMobileSearch(false)}
+            aria-label="סגור"
+          >
+            <X size={24} />
+          </button>
+        </div>
+        <div className={styles.mobileSearchContent}>
+          <div className={styles.mobileSearchField}>
+            <Search size={20} className={styles.mobileSearchIcon} />
+            <input
+              type="text"
+              placeholder="חיפוש לפי שם..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          <div className={styles.mobileSearchField}>
+            <Home size={20} className={styles.mobileSearchIcon} />
+            <input
+              type="text"
+              placeholder="חיפוש לפי דירה..."
+              value={selectedApartment}
+              onChange={(e) => setSelectedApartment(e.target.value)}
+            />
+          </div>
+          {(searchTerm || selectedApartment) && (
+            <button
+              className={styles.mobileSearchClear}
+              onClick={() => {
+                setSearchTerm('');
+                setSelectedApartment('');
+              }}
+            >
+              נקה הכל
+            </button>
+          )}
+          <button
+            className={styles.mobileSearchApply}
+            onClick={() => setShowMobileSearch(false)}
+          >
+            החל
+          </button>
+        </div>
+      </div>,
+      document.body
+    )}
+    </>
   );
 };
 

@@ -23,6 +23,7 @@ import {
   Camera,
   Upload,
   ChevronDown,
+  ChevronUp,
   FileSpreadsheet, // Added for Excel upload button
   CreditCard ,
    Calendar,// Added for payment method icon
@@ -33,7 +34,9 @@ import {
    Columns,
    RotateCcw,
    RotateCw,
-   X
+   X,
+   ArrowUpDown,
+   Check
 } from 'lucide-react';
 import { addExpenses, updateExpenses, deleteExpenses, getExpenses } from '../../Fetch/fetchExpenses';
 import { deleteImage, getImage } from '../../Fetch/fetchUploadImage';
@@ -119,7 +122,7 @@ const ActionMenu = ({ expense, onEdit, onDelete, onViewInvoice, loading }) => {
 };
 
 // Column Settings Modal Component
-const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns }) => {
+const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns, isDragEnabled, toggleDragEnabled }) => {
   if (!isOpen) return null;
 
   const columnOptions = [
@@ -150,6 +153,24 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
           >
             <X size={20} />
           </button>
+        </div>
+
+        <div className={styles.dragToggleContainer}>
+          <label className={styles.dragToggleLabel}>
+            <input
+              type="checkbox"
+              checked={isDragEnabled}
+              onChange={toggleDragEnabled}
+              className={styles.columnCheckbox}
+            />
+            <div className={styles.dragToggleContent}>
+              <ArrowUpDown size={16} />
+              <span>{isDragEnabled ? 'מבוטל' : 'שינוי עמודות'}</span>
+              <span className={styles.dragToggleHint}>
+                {isDragEnabled ? 'מאופשר - גרור עמודות לשינוי סדר' : 'מבוטל'}
+              </span>
+            </div>
+          </label>
         </div>
 
         <div className={styles.columnOptionsContainer}>
@@ -199,6 +220,152 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
   );
 };
 
+// Sort Menu Component
+const SortMenu = ({ isOpen, columnKey, columnLabel, position, onClose, onSort, currentSort }) => {
+  if (!isOpen) return null;
+
+  const isCurrentColumn = currentSort.field === columnKey;
+  const currentDirection = isCurrentColumn ? currentSort.order : null;
+
+  return createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 999
+        }}
+        onClick={onClose}
+      />
+      {/* Menu */}
+      <div
+        className={styles.sortMenu}
+        style={{
+          position: 'fixed',
+          top: `${position.y}px`,
+          left: `${position.x}px`,
+          zIndex: 1000
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className={styles.sortMenuHeader}>
+          <ArrowUpDown size={16} />
+          <span>מיון: {columnLabel}</span>
+          <button onClick={onClose} className={styles.sortMenuClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <div className={styles.sortMenuOptions}>
+          <button
+            onClick={() => {
+              onSort(columnKey, 'asc');
+              onClose();
+            }}
+            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'asc' ? styles.activeSortOption : ''}`}
+          >
+            <ChevronUp size={16} />
+            מיון עולה (א-ת)
+            {isCurrentColumn && currentDirection === 'asc' && <span className={styles.checkMark}>✓</span>}
+          </button>
+          <button
+            onClick={() => {
+              onSort(columnKey, 'desc');
+              onClose();
+            }}
+            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'desc' ? styles.activeSortOption : ''}`}
+          >
+            <ChevronDown size={16} />
+            מיון יורד (ת-א)
+            {isCurrentColumn && currentDirection === 'desc' && <span className={styles.checkMark}>✓</span>}
+          </button>
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};
+
+// Mobile ExpenseCard Component
+const MobileExpenseCard = ({ expense, onEdit, onDelete, onViewInvoice }) => {
+  const [showMenu, setShowMenu] = useState(false);
+
+  const handleEdit = () => {
+    setShowMenu(false);
+    onEdit(expense);
+  };
+
+  const handleDelete = () => {
+    setShowMenu(false);
+    onDelete(expense);
+  };
+
+  const handleViewInvoice = () => {
+    setShowMenu(false);
+    onViewInvoice(expense.invoiceImage || expense.receiptImageURL);
+  };
+
+  return (
+    <div className={styles.mobileExpenseCard}>
+      {/* Menu Button - Top Right */}
+      <div className={styles.menuContainer}>
+        <button className={styles.menuBtn} onClick={() => setShowMenu(!showMenu)}>
+          <MoreVertical size={20} />
+        </button>
+        {showMenu && (
+          <>
+            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
+            <div className={styles.menuDropdown}>
+              <button className={styles.menuItem} onClick={handleEdit}>
+                <Edit size={16} />
+                <span>ערוך</span>
+              </button>
+              {(expense.invoiceImage || expense.receiptImageURL) && (
+                <button className={styles.menuItem} onClick={handleViewInvoice}>
+                  <FileText size={16} />
+                  <span>חשבונית</span>
+                </button>
+              )}
+              <button className={`${styles.menuItem} ${styles.menuItemDanger}`} onClick={handleDelete}>
+                <Trash size={16} />
+                <span>מחק</span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Avatar - Top Left with Receipt icon */}
+      <div className={styles.expenseAvatar}>
+        <FileText size={36} className={styles.avatarIcon} />
+      </div>
+
+      {/* Expense Info */}
+      <div className={styles.expenseInfo}>
+        <h2 className={styles.expenseName}>{expense.description}</h2>
+        <p className={styles.expenseCategory}>{expense.category || 'ללא קטגוריה'}</p>
+        <p className={styles.expenseVendor}>{expense.vendor || '-'}</p>
+      </div>
+
+      {/* Stats */}
+      <div className={styles.expenseStats}>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>סכום</div>
+          <div className={styles.statValue}>{parseFloat(expense.amount || 0).toLocaleString()} ₪</div>
+        </div>
+        <div className={styles.statDivider}></div>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>תאריך</div>
+          <div className={styles.statValue}>{expense.date ? new Date(expense.date).toLocaleDateString('he-IL') : '-'}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Expenses = () => {
   // State variables
   const [expenses, setExpenses] = useState([]);
@@ -226,6 +393,27 @@ const Expenses = () => {
       actions: true
     };
   });
+
+  // Column order state
+  const [columnOrder, setColumnOrder] = useState(() => {
+    const saved = localStorage.getItem('expensesTable_columnOrder');
+    return saved ? JSON.parse(saved) : ['date', 'description', 'category', 'expenseType', 'paymentMethod', 'vendor', 'amount', 'invoice', 'actions'];
+  });
+
+  // Drag and drop enabled state
+  const [isDragEnabled, setIsDragEnabled] = useState(() => {
+    const saved = localStorage.getItem('expensesTable_dragEnabled');
+    return saved ? JSON.parse(saved) : false;
+  });
+
+  // Sort menu state
+  const [sortMenuState, setSortMenuState] = useState({
+    isOpen: false,
+    columnKey: null,
+    columnLabel: null,
+    position: { x: 0, y: 0 }
+  });
+
   const [showColumnSettings, setShowColumnSettings] = useState(false);
   const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
 
@@ -234,6 +422,7 @@ const Expenses = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [activeTab, setActiveTab] = useState('all');
+  const [showMobileSearch, setShowMobileSearch] = useState(false); // Mobile search modal
   const [editingExpense, setEditingExpense] = useState(null); // Changed from editingId
   const [newExpense, setNewExpense] = useState({
     date: '',
@@ -379,8 +568,50 @@ const Expenses = () => {
       invoice: true,
       actions: true
     };
+    const defaultOrder = ['date', 'description', 'category', 'expenseType', 'paymentMethod', 'vendor', 'amount', 'invoice', 'actions'];
+
     setVisibleColumns(defaultColumns);
+    setColumnOrder(defaultOrder);
     localStorage.setItem('expensesTable_visibleColumns', JSON.stringify(defaultColumns));
+    localStorage.setItem('expensesTable_columnOrder', JSON.stringify(defaultOrder));
+  };
+
+  const toggleDragEnabled = () => {
+    const newValue = !isDragEnabled;
+    setIsDragEnabled(newValue);
+    localStorage.setItem('expensesTable_dragEnabled', JSON.stringify(newValue));
+  };
+
+  // Drag and drop handlers
+  const handleDragStart = (e, columnKey) => {
+    if (!isDragEnabled) return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', columnKey);
+  };
+
+  const handleDragOver = (e) => {
+    if (!isDragEnabled) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleDrop = (e, targetColumnKey) => {
+    if (!isDragEnabled) return;
+    e.preventDefault();
+
+    const sourceColumnKey = e.dataTransfer.getData('text/plain');
+    if (sourceColumnKey === targetColumnKey) return;
+
+    const newOrder = [...columnOrder];
+    const sourceIndex = newOrder.indexOf(sourceColumnKey);
+    const targetIndex = newOrder.indexOf(targetColumnKey);
+
+    // Remove source and insert at target position
+    newOrder.splice(sourceIndex, 1);
+    newOrder.splice(targetIndex, 0, sourceColumnKey);
+
+    setColumnOrder(newOrder);
+    localStorage.setItem('expensesTable_columnOrder', JSON.stringify(newOrder));
   };
 
   // Statistics calculations
@@ -696,11 +927,34 @@ const Expenses = () => {
     setCurrentPage(1);
   }, [searchTerm, selectedCategory, selectedMonth, selectedYear, expenses, activeTab, sortOrder]);
 
-  const handleSort = (field) => {
-    const currentOrder = sortOrder.split('-')[1];
-    const newOrder = sortField === field && currentOrder === 'desc' ? 'asc' : 'desc';
+  const handleSort = (field, order) => {
     setSortField(field);
-    setSortOrder(`${field}-${newOrder}`);
+    setSortOrder(`${field}-${order}`);
+  };
+
+  const handleColumnHeaderClick = (e, columnKey, columnLabel, isSortable) => {
+    if (!isSortable || isDragEnabled) return;
+
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setSortMenuState({
+      isOpen: true,
+      columnKey: columnKey,
+      columnLabel: columnLabel,
+      position: {
+        x: rect.left,
+        y: rect.bottom
+      }
+    });
+  };
+
+  const closeSortMenu = () => {
+    setSortMenuState({
+      isOpen: false,
+      columnKey: null,
+      columnLabel: null,
+      position: { x: 0, y: 0 }
+    });
   };
 
   // Clear filters function
@@ -1512,6 +1766,7 @@ const Expenses = () => {
         onSave={editingExpense ? handleSaveEdit : handleAddExpense}
         onCancel={closeModal}
         formatFileSize={formatFileSize}
+        onViewInvoice={viewInvoiceImage}
       />
     );
   }
@@ -1587,6 +1842,17 @@ const Expenses = () => {
 
 
         <div className={styles.actionButtons}>
+          {isDragEnabled && (
+            <button
+              onClick={toggleDragEnabled}
+              className={styles.confirmDragButton}
+              title="אישור שינויים"
+            >
+              <Check size={18} />
+              <span>שמור</span>
+            </button>
+          )}
+
           <button
             className={styles.columnSettingsButton}
             onClick={() => setShowColumnSettings(true)}
@@ -1596,11 +1862,11 @@ const Expenses = () => {
             <Settings size={18} />
             עמודות
           </button>
-          
+
           <div className={styles.actionButtonGroup}>
             <button className={styles.addButton} onClick={handleAddExpenseClick}>
               <Plus size={20} />
-              הוסף הוצאה חדשה
+              הוסף הוצאה
             </button>
 
             <button
@@ -1704,174 +1970,111 @@ const Expenses = () => {
             <table className={styles.expensesTable}>
               <thead>
                 <tr>
-                  {visibleColumns.date && (
-                    <th
-                      onClick={() => handleSort('date')}
-                      className={`${styles.sortableHeader} ${sortField === 'date' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      תאריך
-                      {sortField === 'date' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.description && (
-                    <th
-                      onClick={() => handleSort('description')}
-                      className={`${styles.sortableHeader} ${sortField === 'description' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      תיאור
-                      {sortField === 'description' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.category && (
-                    <th
-                      onClick={() => handleSort('category')}
-                      className={`${styles.sortableHeader} ${sortField === 'category' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      קטגוריה
-                      {sortField === 'category' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.expenseType && (
-                    <th
-                      onClick={() => handleSort('expenseType')}
-                      className={`${styles.sortableHeader} ${sortField === 'expenseType' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      סוג הוצאה
-                      {sortField === 'expenseType' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.paymentMethod && (
-                    <th
-                      onClick={() => handleSort('paymentMethod')}
-                      className={`${styles.sortableHeader} ${sortField === 'paymentMethod' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      אמצעי תשלום
-                      {sortField === 'paymentMethod' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.vendor && (
-                    <th
-                      onClick={() => handleSort('vendor')}
-                      className={`${styles.sortableHeader} ${sortField === 'vendor' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      ספק
-                      {sortField === 'vendor' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.amount && (
-                    <th
-                      onClick={() => handleSort('amount')}
-                      className={`${styles.sortableHeader} ${sortField === 'amount' ? styles.activeSort : ''}`}
-                      style={{ cursor: 'pointer', userSelect: 'none' }}
-                    >
-                      סכום (₪)
-                      {sortField === 'amount' && (
-                        <span className={styles.sortIndicator}>
-                          {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                        </span>
-                      )}
-                    </th>
-                  )}
-                  {visibleColumns.invoice && (
-                    <th>חשבונית</th>
-                  )}
-                  {visibleColumns.actions && (
-                    <th>פעולות</th>
-                  )}
+                  {columnOrder.map(columnKey => {
+                    if (!visibleColumns[columnKey]) return null;
+
+                    const columnConfig = {
+                      date: { label: 'תאריך', sortable: true },
+                      description: { label: 'תיאור', sortable: true },
+                      category: { label: 'קטגוריה', sortable: true },
+                      expenseType: { label: 'סוג הוצאה', sortable: true },
+                      paymentMethod: { label: 'אמצעי תשלום', sortable: true },
+                      vendor: { label: 'ספק', sortable: true },
+                      amount: { label: 'סכום (₪)', sortable: true },
+                      invoice: { label: 'חשבונית', sortable: false },
+                      actions: { label: 'פעולות', sortable: false }
+                    };
+
+                    const config = columnConfig[columnKey];
+                    if (!config) return null;
+
+                    return (
+                      <th
+                        key={columnKey}
+                        onClick={config.sortable ? (e) => handleColumnHeaderClick(e, columnKey, config.label, config.sortable) : undefined}
+                        className={config.sortable ? `${styles.sortableHeader} ${sortField === columnKey ? styles.activeSort : ''}` : ''}
+                        style={config.sortable && !isDragEnabled ? { cursor: 'pointer', userSelect: 'none' } : {}}
+                        draggable={isDragEnabled}
+                        onDragStart={(e) => handleDragStart(e, columnKey)}
+                        onDragOver={handleDragOver}
+                        onDrop={(e) => handleDrop(e, columnKey)}
+                      >
+                        {config.label}
+                        {config.sortable && sortField === columnKey && (
+                          <span className={styles.sortIndicator}>
+                            {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
+                          </span>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
                 {currentExpenses.length > 0 ? (
                   currentExpenses.map(expense => (
                     <tr key={expense.expenseID || expense.id}>
-                      {visibleColumns.date && (
-                        <td>{expense.date ? new Date(expense.date).toLocaleDateString('he-IL') : '-'}</td>
-                      )}
-                      {visibleColumns.description && (
-                        <td className={styles.description}>{expense.description}</td>
-                      )}
-                      {visibleColumns.category && (
-                        <td>{expense.category}</td>
-                      )}
-                      {visibleColumns.expenseType && (
-                        <td>{expense.expenseType || '-'}</td>
-                      )}
-                      {visibleColumns.paymentMethod && (
-                        <td>{expense.paymentMethod || '-'}</td>
-                      )}
-                      {visibleColumns.vendor && (
-                        <td>{expense.vendor || '-'}</td>
-                      )}
-                      {visibleColumns.amount && (
-                        <td className={styles.amount}>{parseFloat(expense.amount || 0).toLocaleString()} ₪</td>
-                      )}
-                      {visibleColumns.invoice && (
-                        <td>
-                          {expense.invoiceNumber && (
-                            <span style={{ fontSize: '12px', display: 'block' }}>
-                              #{expense.invoiceNumber}
-                            </span>
-                          )}
-                          {expense.invoiceImage ? (
-                            <button
-                              className={styles.invoiceButton}
-                              onClick={() => viewInvoiceImage(expense.invoiceImage)}
-                              title="הצג חשבונית"
-                            >
-                              <FileText size={16} />
-                            </button>
-                          ) : expense.receiptImageURL ? (
-                            <button
-                              className={styles.invoiceButton}
-                              onClick={() => viewInvoiceImage(expense.receiptImageURL)}
-                              title="הצג קובץ מהשרת"
-                            >
-                              <FileText size={16} />
-                            </button>
-                          ) : '-'}
-                        </td>
-                      )}
-                      {visibleColumns.actions && (
-                        <td className={styles.actionsCell}>
-                          <ActionMenu
-                            expense={expense}
-                            onEdit={handleEditMode}
-                            onDelete={handleDeleteExpense}
-                            onViewInvoice={viewInvoiceImage}
-                            loading={loading}
-                          />
-                        </td>
-                      )}
+                      {columnOrder.map(columnKey => {
+                        if (!visibleColumns[columnKey]) return null;
+
+                        switch (columnKey) {
+                          case 'date':
+                            return <td key={columnKey}>{expense.date ? new Date(expense.date).toLocaleDateString('he-IL') : '-'}</td>;
+                          case 'description':
+                            return <td key={columnKey} className={styles.description}>{expense.description}</td>;
+                          case 'category':
+                            return <td key={columnKey}>{expense.category}</td>;
+                          case 'expenseType':
+                            return <td key={columnKey}>{expense.expenseType || '-'}</td>;
+                          case 'paymentMethod':
+                            return <td key={columnKey}>{expense.paymentMethod || '-'}</td>;
+                          case 'vendor':
+                            return <td key={columnKey}>{expense.vendor || '-'}</td>;
+                          case 'amount':
+                            return <td key={columnKey} className={styles.amount}>{parseFloat(expense.amount || 0).toLocaleString()} ₪</td>;
+                          case 'invoice':
+                            return (
+                              <td key={columnKey}>
+                                {expense.invoiceNumber && (
+                                  <span style={{ fontSize: '12px', display: 'block' }}>
+                                    #{expense.invoiceNumber}
+                                  </span>
+                                )}
+                                {expense.invoiceImage ? (
+                                  <button
+                                    className={styles.invoiceButton}
+                                    onClick={() => viewInvoiceImage(expense.invoiceImage)}
+                                    title="הצג חשבונית"
+                                  >
+                                    <FileText size={16} />
+                                  </button>
+                                ) : expense.receiptImageURL ? (
+                                  <button
+                                    className={styles.invoiceButton}
+                                    onClick={() => viewInvoiceImage(expense.receiptImageURL)}
+                                    title="הצג קובץ מהשרת"
+                                  >
+                                    <FileText size={16} />
+                                  </button>
+                                ) : '-'}
+                              </td>
+                            );
+                          case 'actions':
+                            return (
+                              <td key={columnKey} className={styles.actionsCell}>
+                                <ActionMenu
+                                  expense={expense}
+                                  onEdit={handleEditMode}
+                                  onDelete={handleDeleteExpense}
+                                  onViewInvoice={viewInvoiceImage}
+                                  loading={loading}
+                                />
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
                     </tr>
                   ))
                 ) : (
@@ -1890,9 +2093,12 @@ const Expenses = () => {
             <div className={styles.cardsGrid}>
               {currentExpenses.length > 0 ? (
                 currentExpenses.map(expense => (
-                  <ExpenseCard
+                  <MobileExpenseCard
                     key={expense.expenseID || expense.id}
                     expense={expense}
+                    onEdit={() => handleEditMode(expense.expenseID)}
+                    onDelete={() => handleDeleteExpense(expense.expenseID)}
+                    onViewInvoice={viewInvoiceImage}
                   />
                 ))
               ) : (
@@ -1996,6 +2202,8 @@ const Expenses = () => {
         visibleColumns={visibleColumns}
         toggleColumn={toggleColumn}
         resetColumns={resetColumns}
+        isDragEnabled={isDragEnabled}
+        toggleDragEnabled={toggleDragEnabled}
       />
 
       {/* Filters Modal */}
@@ -2110,6 +2318,116 @@ const Expenses = () => {
           </div>
         </div>
       )}
+
+      {/* Mobile Search Button - Rendered outside main container */}
+      {!showMobileSearch && createPortal(
+        <button
+          className={styles.mobileSearchButton}
+          onClick={() => setShowMobileSearch(true)}
+          aria-label="פתח חיפוש"
+        >
+          <Search size={22} />
+          {(searchTerm || selectedCategory) && (
+            <span className={styles.searchIndicatorDot}></span>
+          )}
+        </button>,
+        document.body
+      )}
+
+      {/* Mobile Search Modal */}
+      {showMobileSearch && createPortal(
+        <div className={styles.mobileSearchModal}>
+          <div className={styles.mobileSearchHeader}>
+            <h3>חיפוש וסינון</h3>
+            <button className={styles.mobileSearchClose} onClick={() => setShowMobileSearch(false)}>
+              <X size={24} />
+            </button>
+          </div>
+          <div className={styles.mobileSearchContent}>
+            <div className={styles.mobileSearchField}>
+              <Search size={20} className={styles.mobileSearchIcon} />
+              <input
+                type="text"
+                placeholder="חפש לפי תיאור, ספק או סכום..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <div className={styles.mobileSearchField}>
+              <Filter size={20} className={styles.mobileSearchIcon} />
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className={styles.mobileSearchSelect}
+              >
+                <option value="">כל הקטגוריות</option>
+                <option value="דמי ניהול">דמי ניהול</option>
+                <option value="שכירות">שכירות</option>
+                <option value="אחזקה">אחזקה</option>
+                <option value="ביטוח">ביטוח</option>
+                <option value="חשמל ומים">חשמל ומים</option>
+                <option value="אחר">אחר</option>
+              </select>
+            </div>
+            <div className={styles.mobileSearchTabs}>
+              <button
+                className={`${styles.mobileSearchTab} ${activeTab === 'all' ? styles.active : ''}`}
+                onClick={() => setActiveTab('all')}
+              >
+                כל ההוצאות
+              </button>
+              <button
+                className={`${styles.mobileSearchTab} ${activeTab === 'recurring' ? styles.active : ''}`}
+                onClick={() => setActiveTab('recurring')}
+              >
+                הוצאות קבועות
+              </button>
+              <button
+                className={`${styles.mobileSearchTab} ${activeTab === 'oneTime' ? styles.active : ''}`}
+                onClick={() => setActiveTab('oneTime')}
+              >
+                הוצאות חד פעמיות
+              </button>
+            </div>
+            {(searchTerm || selectedCategory) && (
+              <button
+                className={styles.mobileSearchClear}
+                onClick={() => {
+                  setSearchTerm('');
+                  setSelectedCategory('');
+                }}
+              >
+                נקה הכל
+              </button>
+            )}
+            <button
+              className={styles.mobileSearchReset}
+              onClick={() => {
+                clearFilters();
+                setShowMobileSearch(false);
+              }}
+            >
+              <RotateCcw size={18} />
+              אפס הכל
+            </button>
+            <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
+              החל
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Sort Menu */}
+      <SortMenu
+        isOpen={sortMenuState.isOpen}
+        columnKey={sortMenuState.columnKey}
+        columnLabel={sortMenuState.columnLabel}
+        position={sortMenuState.position}
+        onClose={closeSortMenu}
+        onSort={handleSort}
+        currentSort={{ field: sortField, order: sortOrder.split('-')[1] }}
+      />
     </div>
   );
 };

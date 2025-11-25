@@ -288,6 +288,129 @@ const PaymentCard = ({
   </div>
 );
 
+// Mobile PaymentCard Component
+const MobilePaymentCard = ({
+  group,
+  onViewDetails,
+  onEditPayment,
+  onViewReceipt,
+  onViewEmail,
+  onWhatsAppShare,
+  formatAmount,
+  formatMonthsNumeric
+}) => {
+  const [showMenu, setShowMenu] = useState(false);
+
+  const getInitials = (name) => {
+    if (!name) return 'TP';
+    const parts = name.trim().split(' ');
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return name.substring(0, 2).toUpperCase();
+  };
+
+  const handleViewDetails = () => {
+    setShowMenu(false);
+    onViewDetails(group);
+  };
+
+  const handleEdit = () => {
+    setShowMenu(false);
+    onEditPayment(group);
+  };
+
+  const handleViewReceipt = () => {
+    setShowMenu(false);
+    onViewReceipt(group);
+  };
+
+  const handleViewEmail = () => {
+    setShowMenu(false);
+    onViewEmail(group);
+  };
+
+  const handleWhatsApp = () => {
+    setShowMenu(false);
+    onWhatsAppShare(group);
+  };
+
+  return (
+    <div className={styles.mobilePaymentCard}>
+      {/* Menu Button - Top Right */}
+      <div className={styles.menuContainer}>
+        <button className={styles.menuBtn} onClick={() => setShowMenu(!showMenu)}>
+          <MoreVertical size={20} />
+        </button>
+        {showMenu && (
+          <>
+            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
+            <div className={styles.menuDropdown}>
+              <button className={styles.menuItem} onClick={handleViewDetails}>
+                <Eye size={16} />
+                <span>צפה בפרטים</span>
+              </button>
+              <button className={styles.menuItem} onClick={handleEdit}>
+                <Edit size={16} />
+                <span>ערוך</span>
+              </button>
+              {group.hasReceipts && (
+                <button className={styles.menuItem} onClick={handleViewReceipt}>
+                  <Receipt size={16} />
+                  <span>קבלות</span>
+                </button>
+              )}
+              {group.hasEmailFiles && (
+                <button className={styles.menuItem} onClick={handleViewEmail}>
+                  <Mail size={16} />
+                  <span>אימייל</span>
+                </button>
+              )}
+              <button className={styles.menuItem} onClick={handleWhatsApp}>
+                <MessageSquare size={16} />
+                <span>WhatsApp</span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Avatar - Top Left with CreditCard icon */}
+      <div className={styles.paymentAvatar}>
+        <CreditCard size={36} className={styles.avatarIcon} />
+      </div>
+
+      {/* Payment Info */}
+      <div className={styles.paymentInfo}>
+        <h2 className={styles.paymentName}>{group.tenantName || group.tenantEmail}</h2>
+        <p className={styles.paymentDetails}>דירה {group.apartmentNumber} | {group.year}</p>
+      </div>
+
+      {/* Months Display */}
+      <div className={styles.paymentMonths}>
+        {formatMonthsNumeric(group.months, `mobile-card-${group.apartmentNumber}-${group.year}`)}
+      </div>
+
+      {/* Stats */}
+      <div className={styles.paymentStats}>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>סה"כ</div>
+          <div className={styles.statValue}>{formatAmount(group.totalAmount)}</div>
+        </div>
+        <div className={styles.statDivider}></div>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>אמצעי תשלום</div>
+          <div className={styles.statValue}>
+            {group.paymentMethods.map((method, idx) => (
+              <PaymentMethodBadge key={idx} method={method} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 
 export default function PaymentPage() {
   // Existing state variables...
@@ -301,6 +424,8 @@ export default function PaymentPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedApartmentFilter, setSelectedApartmentFilter] = useState(""); // For apartment number filtering
   const [showOneTimePaymentsOnly, setShowOneTimePaymentsOnly] = useState(false); // Filter for one-time payments
+  const [showUnpaidOnly, setShowUnpaidOnly] = useState(false); // Filter for unpaid payments
+  const [showMobileSearch, setShowMobileSearch] = useState(false); // Mobile search modal
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [paymentsError, setPaymentsError] = useState("");
@@ -2105,6 +2230,21 @@ export default function PaymentPage() {
     .filter(group => {
       if (!group) return false;
 
+      // Unpaid filter - show only apartments that haven't paid for current month in current year
+      if (showUnpaidOnly) {
+        const currentMonth = new Date().getMonth() + 1;
+        const currentYear = new Date().getFullYear();
+
+        // Check if this group is for current year and doesn't have current month payment
+        const isCurrentYear = group.year === currentYear;
+        const hasCurrentMonthPayment = group.months.includes(currentMonth);
+
+        // Only show if it's current year and doesn't have current month payment
+        if (!isCurrentYear || hasCurrentMonthPayment) {
+          return false;
+        }
+      }
+
       // Search term filter
       const matchesSearch = !searchTerm || (() => {
         const searchLower = searchTerm.toLowerCase();
@@ -2800,63 +2940,27 @@ export default function PaymentPage() {
           {/* Actions Section - Similar to Message page */}
           <div className={styles.actions}>
             <div className={styles.filtersContainer}>
-              <div className={styles.searchBar}>
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="חפש לפי שם דייר, סוג תשלום או סכום..."
-                />
-                <Search size={20} className={styles.searchIcon} />
-              </div>
-              
-              {/* Apartment Filter */}
-              <input
-                type="text"
-                value={selectedApartmentFilter}
-                onChange={(e) => {
-                  setSelectedApartmentFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={styles.filterInput}
-                placeholder="הזן מספר דירה"
-                aria-label="חיפוש מספר דירה"
-              />
-
-              {/* One-time payment filter checkbox */}
-              <label className={styles.checkboxFilter}>
-                <input
-                  type="checkbox"
-                  checked={showOneTimePaymentsOnly}
-                  onChange={(e) => {
-                    setShowOneTimePaymentsOnly(e.target.checked);
-                    setCurrentPage(1);
-                  }}
-                />
-                <span>תשלומים חד פעמיים בלבד</span>
-              </label>
-
-              {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly) && (
-                <button
-                  className={styles.clearFiltersButton}
-                  onClick={() => {
-                    setSearchTerm('');
-                    setSelectedApartmentFilter('');
-                    setShowOneTimePaymentsOnly(false);
-                    setCurrentPage(1);
-                  }}
-                  title="נקה מסננים"
-                >
-                  נקה
-                </button>
-              )}
+              {/* Search Button - Opens modal for both desktop and mobile */}
+              <button
+                className={styles.searchButton}
+                onClick={() => setShowMobileSearch(true)}
+                title="חיפוש וסינון"
+              >
+                <Search size={20} />
+                <span>חיפוש וסינון</span>
+                {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly) && (
+                  <span className={styles.activeFiltersIndicator}>
+                    {[searchTerm, selectedApartmentFilter, showOneTimePaymentsOnly, showUnpaidOnly].filter(Boolean).length}
+                  </span>
+                )}
+              </button>
             </div>
             
             {/* Action Buttons Group */}
             <div className={styles.actionButtonsGroup}>
               <button className={styles.addButton} onClick={handleNewPayment}>
                 <Plus size={20} />
-                הוסף תשלום חדש
+                הוסף תשלום
               </button>
 
               {/* All other actions in dropdown */}
@@ -3053,7 +3157,7 @@ export default function PaymentPage() {
                     </div>
                   ) : (
                     currentGroupedPayments.map((group, index) => (
-                      <PaymentCard
+                      <MobilePaymentCard
                         key={`${group.apartmentNumber}-${group.year}`}
                         group={group}
                         onViewDetails={handleViewDetails}
@@ -3145,6 +3249,86 @@ export default function PaymentPage() {
             onClose={() => setShowStatusOverview(false)}
             buildingId={buildingId || getBuildingId()}
           />
+        )}
+
+        {/* Mobile Search Button - Rendered outside main container */}
+        {!showMobileSearch && createPortal(
+          <button
+            className={styles.mobileSearchButton}
+            onClick={() => setShowMobileSearch(true)}
+            aria-label="פתח חיפוש"
+          >
+            <Search size={22} />
+            {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly) && (
+              <span className={styles.searchIndicatorDot}></span>
+            )}
+          </button>,
+          document.body
+        )}
+
+        {/* Mobile Search Modal */}
+        {showMobileSearch && createPortal(
+          <div className={styles.mobileSearchModal}>
+            <div className={styles.mobileSearchHeader}>
+              <h3>חיפוש וסינון</h3>
+              <button className={styles.mobileSearchClose} onClick={() => setShowMobileSearch(false)}>
+                <X size={24} />
+              </button>
+            </div>
+            <div className={styles.mobileSearchContent}>
+              <div className={styles.mobileSearchField}>
+                <Search size={20} className={styles.mobileSearchIcon} />
+                <input
+                  type="text"
+                  placeholder="חפש לפי שם דייר, סוג תשלום או סכום..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+              <div className={styles.mobileSearchField}>
+                <Home size={20} className={styles.mobileSearchIcon} />
+                <input
+                  type="text"
+                  placeholder="הזן מספר דירה"
+                  value={selectedApartmentFilter}
+                  onChange={(e) => setSelectedApartmentFilter(e.target.value)}
+                />
+              </div>
+              <label className={styles.mobileCheckboxFilter}>
+                <input
+                  type="checkbox"
+                  checked={showOneTimePaymentsOnly}
+                  onChange={(e) => setShowOneTimePaymentsOnly(e.target.checked)}
+                />
+                <span>תשלומים חד פעמיים בלבד</span>
+              </label>
+              <label className={styles.mobileCheckboxFilter}>
+                <input
+                  type="checkbox"
+                  checked={showUnpaidOnly}
+                  onChange={(e) => setShowUnpaidOnly(e.target.checked)}
+                />
+                <span>דירות שלא שילמו בחודש הנוכחי</span>
+              </label>
+              {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly) && (
+                <button
+                  className={styles.mobileSearchClear}
+                  onClick={() => {
+                    setSearchTerm('');
+                    setSelectedApartmentFilter('');
+                    setShowOneTimePaymentsOnly(false);
+                    setShowUnpaidOnly(false);
+                  }}
+                >
+                  נקה הכל
+                </button>
+              )}
+              <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
+                החל
+              </button>
+            </div>
+          </div>,
+          document.body
         )}
       </div>
     );
