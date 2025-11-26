@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Search, Filter, Calendar, RotateCcw, X, MessageSquare } from 'lucide-react';
+import { Search, Filter, Calendar, RotateCcw, X, MessageSquare, Zap, Edit, Trash, MoreVertical } from 'lucide-react';
 import {
   getConsumptionsByBuildingId,
   deleteConsumption,
@@ -85,6 +85,113 @@ const ActionMenu = ({ consumption, onEdit, onDelete, onWhatsAppShare, loading })
   );
 };
 
+// Mobile Consumption Card Component
+const MobileConsumptionCard = ({ consumption, onEdit, onDelete, onWhatsAppShare }) => {
+  const [showMenu, setShowMenu] = useState(false);
+  const balance = Math.abs(consumption.totalMoneyNeedPay - consumption.totalMoneyPaid);
+
+  const handleEdit = () => {
+    setShowMenu(false);
+    onEdit(consumption);
+  };
+
+  const handleDelete = () => {
+    setShowMenu(false);
+    onDelete(consumption.id);
+  };
+
+  const handleWhatsApp = () => {
+    setShowMenu(false);
+    onWhatsAppShare(consumption);
+  };
+
+  return (
+    <div className={styles.mobileConsumptionCard}>
+      {/* Menu Button - Top Right */}
+      <div className={styles.menuContainer}>
+        <button className={styles.menuBtn} onClick={() => setShowMenu(!showMenu)}>
+          <MoreVertical size={20} />
+        </button>
+        {showMenu && (
+          <>
+            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
+            <div className={styles.menuDropdown}>
+              <button className={styles.menuItem} onClick={handleEdit}>
+                <Edit size={16} />
+                <span>ערוך</span>
+              </button>
+              <button className={styles.menuItem} onClick={handleWhatsApp}>
+                <MessageSquare size={16} />
+                <span>שלח WhatsApp</span>
+              </button>
+              <button className={`${styles.menuItem} ${styles.menuItemDanger}`} onClick={handleDelete}>
+                <Trash size={16} />
+                <span>מחק</span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Avatar - Top Left with Zap icon */}
+      <div className={styles.consumptionAvatar}>
+        <Zap size={36} className={styles.avatarIcon} />
+      </div>
+
+      {/* Consumption Info */}
+      <div className={styles.consumptionInfo}>
+        <h2 className={styles.consumptionName}>חניה {consumption.parkingNumber}</h2>
+        <p className={styles.consumptionApartment}>דירה {consumption.apartmentNumber}</p>
+        <p className={styles.consumptionUser}>{consumption.userName}</p>
+      </div>
+
+      {/* Stats */}
+      <div className={styles.consumptionStats}>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>צריכה</div>
+          <div className={styles.statValue}>{consumption.totalPowerConsumptionPerMonth.toFixed(2)} kWh</div>
+        </div>
+        <div className={styles.statDivider}></div>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>לתשלום</div>
+          <div className={styles.statValue}>{formatAmount(consumption.totalMoneyNeedPay)}</div>
+        </div>
+        <div className={styles.statDivider}></div>
+        <div className={styles.statItem}>
+          <div className={styles.statLabel}>יתרה</div>
+          <div className={`${styles.statValue} ${balance > 0 ? styles.unpaid : styles.paid}`}>
+            {formatAmount(balance)}
+          </div>
+        </div>
+      </div>
+
+      {/* Additional Details */}
+      <div className={styles.consumptionDetails}>
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>תאריך:</span>
+          <span className={styles.detailValue}>{new Date(consumption.date).toLocaleDateString('he-IL')}</span>
+        </div>
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>טלפון:</span>
+          <span className={styles.detailValue}>{consumption.phoneNumber}</span>
+        </div>
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>מונה:</span>
+          <span className={styles.detailValue}>{consumption.counter.toFixed(2)}</span>
+        </div>
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>מחיר לקילוואט:</span>
+          <span className={styles.detailValue}>₪{consumption.powerConsumption.toFixed(2)}</span>
+        </div>
+        <div className={styles.detailRow}>
+          <span className={styles.detailLabel}>שולם:</span>
+          <span className={styles.detailValue}>{formatAmount(consumption.totalMoneyPaid)}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const ElectricVehicleList = () => {
   const navigate = useNavigate();
   const [consumptions, setConsumptions] = useState([]);
@@ -96,6 +203,7 @@ const ElectricVehicleList = () => {
   const [showOnlyUnpaid, setShowOnlyUnpaid] = useState(false);
   const [buildingId, setBuildingId] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   useEffect(() => {
     // Get buildingId from localStorage
@@ -453,89 +561,140 @@ const ElectricVehicleList = () => {
 
             {/* Mobile Card View */}
             <div className={styles.mobileCardsContainer}>
-              {filteredConsumptions.map((consumption) => {
-                const balance = Math.abs(consumption.totalMoneyNeedPay - consumption.totalMoneyPaid);
-                return (
-                  <div key={consumption.id} className={styles.mobileCard}>
-                    <div className={styles.mobileCardHeader}>
-                      <div className={styles.mobileCardTitle}>
-                        חניה {consumption.parkingNumber} - דירה {consumption.apartmentNumber}
-                      </div>
-                      <div className={styles.mobileCardDate}>
-                        {new Date(consumption.date).toLocaleDateString('he-IL')}
-                      </div>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>שם:</span>
-                      <span className={styles.mobileCardValue}>{consumption.userName}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>דירה:</span>
-                      <span className={styles.mobileCardValue}>{consumption.apartmentNumber}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>חניה:</span>
-                      <span className={styles.mobileCardValue}>{consumption.parkingNumber}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>טלפון:</span>
-                      <span className={styles.mobileCardValue}>{consumption.phoneNumber}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>מונה:</span>
-                      <span className={styles.mobileCardValue}>{consumption.counter.toFixed(2)}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>מחיר לקילוואט:</span>
-                      <span className={styles.mobileCardValue}>₪{consumption.powerConsumption.toFixed(2)}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>צריכה:</span>
-                      <span className={styles.mobileCardValue}>{consumption.totalPowerConsumptionPerMonth.toFixed(2)} kWh</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>לתשלום:</span>
-                      <span className={styles.mobileCardValue}>{formatAmount(consumption.totalMoneyNeedPay)}</span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>שולם:</span>
-                      <span className={`${styles.mobileCardValue} ${styles.paid}`}>
-                        {formatAmount(consumption.totalMoneyPaid)}
-                      </span>
-                    </div>
-
-                    <div className={styles.mobileCardRow}>
-                      <span className={styles.mobileCardLabel}>יתרה:</span>
-                      <span className={`${styles.mobileCardValue} ${balance > 0 ? styles.unpaid : styles.paid}`}>
-                        {formatAmount(balance)}
-                      </span>
-                    </div>
-
-                    <div className={styles.mobileCardActions}>
-                      <ActionMenu
-                        consumption={consumption}
-                        onEdit={(cons) => navigate(`/app/electric-vehicle/edit/${cons.id}`)}
-                        onDelete={handleDelete}
-                        onWhatsAppShare={handleWhatsAppShare}
-                        loading={loading}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+              {filteredConsumptions.map((consumption) => (
+                <MobileConsumptionCard
+                  key={consumption.id}
+                  consumption={consumption}
+                  onEdit={(cons) => navigate(`/app/electric-vehicle/edit/${cons.id}`)}
+                  onDelete={handleDelete}
+                  onWhatsAppShare={handleWhatsAppShare}
+                />
+              ))}
             </div>
           </>
         )}
       </div>
+
+      {/* Mobile Search Button - Rendered outside main container */}
+      {!showMobileSearch && createPortal(
+        <button
+          className={styles.mobileSearchButton}
+          onClick={() => setShowMobileSearch(true)}
+          aria-label="פתח חיפוש"
+        >
+          <Search size={22} />
+          {(searchTerm || filterMonth || filterYear !== new Date().getFullYear() || showOnlyUnpaid) && (
+            <span className={styles.searchIndicatorDot}></span>
+          )}
+        </button>,
+        document.body
+      )}
+
+      {/* Mobile Search Modal */}
+      {showMobileSearch && createPortal(
+        <div className={styles.mobileSearchModal}>
+          <div className={styles.mobileSearchHeader}>
+            <h2>חיפוש וסינון</h2>
+            <button
+              className={styles.mobileSearchClose}
+              onClick={() => setShowMobileSearch(false)}
+              aria-label="סגור"
+            >
+              <X size={24} />
+            </button>
+          </div>
+
+          <div className={styles.mobileSearchContent}>
+            {/* Search Input */}
+            <div className={styles.mobileSearchField}>
+              <Search size={20} className={styles.mobileSearchIcon} />
+              <input
+                type="text"
+                placeholder="חיפוש צריכה..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className={styles.mobileSearchInput}
+              />
+            </div>
+
+            {/* Month Filter */}
+            <div className={styles.mobileSearchField}>
+              <Calendar size={20} className={styles.mobileSearchIcon} />
+              <select
+                value={filterMonth}
+                onChange={(e) => setFilterMonth(e.target.value)}
+                className={styles.mobileSearchSelect}
+              >
+                <option value="">כל החודשים</option>
+                <option value="1">ינואר</option>
+                <option value="2">פברואר</option>
+                <option value="3">מרץ</option>
+                <option value="4">אפריל</option>
+                <option value="5">מאי</option>
+                <option value="6">יוני</option>
+                <option value="7">יולי</option>
+                <option value="8">אוגוסט</option>
+                <option value="9">ספטמבר</option>
+                <option value="10">אוקטובר</option>
+                <option value="11">נובמבר</option>
+                <option value="12">דצמבר</option>
+              </select>
+            </div>
+
+            {/* Year Filter */}
+            <div className={styles.mobileSearchField}>
+              <Calendar size={20} className={styles.mobileSearchIcon} />
+              <select
+                value={filterYear}
+                onChange={(e) => setFilterYear(Number(e.target.value))}
+                className={styles.mobileSearchSelect}
+              >
+                {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map(year => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Show Only Unpaid Checkbox */}
+            <div className={styles.mobileSearchCheckbox}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showOnlyUnpaid}
+                  onChange={(e) => setShowOnlyUnpaid(e.target.checked)}
+                />
+                <span>הצג רק לא שולם</span>
+              </label>
+            </div>
+
+            {/* Actions */}
+            <div className={styles.mobileSearchActions}>
+              {(searchTerm || filterMonth || filterYear !== new Date().getFullYear() || showOnlyUnpaid) && (
+                <button
+                  className={styles.mobileSearchClear}
+                  onClick={() => {
+                    setSearchTerm('');
+                    setFilterMonth('');
+                    setFilterYear(new Date().getFullYear());
+                    setShowOnlyUnpaid(false);
+                  }}
+                >
+                  <RotateCcw size={16} />
+                  נקה הכל
+                </button>
+              )}
+              <button
+                className={styles.mobileSearchApply}
+                onClick={() => setShowMobileSearch(false)}
+              >
+                <Filter size={16} />
+                החל
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };
