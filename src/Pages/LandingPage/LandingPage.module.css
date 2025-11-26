@@ -587,9 +587,9 @@
 }
 
 .mainImage {
-  width: 100%;
+  /* width: 100%; */
   max-width: 800px;
-  height: 400px;
+  height: 660px;
   object-fit: cover;
   border-radius: 16px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
