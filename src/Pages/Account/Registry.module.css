@@ -285,13 +285,16 @@
     gap: var(--space-xs);
     font-size: var(--fs-sm);
     transition: all var(--transition-base);
-    justify-content: flex-end;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    text-align: right;
 }
 
 .requirementsList li::before {
     content: '○';
     font-size: 1.2em;
     transition: all var(--transition-base);
+    flex-shrink: 0;
 }
 
 .requirementsList .valid {

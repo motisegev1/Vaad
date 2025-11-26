@@ -476,44 +476,43 @@ export default function Registry({
                                 </div>
                             </div>
 
-                            <div className={styles.formRow}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="phone" className={styles.formLabel}>טלפון</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="tel"
-                                            id="phone"
-                                            name="phone"
-                                            className={styles.formInput}
-                                            placeholder="050-1234567"
-                                            value={formData.phone}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Phone className={styles.inputIcon} />
-                                        </div>
+                            <div className={styles.formGroup}>
+                                <label htmlFor="phone" className={styles.formLabel}>טלפון</label>
+                                <div className={styles.inputWrapper}>
+                                    <input
+                                        type="tel"
+                                        id="phone"
+                                        name="phone"
+                                        className={styles.formInput}
+                                        placeholder="050-1234567"
+                                        value={formData.phone}
+                                        onChange={handleChange}
+                                        required
+                                    />
+                                    <div className={styles.inputIconWrapper}>
+                                        <Phone className={styles.inputIcon} />
                                     </div>
-                                    <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                                        הקלד מספר טלפון - הפורמט יתווסף אוטומטית (050-1234567)
-                                    </small>
                                 </div>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="isvaad" className={styles.formLabel}>וועד?</label>
-                                    <div className={styles.inputWrapper}>
-                                        <select
-                                            id="isvaad"
-                                            name="isvaad"
-                                            className={styles.formInput}
-                                            value={formData.isVaad}
-                                            onChange={(e) => setFormData({ ...formData, isVaad: e.target.value })}
-                                            required
-                                        >
-                                            <option value="">בחר אפשרות</option>
-                                            <option value="כן">כן</option>
-                                            <option value="לא">לא</option>
-                                        </select>
-                                    </div>
+                                <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px', textAlign: 'right' }}>
+                                    הקלד מספר טלפון - הפורמט יתווסף אוטומטית (050-1234567)
+                                </small>
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label htmlFor="isvaad" className={styles.formLabel}>וועד?</label>
+                                <div className={styles.inputWrapper}>
+                                    <select
+                                        id="isvaad"
+                                        name="isvaad"
+                                        className={styles.formInput}
+                                        value={formData.isVaad}
+                                        onChange={(e) => setFormData({ ...formData, isVaad: e.target.value })}
+                                        required
+                                    >
+                                        <option value="">בחר אפשרות</option>
+                                        <option value="כן">כן</option>
+                                        <option value="לא">לא</option>
+                                    </select>
                                 </div>
                             </div>
 
