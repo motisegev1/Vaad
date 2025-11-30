@@ -910,7 +910,7 @@ export default function PaymentPage() {
       whatsappMessage += `📊 ${payments.length} תשלומים`;
       
       if (months.length > 0) {
-        whatsappMessage += ` (${formatMonthsString(months)})`;
+        whatsappMessage += ` (${formatMonthsString(months)}${year ? ` - ${year}` : ''})`;
       } else if (year) {
         whatsappMessage += ` (${year})`;
       }
