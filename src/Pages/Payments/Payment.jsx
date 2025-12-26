@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
@@ -32,7 +32,8 @@ import {
   MessageSquare,
   Upload,
   Menu,
-  MoreVertical
+  MoreVertical,
+  Printer
 } from "lucide-react";
 import { getListUsers } from '../../Fetch/fetchUser';
 import {
@@ -42,7 +43,8 @@ import {
   getListVaadMonthlyByBuildingId,
   generateWhatsAppMessage,
   testDownloadUrl,
-  validateDownloadUrl
+  validateDownloadUrl,
+  checkOneTimePayment
 } from '../../Fetch/fetchPayment';
 
 import {
@@ -425,6 +427,7 @@ export default function PaymentPage() {
   const [selectedApartmentFilter, setSelectedApartmentFilter] = useState(""); // For apartment number filtering
   const [showOneTimePaymentsOnly, setShowOneTimePaymentsOnly] = useState(false); // Filter for one-time payments
   const [showUnpaidOnly, setShowUnpaidOnly] = useState(false); // Filter for unpaid payments
+  const [showUnpaidOneTimeOnly, setShowUnpaidOneTimeOnly] = useState(false); // Filter for users who haven't paid one-time payment
   const [showMobileSearch, setShowMobileSearch] = useState(false); // Mobile search modal
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -455,6 +458,9 @@ export default function PaymentPage() {
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
   const exportDropdownRef = useRef(null);
 
+  // WhatsApp dropdown state for unpaid one-time users
+  const [isWhatsappOneTimeDropdownOpen, setIsWhatsappOneTimeDropdownOpen] = useState(false);
+  const whatsappOneTimeDropdownRef = useRef(null);
 
   // Mobile dropdown state
   const [isMobileDropdownOpen, setIsMobileDropdownOpen] = useState(false);
@@ -490,6 +496,10 @@ export default function PaymentPage() {
   const [selectedMonths, setSelectedMonths] = useState([]);
   const [paymentYear, setPaymentYear] = useState(new Date().getFullYear().toString());
   const [paymentType, setPaymentType] = useState("regular"); // "regular" or "one_time"
+
+  // One-time payment duplicate warning state
+  const [showOneTimeWarning, setShowOneTimeWarning] = useState(false);
+  const [existingOneTimePayments, setExistingOneTimePayments] = useState([]);
 
   // Users dropdown
   const [users, setUsers] = useState([]);
@@ -981,6 +991,57 @@ export default function PaymentPage() {
 
 
 
+
+  // Check for existing one-time payments before submitting
+  const checkExistingOneTimePayments = async () => {
+    try {
+      const userData = JSON.parse(localStorage.getItem('user'));
+      const buildingIdValue = userData?.buildingId;
+
+      if (!buildingIdValue || !apartmentNumber) {
+        return { exists: false };
+      }
+
+      const result = await checkOneTimePayment(buildingIdValue, apartmentNumber);
+      return result;
+    } catch (error) {
+      console.error('Error checking one-time payments:', error);
+      return { exists: false };
+    }
+  };
+
+  // Handle pre-submit validation for one-time payments
+  const handlePreSubmit = async () => {
+    // Only check for one-time payments (not in edit mode)
+    if (paymentType === "one_time" && !editingPaymentId) {
+      setIsProcessing(true);
+      const existingResult = await checkExistingOneTimePayments();
+      setIsProcessing(false);
+
+      if (existingResult.exists && existingResult.payments && existingResult.payments.length > 0) {
+        // Show warning dialog with existing payment details
+        setExistingOneTimePayments(existingResult.payments);
+        setShowOneTimeWarning(true);
+        return; // Don't submit yet, wait for user confirmation
+      }
+    }
+
+    // No existing one-time payments or not a one-time payment, proceed with submit
+    handleSubmit();
+  };
+
+  // Confirm and proceed with one-time payment after user acknowledges warning
+  const handleConfirmOneTimePayment = () => {
+    setShowOneTimeWarning(false);
+    setExistingOneTimePayments([]);
+    handleSubmit();
+  };
+
+  // Cancel one-time payment submission
+  const handleCancelOneTimePayment = () => {
+    setShowOneTimeWarning(false);
+    setExistingOneTimePayments([]);
+  };
 
   // UPDATED: handleSubmit - creates separate payment record for each month
   const handleSubmit = async () => {
@@ -1828,13 +1889,20 @@ export default function PaymentPage() {
   useEffect(() => {
     // Always fetch payments on mount to populate groupedPayments
     fetchPayments();
-    
+
     // If we're on the form view, also fetch users and vaad data
     if (currentView === "form" || currentView === "edit") {
       fetchUsers();
       fetchVaadMonthlyData();
     }
   }, []); // Empty dependency array - runs only on mount
+
+  // Fetch users when "דיירים שלא שילמו תשלום חד פעמי" filter is activated
+  useEffect(() => {
+    if (showUnpaidOneTimeOnly && users.length === 0 && !isLoadingUsers) {
+      fetchUsers();
+    }
+  }, [showUnpaidOneTimeOnly]);
 
   // Fetch VaadMonthly data
   const fetchVaadMonthlyData = async () => {
@@ -1941,13 +2009,16 @@ export default function PaymentPage() {
       if (isMobileDropdownOpen && mobileDropdownRef.current && !mobileDropdownRef.current.contains(event.target)) {
         setIsMobileDropdownOpen(false);
       }
+      if (isWhatsappOneTimeDropdownOpen && whatsappOneTimeDropdownRef.current && !whatsappOneTimeDropdownRef.current.contains(event.target)) {
+        setIsWhatsappOneTimeDropdownOpen(false);
+      }
     };
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isExportDropdownOpen, isMobileDropdownOpen]);
+  }, [isExportDropdownOpen, isMobileDropdownOpen, isWhatsappOneTimeDropdownOpen]);
 
   // Fetch payments from backend
   const fetchPayments = async () => {
@@ -2013,6 +2084,276 @@ export default function PaymentPage() {
     setSelectedPaymentForView(null);
   };
 
+  // Get one-time payment amount from existing payments
+  const getOneTimePaymentAmount = () => {
+    // Find an existing one-time payment to get the amount
+    for (const group of groupedPayments) {
+      const oneTimePayment = group.paymentDetails?.find(payment =>
+        payment.PaymentType === "חד פעמי" || payment.paymentType === "חד פעמי"
+      );
+      if (oneTimePayment) {
+        return oneTimePayment.amount || oneTimePayment.Amount || 0;
+      }
+    }
+    return 0;
+  };
+
+  // Send WhatsApp message with list of users who haven't paid one-time payment
+  const sendWhatsAppUnpaidOneTimeList = (includePhones = false) => {
+    if (usersWithoutOneTimePayment.length === 0) {
+      alert('אין דיירים שלא שילמו תשלום חד פעמי');
+      return;
+    }
+
+    const userData = JSON.parse(localStorage.getItem('user'));
+    const buildingAddress = userData?.buildingAddress || 'הבניין';
+    const oneTimeAmount = getOneTimePaymentAmount();
+    const totalDebt = oneTimeAmount * usersWithoutOneTimePayment.length;
+
+    let message = `🏠 *דוח דיירים שלא שילמו תשלום חד פעמי*\n`;
+    message += `📍 ${buildingAddress}\n`;
+    message += `📅 תאריך: ${new Date().toLocaleDateString('he-IL')}\n`;
+    message += `${'═'.repeat(30)}\n\n`;
+
+    message += `📊 *סיכום:*\n`;
+    message += `• מספר דיירים: ${usersWithoutOneTimePayment.length}\n`;
+    if (oneTimeAmount > 0) {
+      message += `• סכום לתשלום: ₪${oneTimeAmount.toLocaleString()}\n`;
+      message += `• סה"כ חוב: ₪${totalDebt.toLocaleString()}\n`;
+    }
+    message += `\n`;
+
+    message += `📋 *רשימת דיירים:*\n\n`;
+
+    // Sort users by apartment number
+    const sortedUsers = [...usersWithoutOneTimePayment].sort((a, b) => {
+      const numA = parseInt(a.ApartmentNumber || a.apartmentNumber) || 0;
+      const numB = parseInt(b.ApartmentNumber || b.apartmentNumber) || 0;
+      return numA - numB;
+    });
+
+    sortedUsers.forEach((user, index) => {
+      const userName = user.FullName || user.fullName || `${user.FirstName || user.firstName || ''} ${user.LastName || user.lastName || ''}`.trim() || '-';
+      const aptNumber = user.ApartmentNumber || user.apartmentNumber || '-';
+      const phone = user.Phone || user.phone || '';
+
+      message += `${index + 1}. *דירה ${aptNumber}*\n`;
+      message += `   👤 ${userName}\n`;
+      if (oneTimeAmount > 0) {
+        message += `   💰 ₪${oneTimeAmount.toLocaleString()}\n`;
+      }
+
+      if (includePhones) {
+        if (phone) {
+          message += `   📞 ${phone}\n`;
+        } else {
+          message += `   ❌ אין מספר טלפון\n`;
+        }
+      }
+      message += `\n`;
+    });
+
+    message += `${'─'.repeat(30)}\n`;
+    message += `💻 *נוצר ע"י bildiapp.com*\n`;
+    message += `⏰ ${new Date().toLocaleString('he-IL')}`;
+
+    // Send WhatsApp message (no phone number = user chooses contact)
+    const whatsappTab = sendWhatsAppMessage(message, null);
+
+    if (!whatsappTab) {
+      alert('❌ חלון WhatsApp נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.');
+    }
+  };
+
+  // Print unpaid one-time payment users list
+  const printUnpaidOneTimeList = () => {
+    if (usersWithoutOneTimePayment.length === 0) {
+      alert('אין דיירים שלא שילמו תשלום חד פעמי');
+      return;
+    }
+
+    const userData = JSON.parse(localStorage.getItem('user'));
+    const buildingAddress = userData?.buildingAddress || 'הבניין';
+    const oneTimeAmount = getOneTimePaymentAmount();
+    const totalDebt = oneTimeAmount * usersWithoutOneTimePayment.length;
+
+    // Sort users by apartment number
+    const sortedUsers = [...usersWithoutOneTimePayment].sort((a, b) => {
+      const numA = parseInt(a.ApartmentNumber || a.apartmentNumber) || 0;
+      const numB = parseInt(b.ApartmentNumber || b.apartmentNumber) || 0;
+      return numA - numB;
+    });
+
+    const printContent = `
+      <!DOCTYPE html>
+      <html dir="rtl" lang="he">
+      <head>
+        <meta charset="UTF-8">
+        <title>דיירים שלא שילמו תשלום חד פעמי</title>
+        <style>
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          body {
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+            padding: 20px;
+            direction: rtl;
+            color: #333;
+          }
+          .header {
+            text-align: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #dc3545;
+          }
+          .header h1 {
+            color: #dc3545;
+            font-size: 24px;
+            margin-bottom: 8px;
+          }
+          .header .building {
+            font-size: 16px;
+            color: #666;
+            margin-bottom: 5px;
+          }
+          .header .date {
+            font-size: 14px;
+            color: #888;
+          }
+          .summary {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 10px;
+          }
+          .summary-item {
+            text-align: center;
+          }
+          .summary-item .label {
+            font-size: 12px;
+            color: #666;
+          }
+          .summary-item .value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #dc3545;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+          }
+          th {
+            background: #dc3545;
+            color: white;
+            padding: 12px 8px;
+            text-align: right;
+            font-weight: 600;
+          }
+          td {
+            padding: 10px 8px;
+            border-bottom: 1px solid #eee;
+            text-align: right;
+          }
+          tr:nth-child(even) { background: #f9f9f9; }
+          tr:hover { background: #fff3f3; }
+          .row-number {
+            width: 40px;
+            text-align: center;
+            color: #888;
+            font-size: 12px;
+          }
+          .footer {
+            margin-top: 30px;
+            text-align: center;
+            font-size: 12px;
+            color: #888;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+          }
+          @media print {
+            body { padding: 10px; }
+            .header { margin-bottom: 15px; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>🏠 דיירים שלא שילמו תשלום חד פעמי</h1>
+          <div class="building">${buildingAddress}</div>
+          <div class="date">תאריך: ${new Date().toLocaleDateString('he-IL')}</div>
+        </div>
+
+        <div class="summary">
+          <div class="summary-item">
+            <div class="label">מספר דיירים</div>
+            <div class="value">${usersWithoutOneTimePayment.length}</div>
+          </div>
+          ${oneTimeAmount > 0 ? `
+          <div class="summary-item">
+            <div class="label">סכום לתשלום</div>
+            <div class="value">₪${oneTimeAmount.toLocaleString()}</div>
+          </div>
+          <div class="summary-item">
+            <div class="label">סה"כ חוב</div>
+            <div class="value">₪${totalDebt.toLocaleString()}</div>
+          </div>
+          ` : ''}
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th class="row-number">#</th>
+              <th>שם דייר</th>
+              <th>דירה</th>
+              <th>טלפון</th>
+              <th>אימייל</th>
+              ${oneTimeAmount > 0 ? '<th>סכום</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${sortedUsers.map((user, index) => {
+              const userName = user.FullName || user.fullName || `${user.FirstName || user.firstName || ''} ${user.LastName || user.lastName || ''}`.trim() || '-';
+              const aptNumber = user.ApartmentNumber || user.apartmentNumber || '-';
+              const phone = user.Phone || user.phone || '-';
+              const email = user.Email || user.email || '-';
+              return `
+                <tr>
+                  <td class="row-number">${index + 1}</td>
+                  <td>${userName}</td>
+                  <td>${aptNumber}</td>
+                  <td>${phone}</td>
+                  <td>${email}</td>
+                  ${oneTimeAmount > 0 ? `<td>₪${oneTimeAmount.toLocaleString()}</td>` : ''}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+
+        <div class="footer">
+          נוצר ע"י bildiapp.com | ${new Date().toLocaleString('he-IL')}
+        </div>
+      </body>
+      </html>
+    `;
+
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(printContent);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+      }, 250);
+    } else {
+      alert('❌ חלון ההדפסה נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.');
+    }
+  };
+
   // Updated handleEditPayment to handle new payment methods
   const handleEditPayment = async (groupedPayment) => {
     const latestPayment = groupedPayment.paymentDetails
@@ -2027,14 +2368,25 @@ export default function PaymentPage() {
     }
 
     setEditingPaymentId(PaymentId);
-    setOriginalPaymentData(latestPayment);
+    // Store both latestPayment and groupedPayment info for later use
+    setOriginalPaymentData({
+      ...latestPayment,
+      groupTenantEmail: groupedPayment.tenantEmail || groupedPayment.TenantEmail,
+      groupTenantEmails: groupedPayment.tenantEmails
+    });
     setSelectedTenant(null);
 
     setTenantId("");
-    setApartmentNumber(latestPayment.apartmentNumber || latestPayment.ApartmentNumber || "");
-    setBuildingNumber(latestPayment.buildingNumber || latestPayment.BuildingNumber || "");
+    setApartmentNumber(latestPayment.apartmentNumber || latestPayment.ApartmentNumber || groupedPayment.apartmentNumber || "");
+    setBuildingNumber(latestPayment.buildingNumber || latestPayment.BuildingNumber || groupedPayment.buildingNumber || "");
     setAmount((latestPayment.amount || latestPayment.Amount)?.toString() || "");
-    setEmail(latestPayment.tenantEmail || latestPayment.TenantEmail || latestPayment.userEmail || latestPayment.UserEmail || "");
+
+    // Get email from payment, group, or tenantEmails array
+    const paymentEmail = latestPayment.tenantEmail || latestPayment.TenantEmail || latestPayment.userEmail || latestPayment.UserEmail;
+    const groupEmail = groupedPayment.tenantEmail || groupedPayment.TenantEmail;
+    const firstTenantEmail = groupedPayment.tenantEmails?.length > 0 ? groupedPayment.tenantEmails[0] : null;
+    setEmail(paymentEmail || groupEmail || firstTenantEmail || "");
+
     setAdditionalPaymentDetails(latestPayment.additionalDetails || latestPayment.AdditionalDetails || "");
     setCheckNumber(latestPayment.checkNumber || latestPayment.CheckNumber || "");
 
@@ -2120,6 +2472,19 @@ export default function PaymentPage() {
       // For updates, we typically handle one month at a time
       const selectedMonth = selectedMonths.length > 0 ? parseInt(selectedMonths[0]) : 1;
 
+      // Get email from multiple sources - current email, original payment, or group (optional)
+      const tenantEmail = email ||
+        originalPaymentData?.tenantEmail ||
+        originalPaymentData?.TenantEmail ||
+        originalPaymentData?.userEmail ||
+        originalPaymentData?.UserEmail ||
+        originalPaymentData?.groupTenantEmail ||
+        (originalPaymentData?.groupTenantEmails?.length > 0 ? originalPaymentData.groupTenantEmails[0] : null) ||
+        "";
+
+      // Get payment type text based on paymentType state
+      const paymentTypeText = paymentType === "one_time" ? "חד פעמי" : "ועד בית";
+
       const updatedPaymentData = {
         PaymentId: editingPaymentId,
         BuildingId: buildingId,
@@ -2128,10 +2493,10 @@ export default function PaymentPage() {
         Date: new Date(`${paymentYear}-${String(selectedMonth).padStart(2, '0')}-01`).toISOString(),
         Amount: parseFloat(amount),
         PaymentMethod: getPaymentMethodName(paymentMethod),
-        PaymentType: "ועד בית",
+        PaymentType: paymentTypeText,
         AdditionalDetails: additionalPaymentDetails,
         CheckNumber: paymentMethod === "check" ? checkNumber : null,
-        TenantEmail: email,
+        TenantEmail: tenantEmail,
         CardLastFour: null,
         PaymentMonth: selectedMonth,
         PaymentYear: parseInt(paymentYear)
@@ -2185,7 +2550,7 @@ export default function PaymentPage() {
     setSelectedMonths([]);
     setAlreadyPaidMonths([]);
     setPaymentYear(new Date().getFullYear().toString());
-    // Payment type is fixed to ועד בית
+    setPaymentType("regular"); // Default to תשלום ועד בית
     setPaymentMethod("cash");
     setCheckNumber("");
     setVaadMonthlyError("");
@@ -2263,6 +2628,30 @@ export default function PaymentPage() {
 
       return matchesSearch && matchesApartment;
     });
+
+  // Get apartments that have paid one-time payment
+  const apartmentsWithOneTimePayment = useMemo(() => {
+    const apartments = new Set();
+    groupedPayments.forEach(group => {
+      const hasOneTimePayment = group.paymentDetails?.some(payment =>
+        payment.PaymentType === "חד פעמי" || payment.paymentType === "חד פעמי"
+      );
+      if (hasOneTimePayment && group.apartmentNumber) {
+        apartments.add(group.apartmentNumber.toString());
+      }
+    });
+    return apartments;
+  }, [groupedPayments]);
+
+  // Get users who haven't paid one-time payment
+  const usersWithoutOneTimePayment = useMemo(() => {
+    if (!showUnpaidOneTimeOnly || !users.length) return [];
+
+    return users.filter(user => {
+      const userApartment = user.ApartmentNumber?.toString() || user.apartmentNumber?.toString();
+      return userApartment && !apartmentsWithOneTimePayment.has(userApartment);
+    });
+  }, [users, apartmentsWithOneTimePayment, showUnpaidOneTimeOnly]);
 
   // Get unique apartment numbers for filter dropdown
   const getUniqueApartmentNumbers = () => {
@@ -2948,9 +3337,9 @@ export default function PaymentPage() {
               >
                 <Search size={20} />
                 <span>חיפוש וסינון</span>
-                {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly) && (
+                {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly || showUnpaidOneTimeOnly) && (
                   <span className={styles.activeFiltersIndicator}>
-                    {[searchTerm, selectedApartmentFilter, showOneTimePaymentsOnly, showUnpaidOnly].filter(Boolean).length}
+                    {[searchTerm, selectedApartmentFilter, showOneTimePaymentsOnly, showUnpaidOnly, showUnpaidOneTimeOnly].filter(Boolean).length}
                   </span>
                 )}
               </button>
@@ -3061,6 +3450,112 @@ export default function PaymentPage() {
 
           {!isLoadingPayments && !paymentsError && (
             <>
+              {/* Show users who haven't paid one-time payment */}
+              {showUnpaidOneTimeOnly ? (
+                <div className={`table-container ${styles.tableContainer}`}>
+                  <div className={styles.unpaidOneTimeHeader}>
+                    <h3>דיירים שלא שילמו תשלום חד פעמי ({isLoadingUsers ? '...' : usersWithoutOneTimePayment.length})</h3>
+                    {/* Action Buttons */}
+                    {!isLoadingUsers && usersWithoutOneTimePayment.length > 0 && (
+                      <div className={styles.unpaidOneTimeActions}>
+                        {/* Print Button */}
+                        <button
+                          className={styles.printHeaderButton}
+                          onClick={printUnpaidOneTimeList}
+                          title="הדפס רשימה"
+                        >
+                          <Printer size={16} />
+                          <span>הדפסה</span>
+                        </button>
+
+                        {/* WhatsApp Button with Dropdown */}
+                        <div className={styles.whatsappDropdownContainer} ref={whatsappOneTimeDropdownRef}>
+                          <button
+                            className={styles.whatsappHeaderButton}
+                            onClick={() => setIsWhatsappOneTimeDropdownOpen(!isWhatsappOneTimeDropdownOpen)}
+                            title="שלח רשימה ב-WhatsApp"
+                          >
+                            <MessageSquare size={16} />
+                            <span>שליחה WhatsApp</span>
+                            <ChevronDown
+                              size={12}
+                              className={`${styles.chevronIcon} ${isWhatsappOneTimeDropdownOpen ? styles.rotated : ''}`}
+                            />
+                          </button>
+                          {isWhatsappOneTimeDropdownOpen && (
+                            <div className={styles.whatsappDropdownMenu}>
+                              <button
+                                className={styles.whatsappDropdownItem}
+                                onClick={() => {
+                                  sendWhatsAppUnpaidOneTimeList(false);
+                                  setIsWhatsappOneTimeDropdownOpen(false);
+                                }}
+                              >
+                                <MessageSquare size={16} />
+                                <span>ללא מספרי טלפון</span>
+                              </button>
+                              <button
+                                className={styles.whatsappDropdownItem}
+                                onClick={() => {
+                                  sendWhatsAppUnpaidOneTimeList(true);
+                                  setIsWhatsappOneTimeDropdownOpen(false);
+                                }}
+                              >
+                                <MessageSquare size={16} />
+                                <span>כולל מספרי טלפון</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {isLoadingUsers ? (
+                    <div className={styles.loadingContainer}>
+                      <Loader className={styles.spinningLoader} size={32} />
+                      <span>טוען רשימת דיירים...</span>
+                    </div>
+                  ) : (
+                    <table className={`table ${styles.usersTable}`}>
+                      <thead>
+                        <tr>
+                          <th>שם דייר</th>
+                          <th>דירה</th>
+                          <th>טלפון</th>
+                          <th>אימייל</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {usersWithoutOneTimePayment.length === 0 ? (
+                          <tr>
+                            <td colSpan="4" className={styles.emptyState}>
+                              כל הדיירים שילמו תשלום חד פעמי
+                            </td>
+                          </tr>
+                        ) : (
+                          usersWithoutOneTimePayment.map((user, index) => (
+                            <tr key={user.id || index}>
+                              <td data-label="שם דייר">
+                                {user.FullName || user.fullName || `${user.FirstName || user.firstName || ''} ${user.LastName || user.lastName || ''}`.trim() || '-'}
+                              </td>
+                              <td data-label="דירה">
+                                {user.ApartmentNumber || user.apartmentNumber}
+                              </td>
+                              <td data-label="טלפון">
+                                {user.Phone || user.phone || '-'}
+                              </td>
+                              <td data-label="אימייל">
+                                {user.Email || user.email || '-'}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              ) : (
+              <>
               <div className={`table-container ${styles.tableContainer}`}>
                 <table className={`table ${styles.usersTable}`}>
                   <thead>
@@ -3172,8 +3667,10 @@ export default function PaymentPage() {
                   )}
                 </div>
               </div>
+              </>
+              )}
 
-              {filteredGroupedPayments.length > 0 && (
+              {!showUnpaidOneTimeOnly && filteredGroupedPayments.length > 0 && (
                 <div className={styles.pagination}>
                   <div className={styles.paginationControls}>
                     <button
@@ -3232,6 +3729,72 @@ export default function PaymentPage() {
         <ReceiptModal />
         <EmailFilesModal />
 
+        {/* One-Time Payment Warning Modal */}
+        {showOneTimeWarning && (
+          <div className={styles.modalOverlay} onClick={handleCancelOneTimePayment}>
+            <div className={`${styles.modal} ${styles.warningModal}`} onClick={(e) => e.stopPropagation()}>
+              <div className={styles.modalHeader}>
+                <h2 className={styles.modalTitle}>⚠️ תשלום חד פעמי קיים</h2>
+                <button
+                  className={styles.modalCloseBtn}
+                  onClick={handleCancelOneTimePayment}
+                  aria-label="סגור"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className={styles.modalContent}>
+                <p className={styles.warningText}>
+                  קיים כבר תשלום חד פעמי עבור דירה זו. להלן פרטי התשלומים הקודמים:
+                </p>
+                <div className={styles.existingPaymentsList}>
+                  {existingOneTimePayments.map((payment, index) => (
+                    <div key={payment.paymentId || index} className={styles.existingPaymentItem}>
+                      <div className={styles.existingPaymentRow}>
+                        <span className={styles.existingPaymentLabel}>תאריך:</span>
+                        <span className={styles.existingPaymentValue}>
+                          {new Date(payment.date).toLocaleDateString('he-IL')}
+                        </span>
+                      </div>
+                      <div className={styles.existingPaymentRow}>
+                        <span className={styles.existingPaymentLabel}>סכום:</span>
+                        <span className={styles.existingPaymentValue}>₪{payment.amount?.toLocaleString()}</span>
+                      </div>
+                      <div className={styles.existingPaymentRow}>
+                        <span className={styles.existingPaymentLabel}>אמצעי תשלום:</span>
+                        <span className={styles.existingPaymentValue}>{payment.paymentMethod}</span>
+                      </div>
+                      {payment.tenantName && (
+                        <div className={styles.existingPaymentRow}>
+                          <span className={styles.existingPaymentLabel}>שם הדייר:</span>
+                          <span className={styles.existingPaymentValue}>{payment.tenantName}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <p className={styles.warningQuestion}>
+                  האם אתה בטוח שברצונך להוסיף תשלום חד פעמי נוסף?
+                </p>
+              </div>
+              <div className={styles.modalFooter}>
+                <button
+                  className={`${styles.button} ${styles.buttonSecondary}`}
+                  onClick={handleCancelOneTimePayment}
+                >
+                  ביטול
+                </button>
+                <button
+                  className={`${styles.button} ${styles.buttonPrimary}`}
+                  onClick={handleConfirmOneTimePayment}
+                >
+                  המשך בתשלום
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Excel Upload Modal */}
         {showExcelUpload && (
           <PaymentExcelUpload
@@ -3259,7 +3822,7 @@ export default function PaymentPage() {
             aria-label="פתח חיפוש"
           >
             <Search size={22} />
-            {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly) && (
+            {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly || showUnpaidOneTimeOnly) && (
               <span className={styles.searchIndicatorDot}></span>
             )}
           </button>,
@@ -3310,7 +3873,15 @@ export default function PaymentPage() {
                 />
                 <span>דירות שלא שילמו בחודש הנוכחי</span>
               </label>
-              {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly) && (
+              <label className={styles.mobileCheckboxFilter}>
+                <input
+                  type="checkbox"
+                  checked={showUnpaidOneTimeOnly}
+                  onChange={(e) => setShowUnpaidOneTimeOnly(e.target.checked)}
+                />
+                <span>דיירים שלא שילמו תשלום חד פעמי</span>
+              </label>
+              {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly || showUnpaidOneTimeOnly) && (
                 <button
                   className={styles.mobileSearchClear}
                   onClick={() => {
@@ -3318,6 +3889,7 @@ export default function PaymentPage() {
                     setSelectedApartmentFilter('');
                     setShowOneTimePaymentsOnly(false);
                     setShowUnpaidOnly(false);
+                    setShowUnpaidOneTimeOnly(false);
                   }}
                 >
                   נקה הכל
@@ -3806,10 +4378,10 @@ export default function PaymentPage() {
             <div>
               <button
                 type="button"
-                onClick={isEditMode ? handleUpdatePayment : handleSubmit}
+                onClick={isEditMode ? handleUpdatePayment : handlePreSubmit}
                 disabled={isProcessing ||
                   !apartmentNumber ||
-                  (paymentType === "one_time" ? selectedMonths.length === 0 : getNewlySelectedMonths().length === 0) ||
+                  (isEditMode ? selectedMonths.length === 0 : (paymentType === "one_time" ? selectedMonths.length === 0 : getNewlySelectedMonths().length === 0)) ||
                   !paymentYear ||
                   !amount ||
                   (!isEditMode && !selectedTenant)}

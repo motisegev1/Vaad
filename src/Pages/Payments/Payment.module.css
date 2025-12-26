@@ -659,6 +659,142 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+/* Header for unpaid one-time payments list */
+.unpaidOneTimeHeader {
+  background: linear-gradient(135deg, #ff6b6b 0%, #ee5a5a 100%);
+  color: white;
+  padding: 16px 24px;
+  border-radius: var(--border-radius) var(--border-radius) 0 0;
+  margin-bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.unpaidOneTimeHeader h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Actions container for unpaid one-time header */
+.unpaidOneTimeActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Print Button in Header */
+.printHeaderButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: white !important;
+  border: none !important;
+  border-radius: var(--border-radius);
+  color: #2563eb !important;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.printHeaderButton:hover {
+  background: #eff6ff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  color: #1d4ed8 !important;
+}
+
+.printHeaderButton svg {
+  color: inherit !important;
+}
+
+/* WhatsApp Dropdown Container */
+.whatsappDropdownContainer {
+  position: relative;
+}
+
+/* Header WhatsApp Button (for unpaid one-time users) */
+.whatsappHeaderButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: white !important;
+  border: none !important;
+  border-radius: var(--border-radius);
+  color: #dc2626 !important;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.whatsappHeaderButton:hover {
+  background: #fef2f2 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  color: #b91c1c !important;
+}
+
+.whatsappHeaderButton svg {
+  color: inherit !important;
+}
+
+.whatsappHeaderButton .chevronIcon {
+  transition: transform 0.2s ease;
+}
+
+.whatsappHeaderButton .rotated {
+  transform: rotate(180deg);
+}
+
+.whatsappDropdownMenu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  background: white;
+  border-radius: var(--border-radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  min-width: 180px;
+  z-index: 100;
+  overflow: hidden;
+}
+
+.whatsappDropdownItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  background: none;
+  border: none;
+  color: var(--text-color);
+  font-size: 14px;
+  cursor: pointer;
+  transition: var(--transition);
+  text-align: right;
+}
+
+.whatsappDropdownItem:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.whatsappDropdownItem svg {
+  color: #dc2626;
+}
+
 /* ========== Mobile Cards Container מושפר ========== */
 .mobileCardsContainer {
   display: none;
@@ -1116,6 +1252,23 @@ body {
   font-weight: 600;
 }
 
+.inputError {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+}
+
+.inputError:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2) !important;
+}
+
+.formGroup .errorText {
+  text-align: right;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+  display: block;
+}
+
 .retryButton {
   padding: 0.5rem 1rem;
   background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
@@ -1284,6 +1437,91 @@ body {
 
 .modalContent {
   padding: 1.5rem;
+}
+
+/* ========== Warning Modal Styles ========== */
+.warningModal {
+  max-width: 500px;
+}
+
+.modalCloseBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: none;
+  background: rgba(239, 68, 68, 0.1);
+  border-radius: var(--border-radius);
+  color: var(--danger-color);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.modalCloseBtn:hover {
+  background: rgba(239, 68, 68, 0.2);
+  transform: scale(1.05);
+}
+
+.warningText {
+  color: var(--text-color);
+  font-size: 0.95rem;
+  margin-bottom: 1rem;
+  line-height: 1.6;
+}
+
+.existingPaymentsList {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.existingPaymentItem {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(245, 158, 11, 0.05) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: var(--border-radius);
+  padding: 1rem;
+}
+
+.existingPaymentRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-bottom: 1px dashed rgba(245, 158, 11, 0.2);
+}
+
+.existingPaymentRow:last-child {
+  border-bottom: none;
+}
+
+.existingPaymentLabel {
+  color: var(--text-light);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.existingPaymentValue {
+  color: var(--text-color);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.warningQuestion {
+  color: var(--text-color);
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.modalFooter {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  padding: 1rem 1.5rem 1.5rem 1.5rem;
+  border-top: 1px solid rgba(225, 229, 235, 0.5);
 }
 
 /* ========== Button Styles מושפרים ========== */
@@ -2050,9 +2288,12 @@ body {
     justify-content: center;
   }
 
-  .resultsPerPage,
+  .resultsPerPage {
+    display: none !important;
+  }
+
   .totalInfo {
-    text-align: center;
+    display: none !important;
   }
 
   .formGrid {
@@ -4252,6 +4493,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  background: white;
 }
 
 .mobileSearchField {
