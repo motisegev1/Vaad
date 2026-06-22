@@ -1,0 +1,286 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Vaad_Api.ModelDTO;
+using Vaad_Api.Models;
+using VaadReact.Server.Models;
+
+namespace VaadReact.Server.Data
+{
+    public class ApplicationDbContext : DbContext
+    {
+
+
+        public DbSet<Announcement> Announcements { get; set; }
+        public DbSet<Apartment> Apartments { get; set; }
+        public DbSet<Building> Buildings { get; set; }
+        public DbSet<BuildingPayment> BuildingPayments { get; set; }
+        public DbSet<Expense> Expenses { get; set; }
+        public DbSet<MaintenanceRequest> MaintenanceRequests { get; set; }
+        public DbSet<ManagementCompanys> ManagementCompanys { get; set; }
+        public DbSet<MonthlyFee> MonthlyFees { get; set; }
+        public DbSet<Notification> Notifications { get; set; }
+        public DbSet<Subscription> Subscriptions { get; set; }
+        public DbSet<VaadMessage> VaadMessages { get; set; }
+        public DbSet<VaadsMessages> VaadsMessages { get; set; }
+        public DbSet<UserMessageReadStatus> UserMessageReadStatus { get; set; }
+        public DbSet<VaadsMessageAnswers> VaadsMessageAnswers { get; set; }
+        public DbSet<Event> Events { get; set; }
+        public DbSet<EventApproval> EventApprovals { get; set; }
+        public DbSet<Payment> Payments { get; set; }
+        public DbSet<PaymentApp> PaymentApps { get; set; }
+        public DbSet<Tasks> Tasks { get; set; }
+        public DbSet<Supplier> Suppliers { get; set; }
+        public DbSet<Users> Users { get; set; }
+        public DbSet<UserApartment> UserApartments { get; set; }
+        public DbSet<UserBuilding> UserBuildings { get; set; } // Add the new junction table
+        public DbSet<Citys> Citys { get; set; }
+        public DbSet<Streets> Streets { get; set; }
+        public DbSet<EmailVerificationCode> EmailVerificationCodes { get; set; }
+        public DbSet<TempUserRegistration> TempUserRegistrations { get; set; }
+        public DbSet<Issue> Issues { get; set; }
+        public DbSet<PersonalInformation> PersonalInformation { get; set; }
+        public DbSet<ElectricVehicleConsumption> ElectricVehicleConsumptions { get; set; }
+        public DbSet<Bank> Banks { get; set; }
+
+        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
+        {
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            // *** FIX FOR CASCADE CONFLICTS - ADD THESE CONFIGURATIONS ***
+
+            // Configure UserMessageReadStatus to prevent cascade conflicts
+            modelBuilder.Entity<UserMessageReadStatus>()
+                .HasOne(umrs => umrs.User)
+                .WithMany()
+                .HasForeignKey(umrs => umrs.UserID)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<UserMessageReadStatus>()
+                .HasOne(umrs => umrs.Message)
+                .WithMany()
+                .HasForeignKey(umrs => umrs.MessageId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Add unique constraint to prevent duplicate read status
+            modelBuilder.Entity<UserMessageReadStatus>()
+                .HasIndex(umrs => new { umrs.UserID, umrs.MessageId })
+                .IsUnique();
+
+            // UPDATED: Fix VaadsMessageAnswers to prevent conflicts
+            modelBuilder.Entity<VaadsMessageAnswers>()
+                .HasOne(a => a.Message)
+                .WithMany()
+                .HasForeignKey(a => a.MessageID)
+                .OnDelete(DeleteBehavior.NoAction); // Changed from Cascade to NoAction
+
+            modelBuilder.Entity<VaadsMessageAnswers>()
+                .HasOne(a => a.User)
+                .WithMany()
+                .HasForeignKey(a => a.UserID)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // *** END OF CASCADE CONFLICT FIXES ***
+
+            // Configure many-to-many relationship between Users and Apartments
+            modelBuilder.Entity<UserApartment>()
+                .HasOne(ua => ua.User)
+                .WithMany(u => u.UserApartments)
+                .HasForeignKey(ua => ua.UserID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<UserApartment>()
+                .HasOne(ua => ua.Apartment)
+                .WithMany(a => a.UserApartments)
+                .HasForeignKey(ua => ua.ApartmentID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<UserApartment>()
+                .HasOne(ua => ua.Building)
+                .WithMany(b => b.UserApartments)
+                .HasForeignKey(ua => ua.BuildingID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Configure many-to-many relationship between Users and Buildings
+            modelBuilder.Entity<UserBuilding>()
+                .HasOne(ub => ub.User)
+                .WithMany(u => u.UserBuildings)
+                .HasForeignKey(ub => ub.UserID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<UserBuilding>()
+                .HasOne(ub => ub.Building)
+                .WithMany(b => b.UserBuildings)
+                .HasForeignKey(ub => ub.BuildingID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Ensure unique combination of User and Building for active relationships
+            modelBuilder.Entity<UserBuilding>()
+                .HasIndex(ub => new { ub.UserID, ub.BuildingID })
+                .IsUnique(false); // Allow multiple relationship types between same user and building
+
+            // Existing configurations
+            modelBuilder.Entity<UserApartment>()
+                .HasIndex(ua => new { ua.UserID, ua.ApartmentID, ua.RelationshipType })
+                .IsUnique(false);
+
+            modelBuilder.Entity<Apartment>()
+                .HasOne(a => a.Building)
+                .WithMany(b => b.Apartments)
+                .HasForeignKey(a => a.BuildingID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Building>()
+                .HasOne(b => b.ManagementCompany)
+                .WithMany()
+                .HasForeignKey(b => b.ManagementCompanyID)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<Tasks>()
+                .HasOne(b => b.Building)
+                .WithMany()
+                .HasForeignKey(b => b.BuildingID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Event>()
+                .HasOne(b => b.Building)
+                .WithMany()
+                .HasForeignKey(b => b.BuildingID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Add this configuration for ManagementCompanys
+            modelBuilder.Entity<ManagementCompanys>(entity =>
+            {
+                entity.HasKey(e => e.ManagementCompanyID);
+
+                entity.Property(e => e.Name)
+                    .IsRequired()
+                    .HasMaxLength(200);
+
+                entity.Property(e => e.ContactPerson)
+                    .HasMaxLength(100);
+
+                entity.Property(e => e.Phone)
+                    .HasMaxLength(20);
+
+                entity.Property(e => e.Email)
+                    .HasMaxLength(255);
+
+                entity.Property(e => e.Address)
+                    .HasMaxLength(500);
+
+                // Configure the relationship with NO ACTION delete behavior
+                entity.HasOne(e => e.Building)
+                    .WithMany() // If Building has a collection of ManagementCompanys, specify it here
+                    .HasForeignKey(e => e.BuildingID)
+                    .OnDelete(DeleteBehavior.NoAction); // Changed from Cascade to NoAction
+            });
+
+            // PAYMENTAPP CONFIGURATION - THIS IS THE KEY FIX
+            modelBuilder.Entity<PaymentApp>(entity =>
+            {
+                entity.HasKey(e => e.PaymentAppID);
+
+                // Property configurations
+                entity.Property(e => e.Amount)
+                      .HasPrecision(10, 2);
+
+                entity.Property(e => e.PaymentStatus)
+                      .HasMaxLength(50)
+                      .HasDefaultValue("Pending");
+
+                entity.Property(e => e.PaymentMethod)
+                      .HasMaxLength(100);
+
+                entity.Property(e => e.CreatedDate)
+                      .HasDefaultValueSql("GETDATE()");
+
+                // Foreign key to Building - CASCADE DELETE
+                entity.HasOne(p => p.Building)
+                      .WithMany()
+                      .HasForeignKey(p => p.BuildingID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Foreign key to Subscription - NO ACTION (THIS PREVENTS THE CYCLE)
+                entity.HasOne(p => p.Subscription)
+                      .WithMany()
+                      .HasForeignKey(p => p.SubscriptionID)
+                      .OnDelete(DeleteBehavior.NoAction); // ← THIS IS THE CRITICAL FIX
+
+                // Indexes for performance
+                entity.HasIndex(e => e.BuildingID)
+                      .HasDatabaseName("IX_PaymentApps_BuildingID");
+
+                entity.HasIndex(e => e.SubscriptionID)
+                      .HasDatabaseName("IX_PaymentApps_SubscriptionID");
+
+                entity.HasIndex(e => e.PaymentStatus)
+                      .HasDatabaseName("IX_PaymentApps_PaymentStatus");
+
+                entity.HasIndex(e => e.PaymentDate)
+                      .HasDatabaseName("IX_PaymentApps_PaymentDate");
+            });
+
+            modelBuilder.Entity<EventApproval>()
+                .HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EventApproval>()
+                .HasOne(e => e.Building)
+                .WithMany()
+                .HasForeignKey(e => e.BuildingId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Configure EmailVerificationCode
+            modelBuilder.Entity<EmailVerificationCode>(entity =>
+            {
+                entity.HasIndex(e => e.Email);
+                entity.HasIndex(e => e.Code);
+                entity.HasIndex(e => e.ExpiresAt);
+                entity.HasIndex(e => e.Purpose);
+            });
+
+            // Ensure Users has IsEmailVerified column
+            modelBuilder.Entity<Users>(entity =>
+            {
+                entity.Property(e => e.IsEmailVerified).HasDefaultValue(false);
+            });
+
+            modelBuilder.Entity<VaadMessage>()
+                .HasOne(m => m.Building)
+                .WithMany(b => b.Messages)
+                .HasForeignKey(m => m.BuildingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Configure ElectricVehicleConsumption
+            modelBuilder.Entity<ElectricVehicleConsumption>()
+                .HasOne(e => e.Building)
+                .WithMany()
+                .HasForeignKey(e => e.BuildingID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ElectricVehicleConsumption>()
+                .HasOne(e => e.UserApartment)
+                .WithMany()
+                .HasForeignKey(e => e.ApartmentNumber)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ElectricVehicleConsumption>()
+                .HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Configure Bank
+            modelBuilder.Entity<Bank>()
+                .HasOne(b => b.Building)
+                .WithMany()
+                .HasForeignKey(b => b.BuildingID)
+                .OnDelete(DeleteBehavior.Cascade);
+        }
+    }
+}

@@ -1,0 +1,53 @@
+﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations;
+
+namespace VaadReact.Server.Models
+{
+    // תשלום ועד בית
+    public class Payment
+    {
+        [Key]
+        public int PaymentID { get; set; }
+
+        [ForeignKey("Apartment")]
+        public int ApartmentID { get; set; }
+
+        // מייצג את החודש והשנה שעליהם התשלום חל (לא מועד התשלום)
+        public int PaymentYear { get; set; }
+        public int PaymentMonth { get; set; }
+
+        // תאריך התשלום בפועל
+        public DateTime Date { get; set; }
+
+        // סכום הוצאה
+        public decimal Amount { get; set; }
+        public string PaymentMethod { get; set; }
+        public string? CheckNumber { get; set; }
+
+        // אם מישהו משלם באפליקציה דרך כרטיס אשראי או העברה בנקאית
+        // המספר הזה יכול לשמש כדי לאמת את התשלום
+        public string ReferenceNumber { get; set; }
+        public string PaymentType { get; set; }
+        public string AdditionalDetails { get; set; }
+        public bool IsPaid { get; set; }
+
+        // Receipt file management properties
+        public string? ReceiptFilePath { get; set; }
+        public string? ReceiptFileName { get; set; }
+        public DateTime? ReceiptGeneratedAt { get; set; }
+
+        // Email content file management properties
+        public string? EmailFilePath { get; set; }
+        public string? EmailFileName { get; set; }
+        public DateTime? EmailGeneratedAt { get; set; }
+
+        public string? TenantName { get; set; }
+        public string? TenantEmail { get; set; }
+
+        // תאריך יצירת התשלום במערכת
+        public DateTime? CreatedAt { get; set; }
+
+        // Navigation property
+        public Apartment Apartment { get; set; }
+    }
+}
