@@ -1,6 +1,7 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './Expenses.module.css';
-import { ChevronRight, Plus, X, Upload, Camera, Trash } from 'lucide-react';
+import { ChevronRight, Plus, X, Upload, Camera, Trash, Eye, Check } from 'lucide-react';
 
 const ExpenseForm = ({
   expense,
@@ -25,8 +26,11 @@ const ExpenseForm = ({
   onRemoveUploadedFile,
   onSave,
   onCancel,
-  formatFileSize
+  formatFileSize,
+  onViewInvoice
 }) => {
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+
   // Handle ESC key
   useEffect(() => {
     const handleEscKey = (event) => {
@@ -42,22 +46,81 @@ const ExpenseForm = ({
     };
   }, [onCancel]);
 
+  // Handle window resize
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   const currentExpense = isEditing ? expense : newExpense;
 
+  // Mobile update button (rendered via portal)
+  const mobileUpdateButton = isMobile && isEditing && createPortal(
+    <button
+      type="button"
+      className={`${styles.saveButton} ${styles.updateButton} ${styles.mobileFloatingButton}`}
+      onClick={(e) => {
+        e.preventDefault();
+        onSave(e);
+      }}
+      disabled={loading}
+    >
+      <Check size={20} />
+    </button>,
+    document.body
+  );
+
+  // Mobile cancel button (rendered via portal)
+  const mobileCancelButton = isMobile && createPortal(
+    <button
+      type="button"
+      className={`${styles.cancelButton} ${styles.mobileCancelButton}`}
+      onClick={onCancel}
+      disabled={loading}
+    >
+      <X size={20} />
+    </button>,
+    document.body
+  );
+
+  // Mobile header (rendered via portal)
+  const mobileHeader = isMobile && createPortal(
+    <div className={`${styles.formHeader} ${styles.mobileFormHeader}`}>
+      <button
+        className={styles.backButton}
+        onClick={onCancel}
+        type="button"
+        aria-label="חזור"
+      >
+        <ChevronRight size={20} />
+      </button>
+      <h2>{isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה'}</h2>
+    </div>,
+    document.body
+  );
+
   return (
+    <>
+    {mobileHeader}
     <div className={styles.expenseFormContainer}>
-      {/* Form Header */}
-      <div className={styles.formHeader}>
-        <button
-          className={styles.backButton}
-          onClick={onCancel}
-          type="button"
-          aria-label="חזור"
-        >
-          <ChevronRight size={20} />
-        </button>
-        <h2>{isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה'}</h2>
-      </div>
+      {/* Form Header - Hidden on mobile (rendered via portal) */}
+      {!isMobile && (
+        <div className={styles.formHeader}>
+          <button
+            className={styles.backButton}
+            onClick={onCancel}
+            type="button"
+            aria-label="חזור"
+          >
+            <ChevronRight size={20} />
+          </button>
+          <h2>{isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה'}</h2>
+        </div>
+      )}
 
       {/* Error Message */}
       {error && (
@@ -472,9 +535,14 @@ const ExpenseForm = ({
             )}
 
             {currentExpense.receiptImageURL && !currentExpense.uploadedFile && (
-              <div className={styles.existingFileInfo}>
-                <div className={styles.fileDetails}>
-                  <span className={styles.fileName}>📁 קובץ קיים: {currentExpense.receiptImageURL}</span>
+              <div className={styles.existingFilePreview}>
+                <div
+                  className={styles.filePreviewIcon}
+                  onClick={() => onViewInvoice && onViewInvoice(currentExpense.receiptImageURL)}
+                  title="לחץ לצפייה בקובץ"
+                >
+                  <Eye size={24} />
+                  <span>קובץ קיים</span>
                 </div>
               </div>
             )}
@@ -499,24 +567,38 @@ const ExpenseForm = ({
 
         {/* Form Actions */}
         <div className={styles.formActions}>
-          <button
-            type="button"
-            className={styles.cancelButton}
-            onClick={onCancel}
-            disabled={loading}
-          >
-            ביטול
-          </button>
-          <button
-            type="submit"
-            className={styles.saveButton}
-            disabled={loading}
-          >
-            {loading ? 'שומר...' : (isEditing ? 'עדכן הוצאה' : 'הוסף הוצאה')}
-          </button>
+          {/* Hide cancel button on mobile (will be rendered via portal) */}
+          {!isMobile && (
+            <button
+              type="button"
+              className={styles.cancelButton}
+              onClick={onCancel}
+              disabled={loading}
+            >
+              ביטול
+            </button>
+          )}
+          {/* Hide update button on mobile when editing (will be rendered via portal) */}
+          {!(isMobile && isEditing) && (
+            <button
+              type="submit"
+              className={`${styles.saveButton} ${isEditing ? styles.updateButton : ''}`}
+              disabled={loading}
+            >
+              {loading ? 'שומר...' : isEditing ? (
+                <>
+                  <Check size={20} />
+                  <span className={styles.buttonTextDesktop}>עדכן הוצאה</span>
+                </>
+              ) : 'הוסף הוצאה'}
+            </button>
+          )}
         </div>
       </form>
     </div>
+    {mobileCancelButton}
+    {mobileUpdateButton}
+    </>
   );
 };
 

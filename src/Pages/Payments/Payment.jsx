@@ -687,42 +687,9 @@ export default function PaymentPage() {
       });
   };
 
-  const calculateAlreadyPaidMonths = (tenantEmail, apartmentNum, year) => {
-    console.log('calculateAlreadyPaidMonths called with:', {
-      tenantEmail,
-      apartmentNum,
-      year,
-      groupedPaymentsLength: groupedPayments.length
-    });
-
+  const calculateAlreadyPaidMonths = (tenantEmail, apartmentNum, year, currentPaymentType = null) => {
     if (!apartmentNum || !year || !groupedPayments.length) {
-      console.log('calculateAlreadyPaidMonths - Early return due to missing data');
       return [];
-    }
-
-    console.log('Searching in groupedPayments:', groupedPayments.map(g => ({
-      tenantEmail: g.tenantEmail,
-      apartmentNumber: g.apartmentNumber,
-      year: g.year,
-      months: g.months
-    })));
-    
-    // Special debug for apartment 72
-    if (apartmentNum === '72' || apartmentNum === 72) {
-      console.log('🔍 SPECIAL DEBUG FOR APARTMENT 72:', {
-        searchingForEmail: tenantEmail,
-        searchingForApartment: apartmentNum,
-        searchingForYear: year,
-        allGroupsWithApt72: groupedPayments.filter(g => 
-          g.apartmentNumber && (g.apartmentNumber.toString() === '72' || g.apartmentNumber === 72)
-        ).map(g => ({
-          singleEmail: g.tenantEmail,
-          allEmails: g.tenantEmails,
-          apartment: g.apartmentNumber,
-          year: g.year,
-          months: g.months
-        }))
-      });
     }
 
     const matchingGroup = groupedPayments.find(group => {
@@ -749,7 +716,7 @@ export default function PaymentPage() {
         // Both search and group have email info - try to match
         if (hasGroupEmails) {
           // Check if searching email is in the array of emails for this apartment
-          emailMatch = group.tenantEmails.some(email => 
+          emailMatch = group.tenantEmails.some(email =>
             email.toLowerCase() === tenantEmail.toLowerCase()
           );
         } else if (hasGroupEmail) {
@@ -760,69 +727,48 @@ export default function PaymentPage() {
       // If group has no email info, match by apartment/year only (emailMatch stays true)
       // If we're not searching with email, match by apartment/year only (emailMatch stays true)
 
-      // Debug email comparison
-      console.log('🔍 Group matching debug:', {
-        apartmentMatch,
-        yearMatch,
-        searchingEmail: tenantEmail,
-        groupEmail: group.tenantEmail,
-        groupEmails: group.tenantEmails,
-        hasSearchEmail,
-        hasGroupEmail,
-        hasGroupEmails,
-        emailMatch,
-        finalMatch: apartmentMatch && yearMatch && emailMatch
-      });
-
       const overallMatch = apartmentMatch && yearMatch && emailMatch;
-
-      // Enhanced debug for apartment 72
-      if (apartmentNum === '72' || apartmentNum === 72) {
-        console.log('🔍 Checking group for apt 72:', {
-          groupEmail: group.tenantEmail,
-          groupApartment: group.apartmentNumber,
-          groupYear: group.year,
-          apartmentComparison: {
-            groupApt: group.apartmentNumber,
-            groupAptType: typeof group.apartmentNumber,
-            searchApt: apartmentNum,
-            searchAptType: typeof apartmentNum,
-            apartmentMatch
-          },
-          yearComparison: {
-            groupYear: group.year,
-            groupYearType: typeof group.year,
-            searchYear: year,
-            searchYearType: typeof year,
-            yearMatch
-          },
-          emailMatch,
-          overallMatch
-        });
-      } else {
-        console.log('Checking group:', {
-          groupEmail: group.tenantEmail,
-          groupApartment: group.apartmentNumber,
-          groupYear: group.year,
-          emailMatch,
-          apartmentMatch,
-          yearMatch,
-          overallMatch
-        });
-      }
 
       return overallMatch;
     });
 
-    console.log('Found matching group:', matchingGroup);
+    if (matchingGroup && matchingGroup.paymentDetails) {
+      // Filter payments by payment type if specified
+      // For "regular" (ועד בית) - only count non-one-time payments
+      // For "one_time" (חד פעמי) - only count one-time payments
+      const filteredPayments = matchingGroup.paymentDetails.filter(payment => {
+        const paymentTypeValue = payment.paymentType || payment.PaymentType || '';
+        const isOneTimePayment = paymentTypeValue.includes('חד פעמי');
 
-    if (matchingGroup && matchingGroup.months) {
-      const result = matchingGroup.months.map(month => String(month).padStart(2, '0'));
-      console.log('Returning paid months:', result);
+        if (currentPaymentType === 'one_time') {
+          return isOneTimePayment;
+        } else if (currentPaymentType === 'regular') {
+          return !isOneTimePayment;
+        }
+        // If no payment type specified, return all (backward compatibility)
+        return true;
+      });
+
+      // Extract months from filtered payments
+      const paidMonths = new Set();
+      filteredPayments.forEach(payment => {
+        const paymentDate = payment.date || payment.Date;
+        if (paymentDate) {
+          const date = new Date(paymentDate);
+          const month = String(date.getMonth() + 1).padStart(2, '0');
+          paidMonths.add(month);
+        }
+      });
+
+      const result = Array.from(paidMonths);
       return result;
     }
 
-    console.log('No matching group found or no months in group');
+    // Fallback to old behavior if no paymentDetails
+    if (matchingGroup && matchingGroup.months) {
+      return matchingGroup.months.map(month => String(month).padStart(2, '0'));
+    }
+
     return [];
   };
 
@@ -904,8 +850,6 @@ export default function PaymentPage() {
 
   // 🚀 FIXED: Simple WhatsApp share using Dashboard approach
   const handleWhatsAppShare = (groupedPayment) => {
-    console.log('📱 WhatsApp Share (Dashboard Style) - Processing payments:', groupedPayment.paymentDetails?.length || 0);
-    
     try {
       // Create simple payment summary message (like Dashboard)
       const payments = groupedPayment.paymentDetails || [];
@@ -913,9 +857,12 @@ export default function PaymentPage() {
       const apartmentNumber = groupedPayment.apartmentNumber;
       const totalAmount = groupedPayment.totalAmount || payments.reduce((sum, p) => sum + (p.Amount || p.amount || 0), 0);
       const year = groupedPayment.year;
-      
+
+      // Determine payment type text
+      const paymentTypeText = groupedPayment.paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום ועד בית";
+
       // Create short, clean message (exactly like Dashboard approach)
-      let whatsappMessage = `📄 סיכום תשלומים עבור ועד בית - דירה ${apartmentNumber}\n`;
+      let whatsappMessage = `📄 קבלה על ${paymentTypeText} - דירה ${apartmentNumber}\n`;
       whatsappMessage += `💰 סה"כ: ₪${totalAmount.toLocaleString()}\n`;
       whatsappMessage += `📊 ${payments.length} תשלומים`;
       
@@ -1095,12 +1042,10 @@ export default function PaymentPage() {
 
         try {
           const response = await addPaymentVaad(paymentData);
-          console.log('Payment API Response:', response);
 
           if (response.success) {
             // Try to get payment ID from various possible fields
             const paymentId = response.paymentId || response.PaymentId || response.id || response.Id || response.payment_id;
-            console.log('Extracted payment ID:', paymentId);
 
             successfulPayments.push({
               month: monthNumber,
@@ -1167,6 +1112,7 @@ export default function PaymentPage() {
           apartmentNumber: apartmentNumber,
           buildingNumber: buildingNumber,
           paymentMethod: paymentMethod,
+          paymentType: paymentType, // Add payment type for WhatsApp message
           additionalDetails: additionalPaymentDetails,
           checkNumber: checkNumber,
           email: email,
@@ -1560,26 +1506,16 @@ export default function PaymentPage() {
       const payment = getPaymentForMonth(monthValue);
       
       if (!payment) {
-        // If we can't find specific payment, try to delete by apartment/month/year
-        console.log('Could not find specific payment, trying alternative deletion method');
         await deletePaymentByApartmentMonthYear(monthValue, monthLabel);
         return;
       }
 
       const paymentId = payment.id || payment.paymentId || payment.PaymentId || payment.paymentID;
-      
+
       if (!paymentId) {
-        console.log('No payment ID found, trying alternative deletion method');
         await deletePaymentByApartmentMonthYear(monthValue, monthLabel);
         return;
       }
-
-      // Call the delete API
-      console.log('🚀 Calling DELETE API with:', {
-        url: `${process.env.REACT_APP_API_URL}/api/Payment/DeleteVaadPayment`,
-        paymentId: paymentId,
-        token: localStorage.getItem('authToken') ? 'Found' : 'Missing'
-      });
 
       // Use the same authenticated fetch method as other API calls
       const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
@@ -1592,15 +1528,8 @@ export default function PaymentPage() {
         body: JSON.stringify({ PaymentId: paymentId })
       });
 
-      console.log('📡 API Response:', {
-        status: response.status,
-        ok: response.ok,
-        statusText: response.statusText
-      });
-
       if (response.ok) {
         const result = await response.json();
-        console.log('Payment deleted successfully:', result);
         alert(`התשלום עבור ${monthLabel} נמחק בהצלחה`);
         
         // Refresh payments data
@@ -1624,8 +1553,6 @@ export default function PaymentPage() {
   // Alternative deletion method if payment ID is not found
   const deletePaymentByApartmentMonthYear = async (monthValue, monthLabel) => {
     try {
-      console.log('🔍 Alternative deletion method - searching all payments for match');
-      
       // Try to find payment ID from the raw payments array
       let foundPaymentId = null;
       
@@ -1639,28 +1566,15 @@ export default function PaymentPage() {
         const paymentYear = paymentDate.getFullYear();
         const paymentApartment = payment.apartmentNumber || payment.ApartmentNumber;
         
-        console.log('🔍 Checking payment:', {
-          paymentId: payment.paymentID || payment.PaymentID || payment.id,
-          paymentApartment,
-          apartmentNumber,
-          paymentMonth,
-          targetMonth: monthNumber,
-          paymentYear,
-          targetYear
-        });
-        
         if (paymentApartment?.toString() === apartmentNumber?.toString() &&
             paymentMonth === monthNumber &&
             paymentYear === targetYear) {
           foundPaymentId = payment.paymentID || payment.PaymentID || payment.id;
-          console.log('✅ Found matching payment ID:', foundPaymentId);
           break;
         }
       }
       
       if (foundPaymentId) {
-        console.log('🚀 Calling DELETE API with found payment ID:', foundPaymentId);
-        
         // Use the same authenticated fetch method as other API calls
         const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
         
@@ -1674,7 +1588,6 @@ export default function PaymentPage() {
 
         if (response.ok) {
           const result = await response.json();
-          console.log('✅ Payment deleted successfully via alternative method:', result);
           alert(`התשלום עבור ${monthLabel} נמחק בהצלחה`);
           
           // Refresh payments data
@@ -1694,16 +1607,8 @@ export default function PaymentPage() {
       // If still no payment found, show error
       alert(`לא ניתן למצוא את נתוני התשלום עבור ${monthLabel}. ` +
             `אנא נסה לרענן את הדף ולנסות שוב, או פנה למנהל המערכת.`);
-      
-      console.log('❌ Could not find payment in alternative method either', {
-        monthValue,
-        apartmentNumber,
-        paymentYear,
-        totalPayments: payments.length
-      });
-      
+
     } catch (error) {
-      console.error('❌ Alternative deletion method failed:', error);
       alert(`שגיאה במחיקת התשלום עבור ${monthLabel}: ${error.message}`);
     }
   };
@@ -1765,92 +1670,45 @@ export default function PaymentPage() {
 
       if (response.ok) {
         const result = await response.json();
-        console.log('Payment deleted successfully:', result);
         alert('התשלום נמחק בהצלחה');
-        
-        // Refresh payments data
+
         await fetchPayments();
-        
-        // Update UI state
+
         setAlreadyPaidMonths(prev => prev.filter(month => month !== monthValue));
         setSelectedMonths(prev => prev.filter(month => month !== monthValue));
-        
+
       } else {
         const errorData = await response.json();
         throw new Error(errorData.message || 'שגיאה במחיקת התשלום');
       }
-      
+
     } catch (error) {
-      console.error('Error deleting payment:', error);
       alert(`שגיאה במחיקת התשלום: ${error.message}`);
     }
   };
 
   // Helper function to find payment for specific month
   const getPaymentForMonth = (monthValue) => {
-    console.log('🔍 getPaymentForMonth called with:', {
-      monthValue,
-      apartmentNumber,
-      paymentYear,
-      groupedPaymentsCount: groupedPayments.length
-    });
-
     const matchingGroup = groupedPayments.find(group => {
       const apartmentMatch = group.apartmentNumber && apartmentNumber &&
         group.apartmentNumber.toString() === apartmentNumber.toString();
       const yearMatch = group.year && paymentYear &&
         group.year.toString() === paymentYear.toString();
-      
-      console.log('🔍 Checking group for payment:', {
-        groupApartment: group.apartmentNumber,
-        groupYear: group.year,
-        apartmentMatch,
-        yearMatch,
-        groupMonths: group.months,
-        includesMonth: group.months?.includes(monthValue)
-      });
-      
-      if (!apartmentMatch || !yearMatch) return false;
 
-      // Check if this group contains the specific month
+      if (!apartmentMatch || !yearMatch) return false;
       return group.months && group.months.includes(monthValue);
     });
 
-    console.log('🔍 Found matching group:', matchingGroup);
+    if (!matchingGroup) return null;
+    if (!matchingGroup.paymentDetails || matchingGroup.paymentDetails.length === 0) return null;
 
-    if (!matchingGroup) {
-      console.log('❌ No matching group found');
-      return null;
-    }
-
-    if (!matchingGroup.paymentDetails || matchingGroup.paymentDetails.length === 0) {
-      console.log('❌ No payment details in group:', matchingGroup.paymentDetails);
-      return null;
-    }
-
-    console.log('🔍 Searching through payment details:', matchingGroup.paymentDetails.map(p => ({
-      id: p.id || p.paymentId || p.PaymentId,
-      date: p.date || p.Date,
-      amount: p.amount || p.Amount
-    })));
-
-    // Find the specific payment for this month
     const monthNumber = parseInt(monthValue);
     const payment = matchingGroup.paymentDetails.find(payment => {
       const paymentDate = new Date(payment.date || payment.Date);
       const paymentMonth = paymentDate.getMonth() + 1;
-      
-      console.log('🔍 Checking payment:', {
-        paymentDate: paymentDate.toISOString(),
-        paymentMonth,
-        targetMonth: monthNumber,
-        match: paymentMonth === monthNumber
-      });
-      
       return paymentMonth === monthNumber;
     });
 
-    console.log('🔍 Final payment result:', payment);
     return payment;
   };
 
@@ -2417,6 +2275,8 @@ export default function PaymentPage() {
         String(month).padStart(2, '0')
       );
       setSelectedMonths(allMonthsInGroup);
+      // Set alreadyPaidMonths so we can detect newly selected months when updating
+      setAlreadyPaidMonths(allMonthsInGroup);
       setPaymentYear(date.getFullYear().toString());
     }
 
@@ -2469,9 +2329,6 @@ export default function PaymentPage() {
       const userData = JSON.parse(localStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
-      // For updates, we typically handle one month at a time
-      const selectedMonth = selectedMonths.length > 0 ? parseInt(selectedMonths[0]) : 1;
-
       // Get email from multiple sources - current email, original payment, or group (optional)
       const tenantEmail = email ||
         originalPaymentData?.tenantEmail ||
@@ -2485,12 +2342,16 @@ export default function PaymentPage() {
       // Get payment type text based on paymentType state
       const paymentTypeText = paymentType === "one_time" ? "חד פעמי" : "ועד בית";
 
+      // Get the month from the original payment being edited
+      const originalMonth = originalPaymentData?.paymentMonth || originalPaymentData?.PaymentMonth;
+      const selectedMonth = originalMonth ? parseInt(originalMonth) : (selectedMonths.length > 0 ? parseInt(selectedMonths[0]) : 1);
+
       const updatedPaymentData = {
         PaymentId: editingPaymentId,
         BuildingId: buildingId,
         ApartmentNumber: apartmentNumber,
         BuildingNumber: buildingNumber,
-        Date: new Date(`${paymentYear}-${String(selectedMonth).padStart(2, '0')}-01`).toISOString(),
+        Date: new Date(`${paymentYear}-${String(selectedMonth).padStart(2, '0')}-01T12:00:00`).toISOString(),
         Amount: parseFloat(amount),
         PaymentMethod: getPaymentMethodName(paymentMethod),
         PaymentType: paymentTypeText,
@@ -2501,7 +2362,6 @@ export default function PaymentPage() {
         PaymentMonth: selectedMonth,
         PaymentYear: parseInt(paymentYear)
       };
-
 
       const response = await UpdatePaymentVaad(updatedPaymentData);
 
@@ -2565,32 +2425,38 @@ export default function PaymentPage() {
   // Filter grouped payments based on search term and apartment filter
   const filteredGroupedPayments = groupedPayments
     .map(group => {
-      // If one-time filter is active, filter the paymentDetails to only show one-time payments
-      if (showOneTimePaymentsOnly) {
-        const oneTimePayments = group.paymentDetails?.filter(payment =>
-          payment.PaymentType === "חד פעמי" || payment.paymentType === "חד פעמי"
-        ) || [];
+      // Filter payments based on payment type
+      // By default: show only "ועד בית" payments (exclude "חד פעמי")
+      // When checkbox is checked: show only "חד פעמי" payments
+      const filteredPayments = group.paymentDetails?.filter(payment => {
+        const paymentType = payment.paymentType || payment.PaymentType || payment.type || '';
+        // Check for one-time payment - handles "חד פעמי", "תשלום חד פעמי", etc.
+        const isOneTimePayment = paymentType.includes("חד פעמי");
 
-        // If no one-time payments in this group, return null to filter it out later
-        if (oneTimePayments.length === 0) {
-          return null;
+        if (showOneTimePaymentsOnly) {
+          return isOneTimePayment; // Show only one-time payments
+        } else {
+          return !isOneTimePayment; // Show only regular payments (ועד בית)
         }
+      }) || [];
 
-        // Recalculate group totals based only on one-time payments
-        const totalAmount = oneTimePayments.reduce((sum, p) => sum + (p.amount || p.Amount || 0), 0);
-        const months = new Set(oneTimePayments.map(p => new Date(p.date || p.Date).getMonth() + 1));
-        const paymentMethods = new Set(oneTimePayments.map(p => p.paymentMethod || p.PaymentMethod));
-
-        return {
-          ...group,
-          paymentDetails: oneTimePayments,
-          totalAmount,
-          months: Array.from(months).sort((a, b) => a - b),
-          paymentMethods: Array.from(paymentMethods)
-        };
+      // If no payments match the filter, return null to filter it out later
+      if (filteredPayments.length === 0) {
+        return null;
       }
 
-      return group;
+      // Recalculate group totals based on filtered payments
+      const totalAmount = filteredPayments.reduce((sum, p) => sum + (p.amount || p.Amount || 0), 0);
+      const months = new Set(filteredPayments.map(p => new Date(p.date || p.Date).getMonth() + 1));
+      const paymentMethods = new Set(filteredPayments.map(p => p.paymentMethod || p.PaymentMethod));
+
+      return {
+        ...group,
+        paymentDetails: filteredPayments,
+        totalAmount,
+        months: Array.from(months).sort((a, b) => a - b),
+        paymentMethods: Array.from(paymentMethods)
+      };
     })
     .filter(group => {
       if (!group) return false;
@@ -2769,7 +2635,8 @@ export default function PaymentPage() {
     const paidMonths = calculateAlreadyPaidMonths(
       tenant.email,
       tenant.apartmentNumber || apartmentNumber,
-      paymentYear
+      paymentYear,
+      paymentType
     );
     setAlreadyPaidMonths(paidMonths);
 
@@ -2779,18 +2646,8 @@ export default function PaymentPage() {
     if (paymentType === "one_time") {
       const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
       setSelectedMonths([currentMonth]);
-      console.log('Payment.jsx - Setting selectedMonths (tenant selection - one_time):', {
-        currentMonth,
-        tenantEmail: tenant.email,
-        apartmentNum: tenant.apartmentNumber || apartmentNumber
-      });
     } else {
       setSelectedMonths(paidMonths);
-      console.log('Payment.jsx - Setting selectedMonths (tenant selection):', {
-        paidMonths,
-        tenantEmail: tenant.email,
-        apartmentNum: tenant.apartmentNumber || apartmentNumber
-      });
     }
 
     let vaadAmount = null;
@@ -2837,48 +2694,21 @@ export default function PaymentPage() {
   useEffect(() => {
     if (apartmentNumber && paymentYear) {
       const tenantEmail = selectedTenant?.email || null;
-      console.log('🔍 useEffect: About to calculate paid months with:', {
-        tenantEmail,
-        apartmentNumber,
-        paymentYear,
-        selectedTenant: selectedTenant ? {
-          email: selectedTenant.email,
-          fullName: selectedTenant.fullName
-        } : null,
-        groupedPaymentsCount: groupedPayments.length
-      });
-      
+
       const paidMonths = calculateAlreadyPaidMonths(
         tenantEmail,
         apartmentNumber,
-        paymentYear
+        paymentYear,
+        paymentType
       );
-
-      console.log('🔍 useEffect: Calculated paid months result:', paidMonths);
 
       setAlreadyPaidMonths(paidMonths);
 
-      // Initialize selectedMonths based on payment type
-      // If "one_time" payment is selected, unselect all and only select current month
-      // Otherwise, initialize with paid months when apartment/year changes
       if (paymentType === "one_time") {
         const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
         setSelectedMonths([currentMonth]);
-        console.log('Payment.jsx - useEffect Setting selectedMonths (one_time):', {
-          currentMonth,
-          clearedAll: true,
-          tenantEmail,
-          apartmentNumber,
-          paymentYear
-        });
       } else {
         setSelectedMonths(paidMonths);
-        console.log('Payment.jsx - useEffect Setting selectedMonths (cleared and reset):', {
-          paidMonths,
-          tenantEmail,
-          apartmentNumber,
-          paymentYear
-        });
       }
     } else {
       // Clear paid months if we don't have apartment or year
@@ -2890,28 +2720,15 @@ export default function PaymentPage() {
   // BUT: If payment type is "one_time", skip this and only keep current month selected
   useEffect(() => {
     if (paymentType === "one_time") {
-      // For one-time payments, don't auto-include paid months
-      console.log('Payment.jsx - Skipping paid months sync for one_time payment');
       return;
     }
 
     if (alreadyPaidMonths.length > 0) {
       setSelectedMonths(prev => {
-        // Get currently selected months that are not already paid
         const newlySelected = prev.filter(month => !alreadyPaidMonths.includes(month));
-        // Combine paid months with newly selected months - ensure no duplicates
         const combined = [...new Set([...alreadyPaidMonths, ...newlySelected])].sort();
-        console.log('Payment.jsx - Syncing paid months with selected:', {
-          alreadyPaidMonths,
-          newlySelected,
-          combined,
-          prevSelected: prev
-        });
         return combined;
       });
-    } else {
-      // When there are no paid months, keep the current selection
-      console.log('Payment.jsx - No paid months to sync');
     }
   }, [alreadyPaidMonths, paymentType]);
 
@@ -2952,10 +2769,6 @@ export default function PaymentPage() {
     }
 
     try {
-      // Debug: Log the payment details to check IDs
-      console.log('Completed payment data for WhatsApp:', completedPaymentData);
-      console.log('Payment details:', completedPaymentData.paymentDetails);
-
       // Create a grouped payment object similar to what handleWhatsAppShare expects
       const groupedPayment = {
         months: completedPaymentData.months,
@@ -2966,6 +2779,7 @@ export default function PaymentPage() {
         apartmentNumber: completedPaymentData.apartmentNumber,
         buildingNumber: completedPaymentData.buildingNumber,
         paymentMethod: completedPaymentData.paymentMethod,
+        paymentType: completedPaymentData.paymentType, // Add payment type for WhatsApp message
         additionalDetails: completedPaymentData.additionalDetails,
         checkNumber: completedPaymentData.checkNumber,
         email: completedPaymentData.email,
@@ -4054,17 +3868,6 @@ export default function PaymentPage() {
                   const isPaid = alreadyPaidMonths.includes(month.value);
                   const isChecked = selectedMonths.includes(month.value);
                   
-                  // Debug for apartment 72
-                  if (apartmentNumber === '72' && month.value === '01') {
-                    console.log('🔍 Month checkbox debug for Jan in apt 72:', {
-                      monthValue: month.value,
-                      alreadyPaidMonths,
-                      selectedMonths,
-                      isPaid,
-                      isChecked
-                    });
-                  }
-
                   return (
                     <div
                       key={month.value}
@@ -4076,7 +3879,7 @@ export default function PaymentPage() {
                           checked={isChecked}
                           onChange={() => handleMonthToggle(month.value)}
                           className={`${styles.monthCheckbox} ${isPaid ? styles.monthCheckboxPaid : ''}`}
-                          disabled={isProcessing || isPaid} // Disable checkbox for paid months - only trash can works
+                          disabled={isProcessing || isPaid || (isEditMode && !isPaid)} // In edit mode, only allow editing paid months
                         />
                         <span className={`${styles.monthLabelText} ${isPaid ? styles.monthLabelPaid : ''}`}>
                           {month.label}

@@ -9,7 +9,7 @@ import {
     Menu, X, Users, CreditCard, CheckSquare,
     Calendar, Bell, Settings, Home, User, LogOut, ChevronRight, HelpCircle,
     Building, ChevronDown, MessageSquare, Shield, AlertTriangle, Mail, Info, Clock, Plus,
-    History, Receipt, FileText, Database, Zap, BarChart3
+    History, Receipt, FileText, Database, Zap, BarChart3, Landmark
 } from 'lucide-react';
 import styles from './Layout.module.css';
 import { getUserBuildings } from '../../Fetch/fetchBuilding';
@@ -148,7 +148,6 @@ const SubscriptionStatusWrapper = ({ selectedBuildingId, buildingSubscriptions, 
                 actualSubscription = existingSubscription.subscription.subscription;
             } else if (existingSubscription?.trialEndDate || existingSubscription?.nextPaymentDue) {
                 actualSubscription = existingSubscription;
-                console.log('✅ Using existingSubscription directly');
             }
 
             if (!actualSubscription) {
@@ -185,7 +184,6 @@ const SubscriptionStatusWrapper = ({ selectedBuildingId, buildingSubscriptions, 
                             endDate: trialEndDate,
                             type: 'trial'
                         };
-                        console.log(`🔔 Trial expiring in ${trialDaysRemaining} days`);
                     }
                 } else if (trialIsMinValue) {
                 }
@@ -194,18 +192,14 @@ const SubscriptionStatusWrapper = ({ selectedBuildingId, buildingSubscriptions, 
             // Check payment date - for both trial and non-trial buildings
             if (actualSubscription.nextPaymentDue) {
                 const nextPaymentDue = new Date(actualSubscription.nextPaymentDue);
-                console.log('📅 Next payment due date:', actualSubscription.nextPaymentDue, 'Parsed:', nextPaymentDue);
-                console.log('📅 Current date:', currentDate);
-                
+
                 const paymentIsMinValue = nextPaymentDue.getFullYear() <= 1970 || 
                                         isNaN(nextPaymentDue.getTime()) || 
                                         actualSubscription.nextPaymentDue.startsWith('0001-01-01');
                 
                 if (!paymentIsMinValue) {
                     const paymentDaysRemaining = Math.ceil((nextPaymentDue.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24));
-                    console.log(`📅 Payment days remaining: ${paymentDaysRemaining}`);
-                    console.log(`📅 Trial is MinValue: ${trialIsMinValue}`);
-                    
+
                     // Show alert if:
                     // 1. Payment is overdue (negative days)
                     // 2. Payment is due within 3 days (0-3 days)
@@ -215,8 +209,6 @@ const SubscriptionStatusWrapper = ({ selectedBuildingId, buildingSubscriptions, 
                     const shouldShowPaymentAlert = trialIsMinValue ? 
                         isOverdueOrDueSoon :
                         (isOverdueOrDueSoon && (!alertInfo || paymentDaysRemaining < daysRemaining));
-                    
-                    console.log(`📅 Should show payment alert: ${shouldShowPaymentAlert} (overdue or due soon: ${isOverdueOrDueSoon})`);
                     
                     if (shouldShowPaymentAlert) {
                         daysRemaining = paymentDaysRemaining;
@@ -230,7 +222,6 @@ const SubscriptionStatusWrapper = ({ selectedBuildingId, buildingSubscriptions, 
 ;
                     }
                 } else {
-                    console.log('📅 Payment date is MinValue, skipping');
                 }
             }
 
@@ -1390,6 +1381,14 @@ const Layout = ({ userData, onLogout }) => {
                 icon: <Zap size={20} />,
                 path: '/app/electric-vehicle',
                 color: '#eab308',
+                requiresAccess: true
+            },
+            {
+                id: 'bank-status',
+                label: 'סטטוס בנק',
+                icon: <Landmark size={20} />,
+                path: '/app/bank-status',
+                color: '#0891b2',
                 requiresAccess: true
             },
             {

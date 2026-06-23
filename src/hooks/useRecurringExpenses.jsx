@@ -27,13 +27,6 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
         const lastCheck = localStorage.getItem(`recurringExpensesCheck_${buildingId}`);
         const currentMonth = new Date().getMonth() + '_' + new Date().getFullYear();
         
-        console.log('Checking if already checked this month:', { 
-            buildingId, 
-            lastCheck, 
-            currentMonth, 
-            matches: lastCheck === currentMonth 
-        });
-        
         if (lastCheck === currentMonth) {
             setHasCheckedToday(true);
             return true;
@@ -56,12 +49,10 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
 
     const fetchRecurringExpenses = useCallback(async (signal, forceShow = false) => {
         if (!buildingId) {
-            console.log('Skipping recurring expenses fetch: no buildingId');
             return;
         }
-        
+
         if (!isEnabled && !forceShow) {
-            console.log('Skipping recurring expenses fetch:', { buildingId, isEnabled, forceShow });
             return;
         }
         
@@ -69,35 +60,27 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
         setError(null);
         
         try {
-            console.log('Fetching recurring expenses for building:', buildingId);
             const expenses = await getRecurringExpensesDue(buildingId, signal);
             
             // Check if request was aborted
             if (signal?.aborted) {
-                console.log('Recurring expenses request aborted');
                 return;
             }
-            
-            console.log('Received recurring expenses:', expenses);
             setRecurringExpenses(expenses || []);
             
             // Show popup if there are expenses and haven't shown this session (or forced)
             if (expenses && expenses.length > 0) {
                 if (forceShow) {
-                    console.log('Force showing recurring expenses popup with expenses:', expenses);
                     setShowPopup(true);
                 } else {
-                    const shownThisSession = checkIfShownThisSession();
-                    if (!shownThisSession) {
-                        console.log('Showing recurring expenses popup with expenses:', expenses);
+                    const alreadyCheckedThisMonth = checkIfAlreadyCheckedThisMonth();
+                    if (!alreadyCheckedThisMonth) {
                         setShowPopup(true);
                         markAsShownThisSession();
-                    } else {
-                        console.log('Not showing popup - already shown this session');
+                        markAsCheckedThisMonth();
                     }
                 }
             } else {
-                console.log('Not showing popup - no expenses found');
                 // Only mark as checked when there are NO expenses to create
                 if (expenses && expenses.length === 0) {
                     markAsCheckedThisMonth();
@@ -106,7 +89,6 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
         } catch (err) {
             // Don't update state if request was aborted
             if (signal?.aborted || err.name === 'AbortError') {
-                console.log('Recurring expenses request was aborted');
                 return;
             }
             
@@ -136,8 +118,6 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
 
     // Handler for when expenses are created
     const handleExpensesCreated = useCallback((createdExpenses) => {
-        console.log('Handling created/stopped expenses:', createdExpenses);
-        
         if (createdExpenses && createdExpenses.length > 0) {
             // Remove created/stopped expenses from the list
             setRecurringExpenses(prev => {
@@ -155,7 +135,6 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
                 
                 // If all expenses have been handled, mark as checked for this month
                 if (newExpenses.length === 0) {
-                    console.log('All recurring expenses handled, marking as checked for this month');
                     markAsCheckedThisMonth();
                     setShowPopup(false);
                 }
@@ -167,7 +146,6 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
 
     // Show popup manually (for testing or manual trigger)
     const showPopupManually = useCallback(async () => {
-        console.log('Manual trigger for recurring expenses popup');
         const abortController = new AbortController();
         
         // Always fetch fresh data and force show popup
@@ -177,11 +155,6 @@ export const useRecurringExpenses = (buildingId, isEnabled = true) => {
     // Initial load effect - always check for expenses on load
     useEffect(() => {
         if (buildingId && isEnabled) {
-            console.log('useRecurringExpenses effect:', { 
-                buildingId, 
-                isEnabled
-            });
-            
             // Create AbortController for cleanup
             const abortController = new AbortController();
             

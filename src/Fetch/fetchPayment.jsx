@@ -42,6 +42,26 @@ export const addPaymentVaad = async (paymentData) => {
   }
 };
 
+// Check for existing one-time payments for an apartment
+export const checkOneTimePayment = async (buildingId, apartmentNumber) => {
+  try {
+    const response = await fetch(`${API_URL}/api/payment/check-one-time-payment/${buildingId}/${apartmentNumber}`, {
+      method: 'GET',
+      headers: getAuthHeaders()
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(errorText || `HTTP ${response.status}: Check one-time payment failed`);
+    }
+
+    const result = await response.json();
+    return result;
+  } catch (err) {
+    throw err;
+  }
+};
+
 // Update Payment
 export const UpdatePaymentVaad = async (paymentData) => {
   try {

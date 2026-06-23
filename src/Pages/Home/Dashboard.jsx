@@ -19,6 +19,7 @@ import { listEvents } from '../../Fetch/fetchEvent';
 import { getListPaymentsByBuildingId, getVaadMonthlySimple } from '../../Fetch/fetchPayment';
 import { getExpenses } from '../../Fetch/fetchExpenses';
 import { sendPaymentReminderEmail } from '../../Fetch/fetchSendEmailNotification';
+import { getLatestBank } from '../../Fetch/fetchBank';
 
 import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
 import RecurringExpensesPopup from '../../Pages/Expenses/RecurringExpensesPopup';
@@ -28,7 +29,7 @@ import RecurringExpensesPopup from '../../Pages/Expenses/RecurringExpensesPopup'
 import { sendWhatsAppMessage, createDebtMessage, createSummaryReport, createSummaryReportWithPhones } from '../../utils/whatsappUtils';
 
 // Import backup functions
-import { createBackup } from '../../Fetch/fetchBackup';
+import { listBackups } from '../../Fetch/fetchBackup';
 
 // Utility function for safe date parsing
 const safeParseDate = (dateValue, fallback = null) => {
@@ -600,114 +601,6 @@ const StatCards = ({ usersLength, currentMonthIncome, currentMonthExpenses, curr
     );
 };
 
-// Backup Status Popup Component with Beautiful Animations
-const BackupStatusPopup = ({ isOpen, onClose, status }) => {
-    const [countdown, setCountdown] = React.useState(null);
-
-    React.useEffect(() => {
-        // Start countdown only when status is complete, skipped, or error (not when creating)
-        if (isOpen && !status.isCreating) {
-            const duration = status.error ? 5 : 4; // 5 seconds for errors, 4 for success/skipped
-            setCountdown(duration);
-
-            const interval = setInterval(() => {
-                setCountdown(prev => {
-                    if (prev <= 1) {
-                        clearInterval(interval);
-                        return 0;
-                    }
-                    return prev - 1;
-                });
-            }, 1000);
-
-            return () => clearInterval(interval);
-        } else {
-            setCountdown(null);
-        }
-    }, [isOpen, status.isCreating, status.error]);
-
-    if (!isOpen) return null;
-
-    const getStatusIcon = () => {
-        if (status.isCreating) {
-            return (
-                <div className={styles.spinnerContainer}>
-                    <div className={styles.spinner}></div>
-                </div>
-            );
-        } else if (status.isComplete) {
-            return <div className={styles.successIcon}>✓</div>;
-        } else if (status.isSkipped) {
-            return <div className={styles.skipIcon}>⏭</div>;
-        } else if (status.error) {
-            return <div className={styles.errorIcon}>✕</div>;
-        }
-        return null;
-    };
-
-    const getStatusClass = () => {
-        if (status.isCreating) return styles.statusCreating;
-        if (status.isComplete) return styles.statusComplete;
-        if (status.isSkipped) return styles.statusSkipped;
-        if (status.error) return styles.statusError;
-        return '';
-    };
-
-    return (
-        <div className={styles.backupPopupOverlay}>
-            <div className={`${styles.backupPopupContent} ${getStatusClass()}`}>
-                <div className={styles.backupPopupHeader}>
-                    {getStatusIcon()}
-                    <h3 className={styles.backupPopupTitle}>
-                        {status.isCreating && 'גיבוי אוטומטי'}
-                        {status.isComplete && 'גיבוי הושלם בהצלחה'}
-                        {status.isSkipped && 'גיבוי קיים'}
-                        {status.error && 'שגיאת גיבוי'}
-                    </h3>
-                    <button onClick={onClose} className={styles.backupPopupClose}>×</button>
-                </div>
-
-                <div className={styles.backupPopupBody}>
-                    <p className={styles.backupMessage}>{status.message}</p>
-                    {status.fileName && (
-                        <div className={styles.fileInfo}>
-                            <span className={styles.fileLabel}>שם קובץ:</span>
-                            <span className={styles.fileName}>{status.fileName}</span>
-                        </div>
-                    )}
-                    {status.error && (
-                        <div className={styles.errorDetails}>
-                            <span className={styles.errorLabel}>פרטי שגיאה:</span>
-                            <span className={styles.errorText}>{status.error}</span>
-                        </div>
-                    )}
-                </div>
-
-                {status.isCreating && (
-                    <div className={styles.progressBar}>
-                        <div className={styles.progressBarFill}></div>
-                    </div>
-                )}
-
-                {/* Auto-close countdown timer */}
-                {!status.isCreating && countdown !== null && countdown > 0 && (
-                    <div className={styles.autoCloseBar}>
-                        <div
-                            className={styles.autoCloseProgress}
-                            style={{
-                                animation: `autoCloseAnimation ${status.error ? 5 : 4}s linear forwards`
-                            }}
-                        ></div>
-                        <div className={styles.autoCloseText}>
-                            סגירה אוטומטית בעוד {countdown} שניות...
-                        </div>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-};
-
 export default function Dashboard({ userData }) {
     const navigate = useNavigate();
     const { language } = useLanguage();
@@ -728,6 +621,7 @@ export default function Dashboard({ userData }) {
     const [currentMonthIncome, setCurrentMonthIncome] = useState(0);
     const [currentMonthExpenses, setCurrentMonthExpenses] = useState(0);
     const [currentMonthNetProfit, setCurrentMonthNetProfit] = useState(0);
+    const [currentBankBalance, setCurrentBankBalance] = useState(null);
 
     // Loading and modal states
     const [isDashboardLoading, setIsDashboardLoading] = useState(false);
@@ -738,16 +632,10 @@ export default function Dashboard({ userData }) {
     const [isWhatsappDropdownOpen, setIsWhatsappDropdownOpen] = useState(false);
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
 
-    // Backup status popup states
-    const [showBackupPopup, setShowBackupPopup] = useState(false);
-    const [backupStatus, setBackupStatus] = useState({
-        isCreating: false,
-        isComplete: false,
-        isSkipped: false,
-        message: '',
-        fileName: '',
-        error: null
-    });
+    // Backup list state (for admin user only)
+    const [recentBackups, setRecentBackups] = useState([]);
+    const [isBackupsLoading, setIsBackupsLoading] = useState(false);
+    const [showBackupModal, setShowBackupModal] = useState(false);
 
     // Add recurring expenses hook
     const {
@@ -763,8 +651,6 @@ export default function Dashboard({ userData }) {
 
     // Add this function to handle recurring expenses creation
     const handleRecurringExpenseCreated = (createdExpenses) => {
-        console.log('Recurring expenses created:', createdExpenses);
-        
         // Handle the created expenses
         handleRecurringExpensesCreated(createdExpenses);
         
@@ -780,9 +666,7 @@ export default function Dashboard({ userData }) {
         setTimeout(() => setReminderNotification(null), 5000);
     };
 
-    // Add debug function for testing (you can remove this in production)
     const handleTestRecurringExpenses = () => {
-        console.log('Testing recurring expenses popup');
         if (recurringExpenses.length > 0) {
             showPopupManually();
         } else {
@@ -858,12 +742,10 @@ export default function Dashboard({ userData }) {
     const calculateUnpaidApartments = (users, payments, buildingCreateDate = null, vaadMonthlyMap = {}) => {
 
         if (!users || !Array.isArray(users)) {
-            console.log('❌ No users provided or not an array');
             return [];
         }
 
         if (!payments || !Array.isArray(payments)) {
-            console.log('⚠️ No payments provided, using empty array');
             payments = [];
         }
 
@@ -924,33 +806,44 @@ export default function Dashboard({ userData }) {
         }
 
         // Group payments by apartment - FIXED
+        // Filter only "ועד בית" payments, exclude "חד פעמי" payments
         const paymentsByApartment = {};
 
         payments.forEach((payment, index) => {
             try {
+                // Get payment type and filter out one-time payments
+                const paymentType = payment.paymentType || payment.PaymentType || '';
                 const apartmentNumber = (
-                    payment.apartmentNumber || 
+                    payment.apartmentNumber ||
                     payment.ApartmentNumber ||
                     payment.number ||
                     payment.Number
                 )?.toString()?.trim();
-                
+
+                // Skip any payment that contains "חד פעמי" (handles both "חד פעמי" and "תשלום חד פעמי")
+                if (paymentType.includes('חד פעמי')) {
+                    return; // Skip one-time payments
+                }
+
                 const paymentDateValue = payment.date || payment.Date || payment.PaymentDate || payment.paymentDate;
 
                 if (!paymentDateValue) {
-                    console.log(`❌ Payment ${index + 1} has no date`);
                     return;
                 }
 
                 const paymentDate = safeParseDate(paymentDateValue);
 
                 if (!paymentDate) {
-                    console.log(`❌ Payment ${index + 1} has invalid date: ${paymentDateValue}`);
                     return;
                 }
 
-                const paymentMonth = paymentDate.getMonth() + 1;
-                const paymentYear = paymentDate.getFullYear();
+                // Use the payment's 'month' and 'year' fields if available (for which month payment is FOR)
+                // Otherwise fall back to extracting from payment date
+                const paymentMonthField = payment.month || payment.Month;
+                const paymentYearField = payment.year || payment.Year;
+
+                const paymentMonth = paymentMonthField ? parseInt(paymentMonthField) : (paymentDate.getMonth() + 1);
+                const paymentYear = paymentYearField ? parseInt(paymentYearField) : paymentDate.getFullYear();
 
                 if (apartmentNumber && !isNaN(paymentMonth) && !isNaN(paymentYear)) {
                     if (!paymentsByApartment[apartmentNumber]) {
@@ -958,15 +851,9 @@ export default function Dashboard({ userData }) {
                     }
                     const monthKey = `${paymentYear}-${paymentMonth}`;
                     paymentsByApartment[apartmentNumber].add(monthKey);
-                } else {
-                    console.log(`❌ Payment ${index + 1} missing apartment or invalid date data:`, {
-                        apartmentNumber,
-                        paymentMonth,
-                        paymentYear
-                    });
                 }
             } catch (error) {
-                console.error(`❌ Error processing payment ${index}:`, error);
+                console.error(`Error processing payment ${index}:`, error);
             }
         });
 
@@ -991,7 +878,7 @@ export default function Dashboard({ userData }) {
                     }
                     usersByApartment[userApartment].push(user);
                 } else {
-                    console.log(`❌ User ${user.fullName || user.FullName} has no apartment number`);
+                    // User has no apartment number
                 }
             } catch (error) {
                 console.error(`❌ Error processing user ${index}:`, error);
@@ -1051,7 +938,7 @@ export default function Dashboard({ userData }) {
                 };
 
                 unpaidApartments.push(apartmentData);
-            } 
+            }
         });
 
         return unpaidApartments.sort((a, b) => {
@@ -1095,20 +982,14 @@ export default function Dashboard({ userData }) {
 
             if (usersResult.status === 'fulfilled') setUsersData(usersResult.value || []);
             if (tasksResult.status === 'fulfilled') setTasksData(tasksResult.value || {});
-            if (eventsResult.status === 'fulfilled') setEventsData(eventsResult.value || []);
+            if (eventsResult.status === 'fulfilled') {
+                // Filter out events with status "הסתיים" (completed)
+                const activeEvents = (eventsResult.value || []).filter(event => event.status !== 'הסתיים');
+                setEventsData(activeEvents);
+            }
             if (usersListResult.status === 'fulfilled') {
                 const usersList = usersListResult.value || [];
                 setUsers(usersList);
-                
-                // Debug: Check first few users to see their isTenant values
-                if (usersList.length > 0) {
-                    console.log('Sample user data (first 3 users):');
-                    usersList.slice(0, 3).forEach(user => {
-                        console.log('User:', user.fullName || user.FullName, 
-                                   '| IsTenant:', user.IsTenant, 
-                                   '| isTenant:', user.isTenant);
-                    });
-                }
                 
                 // Filter to count only tenants (IsTenant = "כן")
                 const tenantsCount = usersList.filter(user => {
@@ -1117,20 +998,7 @@ export default function Dashboard({ userData }) {
                                     user.isTenant === "כן";
                     return isTenant;
                 }).length;
-                
-                // Also count non-tenants for debugging
-                const nonTenantsCount = usersList.filter(user => {
-                    return user.IsTenant === "לא" || 
-                           user.isTenant === "לא" ||
-                           user.IsTenant === "no" ||
-                           user.isTenant === "no";
-                }).length;
-                
-                console.log('Total users:', usersList.length, 
-                           '| Tenants:', tenantsCount, 
-                           '| Non-tenants:', nonTenantsCount,
-                           '| Undefined:', usersList.length - tenantsCount - nonTenantsCount);
-                
+
                 setUsersLength(tenantsCount);
             }
             if (paymentsResult.status === 'fulfilled') setPaymentsData(paymentsResult.value || []);
@@ -1171,6 +1039,18 @@ export default function Dashboard({ userData }) {
                 setUnpaidApartments(unpaid);
             }
 
+            // Fetch latest bank balance
+            try {
+                const latestBank = await getLatestBank(buildingId);
+                if (latestBank && latestBank.moneyLeft !== undefined) {
+                    setCurrentBankBalance(latestBank.moneyLeft);
+                } else {
+                    setCurrentBankBalance(null);
+                }
+            } catch (bankError) {
+                setCurrentBankBalance(null);
+            }
+
         } catch (error) {
         } finally {
             setIsDashboardLoading(false);
@@ -1181,10 +1061,6 @@ export default function Dashboard({ userData }) {
     }, [buildingAddress])
 
     useEffect(() => {
-        // Display connection string in console
-        const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
-        console.log('Connection String:', API_URL);
-        
         refreshDashboardData();
 
         const handleBuildingChange = () => {
@@ -1195,107 +1071,34 @@ export default function Dashboard({ userData }) {
         return () => window.removeEventListener('buildingChanged', handleBuildingChange);
     }, []);
 
-    // Automatic daily backup for specific user with popup
+    // Fetch recent backups for admin user
     useEffect(() => {
-        const performAutomaticBackup = async () => {
+        const fetchRecentBackups = async () => {
+            if (userData?.email !== 'motisegev1@gmail.com') return;
+
+            setIsBackupsLoading(true);
             try {
-                // Only proceed if user is motisegev1@gmail.com
-                if (userData?.email !== 'motisegev1@gmail.com') {
-                    return;
-                }
-                
-                // Check if backup was already created today
-                const today = new Date().toDateString();
-                const lastBackupDate = localStorage.getItem('lastAutoBackupDate');
-                const lastSkippedMessageDate = localStorage.getItem('lastBackupSkippedMessageDate');
-                
-                if (lastBackupDate === today) {
-                    console.log('🔒 Auto backup already performed today, skipping...');
-                    return;
-                }
-                
-                // Check if we already showed the "backup exists" message today
-                if (lastSkippedMessageDate === today) {
-                    console.log('🔒 Backup exists message already shown today, skipping...');
-                    return;
-                }
-                
-                // Show popup and start backup process
-                setShowBackupPopup(true);
-                setBackupStatus({
-                    isCreating: true,
-                    isComplete: false,
-                    isSkipped: false,
-                    message: 'יוצר גיבוי יומי אוטומטי...',
-                    fileName: '',
-                    error: null
-                });
-                
-                console.log('🚀 Performing automatic daily backup...');
-                
-                // Create automatic backup
-                const result = await createBackup('DailyAutoBackup');
-                
-                // Check if backup was skipped (already exists)
-                if (result.skipped) {
-                    setBackupStatus({
-                        isCreating: false,
-                        isComplete: false,
-                        isSkipped: true,
-                        message: 'גיבוי יומי כבר קיים להיום',
-                        fileName: result.existingBackup?.fileName || '',
-                        error: null
+                const result = await listBackups();
+                if (result?.backups) {
+                    const sevenDaysAgo = new Date();
+                    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+                    const recent = result.backups.filter(backup => {
+                        const backupDate = new Date(backup.createdAt);
+                        return backupDate >= sevenDaysAgo;
                     });
-                    
-                    // Store today's date to prevent showing this message again today
-                    localStorage.setItem('lastBackupSkippedMessageDate', today);
-                } else {
-                    // Backup created successfully
-                    setBackupStatus({
-                        isCreating: false,
-                        isComplete: true,
-                        isSkipped: false,
-                        message: 'גיבוי יומי נוצר בהצלחה!',
-                        fileName: result.backupDetails?.fileName || '',
-                        error: null
-                    });
-                    
-                    // Store today's date in localStorage to prevent duplicate backups
-                    localStorage.setItem('lastAutoBackupDate', today);
+                    setRecentBackups(recent);
+                    setShowBackupModal(true);
                 }
-                
-                // Auto-close popup after 4 seconds
-                setTimeout(() => {
-                    setShowBackupPopup(false);
-                }, 4000);
-                
-                console.log('✅ Automatic backup process completed');
-                
             } catch (error) {
-                console.error('❌ Automatic backup failed:', error.message);
-                
-                // Show error in popup
-                setBackupStatus({
-                    isCreating: false,
-                    isComplete: false,
-                    isSkipped: false,
-                    message: 'שגיאה ביצירת גיבוי',
-                    fileName: '',
-                    error: error.message
-                });
-                
-                // Auto-close error popup after 5 seconds
-                setTimeout(() => {
-                    setShowBackupPopup(false);
-                }, 5000);
+                console.error('Error fetching backups:', error);
+            } finally {
+                setIsBackupsLoading(false);
             }
         };
-        
-        // Run automatic backup when Dashboard loads and userData is available
-        if (userData?.email) {
-            performAutomaticBackup();
-        }
-    }, [userData?.email]); // Depend on userData.email to trigger when user data is loaded
+
+        fetchRecentBackups();
+    }, [userData?.email]);
 
     // Handle unpaid apartment click
     const handleUnpaidApartmentClick = (apartment) => {
@@ -1449,8 +1252,8 @@ export default function Dashboard({ userData }) {
     };
 
     const getUnpaidPriorityClass = (monthsCount) => {
-        if (monthsCount >= 6) return styles.priorityHigh;
-        if (monthsCount >= 3) return styles.priorityMedium;
+        if (monthsCount >= 2) return styles.priorityHigh;
+        if (monthsCount === 1) return styles.priorityMedium;
         return styles.priorityLow;
     };
 
@@ -1573,7 +1376,7 @@ export default function Dashboard({ userData }) {
             <div className={styles.dashboardHeader}>
                 <div className={styles.dashboardTitleSection}>
                     {buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate ? (
-                        <div 
+                        <div
                             className={styles.buildingAge}
                             onClick={() => navigate('/app/settings', { state: { activeTab: 'editBuilding' } })}
                             style={{ cursor: 'pointer' }}
@@ -1592,7 +1395,7 @@ export default function Dashboard({ userData }) {
                             </span>
                         </div>
                     ) : (buildingAddress?.buildingAddress || buildingAddress?.address || buildingAddress?.city) ? (
-                        <div 
+                        <div
                             className={styles.buildingAge}
                             onClick={() => navigate('/app/settings', { state: { activeTab: 'editBuilding' } })}
                             style={{ cursor: 'pointer' }}
@@ -1607,6 +1410,16 @@ export default function Dashboard({ userData }) {
                             </span>
                         </div>
                     ) : null}
+                    {currentBankBalance !== null && (
+                        <div
+                            className={styles.currentBalance}
+                            onClick={() => navigate('/app/bank-status')}
+                            style={{ cursor: 'pointer' }}
+                            title="לחץ לצפייה בסטטוס בנק"
+                        >
+                            💰 יתרה נוכחית: ₪{currentBankBalance.toLocaleString()}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -1972,6 +1785,52 @@ export default function Dashboard({ userData }) {
                 buildingData={buildingData}
             />
             
+            {/* Recent Backups Modal - Admin Only */}
+            {showBackupModal && (
+                <div className={styles.backupModalOverlay} onClick={() => setShowBackupModal(false)}>
+                    <div className={styles.backupModalContent} onClick={(e) => e.stopPropagation()}>
+                        <div className={styles.backupModalHeader}>
+                            <h3 className={styles.backupModalTitle}>
+                                <FileText size={20} />
+                                <span>גיבויים אחרונים (7 ימים)</span>
+                            </h3>
+                            <button className={styles.backupModalClose} onClick={() => setShowBackupModal(false)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className={styles.backupModalBody}>
+                            {isBackupsLoading ? (
+                                <div className={styles.backupListLoading}>טוען גיבויים...</div>
+                            ) : recentBackups.length > 0 ? (
+                                <div className={styles.backupListTable}>
+                                    <div className={styles.backupCount}>{recentBackups.length} גיבויים</div>
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>שם קובץ</th>
+                                                <th>תאריך</th>
+                                                <th>גודל</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {recentBackups.map((backup, index) => (
+                                                <tr key={index}>
+                                                    <td>{backup.fileName}</td>
+                                                    <td>{new Date(backup.createdAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                                                    <td>{backup.fileSizeMB} MB</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <div className={styles.backupListEmpty}>אין גיבויים ב-7 ימים האחרונים</div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
              {/* Recurring Expenses Popup */}
             <RecurringExpensesPopup
                 expenses={recurringExpenses}
@@ -1981,12 +1840,6 @@ export default function Dashboard({ userData }) {
                 buildingId={userData?.buildingId}
             />
 
-            {/* Backup Status Popup */}
-            <BackupStatusPopup
-                isOpen={showBackupPopup}
-                onClose={() => setShowBackupPopup(false)}
-                status={backupStatus}
-            />
         </div>
     );
 }

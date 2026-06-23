@@ -98,18 +98,12 @@ body {
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: overlayFadeIn 0.2s ease-out forwards;
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    backdrop-filter: blur(0px);
-  }
-  to {
-    opacity: 1;
-    backdrop-filter: blur(8px);
-  }
+@keyframes overlayFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 .modalContent {
@@ -124,18 +118,19 @@ body {
   max-height: calc(100vh - 2rem);
   display: flex;
   flex-direction: column;
-  animation: slideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: modalSlideUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   border: 1px solid rgba(255, 255, 255, 0.8);
   overflow: hidden;
   position: relative;
   box-sizing: border-box;
   margin: auto;
+  will-change: transform, opacity;
 }
 
-@keyframes slideUp {
+@keyframes modalSlideUp {
   from {
     opacity: 0;
-    transform: translateY(30px) scale(0.95);
+    transform: translateY(20px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -2256,18 +2251,11 @@ body {
   }
 
   .resultsPerPage {
-    justify-content: center;
-    font-size: 15px;
-  }
-
-  .resultsPerPage select {
-    padding: 12px 18px;
-    font-size: 15px;
+    display: none !important;
   }
 
   .totalInfo {
-    text-align: center;
-    font-size: 15px;
+    display: none !important;
   }
 }
 
@@ -2823,18 +2811,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    backdrop-filter: blur(0px);
-  }
-  to {
-    opacity: 1;
-    backdrop-filter: blur(8px);
-  }
+  animation: overlayFadeIn 0.2s ease-out forwards;
 }
 
 .actionMenuModal {
@@ -2846,20 +2823,10 @@ body {
     0 10px 20px rgba(74, 109, 167, 0.15);
   width: 100%;
   max-width: 360px;
-  animation: slideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: modalSlideUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.8);
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  will-change: transform, opacity;
 }
 
 .actionMenuHeader {
@@ -5048,29 +5015,15 @@ th[draggable="true"]:active {
   box-shadow: 0 6px 20px rgba(74, 109, 167, 0.4);
 }
 
-/* Mobile Search Reset Button */
-.mobileSearchReset {
-  padding: 16px 24px;
-  background: #f1f5f9;
-  border: 2px solid #e2e8f0;
-  border-radius: 16px;
-  font-size: 16px;
-  font-weight: 700;
-  color: #64748b;
-  cursor: pointer;
-  transition: all 0.2s;
+/* Mobile Search Actions Container */
+.mobileSearchActions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  gap: 12px;
+  margin-top: 8px;
 }
 
-.mobileSearchReset:hover {
-  background: #e2e8f0;
-  color: #334155;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+.mobileSearchActions button {
+  flex: 1;
 }
 
 /* ========== MOBILE RESPONSIVE ========== */

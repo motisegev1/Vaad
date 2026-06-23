@@ -8,6 +8,7 @@ import { getExpensesExternalDashboard } from '../../Fetch/fetchExpenses';
 import { getMessages } from '../../Fetch/fetchMessage';
 import { getBuildingDataExternal } from './SendDashboardUrl';
 import { fetchBuildings } from '../../Fetch/fetchBuilding';
+import { getLatestBankExternal } from '../../Fetch/fetchBank';
 
 // Auto-scroll hook for tables with continuous scrolling - OPTIMIZED
 const useAutoScroll = (contentLength, itemsVisible = 6, scrollSpeed = 100) => {
@@ -290,6 +291,7 @@ export default function BuildingCommitteeDashboard() {
   const [expensesData, setExpensesData] = useState([]);
   const [currentMonthIncome, setCurrentMonthIncome] = useState(0);
   const [currentMonthExpenses, setCurrentMonthExpenses] = useState(0);
+  const [currentBankBalance, setCurrentBankBalance] = useState(null);
   const [loadingFinances, setLoadingFinances] = useState(true);
   const [financesError, setFinancesError] = useState(null);
 
@@ -494,10 +496,17 @@ export default function BuildingCommitteeDashboard() {
     }
 
     // EXACT same payment grouping as Dashboard.jsx
+    // Only count "ועד בית" payments, ignore "חד פעמי" (one-time) payments
     const paymentsByApartment = {};
 
     payments.forEach((payment, index) => {
       try {
+        // Skip one-time payments - only count regular "ועד בית" payments
+        const paymentType = payment.paymentType || payment.PaymentType || '';
+        if (paymentType.includes('חד פעמי')) {
+          return;
+        }
+
         const apartmentNumber = (payment.apartmentNumber || payment.ApartmentNumber)?.toString()?.trim();
         const paymentDateValue = payment.date || payment.Date;
 
@@ -694,6 +703,19 @@ export default function BuildingCommitteeDashboard() {
         setCurrentMonthIncome(monthlyIncome);
         setCurrentMonthExpenses(monthlyExpenses);
 
+        // Fetch latest bank balance
+        try {
+          const latestBank = await getLatestBankExternal(buildingId);
+          if (latestBank && latestBank.moneyLeft !== undefined) {
+            setCurrentBankBalance(latestBank.moneyLeft);
+          } else {
+            setCurrentBankBalance(null);
+          }
+        } catch (bankError) {
+          console.log('No bank data available');
+          setCurrentBankBalance(null);
+        }
+
         dataStatus.finances.success = true;
       } catch (error) {
         setFinancesError(`שגיאה בטעינת נתונים פיננסיים: ${error.message}`);
@@ -703,6 +725,7 @@ export default function BuildingCommitteeDashboard() {
         setExpensesData([]);
         setCurrentMonthIncome(0);
         setCurrentMonthExpenses(0);
+        setCurrentBankBalance(null);
       } finally {
         setLoadingFinances(false);
       }
@@ -1113,9 +1136,9 @@ export default function BuildingCommitteeDashboard() {
   // Priority classes for unpaid users based on actual months unpaid
   const getUnpaidPriorityClass = (monthsCount) => {
     const count = monthsCount || 0;
-    if (count >= 6) return { backgroundColor: '#fef2f2', color: '#dc2626' };
-    if (count >= 3) return { backgroundColor: '#fef9c3', color: '#a16207' };
-    return { backgroundColor: '#f0fdf4', color: '#16a34a' };
+    if (count >= 2) return { backgroundColor: '#fef2f2', color: '#dc2626' };
+    if (count === 1) return { backgroundColor: '#fef9c3', color: '#a16207' };
+    return { backgroundColor: '#f3f4f6', color: '#374151' };
   };
 
   // Priority text for unpaid users - show actual count
@@ -1153,8 +1176,22 @@ export default function BuildingCommitteeDashboard() {
         setCurrentMonthIncome(monthlyIncome);
         setCurrentMonthExpenses(monthlyExpenses);
 
+        // Fetch latest bank balance
+        try {
+          const latestBank = await getLatestBankExternal(buildingId);
+          if (latestBank && latestBank.moneyLeft !== undefined) {
+            setCurrentBankBalance(latestBank.moneyLeft);
+          } else {
+            setCurrentBankBalance(null);
+          }
+        } catch (bankError) {
+          console.log('No bank data available');
+          setCurrentBankBalance(null);
+        }
+
       } catch (error) {
         setFinancesError(`שגיאה בטעינת נתונים פיננסיים: ${error.message}`);
+        setCurrentBankBalance(null);
       } finally {
         setLoadingFinances(false);
       }
@@ -1900,27 +1937,7 @@ export default function BuildingCommitteeDashboard() {
             <h2 style={{
               ...tvStyles.cardTitle,
               fontSize: "1.7rem"
-            }}>דיירים שלא שילמו ({unpaidUsers.length})</h2>
-            {unpaidUsers.length > 6 && (
-              <div style={{
-                fontSize: "0.9rem",
-                color: "#6b7280",
-                fontStyle: "italic",
-                marginRight: "auto",
-                display: "flex",
-                alignItems: "center",
-                gap: "0.25rem"
-              }}>
-                <div style={{
-                  width: "8px",
-                  height: "8px",
-                  backgroundColor: "#3b82f6",
-                  borderRadius: "50%",
-                  animation: "pulse 1.5s infinite"
-                }}></div>
-                גלילה רציפה
-              </div>
-            )}
+            }}>{unpaidUsers.length} דיירים חייבים</h2>
           </div>
           
           <div style={{
@@ -1992,29 +2009,15 @@ export default function BuildingCommitteeDashboard() {
                               width: '100%',
                               minHeight: '65px',
                               margin: '0',
-                              padding: '1rem',
+                              padding: '0.5rem',
                               transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                               background: 'linear-gradient(to bottom, #ffffff, #fafbfc)',
                               alignItems: 'center',
-                              cursor: 'pointer',
                               justifyContent: 'space-between'
-                            }}
-                            onClick={() => handleUnpaidUserClick(user)}
-                            onMouseOver={(e) => {
-                              e.currentTarget.style.transform = 'translateX(-5px) scale(1.02)';
-                              e.currentTarget.style.boxShadow = '0 6px 20px rgba(59, 130, 246, 0.25), 0 2px 4px rgba(0, 0, 0, 0.1)';
-                              e.currentTarget.style.borderColor = '#3b82f6';
-                              e.currentTarget.style.background = 'linear-gradient(to bottom, #ffffff, #eff6ff)';
-                            }}
-                            onMouseOut={(e) => {
-                              e.currentTarget.style.transform = 'translateX(0) scale(1)';
-                              e.currentTarget.style.boxShadow = '0 3px 10px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08)';
-                              e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.15)';
-                              e.currentTarget.style.background = 'linear-gradient(to bottom, #ffffff, #fafbfc)';
                             }}
                           >
                             <span style={{
-                              fontSize: '1.7rem',
+                              fontSize: '1.5rem',
                               fontWeight: '600',
                               color: '#1e293b'
                             }}>
@@ -2080,12 +2083,32 @@ export default function BuildingCommitteeDashboard() {
               {building?.city || 'לוח הבקרה'} - {building?.address || ''} - {building?.addressNumber || ''}
             </h1>
           </div>
-          <div style={tvStyles.timeDisplay}>
-            <Clock style={tvStyles.icon} />
-            <span>{currentTime.toLocaleTimeString('he-IL')}</span>
-            <span style={tvStyles.separator}>|</span>
-            <Calendar style={tvStyles.icon} />
-            <span>{currentTime.toLocaleDateString('he-IL')}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+            {currentBankBalance !== null && (
+              <div style={{
+                color: "#059669",
+                display: "flex",
+                alignItems: "center",
+                fontSize: "1.4rem",
+                fontWeight: "700",
+                gap: "0.5rem",
+                backgroundColor: "#d1fae5",
+                padding: "0.5rem 1rem",
+                borderRadius: "0.75rem",
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
+                border: "1px solid #6ee7b7"
+              }}>
+                <span>💰</span>
+                <span>יתרה נוכחית: ₪{currentBankBalance.toLocaleString()}</span>
+              </div>
+            )}
+            <div style={tvStyles.timeDisplay}>
+              <Clock style={tvStyles.icon} />
+              <span>{currentTime.toLocaleTimeString('he-IL')}</span>
+              <span style={tvStyles.separator}>|</span>
+              <Calendar style={tvStyles.icon} />
+              <span>{currentTime.toLocaleDateString('he-IL')}</span>
+            </div>
           </div>
         </header>
 
@@ -2250,26 +2273,6 @@ export default function BuildingCommitteeDashboard() {
             <div style={tvStyles.cardHeader}>
               <CheckCircle style={{ ...tvStyles.icon, ...tvStyles.iconGreen }} />
               <h2 style={tvStyles.cardTitle}>משימות פתוחות ({tasks.length})</h2>
-              {tasks.length > 6 && (
-                <div style={{
-                  fontSize: "0.9rem",
-                  color: "#6b7280",
-                  fontStyle: "italic",
-                  marginRight: "auto",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.25rem"
-                }}>
-                  <div style={{
-                    width: "8px",
-                    height: "8px",
-                    backgroundColor: "#16a34a",
-                    borderRadius: "50%",
-                    animation: "pulse 1.5s infinite"
-                  }}></div>
-                  גלילה רציפה
-                </div>
-              )}
             </div>
             <div style={tvStyles.cardContent}>
               {loadingTasks ? (
@@ -2397,7 +2400,7 @@ export default function BuildingCommitteeDashboard() {
             }}>
               <Smartphone style={{ color: "white", width: "2rem", height: "2rem" }} />
               <h2 style={{
-                fontSize: "1.3rem",
+                fontSize: "1.1rem",
                 fontWeight: "700",
                 color: "white",
                 margin: 0,
@@ -2481,13 +2484,6 @@ export default function BuildingCommitteeDashboard() {
           </div>
         </div>
 
-          {/* Unpaid Details Modal */}
-          <UnpaidDetailsModal
-            user={selectedUnpaidUser}
-            isOpen={isUnpaidModalOpen}
-            onClose={closeUnpaidModal}
-            onSendReminder={handleReminderSent}
-          />
         </div>
       </div>
     </>

@@ -14,7 +14,8 @@ import {
   Calendar,
   Type,
   FileText,
-  ArrowRight
+  ArrowRight,
+  X
 } from 'lucide-react';
 import { getMessages, createMessage, updateMessage, deleteMessage, sendMessageEmails } from '../../Fetch/fetchMessage';
 
@@ -283,6 +284,7 @@ const Messages = () => {
   const [messages, setMessages] = useState([]);
   const [filteredMessages, setFilteredMessages] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [messagesPerPage, setMessagesPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
@@ -530,25 +532,18 @@ const Messages = () => {
 
       <div className={styles.actions}>
         <div className={styles.filtersContainer}>
-          <div className={styles.searchBar}>
-            <input
-              type="text"
-              placeholder="חיפוש הודעות..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-            <Search size={20} className={styles.searchIcon} />
-          </div>
-
-          {searchTerm && (
-            <button
-              className={styles.clearFiltersButton}
-              onClick={clearFilters}
-              title="נקה מסננים"
-            >
-              נקה
-            </button>
-          )}
+          {/* Search Button - Opens modal for both desktop and mobile */}
+          <button
+            className={styles.searchButton}
+            onClick={() => setShowMobileSearch(true)}
+            title="חיפוש וסינון"
+          >
+            <Search size={20} />
+            <span>חיפוש וסינון</span>
+            {searchTerm && (
+              <span className={styles.activeFiltersIndicator}>1</span>
+            )}
+          </button>
         </div>
 
         <button className={styles.addButton} onClick={handleAddMessage}>
@@ -675,6 +670,56 @@ const Messages = () => {
             </div>
           )}
         </>
+      )}
+
+      {/* Mobile Search Button - Rendered outside main container */}
+      {!showMobileSearch && createPortal(
+        <button
+          className={styles.mobileSearchButton}
+          onClick={() => setShowMobileSearch(true)}
+          aria-label="פתח חיפוש"
+        >
+          <Search size={22} />
+          {searchTerm && (
+            <span className={styles.searchIndicatorDot}></span>
+          )}
+        </button>,
+        document.body
+      )}
+
+      {/* Mobile Search Modal */}
+      {showMobileSearch && createPortal(
+        <div className={styles.mobileSearchModal}>
+          <div className={styles.mobileSearchHeader}>
+            <h3>חיפוש וסינון</h3>
+            <button className={styles.mobileSearchClose} onClick={() => setShowMobileSearch(false)}>
+              <X size={24} />
+            </button>
+          </div>
+          <div className={styles.mobileSearchContent}>
+            <div className={styles.mobileSearchField}>
+              <Search size={20} className={styles.mobileSearchIcon} />
+              <input
+                type="text"
+                placeholder="חיפוש הודעות..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            {searchTerm && (
+              <button
+                className={styles.mobileSearchClear}
+                onClick={clearFilters}
+              >
+                נקה הכל
+              </button>
+            )}
+            <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
+              החל
+            </button>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

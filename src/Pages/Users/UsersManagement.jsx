@@ -42,7 +42,8 @@ import {
   getUserDeletionOptions,
   executeUserDeletionAction,
   removeUserFromApartment,
-  removeManagerRole
+  removeManagerRole,
+  updateVaadMonthlyForBuilding
 } from '../../Fetch/fetchUser';
 import { getRelatedTablesSchema } from '../../Fetch/fetchTableSchema';
 import UserForm from './UserForm';
@@ -1248,6 +1249,13 @@ const Users = () => {
     user: null
   });
 
+  // VaadMonthly adjustment modal state
+  const [vaadMonthlyModal, setVaadMonthlyModal] = useState({
+    isOpen: false,
+    amount: '',
+    isProcessing: false
+  });
+
   // Statistics - only count tenants
   const tenantsOnly = residents.filter(r => r.IsTenant === 'כן' || r.IsTenant === true);
   const totalResidents = tenantsOnly.length;
@@ -2199,6 +2207,46 @@ const Users = () => {
     setShowDropdown(false);
   };
 
+  // Handle VaadMonthly adjustment for all users in building
+  const handleVaadMonthlyAdjustment = async (operation) => {
+    const amount = parseFloat(vaadMonthlyModal.amount);
+
+    if (isNaN(amount) || amount <= 0) {
+      alert('אנא הזן סכום תקין');
+      return;
+    }
+
+    const buildingId = getBuildingId();
+    if (!buildingId) {
+      alert('לא נמצא מזהה בניין');
+      return;
+    }
+
+    const operationText = operation === 'add' ? 'להוסיף' : 'להסיר';
+    const confirmMessage = `האם אתה בטוח שברצונך ${operationText} ₪${amount} לכל המשתמשים בבניין?\nפעולה זו תשפיע על ${tenantsOnly.length} משתמשים.`;
+
+    if (!window.confirm(confirmMessage)) {
+      return;
+    }
+
+    setVaadMonthlyModal(prev => ({ ...prev, isProcessing: true }));
+
+    try {
+      const result = await updateVaadMonthlyForBuilding(buildingId, amount, operation);
+
+      // Close modal and refresh users
+      setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false });
+      await loadUsers();
+
+      const successText = operation === 'add' ? 'נוסף' : 'הוסר';
+      alert(`${successText} ₪${amount} בהצלחה ל-${result.updatedCount || tenantsOnly.length} משתמשים`);
+    } catch (error) {
+      console.error('VaadMonthly adjustment error:', error);
+      alert(`שגיאה: ${error.message}`);
+      setVaadMonthlyModal(prev => ({ ...prev, isProcessing: false }));
+    }
+  };
+
   // Excel Export Function (keeping existing implementation)
   const exportToExcel = async (exportAllPages = false) => {
     try {
@@ -2461,6 +2509,22 @@ const Users = () => {
                 >
                   <FileSpreadsheet size={16} />
                   העלאה מקובץ Excel/CSV
+                </button>
+
+                <div className={styles.dropdownDivider}></div>
+
+                <button
+                  className={styles.dropdownItem}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setVaadMonthlyModal({ isOpen: true, amount: '', isProcessing: false });
+                    setShowDropdown(false);
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <BarChart3 size={16} />
+                  שינוי סכום ועד בית
                 </button>
               </div>
             )}
@@ -2754,6 +2818,170 @@ const Users = () => {
         data={summaryModal.data}
         onClose={() => setSummaryModal({ isOpen: false, columnKey: null, columnLabel: null, data: [] })}
       />
+
+      {/* VaadMonthly Adjustment Modal */}
+      {vaadMonthlyModal.isOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000
+          }}
+          onClick={() => !vaadMonthlyModal.isProcessing && setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false })}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              maxWidth: '420px',
+              width: '90%',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.3)',
+              overflow: 'hidden'
+            }}
+          >
+            {/* Header */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '1.25rem 1.5rem',
+              borderBottom: '1px solid #e5e7eb',
+              backgroundColor: '#f9fafb'
+            }}>
+              <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, color: '#1f2937' }}>
+                שינוי סכום ועד בית
+              </h3>
+              <button
+                onClick={() => !vaadMonthlyModal.isProcessing && setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false })}
+                disabled={vaadMonthlyModal.isProcessing}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: '0.25rem',
+                  borderRadius: '4px',
+                  color: '#6b7280'
+                }}
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '1.5rem' }}>
+              <p style={{
+                marginTop: 0,
+                marginBottom: '1.5rem',
+                color: '#4b5563',
+                fontSize: '0.95rem',
+                lineHeight: 1.5,
+                textAlign: 'center'
+              }}>
+                הזן סכום להוספה או הסרה מסכום הועד החודשי של כל <strong>{tenantsOnly.length}</strong> המשתמשים בבניין
+              </p>
+
+              <div style={{ marginBottom: '1.5rem' }}>
+                <label
+                  htmlFor="vaadAmountInput"
+                  style={{
+                    display: 'block',
+                    marginBottom: '0.5rem',
+                    fontWeight: 500,
+                    color: '#374151',
+                    fontSize: '0.9rem'
+                  }}
+                >
+                  סכום (₪)
+                </label>
+                <input
+                  id="vaadAmountInput"
+                  type="number"
+                  min="0"
+                  step="10"
+                  placeholder="הזן סכום"
+                  value={vaadMonthlyModal.amount}
+                  onChange={(e) => setVaadMonthlyModal(prev => ({ ...prev, amount: e.target.value }))}
+                  disabled={vaadMonthlyModal.isProcessing}
+                  style={{
+                    width: '100%',
+                    padding: '0.875rem 1rem',
+                    fontSize: '1.1rem',
+                    border: '2px solid #e5e7eb',
+                    borderRadius: '8px',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    textAlign: 'center',
+                    fontWeight: 500
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div style={{
+              display: 'flex',
+              gap: '0.75rem',
+              justifyContent: 'center',
+              padding: '1.25rem 1.5rem',
+              borderTop: '1px solid #e5e7eb',
+              backgroundColor: '#f9fafb'
+            }}>
+              <button
+                onClick={() => handleVaadMonthlyAdjustment('add')}
+                disabled={vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount}
+                style={{
+                  backgroundColor: '#10b981',
+                  color: 'white',
+                  padding: '0.75rem 1.5rem',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 'not-allowed' : 'pointer',
+                  opacity: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 0.5 : 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  fontWeight: 600,
+                  fontSize: '0.95rem',
+                  transition: 'all 0.2s'
+                }}
+              >
+                {vaadMonthlyModal.isProcessing ? <Loader size={18} /> : <Plus size={18} />}
+                הוסף לסכום
+              </button>
+              <button
+                onClick={() => handleVaadMonthlyAdjustment('subtract')}
+                disabled={vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount}
+                style={{
+                  backgroundColor: '#ef4444',
+                  color: 'white',
+                  padding: '0.75rem 1.5rem',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 'not-allowed' : 'pointer',
+                  opacity: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 0.5 : 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  fontWeight: 600,
+                  fontSize: '0.95rem',
+                  transition: 'all 0.2s'
+                }}
+              >
+                {vaadMonthlyModal.isProcessing ? <Loader size={18} /> : <Trash size={18} />}
+                הסר מהסכום
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
 
     {/* Mobile Search Button - Rendered outside main container */}

@@ -3,8 +3,6 @@ import React from "react";
 import { authenticatedFetchWithRefresh, enhancedTokenManager } from '../utils/enhancedTokenManager';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
-console.log('🔍 API_URL being used:', API_URL);
-console.log('🔍 process.env.REACT_APP_API_URL:', process.env.REACT_APP_API_URL);
 
 // Helper function for non-authenticated requests
 const publicFetch = async (url, options = {}) => {
@@ -585,8 +583,6 @@ export const updateUserBuildingRole = async (userData) => {
 // Rest of the existing functions remain the same...
 export const deleteUser = async (userId, buildingId = null) => {
   try {
-    console.log('deleteUser (legacy):', { userId, buildingId });
-    
     // Use the smart deletion logic
     const result = await deleteUserSmart(userId, buildingId);
     
@@ -616,8 +612,6 @@ export const deleteUser = async (userId, buildingId = null) => {
  */
 export const removeUserFromApartment = async (userId, buildingId, apartmentId = null) => {
   try {
-    console.log('Removing user from apartment (fallback):', { userId, buildingId, apartmentId });
-
     // Try the new endpoint first
     try {
       const requestData = {
@@ -633,11 +627,9 @@ export const removeUserFromApartment = async (userId, buildingId, apartmentId = 
 
       if (response.ok) {
         const result = await response.json();
-        console.log('Remove from apartment result:', result);
         return result;
       }
     } catch (newEndpointError) {
-      console.log('New endpoint not available, falling back to existing endpoint');
     }
 
     // Fallback: Get user details first to check roles
@@ -705,8 +697,6 @@ export const removeUserFromApartment = async (userId, buildingId, apartmentId = 
     }
 
     const result = await response.json();
-    console.log('Remove from apartment result (fallback):', result);
-    
     // Transform response to match expected format
     return {
       message: 'המשתמש הוסר מהדירה בהצלחה',
@@ -731,8 +721,6 @@ export const removeUserFromApartment = async (userId, buildingId, apartmentId = 
  */
 export const removeManagerRole = async (userId, buildingId) => {
   try {
-    console.log('Removing manager role (fallback):', { userId, buildingId });
-
     // Try the new endpoint first
     try {
       const requestData = {
@@ -747,11 +735,9 @@ export const removeManagerRole = async (userId, buildingId) => {
 
       if (response.ok) {
         const result = await response.json();
-        console.log('Remove manager role result:', result);
         return result;
       }
     } catch (newEndpointError) {
-      console.log('New endpoint not available, falling back to update user');
     }
 
     // Fallback: Update user to remove manager role
@@ -848,8 +834,6 @@ const getUserByIdDetails = async (userId, buildingId) => {
  */
 export const deleteUserCompletely = async (userId, buildingId = null) => {
   try {
-    console.log('Deleting user completely:', { userId, buildingId });
-
     const requestData = {
       UserID: userId,
       ...(buildingId && { BuildingId: buildingId })
@@ -885,7 +869,6 @@ export const deleteUserCompletely = async (userId, buildingId = null) => {
     }
 
     const result = await response.json();
-    console.log('Complete deletion result:', result);
     return { success: true, ...result };
   } catch (error) {
     console.error('deleteUserCompletely error:', error);
@@ -901,8 +884,6 @@ export const deleteUserCompletely = async (userId, buildingId = null) => {
  */
 export const deleteUserSmart = async (userId, buildingId = null) => {
   try {
-    console.log('Smart user deletion:', { userId, buildingId });
-
     // First check user dependencies
     const dependencyCheck = await checkUserDependencies(userId);
     
@@ -1025,8 +1006,6 @@ export const getUserDeletionOptions = async (user, buildingId, apartmentId = nul
  */
 export const executeUserDeletionAction = async (action, userId, buildingId, apartmentId = null) => {
   try {
-    console.log('Executing deletion action (with fallbacks):', { action, userId, buildingId, apartmentId });
-
     switch (action) {
       case 'removeFromApartment':
         return await removeUserFromApartment(userId, buildingId, apartmentId);
@@ -1036,19 +1015,13 @@ export const executeUserDeletionAction = async (action, userId, buildingId, apar
 
       case 'removeFromBuilding':
         // Remove user from building completely (removes from UserBuilding table)
-        console.log('🚀 REMOVE FROM BUILDING ACTION TRIGGERED');
-        console.log('Parameters:', { userId, buildingId, apartmentId });
-        console.log('API URL will be:', `${API_URL}/api/Users/RemoveUserFromBuilding`);
-        
         try {
-          const requestBody = { 
-            UserID: userId, 
-            BuildingID: buildingId 
+          const requestBody = {
+            UserID: userId,
+            BuildingID: buildingId
           };
-          console.log('Request body:', JSON.stringify(requestBody, null, 2));
-          
+
           // Call the new RemoveUserFromBuilding endpoint that actually removes the UserBuilding record
-          console.log('🌐 Making API call to RemoveUserFromBuilding...');
           const response = await authenticatedFetchWithRefresh(`${API_URL}/api/Users/RemoveUserFromBuilding`, {
             method: 'DELETE',
             headers: {
@@ -1057,13 +1030,9 @@ export const executeUserDeletionAction = async (action, userId, buildingId, apar
             body: JSON.stringify(requestBody)
           });
           
-          console.log('📡 Response status:', response.status);
-          console.log('📡 Response ok:', response.ok);
-
           if (response.ok) {
             const result = await response.json();
-            console.log('✅ User removed from building successfully:', result);
-            
+
             // Refresh the user list
             window.dispatchEvent(new Event('userDataChanged'));
             
@@ -1134,8 +1103,6 @@ export const deAssociateUserAppartment = async (userId) => {
  */
 export const batchUserDeletion = async (userActions) => {
   try {
-    console.log('Batch user deletion:', userActions);
-
     const results = {
       successful: [],
       failed: [],
@@ -1225,8 +1192,6 @@ export const registerUser = async (userData) => {
 
 export const verifyEmail = async (email, code) => {
   try {
-    console.log('🔍 verifyEmail API call:', { email, code, endpoint: `${API_URL}/api/auth/verify-email` });
-    
     const response = await publicFetch(`${API_URL}/api/auth/verify-email`, {
       method: 'POST',
       body: JSON.stringify({ email, code }),
@@ -1234,9 +1199,6 @@ export const verifyEmail = async (email, code) => {
 
     const data = await response.json();
     
-    console.log('🔍 verifyEmail API response:', { status: response.status, data });
-    console.log('🔍 verifyEmail full response data:', JSON.stringify(data, null, 2));
-
     if (!response.ok) {
       throw new Error(data.message || 'Verification failed');
     }
@@ -1269,8 +1231,6 @@ export const resendVerificationCode = async (email) => {
 
 export const completeRegistration = async (email) => {
   try {
-    console.log('🔍 completeRegistration API call:', { email, endpoint: `${API_URL}/api/auth/complete-registration` });
-    
     const response = await publicFetch(`${API_URL}/api/auth/complete-registration`, {
       method: 'POST',
       body: JSON.stringify({ email }),
@@ -1278,8 +1238,6 @@ export const completeRegistration = async (email) => {
 
     const data = await response.json();
     
-    console.log('🔍 completeRegistration API response:', { status: response.status, data });
-
     if (!response.ok) {
       throw new Error(data.message || 'Failed to complete registration');
     }
@@ -1293,12 +1251,6 @@ export const completeRegistration = async (email) => {
 
 export const loginUser = async (credentials) => {
   try {
-    console.log('🔍 loginUser API call:', { 
-      email: credentials.email, 
-      hasPassword: !!credentials.password,
-      endpoint: `${API_URL}/api/auth/login` 
-    });
-    
     const response = await publicFetch(`${API_URL}/api/auth/login`, {
       method: 'POST',
       body: JSON.stringify(credentials)
@@ -1306,8 +1258,6 @@ export const loginUser = async (credentials) => {
 
     const data = await response.json();
     
-    console.log('🔍 loginUser API response:', { status: response.status, data });
-
     if (!response.ok) {
       if (data.requiresVerification) {
         const error = new Error(data.message);
@@ -1747,8 +1697,6 @@ export const validateUserContact = (userData) => {
  */
 export const createUsersFromExcel = async (usersData) => {
   try {
-    console.log('Creating users from Excel:', usersData);
-
     if (!Array.isArray(usersData) || usersData.length === 0) {
       throw new Error('נתוני המשתמשים חסרים או לא תקינים');
     }
@@ -1788,14 +1736,10 @@ export const createUsersFromExcel = async (usersData) => {
       };
     });
 
-    console.log('Cleaned users data:', cleanedUsersData);
-
     const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/AddUsersFromExcel`, {
       method: 'POST',
       body: JSON.stringify(cleanedUsersData),
     });
-
-    console.log('Excel upload response status:', response.status);
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -1842,8 +1786,6 @@ export const createUsersFromExcel = async (usersData) => {
     }
 
     const result = await response.json();
-    console.log('Excel upload result:', result);
-    
     return result;
 
   } catch (error) {
@@ -1941,6 +1883,46 @@ export const addUserManager = async (userData) => {
     return data;
   } catch (error) {
     console.error('addUserManager error:', error);
+    throw error;
+  }
+};
+
+/**
+ * Update VaadMonthly amount for all users in a building
+ * @param {number} buildingId - Building ID
+ * @param {number} amount - Amount to add or subtract
+ * @param {string} operation - 'add' or 'subtract'
+ * @returns {Promise<Object>} - API response with updated count
+ */
+export const updateVaadMonthlyForBuilding = async (buildingId, amount, operation) => {
+  try {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/UpdateVaadMonthlyForBuilding`, {
+      method: 'POST',
+      body: JSON.stringify({
+        BuildingId: buildingId,
+        Amount: amount,
+        Operation: operation // 'add' or 'subtract'
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      let errorMessage = 'שגיאה בעדכון סכום ועד בית';
+
+      try {
+        const errorJson = JSON.parse(errorText);
+        errorMessage = errorJson.message || errorMessage;
+      } catch {
+        errorMessage = errorText || errorMessage;
+      }
+
+      throw new Error(errorMessage);
+    }
+
+    const result = await response.json();
+    return result;
+  } catch (error) {
+    console.error('updateVaadMonthlyForBuilding error:', error);
     throw error;
   }
 };

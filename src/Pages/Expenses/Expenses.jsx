@@ -2327,7 +2327,7 @@ const Expenses = () => {
           aria-label="פתח חיפוש"
         >
           <Search size={22} />
-          {(searchTerm || selectedCategory) && (
+          {(searchTerm || selectedMonth || selectedYear) && (
             <span className={styles.searchIndicatorDot}></span>
           )}
         </button>,
@@ -2348,71 +2348,63 @@ const Expenses = () => {
               <Search size={20} className={styles.mobileSearchIcon} />
               <input
                 type="text"
-                placeholder="חפש לפי תיאור, ספק או סכום..."
+                placeholder="חיפוש הוצאות..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
             <div className={styles.mobileSearchField}>
-              <Filter size={20} className={styles.mobileSearchIcon} />
+              <Calendar size={20} className={styles.mobileSearchIcon} />
               <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
                 className={styles.mobileSearchSelect}
               >
-                <option value="">כל הקטגוריות</option>
-                <option value="דמי ניהול">דמי ניהול</option>
-                <option value="שכירות">שכירות</option>
-                <option value="אחזקה">אחזקה</option>
-                <option value="ביטוח">ביטוח</option>
-                <option value="חשמל ומים">חשמל ומים</option>
-                <option value="אחר">אחר</option>
+                <option value="">כל החודשים</option>
+                <option value="1">ינואר</option>
+                <option value="2">פברואר</option>
+                <option value="3">מרץ</option>
+                <option value="4">אפריל</option>
+                <option value="5">מאי</option>
+                <option value="6">יוני</option>
+                <option value="7">יולי</option>
+                <option value="8">אוגוסט</option>
+                <option value="9">ספטמבר</option>
+                <option value="10">אוקטובר</option>
+                <option value="11">נובמבר</option>
+                <option value="12">דצמבר</option>
               </select>
             </div>
-            <div className={styles.mobileSearchTabs}>
-              <button
-                className={`${styles.mobileSearchTab} ${activeTab === 'all' ? styles.active : ''}`}
-                onClick={() => setActiveTab('all')}
+            <div className={styles.mobileSearchField}>
+              <Calendar size={20} className={styles.mobileSearchIcon} />
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                className={styles.mobileSearchSelect}
               >
-                כל ההוצאות
-              </button>
-              <button
-                className={`${styles.mobileSearchTab} ${activeTab === 'recurring' ? styles.active : ''}`}
-                onClick={() => setActiveTab('recurring')}
-              >
-                הוצאות קבועות
-              </button>
-              <button
-                className={`${styles.mobileSearchTab} ${activeTab === 'oneTime' ? styles.active : ''}`}
-                onClick={() => setActiveTab('oneTime')}
-              >
-                הוצאות חד פעמיות
+                <option value="">כל השנים</option>
+                {getAvailableYears.map(year => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.mobileSearchActions}>
+              {(searchTerm || selectedMonth || selectedYear) && (
+                <button
+                  className={styles.mobileSearchClear}
+                  onClick={clearFilters}
+                >
+                  <RotateCcw size={16} />
+                  נקה הכל
+                </button>
+              )}
+              <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
+                <Filter size={16} />
+                החל
               </button>
             </div>
-            {(searchTerm || selectedCategory) && (
-              <button
-                className={styles.mobileSearchClear}
-                onClick={() => {
-                  setSearchTerm('');
-                  setSelectedCategory('');
-                }}
-              >
-                נקה הכל
-              </button>
-            )}
-            <button
-              className={styles.mobileSearchReset}
-              onClick={() => {
-                clearFilters();
-                setShowMobileSearch(false);
-              }}
-            >
-              <RotateCcw size={18} />
-              אפס הכל
-            </button>
-            <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
-              החל
-            </button>
           </div>
         </div>,
         document.body

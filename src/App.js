@@ -42,6 +42,7 @@ import Event from './Pages/Events/Event';
 import Payment from './Pages/Payments/Payment';
 import Expenses from './Pages/Expenses/Expenses';
 import ElectricVehicle from './Pages/ElectricVehicle';
+import BankStatus from './Pages/BankStatus/BankStatus';
 import Notifications from './Pages/Notifications/Notifications';
 import Announcement from './Pages/Announcement/Announcement';
 import Settings from './Pages/Settings/Settings';
@@ -814,6 +815,7 @@ function AppContent() {
             <Route path="payments" element={<Payment />} />
             <Route path="expenses" element={<Expenses />} />
             <Route path="electric-vehicle/*" element={<ElectricVehicle />} />
+            <Route path="bank-status" element={<BankStatus />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="announcements" element={<Announcement />} />
             <Route path="issue" element={<Issue />} />

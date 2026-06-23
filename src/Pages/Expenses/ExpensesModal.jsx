@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './ExpensesModal.module.css';
-import { Plus, X, Upload, Camera, Trash } from 'lucide-react';
+import { Plus, X, Upload, Camera, Trash, Eye, Check } from 'lucide-react';
 
 const ExpensesModal = ({
   isOpen,
@@ -27,7 +27,8 @@ const ExpensesModal = ({
   onCameraCapture,
   onRemoveUploadedFile,
   onSave,
-  formatFileSize
+  formatFileSize,
+  onViewInvoice
 }) => {
   // Handle ESC key
   useEffect(() => {
@@ -441,9 +442,14 @@ const ExpensesModal = ({
               )}
 
               {currentExpense.receiptImageURL && !currentExpense.uploadedFile && (
-                <div className={styles.existingFileInfo}>
-                  <div className={styles.fileDetails}>
-                    <span className={styles.fileName}>📁 קובץ קיים: {currentExpense.receiptImageURL}</span>
+                <div className={styles.existingFilePreview}>
+                  <div
+                    className={styles.filePreviewIcon}
+                    onClick={() => onViewInvoice && onViewInvoice(currentExpense.receiptImageURL)}
+                    title="לחץ לצפייה בקובץ"
+                  >
+                    <Eye size={24} />
+                    <span>קובץ קיים</span>
                   </div>
                 </div>
               )}
@@ -476,12 +482,17 @@ const ExpensesModal = ({
             ביטול
           </button>
           <button
-            className={styles.saveButton}
+            className={`${styles.saveButton} ${isEditing ? styles.updateButton : ''}`}
             onClick={onSave}
             disabled={loading}
             type="button"
           >
-            {loading ? "שומר..." : (isEditing ? "עדכן הוצאה" : "הוסף הוצאה")}
+            {loading ? 'שומר...' : isEditing ? (
+              <>
+                <Check size={20} />
+                <span className={styles.buttonTextDesktop}>עדכן הוצאה</span>
+              </>
+            ) : 'הוסף הוצאה'}
           </button>
         </div>
       </div>

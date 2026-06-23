@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronRight, Eye, EyeOff, Save, User, Phone, Mail, Home, Shield, Building, RefreshCw, Loader } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ChevronRight, Eye, EyeOff, Save, User, Phone, Mail, Home, Shield, Building, RefreshCw, Loader, Check, X } from 'lucide-react';
 import styles from './UsersManagement.module.css';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 
 const UserForm = ({ user, onSave, onCancel }) => {
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [formData, setFormData] = useState({
     FullName: '',
     Email: '', // Will be auto-generated if empty
@@ -770,19 +772,79 @@ const handleSubmit = async (e) => {
     }
   };
 
+  // Handle window resize
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Mobile update button (rendered via portal)
+  const mobileUpdateButton = isMobile && user && createPortal(
+    <button
+      type="button"
+      className={`${styles.saveButton} ${styles.updateButton} ${styles.mobileFloatingButton}`}
+      onClick={(e) => {
+        e.preventDefault();
+        handleSubmit(e);
+      }}
+      disabled={loading}
+    >
+      <Check size={20} />
+    </button>,
+    document.body
+  );
+
+  // Mobile cancel button (rendered via portal)
+  const mobileCancelButton = isMobile && createPortal(
+    <button
+      type="button"
+      className={`${styles.cancelButton} ${styles.mobileCancelButton}`}
+      onClick={onCancel}
+      disabled={loading}
+    >
+      <X size={20} />
+    </button>,
+    document.body
+  );
+
+  // Mobile header (rendered via portal)
+  const mobileHeader = isMobile && createPortal(
+    <div className={`${styles.formHeader} ${styles.mobileFormHeader}`}>
+      <button
+        className={styles.backButton}
+        onClick={onCancel}
+        type="button"
+        aria-label="חזור"
+      >
+        <ChevronRight size={20} />
+      </button>
+      <h2>{user ? 'עריכת דייר' : 'הוספת דייר חדש'}</h2>
+    </div>,
+    document.body
+  );
+
   return (
+    <>
+    {mobileHeader}
     <div className={styles.userFormContainer}>
-      <div className={styles.formHeader}>
-        <button 
-          className={styles.backButton}
-          onClick={onCancel}
-          type="button"
-          aria-label="חזור"
-        >
-          <ChevronRight size={20} />
-        </button>
-        <h2>{user ? 'עריכת דייר' : 'הוספת דייר חדש'}</h2>
-      </div>
+      {/* Form Header - Hidden on mobile (rendered via portal) */}
+      {!isMobile && (
+        <div className={styles.formHeader}>
+          <button
+            className={styles.backButton}
+            onClick={onCancel}
+            type="button"
+            aria-label="חזור"
+          >
+            <ChevronRight size={20} />
+          </button>
+          <h2>{user ? 'עריכת דייר' : 'הוספת דייר חדש'}</h2>
+        </div>
+      )}
 
       <form className={styles.userForm} onSubmit={handleSubmit} autoComplete="off">
         {/* Honeypot fields to confuse autofill */}
@@ -1242,34 +1304,48 @@ const handleSubmit = async (e) => {
 
         {/* Form Actions */}
         <div className={styles.formActions}>
-          <button
-            type="button"
-            className={styles.cancelButton}
-            onClick={onCancel}
-            disabled={loading}
-          >
-            ביטול
-          </button>
-          <button
-            type="submit"
-            className={styles.saveButton}
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <div className={styles.loadingSpinner} style={{ width: '16px', height: '16px' }}></div>
-                שומר...
-              </>
-            ) : (
-              <>
-                <Save size={16} />
-                {user ? 'עדכן דייר' : 'צור דייר'}
-              </>
-            )}
-          </button>
+          {/* Hide cancel button on mobile (will be rendered via portal) */}
+          {!isMobile && (
+            <button
+              type="button"
+              className={styles.cancelButton}
+              onClick={onCancel}
+              disabled={loading}
+            >
+              ביטול
+            </button>
+          )}
+          {/* Hide update button on mobile when editing (will be rendered via portal) */}
+          {!(isMobile && user) && (
+            <button
+              type="submit"
+              className={`${styles.saveButton} ${user ? styles.updateButton : ''}`}
+              disabled={loading}
+            >
+              {loading ? (
+                <>
+                  <div className={styles.loadingSpinner} style={{ width: '16px', height: '16px' }}></div>
+                  שומר...
+                </>
+              ) : user ? (
+                <>
+                  <Check size={16} />
+                  <span className={styles.buttonTextDesktop}>עדכן דייר</span>
+                </>
+              ) : (
+                <>
+                  <Save size={16} />
+                  צור דייר
+                </>
+              )}
+            </button>
+          )}
         </div>
       </form>
     </div>
+    {mobileCancelButton}
+    {mobileUpdateButton}
+    </>
   );
 };
 

@@ -669,9 +669,6 @@ export default function Login({
                                     />
                                     <label htmlFor="rememberMe" className={styles.checkboxLabel}>
                                         {t('rememberMe')}
-                                        <span className={styles.checkboxSubtext}>
-                                            {t('rememberMeSubtext')}
-                                        </span>
                                     </label>
                                 </div>
                             </div>
