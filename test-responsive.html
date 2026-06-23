@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registry Page Responsive Test</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .iframe-container {
+            margin: 20px 0;
+            border: 2px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+        }
+        .device-label {
+            background: #333;
+            color: white;
+            padding: 10px;
+            font-weight: bold;
+        }
+        iframe {
+            display: block;
+            border: none;
+        }
+        .row {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Registry Page - Responsive Design Test</h1>
+
+        <!-- Desktop View -->
+        <div class="iframe-container">
+            <div class="device-label">🖥️ Desktop (1200px)</div>
+            <iframe src="http://localhost:3000" width="1200" height="800"></iframe>
+        </div>
+
+        <div class="row">
+            <!-- Tablet View -->
+            <div class="iframe-container">
+                <div class="device-label">📱 Tablet (768px)</div>
+                <iframe src="http://localhost:3000" width="768" height="1024"></iframe>
+            </div>
+
+            <!-- Mobile View -->
+            <div class="iframe-container">
+                <div class="device-label">📱 Mobile (375px)</div>
+                <iframe src="http://localhost:3000" width="375" height="667"></iframe>
+            </div>
+
+            <!-- Small Mobile View -->
+            <div class="iframe-container">
+                <div class="device-label">📱 Small Mobile (320px)</div>
+                <iframe src="http://localhost:3000" width="320" height="568"></iframe>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
