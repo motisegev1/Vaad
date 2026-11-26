@@ -14,6 +14,9 @@ import { markMessagesAsRead } from './Fetch/fetchVaadsMessages';
 // Import subscription service
 import { getBuildingSubscription } from './Fetch/fetchSubscription';
 
+// Emails exempt from trial/subscription expiration checks
+import { isTrialBypassUser } from './utils/trialBypass';
+
 // Import subscription warning component
 import SubscriptionWarning from './Pages/Billing/SubscriptionWarning';
 
@@ -71,8 +74,14 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
   const checkSubscription = useCallback(async (showNotifications = false) => {
     if (!userData?.buildingId || isNavigating) return;
 
+    // Bypass trial/subscription expiration checks entirely for whitelisted emails
+    if (isTrialBypassUser(userData?.email)) {
+      setSubscriptionStatus({ isExpired: false, subscription: null });
+      return;
+    }
+
     try {
-  
+
       const apiResponse = await getBuildingSubscription(userData.buildingId);
 
       if (!apiResponse) {

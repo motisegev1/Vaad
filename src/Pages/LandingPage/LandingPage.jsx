@@ -7,6 +7,7 @@ import Registry from './../Account/Registry';
 import EmailVerification from './../Account/EmailVerification';
 import Issue from '../Issues/Issue';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
+import { isTrialBypassUser } from '../../utils/trialBypass';
 import { AlertTriangle, CreditCard, X } from 'lucide-react';
 
 const LandingPage = ({
@@ -71,6 +72,12 @@ const LandingPage = ({
   useEffect(() => {
     const checkAuthAndSubscription = async () => {
       if (isAuthenticated && userData) {
+
+        // Whitelisted emails always get in, regardless of trial/subscription status
+        if (isTrialBypassUser(userData?.email)) {
+          navigate('/app/dashboard', { replace: true });
+          return;
+        }
 
         // Check subscription status before redirecting to dashboard
         if (userData.buildingId) {

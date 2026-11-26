@@ -17,6 +17,7 @@ import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { getAdminDashboard } from '../../Fetch/fetchBuildingPayment';
 import { getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { hasUnreadMessages, markMessagesAsRead } from '../../Fetch/fetchVaadsMessages';
+import { isTrialBypassUser } from '../../utils/trialBypass';
 
 // Notification Component
 const NotificationBell = ({ hasNewMessages, onNotificationClick }) => (
@@ -364,7 +365,7 @@ const getBuildingDisplayAddress = (building) => {
 };
 
 // 🔥 FIXED BuildingDropdown Component with Correct Unpaid Building Detection
-const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isLoading, hasNoAccess, subscriptions = [], t }) => {
+const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isLoading, hasNoAccess, subscriptions = [], t, bypassSubscriptionCheck = false }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [showPaymentAlert, setShowPaymentAlert] = useState(null);
     const navigate = useNavigate();
@@ -385,7 +386,7 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
 
 
     const handleBuildingSelect = (building) => {
-        const isExpired = isBuildingExpired(building, subscriptions);
+        const isExpired = isBuildingExpired(building, subscriptions, bypassSubscriptionCheck);
         
         // Allow clicking on paid buildings to select them normally
         if (!isExpired) {
@@ -457,7 +458,7 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
     }
 
     // Check if there are mixed payment statuses using the CORRECT function
-    const unpaidBuildings = buildings.filter(building => isBuildingExpired(building, subscriptions));
+    const unpaidBuildings = buildings.filter(building => isBuildingExpired(building, subscriptions, bypassSubscriptionCheck));
     const hasUnpaidBuildings = unpaidBuildings.length > 0;
 
     const buttonClass = hasUnpaidBuildings ?
@@ -489,7 +490,7 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
             {isOpen && buildings.length > 1 && (
                 <div className={styles.buildingDropdownMenu}>
                     {buildings.map((building) => {
-                        const isExpired = isBuildingExpired(building, subscriptions);
+                        const isExpired = isBuildingExpired(building, subscriptions, bypassSubscriptionCheck);
                         const isSelected = building.buildingID === selectedBuildingId;
                         const displayAddress = getBuildingDisplayAddress(building);
 
@@ -598,7 +599,12 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
 };
 
 // 🔥 FIXED function to check if building subscription is expired - show unpaid ONLY when really expired
-const isBuildingExpired = (building, subscriptions) => {
+const isBuildingExpired = (building, subscriptions, bypass = false) => {
+    // Whitelisted emails are never treated as expired
+    if (bypass) {
+        return false;
+    }
+
     // If no subscriptions data loaded yet, assume not expired to avoid flickering
     if (!subscriptions || subscriptions.length === 0) {
         return false;
@@ -1190,7 +1196,7 @@ const Layout = ({ userData, onLogout }) => {
     const handleBuildingChange = (selectedBuilding) => {
 
         // Use the same logic as isBuildingExpired function
-        const isExpired = isBuildingExpired(selectedBuilding, buildingSubscriptions);
+        const isExpired = isBuildingExpired(selectedBuilding, buildingSubscriptions, isTrialBypassUser(userData?.email));
 
         if (isExpired) {
 
@@ -1590,6 +1596,7 @@ const Layout = ({ userData, onLogout }) => {
                             hasNoAccess={hasNoAccess}
                             subscriptions={buildingSubscriptions}
                             t={t}
+                            bypassSubscriptionCheck={isTrialBypassUser(userData?.email)}
                         />
                     </div>
                 )}
@@ -1694,6 +1701,7 @@ const Layout = ({ userData, onLogout }) => {
                                     hasNoAccess={hasNoAccess}
                                     subscriptions={buildingSubscriptions}
                                     t={t}
+                                    bypassSubscriptionCheck={isTrialBypassUser(userData?.email)}
                                 />
                             </div>
                         )}
