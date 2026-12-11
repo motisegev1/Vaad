@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git push:*)",
+      "Bash(git commit -m \"$(cat <<''EOF''\nfeat: Apply responsive design system to Payments table\n\n## Changes\n- Added `table-container` and `table` classes for responsive layout\n- Added `data-label` attributes to all table cells for mobile card view\n- Enhanced badge styling with `table-badge` classes\n- Table now auto-converts to cards on mobile (<768px)\n\n## Mobile Features\n✅ Touch-friendly card layout on small screens\n✅ Labeled fields visible on mobile\n✅ Professional badge styling\n✅ Improved accessibility\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nEOF\n)\")",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "mcp__playwright__browser_snapshot",
+      "Bash(npm start)",
+      "mcp__playwright__browser_wait_for",
+      "mcp__playwright__browser_navigate",
+      "Bash(node:*)",
+      "Bash(dir \"C:\\Users\\Moti\\Documents\\React-Vaad\\vaad-app\\src\\components\")",
+      "Bash(npm run build:*)",
+      "Bash(npx create-react-app:*)",
+      "Bash(npm install:*)"
+    ],
+    "deny": [],
+    "ask": [],
+    "defaultMode": "acceptEdits",
+    "additionalDirectories": [
+      "C:\\Users\\Moti\\Documents\\CarsManagment\\Cars_FrontEnd",
+      "C:\\Users\\Moti\\Documents\\CarsManagment\\CarsManagment_FrontEnd",
+      "C:\\Users\\Moti\\Documents\\CarsManagment"
+    ]
+  }
+}

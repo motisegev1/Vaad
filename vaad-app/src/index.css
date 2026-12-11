@@ -1,0 +1,31 @@
+/* ============================================
+   VAAD APP - MAIN STYLES
+   Import order matters!
+   ============================================ */
+
+/* 1. Design System Foundation */
+@import './styles/design-tokens.css';
+@import './styles/typography.css';
+@import './styles/animations.css';
+@import './styles/mobile-utilities.css';
+@import './styles/tables.css';
+@import './styles/dashboard.css';
+
+/* 2. Base Styles */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  /* Typography is now handled by typography.css */
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+  background-color: var(--color-gray-100);
+  padding: 0.125rem 0.25rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875em;
+}

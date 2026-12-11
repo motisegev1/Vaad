@@ -1,0 +1,2684 @@
+/* Pages/Home/Dashboard.module.css - Fixed Table Overflow Issues */
+
+/* ========================================
+   DASHBOARD HEADER
+   ======================================== */
+.dashboardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  padding: 0;
+}
+
+.dashboardTitleSection {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  flex-wrap: wrap;
+}
+
+.dashboardTitleSection h1 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #1e293b;
+  background: linear-gradient(135deg, #1e293b, #3b82f6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  flex-shrink: 0;
+}
+
+.buildingAge {
+  font-size: 0.875rem;
+  color: #64748b;
+  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.buildingAge:hover {
+  background: linear-gradient(135deg, #e2e8f0, #cbd5e1);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  border-color: #94a3b8;
+}
+
+.currentBalance {
+  font-size: 0.875rem;
+  color: #059669;
+  background: linear-gradient(135deg, #d1fae5, #a7f3d0);
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #6ee7b7;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+
+.currentBalance:hover {
+  background: linear-gradient(135deg, #a7f3d0, #6ee7b7);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);
+  cursor: pointer;
+  border-color: #34d399;
+}
+
+.dashboardButtons {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* ========================================
+   ACTION BUTTONS
+   ======================================== */
+.refreshButton {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border: none;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  direction: rtl;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  color: white;
+}
+
+.refreshButton:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4);
+}
+
+.refreshButton:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ========================================
+   UPDATED WHATSAPP BUTTON STYLING
+   ======================================== */
+
+/* WhatsApp Summary Button - Modern WhatsApp Design */
+.whatsappSummaryButton {
+  background: linear-gradient(135deg, #25d366, #128c7e) !important;
+  color: white !important;
+  border: none !important;
+  margin-left: 0.75rem;
+  position: relative;
+  overflow: visible;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 0.75rem 1.25rem;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 4px 15px rgba(37, 211, 102, 0.3);
+  cursor: pointer;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Hover effects */
+.whatsappSummaryButton:hover:not(:disabled) {
+  background: linear-gradient(135deg, #128c7e, #25d366) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(37, 211, 102, 0.4);
+}
+
+.whatsappSummaryButton:active {
+  transform: translateY(0);
+  box-shadow: 0 4px 15px rgba(37, 211, 102, 0.3);
+}
+
+/* Disabled state */
+.whatsappSummaryButton:disabled {
+  background: linear-gradient(135deg, #94a3b8, #64748b) !important;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  opacity: 0.6;
+}
+
+/* WhatsApp Icon Styling (for emoji) */
+.whatsappIcon {
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
+}
+
+/* WhatsApp Icon Styling (for Lucide icons) */
+.whatsappSummaryButton svg.whatsappIcon {
+  color: white;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
+  flex-shrink: 0;
+}
+
+/* WhatsApp Text */
+.whatsappText {
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Enhanced Unpaid Count Badge */
+.unpaidCount {
+  background: rgba(255, 255, 255, 0.95);
+  color: #25d366;
+  padding: 0.2rem 0.5rem;
+  border-radius: 50px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  animation: pulse 2s infinite;
+}
+
+/* Pulse animation for count badge */
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+}
+
+/* Mobile WhatsApp Button */
+.mobileWhatsappButton {
+  padding: 0.5rem 1rem !important;
+  font-size: 0.75rem !important;
+  border-radius: 10px !important;
+  min-height: 36px !important;
+  gap: 0.375rem !important;
+  margin-left: 0.5rem !important;
+}
+
+.mobileWhatsappButton .whatsappIcon {
+  font-size: 1rem;
+}
+
+.mobileWhatsappButton svg.whatsappIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.mobileWhatsappButton .whatsappText {
+  font-size: 0.75rem;
+}
+
+.mobileWhatsappButton .unpaidCount {
+  font-size: 0.625rem;
+  padding: 0.1rem 0.3rem;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+}
+
+.tableHeaderButtons {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* ========================================
+   ANIMATIONS
+   ======================================== */
+.rotating {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ========================================
+   LOADING INDICATOR
+   ======================================== */
+.loadingIndicator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 3rem;
+  background: white;
+  border-radius: 16px;
+  margin-bottom: 2rem;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+}
+
+.loadingIndicator p {
+  margin: 0;
+  color: #64748b;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+/* ========================================
+   STAT CARDS
+   ======================================== */
+.statCards {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 3rem;
+}
+
+.statCard {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid #f1f5f9;
+  position: relative;
+  overflow: hidden;
+}
+
+.statCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--card-color, #3b82f6), var(--card-color-light, #60a5fa));
+}
+
+.statCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+  border-color: #e2e8f0;
+}
+
+
+.statContent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.statLabel {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #64748b;
+  margin: 0 0 0.5rem 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.statValue {
+  font-size: 2rem;
+  font-weight: 800;
+  margin: 0;
+  color: #1e293b;
+}
+
+.statIcon {
+  border-radius: 16px;
+  padding: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 48px;
+  height: 48px;
+}
+
+/* Stat Card Color Variants */
+.statIconBlue {
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  --card-color: #3b82f6;
+  --card-color-light: #60a5fa;
+}
+
+.statIconGreen {
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  --card-color: #10b981;
+  --card-color-light: #34d399;
+}
+
+.statIconRed {
+  background: linear-gradient(135deg, #fee2e2, #fecaca);
+  --card-color: #ef4444;
+  --card-color-light: #f87171;
+}
+
+.statIconPurple {
+  background: linear-gradient(135deg, #f3e8ff, #e9d5ff);
+  --card-color: #8b5cf6;
+  --card-color-light: #a78bfa;
+}
+
+.iconBlue { color: #2563eb; }
+.iconGreen { color: #059669; }
+.iconRed { color: #dc2626; }
+.iconPurple { color: #7c3aed; }
+
+/* ========================================
+   LAYOUT GRIDS - FIXED FOR BETTER RESPONSIVENESS
+   ======================================== */
+.tablesGrid {
+  display: grid;
+  /* Changed: More responsive grid sizing */
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 2rem;
+  /* Added: Prevent overflow on very small containers */
+  min-width: 0;
+  width: 100%;
+}
+
+/* Fixed: Better handling for alerts container */
+.alertsContainer {
+  grid-column: 1 / -1;
+  min-width: 0; /* Prevent overflow */
+}
+
+.mobileCardsContainer {
+  display: none;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* ========================================
+   MOBILE CARDS
+   ======================================== */
+.dataCard {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  padding: 1.25rem;
+  border: 1px solid #f1f5f9;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dataCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  border-color: #e2e8f0;
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+  gap: 1rem;
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 600;
+  font-size: 1rem;
+  color: #1e293b;
+  flex: 1;
+  min-width: 0;
+}
+
+.cardTitle span {
+  word-break: break-word;
+  line-height: 1.4;
+}
+
+.cardIcon {
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cardInfo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.cardInfo svg {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.unpaidUserCard {
+  cursor: pointer;
+  border-right: 4px solid #f59e0b;
+}
+
+.unpaidUserCard:hover {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border-right-color: #d97706;
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(245, 158, 11, 0.2);
+}
+
+/* ========================================
+   CARD CONTAINERS
+   ======================================== */
+.cardContainer {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  border: 1px solid #f1f5f9;
+  transition: all 0.3s ease;
+}
+
+.cardContainer:hover {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+}
+
+.cardContainerHeader {
+  padding: 1.5rem 1.5rem 1rem 1.5rem;
+  border-bottom: 2px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, #fafbfc, #f8fafc);
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.cardsGrid {
+  padding: 1.5rem;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+.emptyState {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: #64748b;
+  font-size: 1rem;
+  background: linear-gradient(135deg, #f8fafc, #f1f5f9);
+  border-radius: 12px;
+  margin: 0 1.5rem 1.5rem 1.5rem;
+}
+
+/* ========================================
+   TABLE CONTAINERS - FIXED OVERFLOW ISSUES
+   ======================================== */
+.tableContainer {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  overflow: hidden; /* This ensures nothing overflows the container */
+  height: 500px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #f1f5f9;
+  transition: all 0.3s ease;
+  /* Fixed: Prevent container from growing beyond its bounds */
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tableContainer:hover {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+}
+
+.tableHeader {
+  padding: 1.5rem 2rem;
+  border-bottom: 2px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, #fafbfc, #f8fafc);
+  flex-shrink: 0;
+  /* Fixed: Prevent header from overflowing */
+  min-width: 0;
+  overflow: visible;
+  position: relative;
+  z-index: 10;
+}
+
+.tableTitle {
+  font-size: 1.25rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  color: #1e293b;
+  /* Fixed: Allow title to shrink */
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.tableIcon {
+  margin-left: 0.75rem;
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+.viewAllButton {
+  font-size: 0.875rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+  color: #3b82f6;
+  border: 1px solid #e2e8f0;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.viewAllButton:hover {
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  color: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+}
+
+.buttonIcon {
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* ========================================
+   TABLE STYLES - FIXED OVERFLOW ISSUES
+   ======================================== */
+.tableScroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+  /* Fixed: Better scrolling behavior */
+  position: relative;
+  min-height: 0;
+}
+
+.tableScroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.tableScroll::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+
+.tableScroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.tableScroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Fixed: More responsive table sizing */
+.dataTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  /* Fixed: Reduced min-width for better mobile experience */
+  min-width: 500px; /* Reduced from 800px */
+  /* Added: Prevent table from growing beyond container */
+  max-width: 100%;
+  table-layout: auto; /* Allow table to be more flexible */
+}
+
+.tableThead {
+  background: #fafbfc;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.tableTh {
+  padding: 1rem 1.5rem; /* Reduced padding for better fit */
+  text-align: right;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  background: #fafbfc;
+  border-bottom: 2px solid #e2e8f0;
+  position: sticky;
+  top: 0;
+  /* Fixed: Better column sizing */
+  min-width: 0;
+  max-width: none;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.tableTbody {
+  background: white;
+}
+
+.tableRow {
+  border-bottom: 1px solid #f1f5f9;
+  transition: all 0.2s ease;
+}
+
+.tableRow:hover {
+  background: linear-gradient(135deg, #fafbfc, #f8fafc);
+}
+
+.tableCell {
+  padding: 1rem 1.5rem; /* Reduced padding for better fit */
+  font-size: 0.875rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  /* Fixed: Better text wrapping */
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  max-width: 200px; /* Prevent cells from growing too large */
+}
+
+.tableCellTitle {
+  font-weight: 600;
+  color: #1e293b;
+  /* Fixed: Better text handling for titles */
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tableCellDate {
+  color: #64748b;
+  font-family: 'SF Mono', 'Monaco', monospace;
+  /* Fixed: Better date column sizing */
+  min-width: 100px;
+  max-width: 120px;
+  white-space: nowrap;
+}
+
+.tableCellText {
+  color: #475569;
+  /* Fixed: Better text cell sizing */
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tableCellBuildingDate {
+  color: #64748b;
+  font-family: 'SF Mono', 'Monaco', monospace;
+  font-size: 0.8rem;
+  min-width: 120px; /* Reduced from 140px */
+  max-width: 140px;
+  white-space: nowrap;
+}
+
+/* ========================================
+   SPECIFIC TABLE COLUMN SIZING - FIXED
+   ======================================== */
+
+/* Tasks and Events Tables - More responsive sizing */
+.dataTable:not(.alertsContainer .dataTable) {
+  min-width: 500px; /* Reduced from 800px */
+}
+
+.dataTable:not(.alertsContainer .dataTable) .tableTh:nth-child(1),
+.dataTable:not(.alertsContainer .dataTable) .tableCell:nth-child(1) {
+  min-width: 150px; /* Task/Event name */
+  max-width: 250px;
+}
+
+.dataTable:not(.alertsContainer .dataTable) .tableTh:nth-child(2),
+.dataTable:not(.alertsContainer .dataTable) .tableCell:nth-child(2) {
+  min-width: 80px; /* Status */
+  max-width: 120px;
+}
+
+.dataTable:not(.alertsContainer .dataTable) .tableTh:nth-child(3),
+.dataTable:not(.alertsContainer .dataTable) .tableCell:nth-child(3) {
+  min-width: 100px; /* Date */
+  max-width: 120px;
+}
+
+.dataTable:not(.alertsContainer .dataTable) .tableTh:nth-child(4),
+.dataTable:not(.alertsContainer .dataTable) .tableCell:nth-child(4) {
+  min-width: 100px; /* User/Location/Time */
+  max-width: 150px;
+}
+
+/* Unpaid Apartments Table - Better column sizing */
+.alertsContainer .dataTable {
+  min-width: 800px; /* Kept larger for this complex table */
+}
+
+.alertsContainer .tableTh:nth-child(1),
+.alertsContainer .tableCell:nth-child(1) {
+  min-width: 180px; /* Reduced from 200px */
+  max-width: 250px;
+}
+
+.alertsContainer .tableTh:nth-child(2),
+.alertsContainer .tableCell:nth-child(2) {
+  min-width: 60px; /* Reduced from 80px */
+  max-width: 80px;
+}
+
+.alertsContainer .tableTh:nth-child(3),
+.alertsContainer .tableCell:nth-child(3) {
+  min-width: 120px; /* Reduced from 150px */
+  max-width: 180px;
+}
+
+.alertsContainer .tableTh:nth-child(4),
+.alertsContainer .tableCell:nth-child(4) {
+  min-width: 110px; /* Reduced from 140px */
+  max-width: 140px;
+}
+
+.alertsContainer .tableTh:nth-child(5),
+.alertsContainer .tableCell:nth-child(5) {
+  min-width: 100px; /* Reduced from 120px */
+  max-width: 130px;
+}
+
+/* ========================================
+   BADGES AND STATUS
+   ======================================== */
+.statusBadge {
+  padding: 0.375rem 0.875rem;
+  display: inline-flex;
+  font-size: 0.75rem;
+  line-height: 1;
+  font-weight: 700;
+  border-radius: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  /* Fixed: Better badge sizing */
+  max-width: 100px;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusInProgress {
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+}
+
+.statusCompleted {
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.statusWaiting {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.statusDefault {
+  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.priorityBadge {
+  padding: 0.375rem 0.875rem;
+  display: inline-flex;
+  font-size: 0.75rem;
+  line-height: 1;
+  font-weight: 700;
+  border-radius: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  /* Fixed: Better badge sizing */
+  max-width: 120px;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.priorityHigh {
+  background: linear-gradient(135deg, #fee2e2, #fecaca);
+  color: #b91c1c;
+  border: 1px solid #f87171;
+}
+
+.priorityMedium {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.priorityLow {
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.unpaidUserRow {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+}
+
+.unpaidUserRow:hover {
+  background: linear-gradient(135deg, #fef3c7, #fde68a) !important;
+  transform: translateX(-4px);
+  box-shadow: 0 4px 20px rgba(245, 158, 11, 0.2);
+}
+
+/* ========================================
+   MODAL STYLES
+   ======================================== */
+.modalOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 1rem;
+  backdrop-filter: blur(8px);
+}
+
+.modalContent {
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  max-width: 600px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  direction: rtl;
+  animation: modalSlideIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-50px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2rem 2rem 1rem 2rem;
+  border-bottom: 2px solid #f1f5f9;
+}
+
+.modalTitle {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0;
+}
+
+.modalCloseButton {
+  background: #f1f5f9;
+  border: none;
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #64748b;
+  transition: all 0.2s ease;
+}
+
+.modalCloseButton:hover {
+  background: #e2e8f0;
+  color: #374151;
+  transform: scale(1.1);
+}
+
+.modalBody {
+  padding: 2rem;
+}
+
+/* ========================================
+   MODAL CONTENT SECTIONS
+   ======================================== */
+.buildingInfo {
+  background: linear-gradient(135deg, #e0f2fe, #b3e5fc);
+  border: 2px solid #4fc3f7;
+  border-radius: 16px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.buildingInfo h4 {
+  color: #0277bd;
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0 0 1rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.buildingInfo p {
+  margin: 0.5rem 0;
+  color: #01579b;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.apartmentDetails {
+  background: linear-gradient(135deg, #f8fafc, #f1f5f9);
+  border-radius: 16px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  border: 1px solid #e2e8f0;
+}
+
+.apartmentDetails h4 {
+  color: #1e293b;
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0 0 1.5rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.usersGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.userItem {
+  background: white;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem;
+  transition: all 0.2s ease;
+}
+
+.userItem:hover {
+  border-color: #3b82f6;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.1);
+}
+
+.userInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.userName {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.userContact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.userContact span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.userContact .whatsappNumber {
+  color: #25d366;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.userContact .whatsappNumber::before {
+  content: "📱";
+  font-size: 0.875rem;
+}
+
+.unpaidMonthsSection h4 {
+  color: #dc2626;
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0 0 1.5rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.unpaidMonthsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.unpaidMonthItem {
+  background: linear-gradient(135deg, #fee2e2, #fecaca);
+  border: 2px solid #f87171;
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #dc2626;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.unpaidMonthItem:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(220, 38, 38, 0.2);
+}
+
+.debtSummary {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 2px solid #fcd34d;
+  border-radius: 16px;
+  padding: 1.5rem;
+}
+
+.debtItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.debtItem:last-child {
+  border-top: 1px solid #f59e0b;
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.debtLabel {
+  color: #92400e;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.debtAmount {
+  color: #92400e;
+  font-weight: 800;
+  font-size: 1.5rem;
+}
+
+.contactSummary {
+  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+  padding: 1rem;
+  border-radius: 12px;
+  margin-top: 1rem;
+}
+
+.contactSummary div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+
+/* ========================================
+   MODAL BUTTONS - ICON ONLY
+   ======================================== */
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1rem 2rem 2rem 2rem;
+  border-top: 2px solid #f1f5f9;
+  flex-wrap: wrap;
+}
+
+.modalButton {
+  padding: 0.875rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  position: relative;
+}
+
+.modalButton svg {
+  margin: 0;
+  display: block;
+  flex-shrink: 0;
+}
+
+.modalButton:hover svg {
+  transform: scale(1.1);
+  transition: transform 0.2s ease;
+}
+
+.modalButton:disabled svg {
+  opacity: 0.7;
+}
+
+/* Close Button (Text) */
+.modalButtonPrimary {
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  color: white;
+  min-width: 80px;
+  padding: 0.875rem 1.5rem;
+}
+
+.modalButtonPrimary:hover {
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(59, 130, 246, 0.3);
+}
+
+/* Email Button (Icon Only) */
+.modalButtonSecondary {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: white;
+}
+
+.modalButtonSecondary:hover:not(.disabled) {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(245, 158, 11, 0.3);
+}
+
+.modalButtonSecondary.disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* WhatsApp Direct Button (Icon Only) */
+.modalButton.whatsappDirectButton {
+  background: linear-gradient(135deg, #00d4aa, #25d366) !important;
+  color: white !important;
+  border: 1px solid #00d4aa !important;
+  position: relative;
+  overflow: hidden;
+}
+
+.modalButton.whatsappDirectButton:hover {
+  background: linear-gradient(135deg, #25d366, #00d4aa) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 212, 170, 0.4);
+  border-color: #25d366 !important;
+}
+
+/* Button Loading States */
+.modalButton:disabled {
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.modalButton:disabled .rotating {
+  animation: spin 1s linear infinite;
+}
+
+/* ========================================
+   NOTIFICATIONS
+   ======================================== */
+.reminderNotification {
+  position: fixed;
+  top: 100px;
+  right: 20px;
+  z-index: 1001;
+  max-width: 400px;
+  border-radius: 16px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+  animation: slideInRight 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.reminderNotification.success {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: white;
+}
+
+.reminderNotification.error {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: white;
+}
+
+.reminderNotification.whatsapp {
+  background: linear-gradient(135deg, #25d366, #1da851);
+  color: white;
+}
+
+.notificationContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  gap: 1rem;
+}
+
+.notificationClose {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.5rem;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.notificationClose:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: scale(1.1);
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.reminderStatus {
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  animation: fadeInScale 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 2px solid;
+}
+
+.reminderSuccess {
+  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  color: #065f46;
+  border-color: #86efac;
+}
+
+.reminderError {
+  background: linear-gradient(135deg, #fef2f2, #fee2e2);
+  color: #991b1b;
+  border-color: #f87171;
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ========================================
+   RESPONSIVE STAT CARDS
+   ======================================== */
+@media (max-width: 1200px) {
+  .statCards {
+    gap: 0.5rem;
+  }
+  
+  .statCard {
+    padding: 1rem;
+  }
+  
+  .statIcon {
+    width: 40px;
+    height: 40px;
+    padding: 0.5rem;
+  }
+  
+  .statLabel {
+    font-size: 0.8rem;
+  }
+  
+  .statValue {
+    font-size: 1.75rem;
+  }
+}
+
+@media (max-width: 1000px) {
+  .statCards {
+    gap: 0.25rem;
+  }
+  
+  .statCard {
+    padding: 0.875rem;
+  }
+  
+  .statIcon {
+    width: 36px;
+    height: 36px;
+    padding: 0.4rem;
+  }
+  
+  .statLabel {
+    font-size: 0.75rem;
+  }
+  
+  .statValue {
+    font-size: 1.5rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .statCards {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+  }
+  
+  .statCard {
+    padding: 1.25rem;
+  }
+  
+  .statIcon {
+    width: 48px;
+    height: 48px;
+    padding: 0.75rem;
+  }
+  
+  .statLabel {
+    font-size: 0.875rem;
+  }
+  
+  .statValue {
+    font-size: 2rem;
+  }
+}
+
+/* ========================================
+   LOADING STATES
+   ======================================== */
+.statCards.loading,
+.tableContainer.loading,
+.cardContainer.loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* ========================================
+   TOOLTIPS
+   ======================================== */
+.modalButton[title]:hover::after,
+.whatsappSummaryButton[title]:hover::after {
+  content: attr(title);
+  position: absolute;
+  bottom: 120%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: white;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  z-index: 1000;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  margin-bottom: 8px;
+  max-width: 250px;
+  text-align: center;
+  animation: tooltipFadeIn 0.2s ease;
+}
+
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* ========================================
+   RESPONSIVE DESIGN - ENHANCED
+   ======================================== */
+
+/* Large screens - 3 columns for tables */
+@media (min-width: 1400px) {
+  .tablesGrid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2rem;
+  }
+  
+  .alertsContainer {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Medium-large screens - 2 columns */
+@media (min-width: 1024px) and (max-width: 1399px) {
+  .tablesGrid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.5rem;
+  }
+  
+  .alertsContainer {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Medium screens - 1 column */
+@media (max-width: 1023px) {
+  .tablesGrid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  
+  /* Fixed: Better table sizing for medium screens */
+  .dataTable {
+    min-width: 450px; /* Further reduced */
+  }
+  
+  .alertsContainer .dataTable {
+    min-width: 650px; /* Reduced for medium screens */
+  }
+}
+
+/* Small screens - Mobile layout */
+@media (max-width: 768px) {
+  /* Layout Changes */
+  .tablesGrid {
+    display: none;
+  }
+  
+  .mobileCardsContainer {
+    display: flex;
+  }
+  
+  /* Dashboard Header */
+  .dashboardHeader {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: stretch;
+  }
+  
+  .dashboardTitleSection {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  
+  .dashboardTitleSection h1 {
+    font-size: 1.5rem;
+    text-align: center;
+  }
+  
+  /* WhatsApp Button Mobile Responsive */
+  .whatsappSummaryButton {
+    padding: 0.5rem 0.875rem;
+    font-size: 0.75rem;
+    border-radius: 18px;
+    min-height: 36px;
+    gap: 0.375rem;
+  }
+  
+  .whatsappText {
+    font-size: 0.75rem;
+  }
+  
+  .whatsappIcon {
+    font-size: 1rem;
+  }
+  
+  .whatsappSummaryButton svg.whatsappIcon {
+    width: 16px;
+    height: 16px;
+  }
+  
+  .mobileWhatsappButton {
+    font-size: 0.75rem !important;
+    padding: 0.5rem !important;
+    margin-left: 0.5rem !important;
+    min-width: 40px;
+    min-height: 36px;
+  }
+  
+  .unpaidCount {
+    font-size: 0.625rem;
+    padding: 0.1rem 0.25rem;
+    top: -6px;
+    right: -6px;
+    min-width: 16px;
+    height: 16px;
+  }
+  
+  /* Stat Cards */
+  .statCards {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+  
+  .statCard {
+    padding: 1.25rem;
+  }
+  
+  .statValue {
+    font-size: 1.5rem;
+  }
+  
+  /* Cards */
+  .cardContainer {
+    margin: 0;
+  }
+  
+  .cardContainerHeader {
+    padding: 1.25rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  
+  .cardsGrid {
+    padding: 1.25rem;
+    gap: 1rem;
+  }
+  
+  .dataCard {
+    padding: 1rem;
+    border-right: 4px solid #f59e0b;
+  }
+  
+  .cardHeader {
+    margin-bottom: 0.75rem;
+  }
+  
+  .cardTitle {
+    font-size: 0.95rem;
+  }
+  
+  .cardInfo {
+    font-size: 0.8rem;
+  }
+  
+  .emptyState {
+    margin: 0 1.25rem 1.25rem 1.25rem;
+    padding: 2rem 1rem;
+    font-size: 0.9rem;
+  }
+  
+  /* Modal */
+  .reminderNotification {
+    top: 90px;
+    right: 10px;
+    left: 10px;
+    max-width: none;
+  }
+  
+  .modalContent {
+    margin: 10px;
+    max-height: calc(100vh - 20px);
+  }
+  
+  .modalFooter {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  
+  .modalButton {
+    width: 100%;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0.875rem;
+  }
+  
+  .modalButtonSecondary,
+  .modalButton.whatsappDirectButton {
+    min-width: 100%;
+  }
+  
+  .modalButtonPrimary {
+    order: 4;
+  }
+  
+  .modalButtonSecondary {
+    order: 1;
+  }
+  
+  .modalButton.whatsappDirectButton {
+    order: 3;
+  }
+  
+  .apartmentDetails {
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  
+  .usersGrid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+  
+  .userItem {
+    padding: 0.875rem;
+  }
+  
+  .userName {
+    font-size: 0.95rem;
+  }
+  
+  .userContact {
+    font-size: 0.8rem;
+    gap: 0.375rem;
+  }
+  
+  .userContact span {
+    font-size: 0.8rem;
+  }
+}
+
+/* Fixed: Better breakpoint for table overflow */
+@media (max-width: 900px) {
+  .tableScroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
+  }
+  
+  .tableTh,
+  .tableCell {
+    white-space: nowrap;
+    padding: 0.875rem 1rem; /* Reduced padding */
+    font-size: 0.8rem; /* Smaller font for better fit */
+  }
+  
+  .tableTitle {
+    font-size: 1.125rem; /* Slightly smaller title */
+  }
+}
+
+/* Fixed: Smaller screens - even more compact */
+@media (max-width: 640px) {
+  .dataTable {
+    min-width: 400px; /* Further reduced for small screens */
+  }
+  
+  .alertsContainer .dataTable {
+    min-width: 500px; /* Reduced for small screens */
+  }
+  
+  .tableTh,
+  .tableCell {
+    padding: 0.75rem 0.75rem;
+    font-size: 0.75rem;
+  }
+  
+  .statusBadge,
+  .priorityBadge {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.625rem;
+    max-width: 80px;
+  }
+}
+
+/* ========================================
+   IMPROVED SCROLL BEHAVIOR
+   ======================================== */
+.tableScroll {
+  /* Enhanced scroll behavior */
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 #f8fafc;
+  /* Smooth scrolling */
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar for webkit browsers */
+.tableScroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.tableScroll::-webkit-scrollbar-track {
+  background: #f8fafc;
+  border-radius: 4px;
+}
+
+.tableScroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+  border: 2px solid #f8fafc;
+}
+
+.tableScroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.tableScroll::-webkit-scrollbar-corner {
+  background: #f8fafc;
+}
+
+/* ========================================
+   TABLE HEADER RESPONSIVENESS
+   ======================================== */
+@media (max-width: 768px) {
+  .tableHeader {
+    padding: 1rem 1.25rem;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+  
+  .tableTitle {
+    font-size: 1.125rem;
+    justify-content: center;
+  }
+  
+  .viewAllButton {
+    padding: 0.625rem 1rem;
+    font-size: 0.8rem;
+    align-self: center;
+    min-width: 120px;
+  }
+  
+  .tableHeaderButtons {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboardButtons {
+    flex-direction: column;
+    width: 100%;
+  }
+  
+  .refreshButton {
+    justify-content: center;
+  }
+  
+  .whatsappSummaryButton {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.7rem;
+    border-radius: 16px;
+    min-height: 32px;
+    gap: 0.25rem;
+  }
+  
+  .whatsappText {
+    font-size: 0.7rem;
+  }
+  
+  .whatsappIcon {
+    font-size: 0.9rem;
+  }
+  
+  .whatsappSummaryButton svg.whatsappIcon {
+    width: 14px;
+    height: 14px;
+  }
+  
+  .mobileWhatsappButton {
+    padding: 0.375rem !important;
+    min-width: 36px;
+    min-height: 32px;
+  }
+  
+  .unpaidCount {
+    font-size: 0.6rem;
+    padding: 0.05rem 0.25rem;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+  }
+  
+  .statCards {
+    grid-template-columns: 1fr;
+  }
+  
+  .cardTitle {
+    font-size: 0.9rem;
+  }
+  
+  .cardInfo {
+    font-size: 0.75rem;
+  }
+  
+  .apartmentDetails h4 {
+    font-size: 1rem;
+  }
+  
+  .usersGrid {
+    gap: 0.5rem;
+  }
+  
+  .userItem {
+    padding: 0.75rem;
+  }
+  
+  .userName {
+    font-size: 0.9rem;
+  }
+  
+  .userContact {
+    font-size: 0.75rem;
+  }
+  
+  .modalFooter {
+    padding: 1rem 1.5rem 1.5rem 1.5rem;
+  }
+  
+  .modalButton {
+    font-size: 0.8rem;
+    padding: 0.75rem;
+    min-height: 44px;
+  }
+  
+  .modalButton.whatsappDirectButton {
+    font-size: 0.75rem;
+  }
+}
+
+/* Icon-only version for very small screens */
+@media (max-width: 400px) {
+  .whatsappText {
+    display: none;
+  }
+  
+  .whatsappSummaryButton {
+    padding: 0.5rem;
+    min-width: 40px;
+    border-radius: 50%;
+  }
+  
+  .whatsappIcon {
+    font-size: 1.1rem;
+  }
+  
+  .whatsappSummaryButton svg.whatsappIcon {
+    width: 18px;
+    height: 18px;
+  }
+  
+  /* Fixed: Even smaller table sizing for very small screens */
+  .dataTable {
+    min-width: 350px;
+  }
+  
+  .alertsContainer .dataTable {
+    min-width: 450px;
+  }
+  
+  .tableTh,
+  .tableCell {
+    padding: 0.5rem 0.5rem;
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .usersGrid {
+    grid-template-columns: 1fr;
+  }
+  
+  .userItem {
+    padding: 1rem;
+  }
+  
+  .userContact {
+    gap: 0.375rem;
+  }
+  
+  .userContact span {
+    font-size: 0.8rem;
+  }
+}
+
+/* ========================================
+   DOUBLE CLICK HINTS
+   ======================================== */
+.doubleClickHint {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  text-align: center;
+  margin-top: 0.5rem;
+  font-style: italic;
+}
+
+/* Vendor Contact */
+.vendorContact {
+  font-size: 13px;
+  color: var(--text-color);
+  line-height: 1.4;
+}
+
+.vendorContact div {
+  margin-bottom: 3px;
+}
+
+.vendorContact strong {
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+/* Phone Link Styling */
+.phoneLink {
+  color: var(--primary-color);
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: var(--border-radius-small);
+  padding: 2px 6px;
+  margin-right: 4px;
+  transition: var(--transition);
+  display: inline-block;
+  position: relative;
+  background: rgba(74, 109, 167, 0.1);
+  border: 1px solid rgba(74, 109, 167, 0.2);
+}
+
+.phoneLink:hover {
+  background: var(--primary-color);
+  color: white;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-light);
+}
+
+.phoneLink:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+/* Add phone icon before the number */
+.phoneLink::before {
+  content: '📞';
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+/* Email Link Styling */
+.emailLink {
+  color: var(--secondary-color);
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: var(--border-radius-small);
+  padding: 2px 6px;
+  margin-right: 4px;
+  transition: var(--transition);
+  display: inline-block;
+  position: relative;
+  background: rgba(84, 182, 137, 0.1);
+  border: 1px solid rgba(84, 182, 137, 0.2);
+}
+
+.emailLink:hover {
+  background: var(--secondary-color);
+  color: white;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-light);
+}
+
+.emailLink:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+/* Add email icon before the address */
+.emailLink::before {
+  content: '✉️';
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.actionsDropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.actionsButton {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  direction: rtl;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  color: white;
+  position: relative;
+  min-width: 120px;
+  justify-content: center;
+}
+
+.actionsButton:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4);
+}
+
+.actionsButton:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.chevronIcon {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.chevronIcon.rotated {
+  transform: rotate(180deg);
+}
+
+/* ========================================
+   DROPDOWN MENU
+   ======================================== */
+.dropdownMenu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  min-width: 200px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  border: 2px solid #e2e8f0;
+  z-index: 2000;
+  overflow: hidden;
+  animation: dropdownSlideIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  backdrop-filter: blur(10px);
+}
+
+/* WhatsApp dropdown specific positioning */
+.whatsappDropdown .dropdownMenu {
+  position: fixed;
+  z-index: 2500;
+}
+
+/* Ensure WhatsApp dropdown container has proper stacking */
+.whatsappDropdown {
+  position: relative;
+  z-index: 100;
+}
+
+@keyframes dropdownSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dropdownItem {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 1rem 1.5rem;
+  background: transparent;
+  border: none;
+  text-align: right;
+  direction: rtl;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.dropdownItem:last-child {
+  border-bottom: none;
+}
+
+.dropdownItem:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+  color: #1e40af;
+  transform: translateX(-2px);
+}
+
+.dropdownItem:hover:not(:disabled) svg {
+  color: #3b82f6;
+  transform: scale(1.1);
+}
+
+.dropdownItem:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.dropdownItem svg {
+  color: #64748b;
+  transition: all 0.2s ease;
+}
+
+.dropdownItem span {
+  flex: 1;
+}
+
+/* Special styling for refresh button in dropdown */
+.dropdownItem:first-child:hover {
+  background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+  color: #166534;
+}
+
+.dropdownItem:first-child:hover svg {
+  color: #10b981;
+}
+
+/* Special styling for reports button in dropdown */
+.dropdownItem:last-child:hover {
+  background: linear-gradient(135deg, #faf5ff, #f3e8ff);
+  color: #6b21a8;
+}
+
+.dropdownItem:last-child:hover svg {
+  color: #8b5cf6;
+}
+
+/* ========================================
+   REPORTS MODAL/OVERLAY
+   ======================================== */
+.reportsOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  z-index: 2000;
+  padding: 1rem;
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+}
+
+.reportsModal {
+  width: 100%;
+  max-width: 1400px;
+  background: transparent;
+  border-radius: 24px;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  animation: modalSlideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  margin: 1rem 0;
+}
+
+/* Custom scrollbar for reports modal */
+.reportsModal::-webkit-scrollbar {
+  width: 8px;
+}
+
+.reportsModal::-webkit-scrollbar-track {
+  background: rgba(248, 250, 252, 0.8);
+  border-radius: 4px;
+}
+
+.reportsModal::-webkit-scrollbar-thumb {
+  background: rgba(203, 213, 225, 0.8);
+  border-radius: 4px;
+  backdrop-filter: blur(4px);
+}
+
+.reportsModal::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.9);
+}
+
+/* ========================================
+   ENHANCED DASHBOARD BUTTONS SECTION
+   ======================================== */
+.dashboardButtons {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  position: relative;
+}
+
+/* ========================================
+   RESPONSIVE DESIGN FOR DROPDOWN
+   ======================================== */
+@media (max-width: 768px) {
+  .actionsButton {
+    padding: 0.625rem 1.25rem;
+    font-size: 0.8rem;
+    min-width: 100px;
+  }
+  
+  .dropdownMenu {
+    min-width: 180px;
+    right: 0;
+    left: auto;
+  }
+  
+  .dropdownItem {
+    padding: 0.875rem 1.25rem;
+    font-size: 0.8rem;
+  }
+  
+  .reportsOverlay {
+    padding: 0.5rem;
+  }
+  
+  .reportsModal {
+    max-height: calc(100vh - 1rem);
+    border-radius: 16px;
+    margin: 0.5rem 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .actionsButton {
+    padding: 0.5rem 1rem;
+    font-size: 0.75rem;
+    min-width: 90px;
+    gap: 0.5rem;
+  }
+  
+  .dropdownMenu {
+    min-width: 160px;
+    border-radius: 12px;
+  }
+  
+  .dropdownItem {
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    gap: 0.75rem;
+  }
+  
+  .reportsOverlay {
+    padding: 0.25rem;
+  }
+  
+  .reportsModal {
+    border-radius: 12px;
+    margin: 0.25rem 0;
+  }
+}
+
+/* ========================================
+   ENHANCED ANIMATIONS
+   ======================================== */
+@keyframes dropdownItemSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.dropdownItem:nth-child(1) {
+  animation: dropdownItemSlideIn 0.2s ease-out;
+  animation-delay: 0.05s;
+  animation-fill-mode: both;
+}
+
+.dropdownItem:nth-child(2) {
+  animation: dropdownItemSlideIn 0.2s ease-out;
+  animation-delay: 0.1s;
+  animation-fill-mode: both;
+}
+
+/* ========================================
+   FOCUS STATES FOR ACCESSIBILITY
+   ======================================== */
+.actionsButton:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.dropdownItem:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  color: #1e40af;
+}
+
+/* ========================================
+   HIGH CONTRAST MODE SUPPORT
+   ======================================== */
+@media (prefers-contrast: high) {
+  .dropdownMenu {
+    border-width: 3px;
+    border-color: #000;
+  }
+  
+  .dropdownItem {
+    border-bottom-color: #000;
+  }
+  
+  .dropdownItem:hover {
+    background: #f0f0f0;
+    color: #000;
+  }
+}
+
+/* ========================================
+   REDUCED MOTION SUPPORT
+   ======================================== */
+@media (prefers-reduced-motion: reduce) {
+  .dropdownMenu,
+  .reportsModal,
+  .dropdownItem {
+    animation: none;
+  }
+  
+  .chevronIcon,
+  .dropdownItem svg {
+    transition: none;
+  }
+  
+  .actionsButton:hover,
+  .dropdownItem:hover {
+    transform: none;
+  }
+}
+
+/* ========================================
+   ADDITIONAL FIXES FOR TABLE OVERFLOW
+   ======================================== */
+
+/* Ensure table containers don't exceed their parent */
+.tablesGrid > .tableContainer {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Better text handling in table cells */
+.tableCell {
+  word-break: break-word;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Improved responsive behavior for specific content */
+.tableCellTitle {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Disable hover effect for unpaid residents table */
+.alertsContainer .tableCellTitle:hover {
+  overflow: hidden;
+  white-space: nowrap;
+  position: static;
+  z-index: auto;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 1rem 1.5rem;
+}
+
+/* Keep hover effect for other tables */
+.tableContainer:not(.alertsContainer) .tableCellTitle:hover {
+  overflow: visible;
+  white-space: normal;
+  position: relative;
+  z-index: 10;
+  background: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border-radius: 4px;
+  padding: 0.5rem;
+}
+
+/* Better status badge responsiveness */
+@media (max-width: 900px) {
+  .statusBadge {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.625rem;
+    letter-spacing: 0.25px;
+  }
+  
+  .priorityBadge {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.625rem;
+    letter-spacing: 0.25px;
+  }
+}
+
+/* ========================================
+   RESPONSIVE VISIBILITY CLASSES
+   ======================================== */
+
+/* Desktop only - hide on mobile */
+.desktopOnly {
+  display: inline;
+}
+
+/* Mobile only - hide on desktop */
+.mobileOnly {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .desktopOnly {
+    display: none;
+  }
+  
+  .mobileOnly {
+    display: inline;
+  }
+}
+
+/* =================================================
+   BACKUP MODAL STYLES
+   ================================================= */
+
+.backupModalOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.backupModalContent {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  max-width: 600px;
+  width: 90%;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.backupModalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.backupModalTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+}
+
+.backupModalTitle svg {
+  color: #3b82f6;
+}
+
+.backupModalClose {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #94a3b8;
+  padding: 0.25rem;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  transition: all 0.2s;
+}
+
+.backupModalClose:hover {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.backupModalBody {
+  padding: 1.25rem 1.5rem;
+  overflow-y: auto;
+}
+
+.backupCount {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin-bottom: 0.75rem;
+}
+
+.backupListLoading {
+  text-align: center;
+  padding: 1.5rem;
+  color: #64748b;
+  font-size: 0.875rem;
+}
+
+.backupListEmpty {
+  text-align: center;
+  padding: 1.5rem;
+  color: #94a3b8;
+  font-size: 0.875rem;
+}
+
+.backupListTable {
+  overflow-x: auto;
+}
+
+.backupListTable table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.backupListTable thead th {
+  background: #f8fafc;
+  padding: 0.6rem 0.75rem;
+  text-align: right;
+  font-weight: 600;
+  color: #475569;
+  border-bottom: 2px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.backupListTable tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+
+.backupListTable tbody tr:hover {
+  background: #f8fafc;
+}
+
+.backupListTable tbody tr:last-child td {
+  border-bottom: none;
+}
+
+@media (max-width: 640px) {
+  .backupModalContent {
+    width: 95%;
+    max-height: 85vh;
+  }
+
+  .backupListTable {
+    font-size: 0.78rem;
+  }
+
+  .backupListTable thead th,
+  .backupListTable tbody td {
+    padding: 0.4rem 0.5rem;
+  }
+}

@@ -1,0 +1,610 @@
+/* ============================================
+   DASHBOARD COMPONENTS
+   Reusable card, stat, and chart components
+   For Dashboard, Analytics, and Overview pages
+   ============================================ */
+
+/* ============================================
+   DASHBOARD LAYOUT
+   ============================================ */
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--space-lg);
+    margin-bottom: var(--space-xl);
+}
+
+@media (max-width: 640px) {
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-md);
+    }
+}
+
+/* ============================================
+   STAT CARDS
+   ============================================ */
+
+.stat-card {
+    background: white;
+    border-radius: var(--radius-xl);
+    padding: var(--space-lg);
+    box-shadow: var(--shadow-md);
+    transition: all var(--transition-base);
+    position: relative;
+    overflow: hidden;
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+}
+
+.stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100px;
+    height: 100px;
+    background: linear-gradient(135deg, transparent 50%, var(--color-primary-50) 50%);
+    border-radius: 0 var(--radius-xl) 0 100%;
+    opacity: 0.5;
+}
+
+.stat-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: var(--space-md);
+}
+
+.stat-card-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-600));
+    color: white;
+    box-shadow: var(--shadow-primary);
+}
+
+.stat-card-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.stat-card-trend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-full);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+}
+
+.stat-card-trend-up {
+    background-color: var(--color-success-light);
+    color: var(--color-success-dark);
+}
+
+.stat-card-trend-down {
+    background-color: var(--color-error-light);
+    color: var(--color-error-dark);
+}
+
+.stat-card-body {
+    position: relative;
+    z-index: 1;
+}
+
+.stat-card-label {
+    font-size: var(--fs-sm);
+    color: var(--color-gray-600);
+    font-weight: var(--fw-medium);
+    margin-bottom: var(--space-xs);
+    display: block;
+}
+
+.stat-card-value {
+    font-size: var(--fs-4xl);
+    font-weight: var(--fw-extrabold);
+    color: var(--color-gray-900);
+    line-height: var(--lh-tight);
+    margin-bottom: var(--space-xs);
+}
+
+.stat-card-subtitle {
+    font-size: var(--fs-xs);
+    color: var(--color-gray-500);
+}
+
+/* Stat Card Variants */
+.stat-card-primary .stat-card-icon {
+    background: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-600));
+}
+
+.stat-card-success .stat-card-icon {
+    background: linear-gradient(135deg, var(--color-success), var(--color-success-dark));
+}
+
+.stat-card-warning .stat-card-icon {
+    background: linear-gradient(135deg, var(--color-warning), var(--color-warning-dark));
+}
+
+.stat-card-error .stat-card-icon {
+    background: linear-gradient(135deg, var(--color-error), var(--color-error-dark));
+}
+
+/* ============================================
+   INFO CARDS
+   ============================================ */
+
+.info-card {
+    background: white;
+    border-radius: var(--radius-xl);
+    padding: var(--space-xl);
+    box-shadow: var(--shadow-md);
+    transition: all var(--transition-base);
+}
+
+.info-card:hover {
+    box-shadow: var(--shadow-lg);
+}
+
+.info-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-lg);
+    padding-bottom: var(--space-md);
+    border-bottom: 2px solid var(--color-gray-100);
+}
+
+.info-card-title {
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-bold);
+    color: var(--color-gray-900);
+    margin: 0;
+}
+
+.info-card-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    border: 2px solid var(--color-primary-500);
+    border-radius: var(--radius-lg);
+    background: white;
+    color: var(--color-primary-600);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.info-card-action:hover {
+    background: var(--color-primary-500);
+    color: white;
+}
+
+.info-card-body {
+    color: var(--color-gray-700);
+    font-size: var(--fs-base);
+    line-height: var(--lh-relaxed);
+}
+
+/* ============================================
+   LIST CARDS
+   ============================================ */
+
+.list-card {
+    background: white;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+}
+
+.list-card-header {
+    padding: var(--space-lg);
+    background: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-600));
+    color: white;
+}
+
+.list-card-title {
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-bold);
+    margin: 0;
+}
+
+.list-card-body {
+    padding: 0;
+}
+
+.list-card-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-md) var(--space-lg);
+    border-bottom: 1px solid var(--color-gray-100);
+    transition: background-color var(--transition-fast);
+}
+
+.list-card-item:hover {
+    background-color: var(--color-primary-50);
+}
+
+.list-card-item:last-child {
+    border-bottom: none;
+}
+
+.list-card-item-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.list-card-item-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-gray-100);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-gray-600);
+}
+
+.list-card-item-text {
+    display: flex;
+    flex-direction: column;
+}
+
+.list-card-item-title {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    color: var(--color-gray-900);
+    margin-bottom: var(--space-xs);
+}
+
+.list-card-item-subtitle {
+    font-size: var(--fs-xs);
+    color: var(--color-gray-500);
+}
+
+.list-card-item-value {
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-bold);
+    color: var(--color-gray-900);
+}
+
+.list-card-footer {
+    padding: var(--space-md) var(--space-lg);
+    background-color: var(--color-gray-50);
+    text-align: center;
+}
+
+.list-card-footer-link {
+    color: var(--color-primary-600);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+}
+
+.list-card-footer-link:hover {
+    color: var(--color-primary-700);
+    text-decoration: underline;
+}
+
+/* ============================================
+   CHART CARDS
+   ============================================ */
+
+.chart-card {
+    background: white;
+    border-radius: var(--radius-xl);
+    padding: var(--space-xl);
+    box-shadow: var(--shadow-md);
+}
+
+.chart-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-lg);
+}
+
+.chart-card-title {
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-bold);
+    color: var(--color-gray-900);
+    margin: 0;
+}
+
+.chart-card-legend {
+    display: flex;
+    gap: var(--space-md);
+    flex-wrap: wrap;
+}
+
+.chart-card-legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--fs-sm);
+    color: var(--color-gray-600);
+}
+
+.chart-card-legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+}
+
+.chart-card-body {
+    min-height: 300px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ============================================
+   ALERT CARDS
+   ============================================ */
+
+.alert-card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-md);
+    padding: var(--space-lg);
+    border-radius: var(--radius-xl);
+    margin-bottom: var(--space-md);
+    border-right: 4px solid transparent;
+}
+
+.alert-card-icon {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+}
+
+.alert-card-content {
+    flex: 1;
+}
+
+.alert-card-title {
+    font-size: var(--fs-base);
+    font-weight: var(--fw-semibold);
+    margin-bottom: var(--space-xs);
+}
+
+.alert-card-message {
+    font-size: var(--fs-sm);
+    line-height: var(--lh-relaxed);
+}
+
+.alert-card-success {
+    background-color: var(--color-success-light);
+    border-right-color: var(--color-success);
+}
+
+.alert-card-success .alert-card-icon,
+.alert-card-success .alert-card-title {
+    color: var(--color-success-dark);
+}
+
+.alert-card-success .alert-card-message {
+    color: var(--color-success-dark);
+}
+
+.alert-card-error {
+    background-color: var(--color-error-light);
+    border-right-color: var(--color-error);
+}
+
+.alert-card-error .alert-card-icon,
+.alert-card-error .alert-card-title {
+    color: var(--color-error-dark);
+}
+
+.alert-card-error .alert-card-message {
+    color: var(--color-error-dark);
+}
+
+.alert-card-warning {
+    background-color: var(--color-warning-light);
+    border-right-color: var(--color-warning);
+}
+
+.alert-card-warning .alert-card-icon,
+.alert-card-warning .alert-card-title {
+    color: var(--color-warning-dark);
+}
+
+.alert-card-warning .alert-card-message {
+    color: var(--color-warning-dark);
+}
+
+.alert-card-info {
+    background-color: var(--color-info-light);
+    border-right-color: var(--color-info);
+}
+
+.alert-card-info .alert-card-icon,
+.alert-card-info .alert-card-title {
+    color: var(--color-info-dark);
+}
+
+.alert-card-info .alert-card-message {
+    color: var(--color-info-dark);
+}
+
+/* ============================================
+   PROGRESS CARDS
+   ============================================ */
+
+.progress-card {
+    background: white;
+    border-radius: var(--radius-xl);
+    padding: var(--space-lg);
+    box-shadow: var(--shadow-md);
+}
+
+.progress-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-md);
+}
+
+.progress-card-label {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    color: var(--color-gray-700);
+}
+
+.progress-card-value {
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-bold);
+    color: var(--color-gray-900);
+}
+
+.progress-card-bar {
+    height: 12px;
+    background-color: var(--color-gray-200);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    margin-bottom: var(--space-sm);
+}
+
+.progress-card-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--color-primary-500), var(--color-primary-600));
+    border-radius: var(--radius-full);
+    transition: width var(--transition-slow);
+}
+
+.progress-card-subtitle {
+    font-size: var(--fs-xs);
+    color: var(--color-gray-500);
+}
+
+/* ============================================
+   QUICK ACTIONS
+   ============================================ */
+
+.quick-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--space-md);
+    margin-bottom: var(--space-xl);
+}
+
+.quick-action-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-lg);
+    background: white;
+    border: 2px solid var(--color-gray-200);
+    border-radius: var(--radius-xl);
+    cursor: pointer;
+    transition: all var(--transition-base);
+    text-decoration: none;
+}
+
+.quick-action-btn:hover {
+    border-color: var(--color-primary-500);
+    background-color: var(--color-primary-50);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.quick-action-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-600));
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.quick-action-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.quick-action-label {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    color: var(--color-gray-900);
+    text-align: center;
+}
+
+@media (max-width: 640px) {
+    .quick-actions {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* ============================================
+   DARK MODE
+   ============================================ */
+
+@media (prefers-color-scheme: dark) {
+    .stat-card,
+    .info-card,
+    .list-card,
+    .chart-card,
+    .progress-card,
+    .quick-action-btn {
+        background-color: var(--color-gray-800);
+        border-color: var(--color-gray-700);
+    }
+
+    .stat-card-value,
+    .info-card-title,
+    .list-card-item-title,
+    .chart-card-title,
+    .progress-card-value {
+        color: var(--color-gray-100);
+    }
+
+    .stat-card-label,
+    .stat-card-subtitle,
+    .info-card-body,
+    .list-card-item-subtitle,
+    .chart-card-legend-item,
+    .progress-card-label,
+    .progress-card-subtitle {
+        color: var(--color-gray-400);
+    }
+
+    .list-card-item {
+        border-bottom-color: var(--color-gray-700);
+    }
+
+    .list-card-item:hover {
+        background-color: var(--color-gray-700);
+    }
+
+    .list-card-footer {
+        background-color: var(--color-gray-900);
+    }
+
+    .quick-action-btn:hover {
+        background-color: var(--color-gray-700);
+    }
+
+    .quick-action-label {
+        color: var(--color-gray-200);
+    }
+}

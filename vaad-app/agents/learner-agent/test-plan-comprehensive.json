@@ -1,0 +1,130 @@
+{
+  "test_cases": [
+    {
+      "id": "landing-001",
+      "title": "Landing page loads and displays correctly",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        },
+        {
+          "action": "screenshot"
+        }
+      ],
+      "expected": "Landing page loads without errors",
+      "tags": ["smoke", "critical"]
+    },
+    {
+      "id": "landing-responsive-001",
+      "title": "Landing page is responsive on mobile",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 2000
+        }
+      ],
+      "expected": "Landing page displays without horizontal scroll on mobile",
+      "viewport": { "width": 375, "height": 667 },
+      "tags": ["responsive", "mobile"]
+    },
+    {
+      "id": "landing-tablet-001",
+      "title": "Landing page is responsive on tablet",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000"
+        },
+        {
+          "action": "wait",
+          "timeout": 2000
+        }
+      ],
+      "expected": "Landing page displays correctly on tablet",
+      "viewport": { "width": 768, "height": 1024 },
+      "tags": ["responsive", "tablet"]
+    },
+    {
+      "id": "app-route-001",
+      "title": "App route redirects to login when not authenticated",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/#/app"
+        },
+        {
+          "action": "wait",
+          "timeout": 3000
+        }
+      ],
+      "expected": "Unauthenticated user is redirected to login",
+      "tags": ["auth", "routing"]
+    },
+    {
+      "id": "register-route-001",
+      "title": "Register page is accessible",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/#/register"
+        },
+        {
+          "action": "wait",
+          "timeout": 2000
+        },
+        {
+          "action": "assertVisible",
+          "selector": "form"
+        }
+      ],
+      "expected": "Registration page loads successfully",
+      "tags": ["auth", "registration"]
+    },
+    {
+      "id": "forgot-password-001",
+      "title": "Forgot password page is accessible",
+      "steps": [
+        {
+          "action": "navigate",
+          "value": "http://localhost:3000/#/forgot-password"
+        },
+        {
+          "action": "wait",
+          "timeout": 2000
+        },
+        {
+          "action": "assertVisible",
+          "selector": "form"
+        }
+      ],
+      "expected": "Forgot password page loads successfully",
+      "tags": ["auth"]
+    }
+  ],
+  "environment": {
+    "base_url": "http://localhost:3000",
+    "bundle_type": "CRA",
+    "branch": "main",
+    "react_version": "18.x"
+  },
+  "run_options": {
+    "headless": true,
+    "retries": 1,
+    "timeout_ms": 30000,
+    "breakpoints": [
+      { "width": 375, "height": 667 },
+      { "width": 768, "height": 1024 },
+      { "width": 1920, "height": 1080 }
+    ],
+    "redact_pii": false
+  }
+}

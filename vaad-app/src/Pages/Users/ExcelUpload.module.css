@@ -1,0 +1,1059 @@
+/* ExcelUpload.module.css */
+:root {
+  --primary-color: #4a6da7;
+  --primary-dark: #3a5a8c;
+  --primary-light: #6b8bc7;
+  --secondary-color: #54b689;
+  --secondary-dark: #48a178;
+  --accent-color: #f39c12;
+  --light-gray: #f4f6f8;
+  --medium-gray: #e1e5eb;
+  --border-color: #e1e5eb;
+  --text-color: #333;
+  --text-light: #666;
+  --text-muted: #999;
+  --danger-color: #dc3545;
+  --danger-light: rgba(220, 53, 69, 0.1);
+  --warning-color: #ffc107;
+  --success-color: #28a745;
+  --success-light: rgba(40, 167, 69, 0.1);
+  --shadow-light: 0 2px 4px rgba(0, 0, 0, 0.05);
+  --shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --shadow-heavy: 0 8px 32px rgba(0, 0, 0, 0.12);
+  --border-radius: 8px;
+  --border-radius-small: 6px;
+  --transition: all 0.2s ease;
+}
+
+/* Modal Overlay */
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+  direction: rtl;
+}
+
+.modal {
+  background: white;
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-heavy);
+  width: 100%;
+  max-width: 900px;
+  max-height: 90vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  color: white;
+}
+
+.header h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.closeButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  border-radius: var(--border-radius-small);
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  color: white;
+  transition: var(--transition);
+}
+
+.closeButton:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: scale(1.05);
+}
+
+.content {
+  padding: 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* Upload Section */
+.uploadSection {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.instructions {
+  background: var(--light-gray);
+  border-radius: var(--border-radius);
+  padding: 20px;
+  border: 1px solid var(--border-color);
+}
+
+.instructions h3 {
+  color: var(--primary-color);
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+
+.instructions ul {
+  margin: 0;
+  padding-right: 20px;
+  list-style-type: disc;
+}
+
+.instructions li {
+  margin-bottom: 8px;
+  color: var(--text-color);
+  line-height: 1.5;
+}
+
+.uploadArea {
+  border: 2px dashed var(--border-color);
+  border-radius: var(--border-radius);
+  padding: 40px 20px;
+  text-align: center;
+  transition: var(--transition);
+  background: var(--light-gray);
+}
+
+.uploadArea:hover {
+  border-color: var(--primary-color);
+  background: rgba(74, 109, 167, 0.05);
+}
+
+.fileInput {
+  display: none;
+}
+
+.uploadLabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  color: var(--text-light);
+  transition: var(--transition);
+}
+
+.uploadLabel:hover {
+  color: var(--primary-color);
+}
+
+.uploadLabel span {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.uploadLabel small {
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+.templateSection {
+  display: flex;
+  justify-content: center;
+}
+
+/* Beautiful pulse animation for buttons */
+@keyframes pulse {
+  0% {
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+  }
+  50% {
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+  }
+  100% {
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.excelUploadButton,
+.addButton {
+  animation: pulse 3s ease-in-out infinite;
+}
+
+.excelUploadButton:hover,
+.addButton:hover {
+  animation: none;
+}
+
+/* Enhanced template button styling */
+.templateButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+  color: #8b4513;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 20px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 
+    0 3px 10px rgba(252, 182, 159, 0.4),
+    0 1px 3px rgba(0, 0, 0, 0.1);
+  position: relative;
+  overflow: hidden;
+}
+
+.templateButton::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.3),
+    transparent
+  );
+  transition: left 0.5s;
+}
+
+.templateButton:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 
+    0 6px 20px rgba(252, 182, 159, 0.6),
+    0 3px 6px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(135deg, #fcb69f 0%, #ffecd2 100%);
+}
+
+.templateButton:hover::before {
+  left: 100%;
+}
+
+.templateButton svg {
+  transition: transform 0.3s ease;
+}
+
+.templateButton:hover svg {
+  transform: rotate(10deg) scale(1.1);
+}
+
+/* Header Row Selection Styles */
+.headerSelection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.headerSelection h3 {
+  color: var(--primary-color);
+  margin: 0;
+  font-size: 18px;
+}
+
+.headerRowSelector {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+  align-items: center;
+  background: var(--light-gray);
+  padding: 16px;
+  border-radius: var(--border-radius);
+  border: 1px solid var(--border-color);
+}
+
+.headerRowSelector label {
+  font-weight: 600;
+  color: var(--text-color);
+  font-size: 14px;
+}
+
+.headerPreview {
+  margin-top: 20px;
+}
+
+.headerPreview h4 {
+  color: var(--primary-color);
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+
+.previewContainer {
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  background: white;
+}
+
+.previewContainer .previewTable {
+  overflow-x: auto;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.previewContainer table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.previewContainer th,
+.previewContainer td {
+  padding: 8px 12px;
+  text-align: right;
+  border-bottom: 1px solid var(--medium-gray);
+  border-right: 1px solid var(--medium-gray);
+}
+
+.previewContainer th:last-child,
+.previewContainer td:last-child {
+  border-right: none;
+}
+
+.rowNumber {
+  background: var(--light-gray) !important;
+  font-weight: 600;
+  color: var(--text-light);
+  width: 80px;
+  text-align: center !important;
+  position: sticky;
+  right: 0;
+  border-right: 2px solid var(--border-color) !important;
+}
+
+.headerRow {
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1) 0%, rgba(74, 109, 167, 0.05) 100%);
+}
+
+.headerRow .rowNumber {
+  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%) !important;
+  color: white !important;
+}
+
+.headerCell {
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.15) 0%, rgba(74, 109, 167, 0.1) 100%);
+  font-weight: 600;
+  color: var(--primary-dark);
+}
+
+.headerIndicator {
+  font-size: 11px;
+  color: white;
+  opacity: 0.9;
+}
+
+.selectedHeaders {
+  margin-top: 20px;
+  padding: 16px;
+  background: var(--light-gray);
+  border-radius: var(--border-radius);
+  border: 1px solid var(--border-color);
+}
+
+.selectedHeaders h4 {
+  color: var(--primary-color);
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.headersList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.headerTag {
+  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+  color: white;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 4px rgba(74, 109, 167, 0.3);
+}
+
+.dataInfo {
+  margin: 0;
+  color: var(--text-light);
+  font-size: 13px;
+}
+
+/* Enhanced button styles for header selection */
+.headerSelection .processButton {
+  background: linear-gradient(135deg, var(--secondary-color) 0%, var(--secondary-dark) 100%);
+}
+
+.headerSelection .processButton:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--secondary-dark) 0%, var(--secondary-color) 100%);
+  box-shadow: 
+    0 8px 25px rgba(84, 182, 137, 0.6),
+    0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Mapping Section */
+.mappingSection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mappingSection h3 {
+  color: var(--primary-color);
+  margin: 0;
+  font-size: 18px;
+}
+
+.fileInfo {
+  background: var(--light-gray);
+  padding: 12px 16px;
+  border-radius: var(--border-radius-small);
+  font-size: 14px;
+  color: var(--text-color);
+}
+
+.mappingGrid {
+  display: grid;
+  gap: 16px;
+}
+
+.mappingRow {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.mappingRow label {
+  font-weight: 600;
+  color: var(--text-color);
+  font-size: 14px;
+}
+
+.mappingRow label.required::after {
+  content: " *";
+  color: var(--danger-color);
+}
+
+.columnSelect {
+  padding: 10px 12px;
+  border: 2px solid var(--border-color);
+  border-radius: var(--border-radius-small);
+  font-size: 14px;
+  background: white;
+  transition: var(--transition);
+  cursor: pointer;
+}
+
+.columnSelect:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+}
+
+/* Preview */
+.preview {
+  margin-top: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+}
+
+.preview h4 {
+  background: var(--light-gray);
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--text-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.previewTable {
+  overflow-x: auto;
+}
+
+.previewTable table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.previewTable th,
+.previewTable td {
+  padding: 12px;
+  text-align: right;
+  border-bottom: 1px solid var(--medium-gray);
+  font-size: 13px;
+}
+
+.previewTable th {
+  background: var(--light-gray);
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.previewTable td {
+  color: var(--text-light);
+}
+
+/* Processing */
+.processing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.loadingSpinner {
+  margin-bottom: 24px;
+}
+
+.spinnerIcon {
+  animation: spin 1s linear infinite;
+  color: var(--primary-color);
+}
+
+.progressSection h3 {
+  color: var(--primary-color);
+  margin-bottom: 24px;
+  font-size: 18px;
+}
+
+.progressBar {
+  width: 100%;
+  max-width: 400px;
+  height: 12px;
+  background: var(--light-gray);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.progressFill {
+  height: 100%;
+  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-light) 100%);
+  transition: width 0.3s ease;
+  border-radius: 6px;
+}
+
+.progressText {
+  color: var(--text-light);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Results */
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.results h3 {
+  color: var(--primary-color);
+  margin: 0;
+  font-size: 18px;
+}
+
+.resultsSummary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.summaryCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--border-radius);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.summaryCard.success {
+  background: linear-gradient(135deg, rgba(40, 167, 69, 0.1) 0%, rgba(40, 167, 69, 0.05) 100%);
+  color: var(--success-color);
+  border: 1px solid rgba(40, 167, 69, 0.2);
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+}
+
+.summaryCard.success::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(40, 167, 69, 0.1),
+    transparent
+  );
+  transition: left 0.8s ease;
+}
+
+.summaryCard.success:hover::before {
+  left: 100%;
+}
+
+.summaryCard.error {
+  background: linear-gradient(135deg, rgba(220, 53, 69, 0.1) 0%, rgba(220, 53, 69, 0.05) 100%);
+  color: var(--danger-color);
+  border: 1px solid rgba(220, 53, 69, 0.2);
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+}
+
+.summaryCard.error::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(220, 53, 69, 0.1),
+    transparent
+  );
+  transition: left 0.8s ease;
+}
+
+.summaryCard.error:hover::before {
+  left: 100%;
+}
+
+/* Beautiful process button */
+.processButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 
+    0 4px 15px rgba(102, 126, 234, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.1);
+  position: relative;
+  overflow: hidden;
+}
+
+.processButton::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.2),
+    transparent
+  );
+  transition: left 0.5s;
+}
+
+.processButton:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 
+    0 8px 25px rgba(102, 126, 234, 0.6),
+    0 4px 8px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+}
+
+.processButton:hover:not(:disabled)::before {
+  left: 100%;
+}
+
+.processButton:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.successResults,
+.errorResults {
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+}
+
+.successResults h4,
+.errorResults h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.successResults h4 {
+  background: var(--success-light);
+  color: var(--success-color);
+}
+
+.errorResults h4 {
+  background: var(--danger-light);
+  color: var(--danger-color);
+}
+
+.resultsList {
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.resultItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--medium-gray);
+  font-size: 13px;
+}
+
+.resultItem:last-child {
+  border-bottom: none;
+}
+
+.resultItem span {
+  color: var(--text-color);
+  font-weight: 500;
+}
+
+.resultItem small {
+  color: var(--text-light);
+  font-size: 12px;
+}
+
+.errorMessage {
+  color: var(--danger-color) !important;
+  font-weight: 600 !important;
+}
+
+/* Actions */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
+
+.backButton {
+  padding: 12px 24px;
+  background: white;
+  border: 2px solid var(--border-color);
+  border-radius: var(--border-radius-small);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  color: var(--text-color);
+}
+
+.backButton:hover {
+  background: var(--light-gray);
+  border-color: var(--text-light);
+}
+
+/* Additional styles for UsersManagement integration */
+.actionButtons {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.excelUploadButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 14px 24px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 
+    0 4px 15px rgba(102, 126, 234, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.1);
+  white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+  text-transform: none;
+  letter-spacing: 0.5px;
+}
+
+.excelUploadButton::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.2),
+    transparent
+  );
+  transition: left 0.5s;
+}
+
+.excelUploadButton:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 
+    0 8px 25px rgba(102, 126, 234, 0.6),
+    0 4px 8px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+}
+
+.excelUploadButton:hover::before {
+  left: 100%;
+}
+
+.excelUploadButton:active {
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 
+    0 6px 20px rgba(102, 126, 234, 0.5),
+    0 3px 6px rgba(0, 0, 0, 0.12);
+}
+
+.excelUploadButton svg {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
+}
+
+.excelUploadButton:hover svg {
+  transform: rotate(5deg) scale(1.1);
+}
+
+/* Alternative beautiful button styles */
+.excelUploadButtonAlt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+  color: white;
+  border: none;
+  border-radius: 16px;
+  padding: 16px 28px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: 
+    0 6px 20px rgba(255, 107, 107, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.excelUploadButtonGlass {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px);
+  color: var(--primary-color);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  padding: 14px 24px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.3s ease;
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  white-space: nowrap;
+  position: relative;
+}
+
+.excelUploadButtonGlass:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px);
+  box-shadow: 
+    0 12px 40px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .overlay {
+    padding: 10px;
+  }
+
+  .modal {
+    max-width: 100%;
+    max-height: 95vh;
+  }
+
+  .header {
+    padding: 16px 20px;
+  }
+
+  .header h2 {
+    font-size: 18px;
+  }
+
+  .content {
+    padding: 20px;
+  }
+
+  .headerRowSelector {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .headerRowSelector label {
+    font-size: 13px;
+  }
+
+  .headersList {
+    justify-content: center;
+  }
+
+  .headerTag {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .previewContainer table {
+    font-size: 11px;
+  }
+
+  .previewContainer th,
+  .previewContainer td {
+    padding: 6px 8px;
+  }
+
+  .rowNumber {
+    width: 60px;
+  }
+
+  .mappingRow {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .mappingRow label {
+    font-size: 13px;
+  }
+
+  .resultsSummary {
+    grid-template-columns: 1fr;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
+
+  .backButton,
+  .processButton {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .uploadArea {
+    padding: 30px 15px;
+  }
+
+  .uploadLabel span {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .previewTable th,
+  .previewTable td {
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .resultItem {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .summaryCard {
+    padding: 12px;
+    font-size: 13px;
+  }
+}
+
+/* Mobile responsive updates for action buttons */
+@media (max-width: 768px) {
+  .actionButtons {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .excelUploadButton {
+    width: 100%;
+    justify-content: center;
+    order: 2;
+  }
+
+  .addButton {
+    order: 1;
+  }
+}
