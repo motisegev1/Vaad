@@ -21,3 +21,9 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# secrets and local certificates (never commit)
+credentials.json
+*.pem
+*.key
+*.pfx
