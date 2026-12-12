@@ -9,6 +9,7 @@ import SendDashboardUrlComponent from '../ExternalPage/SendDashboardUrl';
 import EditBuilding from '../Building/EditBuilding';
 //import AdminDashboard from '../Admin/AdminDashboard';
 import styles from './Settings.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const Settings = () => {
     const { isDarkMode, toggleDarkMode } = useDarkMode();
@@ -362,14 +363,15 @@ const Settings = () => {
                                 <Globe size={16} />
                                 {t('language')}
                             </label>
-                            <select
-                                className={styles.settingSelect}
+                            <SearchableSelect
                                 value={language}
                                 onChange={(e) => changeLanguage(e.target.value)}
+                                aria-label={t('language')}
+                                triggerClassName="min-h-[42px]"
                             >
                                 <option value="he">{t('hebrew')}</option>
                                 <option value="en">{t('english')}</option>
-                            </select>
+                            </SearchableSelect>
                         </div>
                         <div className={styles.settingItem}>
                             <div className={styles.toggleContainer}>

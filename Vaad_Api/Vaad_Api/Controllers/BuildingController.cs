@@ -243,7 +243,7 @@ namespace Vaad_Api.Controllers
 
                 return Ok(new 
                 { 
-                    message = "הבניין נוצר בהצלחה! התקבל מנוי ניסיון ל-30 יום",
+                    message = "הבניין נוצר בהצלחה! התקבל מנוי ניסיון ל-14 יום",
                     buildingId = building.BuildingID,
                     isNewBuilding = true
                 });

@@ -1,72 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he">
 
 <head>
   <meta charset="utf-8" />
-  <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#000000" />
-  <meta name="description" content="Web site created using create-react-app" />
+  <title>בילדי</title>
+  <meta name="description" content="בילדי - מערכת לניהול ועד הבית: גבייה, הוצאות, דיירים ומשימות במקום אחד" />
 
-  <!-- PWA Manifest -->
-  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg" />
+  <link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="any" />
 
-  <!-- Theme color for browser UI -->
-  <meta name="theme-color" content="#4a6baf">
+  <!-- Fonts and icons for the 2026 redesign -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Heebo:wght@600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
 
-  <!-- iOS specific meta tags -->
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="בילדי">
-  <link rel="apple-touch-icon" href="/logo192.png">
+  <!-- PWA: manifest and browser UI color -->
+  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+  <meta name="theme-color" content="#005C55" />
+  <meta name="application-name" content="Vaad AI" />
+  <meta name="mobile-web-app-capable" content="yes" />
 
-  <!-- Windows specific meta tags -->
-  <meta name="msapplication-TileColor" content="#4a6baf">
-  <meta name="msapplication-TileImage" content="/logo192.png">
+  <!-- PWA: iOS / Safari (iOS ignores the manifest icons and name) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Vaad AI" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png" />
 
-  <!-- Viewport meta tag (should already exist) -->
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-
-  <!-- Additional PWA meta tags -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="application-name" content="בילדי">
-
-  <!-- Preload the service worker -->
-  <link rel="preload" href="/sw.js" as="script">
-
-
-  <!--
-      manifest.json provides metadata used when your web app is installed on a
-      user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
-    -->
-  <!--
-      Notice the use of %PUBLIC_URL% in the tags above.
-      It will be replaced with the URL of the `public` folder during the build.
-      Only files inside the `public` folder can be referenced from the HTML.
-
-      Unlike "/favicon.ico" or "favicon.ico", "%PUBLIC_URL%/favicon.ico" will
-      work correctly both with client-side routing and a non-root public URL.
-      Learn how to configure a non-root public URL by running `npm run build`.
-    -->
-  <title>Bildi App</title>
-
-  <!-- PWA Meta Tags -->
-  <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#4a6baf">
-
-  <!-- iOS Safari Meta Tags -->
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="בילדי">
-  <link rel="apple-touch-icon" href="/icons/icon-192x192.png">
-
-  <!-- Microsoft Meta Tags -->
-  <meta name="msapplication-TileImage" content="/icons/icon-144x144.png">
-  <meta name="msapplication-TileColor" content="#4a6baf">
-
-  <!-- Additional PWA Meta Tags -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="application-name" content="בילדי">
+  <!-- Windows tiles -->
+  <meta name="msapplication-TileColor" content="#005C55" />
+  <meta name="msapplication-TileImage" content="%PUBLIC_URL%/icons/icon-144x144.png" />
 </head>
 
 <body>

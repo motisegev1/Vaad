@@ -1,7 +1,7 @@
 /* Pages/Payments/SubscriptionPayment.module.css */
 .subscriptionPaymentPage {
     min-height: 100vh;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: #F8F9FF;
     padding: 20px;
     display: flex;
     align-items: center;
@@ -24,11 +24,10 @@
     align-items: center;
     gap: 16px;
     margin-bottom: 24px;
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(10px);
+    background: #FFFFFF;
     border-radius: 16px;
     padding: 16px 24px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid #BDC9C6;
 }
 
 .backButton {
@@ -36,9 +35,9 @@
     align-items: center;
     gap: 8px;
     padding: 8px 16px;
-    background: rgba(255, 255, 255, 0.2);
-    color: white;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: #FFFFFF;
+    color: #0B1C30;
+    border: 1px solid #BDC9C6;
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.3s ease;
@@ -50,9 +49,9 @@
 }
 
 .backButton:hover {
-    background: rgba(255, 255, 255, 0.3);
+    background: #EFF4FF;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(255, 255, 255, 0.1);
+    box-shadow: none;
 }
 
 .backButton:active {
@@ -64,7 +63,7 @@
     align-items: center;
     gap: 12px;
     margin: 0;
-    color: white;
+    color: #0B1C30;
     font-size: 28px;
     font-weight: 600;
     flex: 1;
@@ -84,15 +83,14 @@
     padding: 20px;
     margin-bottom: 24px;
     text-align: center;
-    color: white;
-    backdrop-filter: blur(10px);
+    color: #0B1C30;
 }
 
 .reasonBanner h3 {
     margin: 0 0 8px 0;
     font-size: 20px;
     font-weight: 600;
-    color: #ffc107;
+    color: #8A5A00;
 }
 
 .reasonBanner p {
@@ -114,19 +112,18 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(10px);
+    background: #FFFFFF;
     border-radius: 16px;
     padding: 40px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: white;
+    border: 1px solid #BDC9C6;
+    color: #0B1C30;
 }
 
 .spinner {
     width: 40px;
     height: 40px;
-    border: 4px solid rgba(255, 255, 255, 0.3);
-    border-top: 4px solid white;
+    border: 4px solid #D3E4FE;
+    border-top: 4px solid #005C55;
     border-radius: 50%;
     animation: spin 1s linear infinite;
     margin-bottom: 16px;

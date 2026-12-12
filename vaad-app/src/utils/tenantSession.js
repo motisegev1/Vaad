@@ -1,0 +1,60 @@
+// Tenant (דייר) session. Kept apart from the vaad session (enhancedTokenManager) on purpose:
+// a tenant token is only valid for tenant endpoints, so it must never be picked up by vaad screens.
+const TOKEN_KEY = 'tenantToken';
+const USER_KEY = 'tenantUser';
+
+const stores = () => [window.localStorage, window.sessionStorage];
+
+const decodeExp = (token) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+};
+
+export const tenantSession = {
+  save(token, user, rememberMe = false) {
+    this.clear();
+    const store = rememberMe ? window.localStorage : window.sessionStorage;
+    store.setItem(TOKEN_KEY, token);
+    store.setItem(USER_KEY, JSON.stringify(user || {}));
+  },
+
+  getToken() {
+    for (const s of stores()) {
+      const t = s.getItem(TOKEN_KEY);
+      if (t) return t;
+    }
+    return null;
+  },
+
+  getUser() {
+    for (const s of stores()) {
+      const raw = s.getItem(USER_KEY);
+      if (raw) {
+        try { return JSON.parse(raw); } catch { return null; }
+      }
+    }
+    return null;
+  },
+
+  isActive() {
+    const token = this.getToken();
+    if (!token) return false;
+    const exp = decodeExp(token);
+    if (exp && exp <= Date.now()) {
+      this.clear();
+      return false;
+    }
+    return true;
+  },
+
+  clear() {
+    for (const s of stores()) {
+      s.removeItem(TOKEN_KEY);
+      s.removeItem(USER_KEY);
+    }
+  },
+};

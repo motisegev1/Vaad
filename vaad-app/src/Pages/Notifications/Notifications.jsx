@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, ChevronLeft, ChevronRight, Filter, X, Edit, Trash2, Plus, RefreshCw, Calendar, User, AlertTriangle, CheckSquare, DollarSign } from 'lucide-react';
 import styles from './Notifications.module.css';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 // Import fetch functions
 import { getTasks } from '../../Fetch/fetchTasks';
@@ -658,17 +660,18 @@ const Notifications = () => {
           </div>
           
           <div className={styles.priorityFilter}>
-            <select 
+            <SearchableSelect
               value={priorityFilter}
               onChange={handlePriorityFilterChange}
-              className={styles.prioritySelect}
+              aria-label="סינון לפי עדיפות"
+              className="w-full"
+              triggerClassName="min-h-[44px]"
             >
               <option value="הכל">כל העדיפויות</option>
               <option value="גבוהה">גבוהה</option>
               <option value="בינונית">בינונית</option>
               <option value="נמוכה">נמוכה</option>
-            </select>
-            <Filter size={18} className={styles.filterIcon} />
+            </SearchableSelect>
           </div>
         </div>
         
@@ -789,12 +792,18 @@ const Notifications = () => {
           </div>
           <div className={styles.resultsPerPage}>
             <span>התראות בעמוד:</span>
-            <select value={itemsPerPage} onChange={handleItemsPerPageChange}>
+            <SearchableSelect
+              value={itemsPerPage}
+              onChange={handleItemsPerPageChange}
+              aria-label="התראות בעמוד"
+              mono
+              className="w-[80px]"
+            >
               <option value={5}>5</option>
               <option value={10}>10</option>
               <option value={15}>15</option>
               <option value={20}>20</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div className={styles.totalInfo}>
             מציג {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredNotifications.length)} מתוך {filteredNotifications.length} התראות
@@ -840,10 +849,10 @@ const Notifications = () => {
               
               <div className={styles.formGroup}>
                 <label htmlFor="date">תאריך *</label>
-                <input
-                  type="date"
+                <DatePicker
                   id="date"
                   name="date"
+                  inputClassName="min-h-[44px]"
                   value={formValues.date.split('/').reverse().join('-')}
                   onChange={(e) => {
                     const dateValue = e.target.value;
@@ -863,31 +872,33 @@ const Notifications = () => {
 
               <div className={styles.formGroup}>
                 <label htmlFor="type">סוג התראה</label>
-                <select
+                <SearchableSelect
                   id="type"
                   name="type"
                   value={formValues.type}
                   onChange={handleFormChange}
+                  triggerClassName="min-h-[44px]"
                 >
                   <option value="כללי">כללי</option>
                   <option value="אחזקה">אחזקה</option>
                   <option value="אסיפה">אסיפה</option>
                   <option value="הודעה">הודעה</option>
-                </select>
+                </SearchableSelect>
               </div>
               
               <div className={styles.formGroup}>
                 <label htmlFor="priority">עדיפות</label>
-                <select
+                <SearchableSelect
                   id="priority"
                   name="priority"
                   value={formValues.priority}
                   onChange={handleFormChange}
+                  triggerClassName="min-h-[44px]"
                 >
                   <option value="גבוהה">גבוהה</option>
                   <option value="בינונית">בינונית</option>
                   <option value="נמוכה">נמוכה</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
             

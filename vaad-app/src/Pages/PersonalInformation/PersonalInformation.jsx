@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import styles from './PersonalInformation.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import {
   addPersonalInformation,
   updatePersonalInformation,
@@ -18,6 +19,8 @@ export default function PersonalInformation({ buildingId = 1 }) {
   const [personalInfoList, setPersonalInfoList] = useState([]);
   const [filteredPersonalInfo, setFilteredPersonalInfo] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
+  // Mobile sort dropdown is controlled so it shows the chosen option.
+  const [mobileSortKey, setMobileSortKey] = useState('');
   const [showNewForm, setShowNewForm] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -970,14 +973,19 @@ export default function PersonalInformation({ buildingId = 1 }) {
       {isMobile && (
         <div className={styles.mobileSortContainer}>
           <label>מיון לפי:</label>
-          <select
-            onChange={(e) => requestSort(e.target.value)}
-            className={styles.sortSelect}
+          <SearchableSelect
+            value={mobileSortKey}
+            onChange={(e) => {
+              setMobileSortKey(e.target.value);
+              requestSort(e.target.value);
+            }}
+            aria-label="מיון לפי"
+            className="flex-1"
           >
             <option value="">בחר מיון</option>
             <option value="Subject">נושא</option>
             <option value="CreateDate">תאריך יצירה</option>
-          </select>
+          </SearchableSelect>
         </div>
       )}
 
@@ -1016,18 +1024,21 @@ export default function PersonalInformation({ buildingId = 1 }) {
 
           <div className={styles.resultsPerPage}>
             <span>פריטים בעמוד:</span>
-            <select
+            <SearchableSelect
               value={itemsPerPage}
               onChange={(e) => {
                 setItemsPerPage(Number(e.target.value));
                 setCurrentPage(1);
               }}
               disabled={loading}
+              aria-label="פריטים בעמוד"
+              mono
+              className="w-[80px]"
             >
               <option value={6}>6</option>
               <option value={12}>12</option>
               <option value={24}>24</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className={styles.totalInfo}>

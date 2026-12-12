@@ -199,6 +199,9 @@ export const createUser = async (userData) => {
 
     // Clean and format the data properly
     const cleanedData = {
+      // National ID (write-only): hashed by the server, never returned
+      ...(userData.NationalId?.trim() && { NationalId: userData.NationalId.trim() }),
+      ...(userData.ClearNationalId && { ClearNationalId: true }),
       FullName: userData.FullName?.trim(),
       Email: userData.Email?.trim() || null,
       Phone: userData.Phone?.trim(),
@@ -307,6 +310,9 @@ export const updateUserForManagement = async (userData) => {
     }
 
     const cleanedData = {
+      // National ID (write-only): hashed by the server, never returned
+      ...(userData.NationalId?.trim() && { NationalId: userData.NationalId.trim() }),
+      ...(userData.ClearNationalId && { ClearNationalId: true }),
       UserID: userData.UserID,
       FullName: userData.FullName?.trim(),
       Email: userData.Email?.trim() || null,
@@ -1732,6 +1738,7 @@ export const createUsersFromExcel = async (usersData) => {
         RelationshipType: userData.RelationshipType || 'בעלים',
         OwnerName: userData.OwnerName?.trim() || null,
         OwnerPhone: userData.OwnerPhone?.trim() || null,
+        ...(userData.NationalId && { NationalId: String(userData.NationalId).replace(/\D/g, '') }),
         VaadMonthly: userData.VaadMonthly || 0
       };
     });

@@ -40,6 +40,8 @@ namespace VaadReact.Server.Data
         public DbSet<PersonalInformation> PersonalInformation { get; set; }
         public DbSet<ElectricVehicleConsumption> ElectricVehicleConsumptions { get; set; }
         public DbSet<Bank> Banks { get; set; }
+        public DbSet<ServiceCall> ServiceCalls { get; set; }
+        public DbSet<ServiceCallReply> ServiceCallReplies { get; set; }
 
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
         {
@@ -281,6 +283,23 @@ namespace VaadReact.Server.Data
                 .WithMany()
                 .HasForeignKey(b => b.BuildingID)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // Service calls (tenant portal). Restrict deletes: history must not vanish with a user or apartment.
+            modelBuilder.Entity<ServiceCall>(e =>
+            {
+                e.HasOne(c => c.Building).WithMany().HasForeignKey(c => c.BuildingID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(c => c.Apartment).WithMany().HasForeignKey(c => c.ApartmentID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserID).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(c => new { c.BuildingID, c.Status });
+                e.HasIndex(c => new { c.ApartmentID, c.CreatedAt });
+            });
+
+            modelBuilder.Entity<ServiceCallReply>(e =>
+            {
+                e.HasOne(r => r.ServiceCall).WithMany(c => c.Replies).HasForeignKey(r => r.ServiceCallID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(r => r.Author).WithMany().HasForeignKey(r => r.AuthorUserID).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(r => r.ServiceCallID);
+            });
         }
     }
 }

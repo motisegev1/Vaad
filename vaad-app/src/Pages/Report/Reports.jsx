@@ -2,12 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-    LineChart, Line, PieChart, Pie, Cell, AreaChart, Area
+    LineChart, Line, AreaChart, Area
 } from 'recharts';
-import {
-    ArrowRight, Download, Filter, Calendar, TrendingUp, Users,
-    DollarSign, CheckSquare, ArrowLeft, X, RefreshCw, ChartColumn, TrendingDown
-} from 'lucide-react';
 
 // Import fetch functions
 import { getListPaymentsByBuildingId } from '../../Fetch/fetchPayment';
@@ -15,8 +11,22 @@ import { getExpenses } from '../../Fetch/fetchExpenses';
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsers } from '../../Fetch/fetchUser';
 
-// Import CSS
-import styles from './Reports.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { Icon, KpiCard, EmptyState, Spinner } from '../../components/ui/kit';
+
+// Chart colours (design tokens)
+const CHART = {
+    revenue: '#005C55',     // primary
+    expenses: '#7F4025',    // tertiary
+    net: '#515F74',         // secondary
+    fixed: '#0F766E',       // primary-container
+    variable: '#9C573A',    // tertiary-container
+    completed: '#005C55',
+    inProgress: '#9C573A',
+    pending: '#BDC9C6',
+    grid: '#E1E8EF',
+    axis: '#3E4947'
+};
 
 const Reports = ({ onNavigateBack }) => {
     const navigate = useNavigate();
@@ -33,15 +43,6 @@ const Reports = ({ onNavigateBack }) => {
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
     const [isLoading, setIsLoading] = useState(false);
     const [dateRange, setDateRange] = useState('year'); // year, 6months, 3months
-
-    // Colors for charts
-    const colors = {
-        revenue: '#10b981',
-        expenses: '#ef4444',
-        netProfit: '#6366f1',
-        tasks: '#8b5cf6',
-        users: '#3b82f6'
-    };
 
     // Load data on component mount
     useEffect(() => {
@@ -404,77 +405,105 @@ const Reports = ({ onNavigateBack }) => {
     const netProfitStats = getSummaryStats(netProfitData, 'netProfit');
     const tasksStats = getSummaryStats(tasksDataProcessed, 'tasks');
 
-    const renderRevenueReport = () => (
-        <div className={styles.reportSection}>
-            <div className={styles.reportHeader}>
-                <div className={styles.reportTitle}>
-                    <TrendingDown size={24} className={styles.reportIcon} style={{ color: colors.revenue }} />
-                    <h2>דוח הכנסות {selectedYear}</h2>
-                </div>
-                <div className={styles.summaryStats}>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>₪{revenueStats.total.toLocaleString()}</div>
-                        <div className={styles.statLabel}>סה"כ הכנסות</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>₪{Math.round(revenueStats.average).toLocaleString()}</div>
-                        <div className={styles.statLabel}>ממוצע חודשי</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>{usersData.length}</div>
-                        <div className={styles.statLabel}>דיירים בבניין</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue} style={{ color: revenueStats.growth > 0 ? colors.revenue : colors.expenses }}>
-                            {revenueStats.growth > 0 ? '+' : ''}{revenueStats.growth.toFixed(1)}%
-                        </div>
-                        <div className={styles.statLabel}>צמיחה שנתית</div>
-                    </div>
-                </div>
+    // Expenses by category for the selected year (display only)
+    const processExpensesByCategory = () => {
+        const categories = {};
+        expensesData.forEach(expense => {
+            const expenseDate = new Date(expense.Date || expense.date);
+            if (expenseDate.getFullYear() !== selectedYear) return;
+            const category = expense.Category || expense.category || 'ללא קטגוריה';
+            categories[category] = (categories[category] || 0) + (expense.Amount || expense.amount || 0);
+        });
+        return Object.entries(categories)
+            .map(([name, total]) => ({ name, total }))
+            .sort((a, b) => b.total - a.total);
+    };
+
+    const formatMoney = (value) => {
+        const rounded = Math.round(value || 0);
+        return `${rounded < 0 ? '-' : ''}₪${Math.abs(rounded).toLocaleString()}`;
+    };
+    const formatCompact = (value) => {
+        const abs = Math.abs(value || 0);
+        const sign = (value || 0) < 0 ? '-' : '';
+        if (abs >= 1000000) return `${sign}₪${(abs / 1000000).toFixed(1)}M`;
+        if (abs >= 1000) return `${sign}₪${(abs / 1000).toFixed(1)}K`;
+        return `${sign}₪${Math.round(abs)}`;
+    };
+    const formatGrowth = (growth) => `${growth > 0 ? '+' : ''}${growth.toFixed(1)}%`;
+
+    // Shared chart styling
+    const axisTick = { fill: CHART.axis, fontSize: 12, fontFamily: 'Assistant, sans-serif' };
+    const chartGrid = <CartesianGrid stroke={CHART.grid} strokeDasharray="0" vertical={false} />;
+    const xAxis = <XAxis dataKey="month" reversed tick={axisTick} tickLine={false} axisLine={{ stroke: CHART.grid }} interval={0} padding={{ left: 14, right: 14 }} />;
+    const moneyYAxis = <YAxis orientation="right" tick={axisTick} tickLine={false} axisLine={false} width={56} tickFormatter={formatCompact} />;
+    const countYAxis = <YAxis orientation="right" tick={axisTick} tickLine={false} axisLine={false} width={32} allowDecimals={false} />;
+    const tooltipProps = {
+        labelStyle: { direction: 'rtl', fontWeight: 600, color: '#0B1C30' },
+        contentStyle: {
+            direction: 'rtl',
+            background: '#FFFFFF',
+            border: `1px solid ${CHART.grid}`,
+            borderRadius: 8,
+            fontFamily: 'Assistant, sans-serif',
+            fontSize: 13
+        },
+        cursor: { fill: 'rgba(0, 92, 85, 0.06)' }
+    };
+    const legendProps = {
+        iconType: 'square',
+        iconSize: 10,
+        wrapperStyle: { direction: 'rtl', fontFamily: 'Assistant, sans-serif', fontSize: 13, color: CHART.axis }
+    };
+
+    const ChartCard = ({ title, subtitle, children, className = '', height = 280 }) => (
+        <div className={`p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-lg min-w-0 ${className}`}>
+            <div className="flex flex-col gap-gutter-xs">
+                <h3 className="font-headline text-title-lg text-light-on-surface">{title}</h3>
+                {subtitle && <span className="font-body text-body-md text-light-on-surface-variant">{subtitle}</span>}
             </div>
-
-            <div className={styles.chartsContainer}>
-                <div className={styles.chartWrapper}>
-                    <h3>הכנסות חודשיות</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <AreaChart data={revenueData}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip
-                                formatter={(value) => [`₪${value.toLocaleString()}`, 'הכנסות']}
-                                labelStyle={{ direction: 'rtl' }}
-                            />
-                            <Area
-                                type="monotone"
-                                dataKey="revenue"
-                                stroke={colors.revenue}
-                                fill={colors.revenue}
-                                fillOpacity={0.3}
-                            />
-                        </AreaChart>
-                    </ResponsiveContainer>
-                </div>
-
-                <div className={styles.chartWrapper}>
-                    <h3>מספר תשלומים חודשיים</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <BarChart data={revenueData}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip
-                                formatter={(value) => [value, 'תשלומים']}
-                                labelStyle={{ direction: 'rtl' }}
-                            />
-                            <Bar dataKey="transactions" fill={colors.revenue} />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
+            <div style={{ height }} className="w-full" dir="ltr">
+                <ResponsiveContainer width="100%" height="100%">
+                    {children}
+                </ResponsiveContainer>
             </div>
         </div>
     );
 
+    const SectionTitle = ({ icon, children }) => (
+        <h2 className="flex items-center gap-gutter-sm font-headline text-headline-md text-light-on-surface">
+            <Icon name={icon} className="text-light-primary" />
+            {children}
+        </h2>
+    );
+
+    const renderRevenueReport = () => (
+        <div className="flex flex-col gap-gutter-lg">
+            <SectionTitle icon="trending_up">דוח הכנסות {selectedYear}</SectionTitle>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-lg">
+                <KpiCard label='סה"כ הכנסות' value={formatMoney(revenueStats.total)} icon="payments" tone="primary" valueDir="ltr" />
+                <KpiCard label="ממוצע חודשי" value={formatMoney(revenueStats.average)} icon="calendar_month" valueDir="ltr" />
+                <KpiCard label="דיירים בבניין" value={usersData.length} icon="group" />
+                <KpiCard label="צמיחה שנתית" value={formatGrowth(revenueStats.growth)} icon={revenueStats.growth >= 0 ? 'trending_up' : 'trending_down'} tone={revenueStats.growth >= 0 ? 'primary' : 'error'} valueDir="ltr" />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+                <ChartCard title="הכנסות חודשיות">
+                    <AreaChart data={revenueData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                        {chartGrid}{xAxis}{moneyYAxis}
+                        <Tooltip {...tooltipProps} formatter={(value) => [formatMoney(value), 'הכנסות']} />
+                        <Area type="monotone" dataKey="revenue" stroke={CHART.revenue} strokeWidth={2} fill={CHART.revenue} fillOpacity={0.12} />
+                    </AreaChart>
+                </ChartCard>
+                <ChartCard title="מספר תשלומים חודשיים">
+                    <BarChart data={revenueData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                        {chartGrid}{xAxis}{countYAxis}
+                        <Tooltip {...tooltipProps} formatter={(value) => [value, 'תשלומים']} />
+                        <Bar dataKey="transactions" fill={CHART.revenue} radius={[3, 3, 0, 0]} maxBarSize={28} />
+                    </BarChart>
+                </ChartCard>
+            </div>
+        </div>
+    );
 
     // Process fixed expenses by supplier
     const processFixedExpensesBySupplier = () => {
@@ -516,440 +545,320 @@ const Reports = ({ onNavigateBack }) => {
         const fixedExpensesData = processFixedExpensesData();
         const variableExpensesData = processVariableExpensesData();
         const fixedExpensesBySupplier = processFixedExpensesBySupplier();
+        const expensesByCategory = processExpensesByCategory();
+        const categoryTotal = expensesByCategory.reduce((sum, item) => sum + item.total, 0);
+        const categoryBarColors = ['bg-light-primary', 'bg-light-secondary', 'bg-light-tertiary', 'bg-light-outline'];
 
         // Calculate stats for fixed and variable expenses
         const fixedExpensesStats = getSummaryStats(fixedExpensesData, 'fixedExpenses');
         const variableExpensesStats = getSummaryStats(variableExpensesData, 'variableExpenses');
+        const maxSupplierTotal = fixedExpensesBySupplier[0]?.total || 0;
 
         return (
-            <div className={styles.reportSection}>
-                <div className={styles.reportHeader}>
-                    <div className={styles.reportTitle}>
-                        <TrendingUp size={24} className={styles.reportIcon} style={{ color: colors.expenses }} />
-                        <h2>דוח הוצאות {selectedYear}</h2>
-                    </div>
-                    <div className={styles.summaryStats}>
-                        <div className={styles.statCard}>
-                            <div className={styles.statValue}>₪{expensesStats.total.toLocaleString()}</div>
-                            <div className={styles.statLabel}>סה"כ הוצאות</div>
-                        </div>
-                        <div className={styles.statCard}>
-                            <div className={styles.statValue}>₪{fixedExpensesStats.total.toLocaleString()}</div>
-                            <div className={styles.statLabel}>הוצאות קבועות</div>
-                        </div>
-                        <div className={styles.statCard}>
-                            <div className={styles.statValue}>₪{variableExpensesStats.total.toLocaleString()}</div>
-                            <div className={styles.statLabel}>הוצאות משתנות</div>
-                        </div>
-                        <div className={styles.statCard}>
-                            <div className={styles.statValue}>{expensesDataProcessed.reduce((sum, item) => sum + item.transactions, 0)}</div>
-                            <div className={styles.statLabel}>סה"כ הוצאות</div>
-                        </div>
-                    </div>
+            <div className="flex flex-col gap-gutter-lg">
+                <SectionTitle icon="receipt_long">דוח הוצאות {selectedYear}</SectionTitle>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-lg">
+                    <KpiCard label='סה"כ הוצאות' value={formatMoney(expensesStats.total)} icon="receipt_long" valueDir="ltr" />
+                    <KpiCard label="הוצאות קבועות" value={formatMoney(fixedExpensesStats.total)} icon="event_repeat" tone="primary" valueDir="ltr" />
+                    <KpiCard label="הוצאות משתנות" value={formatMoney(variableExpensesStats.total)} icon="shuffle" tone="secondary" valueDir="ltr" />
+                    <KpiCard label="מספר הוצאות" value={expensesDataProcessed.reduce((sum, item) => sum + item.transactions, 0)} icon="tag" />
                 </div>
 
-                <div className={styles.chartsContainer}>
-                    <div className={styles.chartWrapper}>
-                        <h3>הוצאות חודשיות</h3>
-                        <ResponsiveContainer width="100%" height={300}>
-                            <AreaChart data={expensesDataProcessed}>
-                                <CartesianGrid strokeDasharray="3 3" />
-                                <XAxis dataKey="month" />
-                                <YAxis />
-                                <Tooltip
-                                    formatter={(value) => [`₪${value.toLocaleString()}`, 'הוצאות']}
-                                    labelStyle={{ direction: 'rtl' }}
-                                />
-                                <Area
-                                    type="monotone"
-                                    dataKey="expenses"
-                                    stroke={colors.expenses}
-                                    fill={colors.expenses}
-                                    fillOpacity={0.3}
-                                />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    <div className={styles.chartWrapper}>
-                        <h3>הוצאות קבועות חודשיות</h3>
-                        <ResponsiveContainer width="100%" height={300}>
-                            <AreaChart data={fixedExpensesData}>
-                                <CartesianGrid strokeDasharray="3 3" />
-                                <XAxis dataKey="month" />
-                                <YAxis />
-                                <Tooltip
-                                    formatter={(value) => [`₪${value.toLocaleString()}`, 'הוצאות קבועות']}
-                                    labelStyle={{ direction: 'rtl' }}
-                                />
-                                <Area
-                                    type="monotone"
-                                    dataKey="fixedExpenses"
-                                    stroke="#10b981"
-                                    fill="#10b981"
-                                    fillOpacity={0.3}
-                                />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    <div className={styles.chartWrapper}>
-                        <h3>הוצאות משתנות חודשיות</h3>
-                        <ResponsiveContainer width="100%" height={300}>
-                            <AreaChart data={variableExpensesData}>
-                                <CartesianGrid strokeDasharray="3 3" />
-                                <XAxis dataKey="month" />
-                                <YAxis />
-                                <Tooltip
-                                    formatter={(value) => [`₪${value.toLocaleString()}`, 'הוצאות משתנות']}
-                                    labelStyle={{ direction: 'rtl' }}
-                                />
-                                <Area
-                                    type="monotone"
-                                    dataKey="variableExpenses"
-                                    stroke="#f59e0b"
-                                    fill="#f59e0b"
-                                    fillOpacity={0.3}
-                                />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-
-                    <div className={styles.chartWrapper}>
-                        <h3>השוואת הוצאות קבועות ומשתנות</h3>
-                        <ResponsiveContainer width="100%" height={300}>
-                            <BarChart data={expensesDataProcessed.map((item, index) => ({
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
+                    <ChartCard
+                        className="lg:col-span-8"
+                        title="הוצאות קבועות מול משתנות"
+                        subtitle={`סה"כ ${formatMoney(expensesStats.total)} בשנת ${selectedYear}`}
+                    >
+                        <BarChart
+                            data={expensesDataProcessed.map((item, index) => ({
                                 ...item,
                                 fixedExpenses: fixedExpensesData[index]?.fixedExpenses || 0,
                                 variableExpenses: variableExpensesData[index]?.variableExpenses || 0
-                            }))}>
-                                <CartesianGrid strokeDasharray="3 3" />
-                                <XAxis dataKey="month" />
-                                <YAxis />
-                                <Tooltip
-                                    formatter={(value, name) => [
-                                        `₪${value.toLocaleString()}`,
-                                        name === 'fixedExpenses' ? 'הוצאות קבועות' : name === 'variableExpenses' ? 'הוצאות משתנות' : name
-                                    ]}
-                                    labelStyle={{ direction: 'rtl' }}
-                                />
-                                <Legend />
-                                <Bar dataKey="fixedExpenses" fill="#10b981" name="הוצאות קבועות" />
-                                <Bar dataKey="variableExpenses" fill="#f59e0b" name="הוצאות משתנות" />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
+                            }))}
+                            margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+                        >
+                            {chartGrid}{xAxis}{moneyYAxis}
+                            <Tooltip
+                                {...tooltipProps}
+                                formatter={(value, name) => [formatMoney(value), name]}
+                            />
+                            <Legend {...legendProps} />
+                            <Bar dataKey="fixedExpenses" fill={CHART.fixed} name="הוצאות קבועות" radius={[3, 3, 0, 0]} maxBarSize={16} />
+                            <Bar dataKey="variableExpenses" fill={CHART.variable} name="הוצאות משתנות" radius={[3, 3, 0, 0]} maxBarSize={16} />
+                        </BarChart>
+                    </ChartCard>
 
-                    {/* New Section: Fixed Expenses by Supplier */}
-                    <div className={styles.chartWrapper} style={{ gridColumn: '1 / -1' }}>
-                        <h3>הוצאות קבועות חודשיות לפי ספק</h3>
-                        {fixedExpensesBySupplier.length > 0 ? (
-                            <div className={styles.supplierExpensesContainer}>
-                                <div className={styles.supplierExpensesTable}>
-                                    <div className={styles.supplierExpensesHeader}>
-                                        <div className={styles.supplierNameColumn}>ספק</div>
-                                        <div className={styles.supplierAmountColumn}>סה"כ שנתי</div>
-                                        <div className={styles.supplierAmountColumn}>ממוצע חודשי</div>
-                                        <div className={styles.supplierCountColumn}>מספר תשלומים</div>
-                                    </div>
-                                    {fixedExpensesBySupplier.map((supplier, index) => (
-                                        <div key={index} className={styles.supplierExpensesRow}>
-                                            <div className={styles.supplierNameColumn}>{supplier.name}</div>
-                                            <div className={styles.supplierAmountColumn}>
-                                                ₪{supplier.total.toLocaleString()}
+                    <div className="lg:col-span-4 p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-lg">
+                        <h3 className="font-headline text-title-lg text-light-on-surface">פילוח הוצאות לפי קטגוריה</h3>
+                        {expensesByCategory.length > 0 ? (
+                            <div className="flex flex-col gap-gutter-lg">
+                                {expensesByCategory.slice(0, 6).map((category, index) => {
+                                    const percent = categoryTotal > 0 ? Math.round((category.total / categoryTotal) * 100) : 0;
+                                    return (
+                                        <div key={category.name} className="flex flex-col gap-gutter-xs">
+                                            <div className="flex items-center justify-between gap-gutter-sm">
+                                                <span className="font-label text-label-md text-light-on-surface truncate">{category.name}</span>
+                                                <span className="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" dir="ltr">
+                                                    {formatMoney(category.total)} ({percent}%)
+                                                </span>
                                             </div>
-                                            <div className={styles.supplierAmountColumn}>
-                                                ₪{Math.round(supplier.monthlyAverage).toLocaleString()}
+                                            <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
+                                                <div className={`h-full rounded-full ${categoryBarColors[Math.min(index, categoryBarColors.length - 1)]}`} style={{ width: `${percent}%` }} />
                                             </div>
-                                            <div className={styles.supplierCountColumn}>{supplier.count}</div>
                                         </div>
-                                    ))}
-                                </div>
-                                <div className={styles.supplierExpensesChart}>
-                                    <h4>ספקים מובילים</h4>
-                                    <div style={{ direction: 'ltr' }}>
-                                        <ResponsiveContainer width="100%" height={400}>
-                                            <BarChart
-                                                data={fixedExpensesBySupplier.slice(0, 10)}
-                                                layout="vertical"
-                                                margin={{ top: 10, right: 20, left: 160, bottom: 10 }}
-                                            >
-                                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                                <XAxis
-                                                    type="number"
-                                                    tickFormatter={(value) => `₪${value.toLocaleString()}`}
-                                                />
-                                                <YAxis
-                                                    dataKey="name"
-                                                    type="category"
-                                                    width={150}
-                                                    style={{ fontSize: '13px', fontWeight: '500' }}
-                                                />
-                                                <Tooltip
-                                                    formatter={(value) => [`₪${value.toLocaleString()}`, 'סכום שנתי']}
-                                                    labelStyle={{ direction: 'rtl', fontWeight: 600 }}
-                                                    contentStyle={{
-                                                        background: 'rgba(255, 255, 255, 0.98)',
-                                                        border: '2px solid #10b981',
-                                                        borderRadius: '8px',
-                                                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)'
-                                                    }}
-                                                />
-                                                <Bar
-                                                    dataKey="total"
-                                                    fill="#10b981"
-                                                    radius={[0, 8, 8, 0]}
-                                                />
-                                            </BarChart>
-                                        </ResponsiveContainer>
-                                    </div>
-                                </div>
+                                    );
+                                })}
                             </div>
                         ) : (
-                            <div className={styles.noDataMessage}>
-                                <p>לא נמצאו הוצאות קבועות עבור שנה זו</p>
-                            </div>
+                            <EmptyState icon="donut_small" text="אין הוצאות בשנה זו" />
                         )}
                     </div>
                 </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg">
+                    <ChartCard title="הוצאות חודשיות" height={220}>
+                        <AreaChart data={expensesDataProcessed} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                            {chartGrid}{xAxis}{moneyYAxis}
+                            <Tooltip {...tooltipProps} formatter={(value) => [formatMoney(value), 'הוצאות']} />
+                            <Area type="monotone" dataKey="expenses" stroke={CHART.expenses} strokeWidth={2} fill={CHART.expenses} fillOpacity={0.12} />
+                        </AreaChart>
+                    </ChartCard>
+                    <ChartCard title="הוצאות קבועות חודשיות" height={220}>
+                        <AreaChart data={fixedExpensesData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                            {chartGrid}{xAxis}{moneyYAxis}
+                            <Tooltip {...tooltipProps} formatter={(value) => [formatMoney(value), 'הוצאות קבועות']} />
+                            <Area type="monotone" dataKey="fixedExpenses" stroke={CHART.fixed} strokeWidth={2} fill={CHART.fixed} fillOpacity={0.12} />
+                        </AreaChart>
+                    </ChartCard>
+                    <ChartCard title="הוצאות משתנות חודשיות" height={220}>
+                        <AreaChart data={variableExpensesData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                            {chartGrid}{xAxis}{moneyYAxis}
+                            <Tooltip {...tooltipProps} formatter={(value) => [formatMoney(value), 'הוצאות משתנות']} />
+                            <Area type="monotone" dataKey="variableExpenses" stroke={CHART.variable} strokeWidth={2} fill={CHART.variable} fillOpacity={0.12} />
+                        </AreaChart>
+                    </ChartCard>
+                </div>
+
+                {/* Fixed expenses by supplier */}
+                <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
+                    <div className="p-gutter-lg border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+                        <h3 className="font-headline text-title-lg text-light-on-surface">הוצאות קבועות לפי ספק</h3>
+                        {fixedExpensesBySupplier.length > 0 && (
+                            <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md tabular-nums">
+                                {fixedExpensesBySupplier.length} ספקים
+                            </span>
+                        )}
+                    </div>
+                    {fixedExpensesBySupplier.length > 0 ? (
+                        <>
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full text-right border-collapse">
+                                    <thead>
+                                        <tr className="bg-light-surface-container-low border-b border-light-outline-variant">
+                                            <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">ספק</th>
+                                            <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">סה"כ שנתי</th>
+                                            <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">ממוצע לתשלום</th>
+                                            <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">מספר תשלומים</th>
+                                            <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant w-1/4">חלק יחסי</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-light-outline-variant">
+                                        {fixedExpensesBySupplier.map((supplier, index) => (
+                                            <tr key={index} className="hover:bg-light-surface-container-low/60">
+                                                <td className="px-gutter-lg py-gutter-md font-label text-label-lg text-light-on-surface">{supplier.name}</td>
+                                                <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface tabular-nums" dir="ltr" style={{ textAlign: 'right' }}>{formatMoney(supplier.total)}</td>
+                                                <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface-variant tabular-nums" dir="ltr" style={{ textAlign: 'right' }}>{formatMoney(supplier.monthlyAverage)}</td>
+                                                <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface-variant tabular-nums">{supplier.count}</td>
+                                                <td className="px-gutter-lg py-gutter-md">
+                                                    <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
+                                                        <div className="h-full rounded-full bg-light-primary" style={{ width: `${maxSupplierTotal > 0 ? (supplier.total / maxSupplierTotal) * 100 : 0}%` }} />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <ul className="md:hidden divide-y divide-light-outline-variant">
+                                {fixedExpensesBySupplier.map((supplier, index) => (
+                                    <li key={index} className="p-gutter-md flex flex-col gap-gutter-xs">
+                                        <div className="flex items-center justify-between gap-gutter-sm">
+                                            <span className="font-label text-label-lg text-light-on-surface truncate">{supplier.name}</span>
+                                            <span className="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" dir="ltr">{formatMoney(supplier.total)}</span>
+                                        </div>
+                                        <span className="font-label text-label-sm text-light-on-surface-variant">
+                                            {supplier.count} תשלומים · ממוצע <span dir="ltr">{formatMoney(supplier.monthlyAverage)}</span>
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : (
+                        <EmptyState icon="storefront" text="לא נמצאו הוצאות קבועות עבור שנה זו" />
+                    )}
+                </section>
             </div>
         );
     };
 
     const renderNetProfitReport = () => (
-        <div className={styles.reportSection}>
-            <div className={styles.reportHeader}>
-                <div className={styles.reportTitle}>
-                    <ChartColumn size={20} className={styles.reportIcon} style={{ color: colors.netProfit }} />
-                    <h2>יתרה {selectedYear}</h2>
-                </div>
-                <div className={styles.summaryStats}>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>₪{netProfitStats.total.toLocaleString()}</div>
-                        <div className={styles.statLabel}>סה"כ יתרה</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>₪{Math.round(netProfitStats.average).toLocaleString()}</div>
-                        <div className={styles.statLabel}>ממוצע חודשי</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>₪{revenueStats.total.toLocaleString()}</div>
-                        <div className={styles.statLabel}>סה"כ הכנסות</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>₪{expensesStats.total.toLocaleString()}</div>
-                        <div className={styles.statLabel}>סה"כ הוצאות</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue} style={{ color: netProfitStats.growth > 0 ? colors.revenue : colors.expenses }}>
-                            {netProfitStats.growth > 0 ? '+' : ''}{netProfitStats.growth.toFixed(1)}%
-                        </div>
-                        <div className={styles.statLabel}>צמיחה שנתית</div>
-                    </div>
-                </div>
+        <div className="flex flex-col gap-gutter-lg">
+            <SectionTitle icon="account_balance_wallet">יתרה {selectedYear}</SectionTitle>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm lg:gap-gutter-lg">
+                <KpiCard label='סה"כ יתרה' value={formatMoney(netProfitStats.total)} icon="account_balance_wallet" tone={netProfitStats.total >= 0 ? 'primary' : 'error'} valueDir="ltr" />
+                <KpiCard label="ממוצע חודשי" value={formatMoney(netProfitStats.average)} icon="calendar_month" valueDir="ltr" />
+                <KpiCard label='סה"כ הכנסות' value={formatMoney(revenueStats.total)} icon="payments" valueDir="ltr" />
+                <KpiCard label='סה"כ הוצאות' value={formatMoney(expensesStats.total)} icon="receipt_long" valueDir="ltr" />
+                <KpiCard label="צמיחה שנתית" value={formatGrowth(netProfitStats.growth)} icon={netProfitStats.growth >= 0 ? 'trending_up' : 'trending_down'} tone={netProfitStats.growth >= 0 ? 'primary' : 'error'} valueDir="ltr" />
             </div>
-
-            <div className={styles.chartsContainer}>
-                <div className={styles.chartWrapper}>
-                    <h3>הכנסות מול הוצאות</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <BarChart data={netProfitData}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip
-                                formatter={(value, name) => [
-                                    `₪${value.toLocaleString()}`,
-                                    name === 'revenue' ? 'הכנסות' : name === 'expenses' ? 'הוצאות' : 'יתרה'
-                                ]}
-                                labelStyle={{ direction: 'rtl' }}
-                            />
-                            <Legend />
-                            <Bar dataKey="revenue" fill={colors.revenue} name="הכנסות" />
-                            <Bar dataKey="expenses" fill={colors.expenses} name="הוצאות" />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-
-                <div className={styles.chartWrapper}>
-                    <h3>מגמת יתרה</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <LineChart data={netProfitData}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip
-                                formatter={(value) => [`₪${value.toLocaleString()}`, 'יתרה']}
-                                labelStyle={{ direction: 'rtl' }}
-                            />
-                            <Line
-                                type="monotone"
-                                dataKey="netProfit"
-                                stroke={colors.netProfit}
-                                strokeWidth={3}
-                                dot={{ fill: colors.netProfit, r: 6 }}
-                            />
-                        </LineChart>
-                    </ResponsiveContainer>
-                </div>
-
-                <div className={styles.chartWrapper}>
-                    <h3>יתרה חודשי</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <AreaChart data={netProfitData}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip
-                                formatter={(value) => [`₪${value.toLocaleString()}`, 'יתרה']}
-                                labelStyle={{ direction: 'rtl' }}
-                            />
-                            <Area
-                                type="monotone"
-                                dataKey="netProfit"
-                                stroke={colors.netProfit}
-                                fill={colors.netProfit}
-                                fillOpacity={0.3}
-                            />
-                        </AreaChart>
-                    </ResponsiveContainer>
-                </div>
+            <ChartCard
+                title="הכנסות מול הוצאות לפי חודש"
+                subtitle={`יתרה שנתית ${formatMoney(netProfitStats.total)}`}
+                height={300}
+            >
+                <BarChart data={netProfitData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                    {chartGrid}{xAxis}{moneyYAxis}
+                    <Tooltip {...tooltipProps} formatter={(value, name) => [formatMoney(value), name]} />
+                    <Legend {...legendProps} />
+                    <Bar dataKey="revenue" fill={CHART.revenue} name="הכנסות" radius={[3, 3, 0, 0]} maxBarSize={16} />
+                    <Bar dataKey="expenses" fill={CHART.expenses} name="הוצאות" radius={[3, 3, 0, 0]} maxBarSize={16} />
+                </BarChart>
+            </ChartCard>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+                <ChartCard title="מגמת יתרה">
+                    <LineChart data={netProfitData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                        {chartGrid}{xAxis}{moneyYAxis}
+                        <Tooltip {...tooltipProps} formatter={(value) => [formatMoney(value), 'יתרה']} />
+                        <Line type="monotone" dataKey="netProfit" stroke={CHART.net} strokeWidth={2} dot={{ fill: CHART.net, r: 3 }} activeDot={{ r: 5 }} />
+                    </LineChart>
+                </ChartCard>
+                <ChartCard title="יתרה חודשית">
+                    <AreaChart data={netProfitData} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                        {chartGrid}{xAxis}{moneyYAxis}
+                        <Tooltip {...tooltipProps} formatter={(value) => [formatMoney(value), 'יתרה']} />
+                        <Area type="monotone" dataKey="netProfit" stroke={CHART.net} strokeWidth={2} fill={CHART.net} fillOpacity={0.12} />
+                    </AreaChart>
+                </ChartCard>
             </div>
         </div>
     );
-
 
     const renderTasksReport = () => (
-        <div className={styles.reportSection}>
-            <div className={styles.reportHeader}>
-                <div className={styles.reportTitle}>
-                    <CheckSquare size={24} className={styles.reportIcon} style={{ color: colors.tasks }} />
-                    <h2>דוח משימות {selectedYear}</h2>
-                </div>
-                <div className={styles.summaryStats}>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>{tasksStats.total}</div>
-                        <div className={styles.statLabel}>סה"כ משימות</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>{tasksDataProcessed.reduce((sum, item) => sum + item.completed, 0)}</div>
-                        <div className={styles.statLabel}>משימות הושלמו</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>{tasksDataProcessed.reduce((sum, item) => sum + item.inProgress, 0)}</div>
-                        <div className={styles.statLabel}>בטיפול</div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <div className={styles.statValue}>{tasksDataProcessed.reduce((sum, item) => sum + item.pending, 0)}</div>
-                        <div className={styles.statLabel}>ממתינות</div>
-                    </div>
-                </div>
+        <div className="flex flex-col gap-gutter-lg">
+            <SectionTitle icon="checklist">דוח משימות {selectedYear}</SectionTitle>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-lg">
+                <KpiCard label='סה"כ משימות' value={tasksStats.total} icon="assignment" />
+                <KpiCard label="הושלמו" value={tasksDataProcessed.reduce((sum, item) => sum + item.completed, 0)} icon="task_alt" tone="primary" />
+                <KpiCard label="בטיפול" value={tasksDataProcessed.reduce((sum, item) => sum + item.inProgress, 0)} icon="pending" tone="secondary" />
+                <KpiCard label="ממתינות" value={tasksDataProcessed.reduce((sum, item) => sum + item.pending, 0)} icon="radio_button_unchecked" />
             </div>
-
-            <div className={styles.chartsContainer}>
-                <div className={styles.chartWrapper}>
-                    <h3>משימות לפי חודש וסטטוס</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <BarChart data={tasksDataProcessed}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip labelStyle={{ direction: 'rtl' }} />
-                            <Legend />
-                            <Bar dataKey="completed" stackId="a" fill="#10b981" name="הושלמו" />
-                            <Bar dataKey="inProgress" stackId="a" fill="#f59e0b" name="בטיפול" />
-                            <Bar dataKey="pending" stackId="a" fill="#ef4444" name="ממתינות" />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-
-                <div className={styles.chartWrapper}>
-                    <h3>סה"כ משימות חודשיות</h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <LineChart data={tasksDataProcessed}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="month" />
-                            <YAxis />
-                            <Tooltip
-                                formatter={(value) => [value, 'משימות']}
-                                labelStyle={{ direction: 'rtl' }}
-                            />
-                            <Line
-                                type="monotone"
-                                dataKey="total"
-                                stroke={colors.tasks}
-                                strokeWidth={3}
-                                dot={{ fill: colors.tasks, r: 6 }}
-                            />
-                        </LineChart>
-                    </ResponsiveContainer>
-                </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+                <ChartCard title="משימות לפי חודש וסטטוס">
+                    <BarChart data={tasksDataProcessed} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                        {chartGrid}{xAxis}{countYAxis}
+                        <Tooltip {...tooltipProps} />
+                        <Legend {...legendProps} />
+                        <Bar dataKey="completed" stackId="a" fill={CHART.completed} name="הושלמו" maxBarSize={28} />
+                        <Bar dataKey="inProgress" stackId="a" fill={CHART.inProgress} name="בטיפול" maxBarSize={28} />
+                        <Bar dataKey="pending" stackId="a" fill={CHART.pending} name="ממתינות" radius={[3, 3, 0, 0]} maxBarSize={28} />
+                    </BarChart>
+                </ChartCard>
+                <ChartCard title='סה"כ משימות חודשיות'>
+                    <LineChart data={tasksDataProcessed} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                        {chartGrid}{xAxis}{countYAxis}
+                        <Tooltip {...tooltipProps} formatter={(value) => [value, 'משימות']} />
+                        <Line type="monotone" dataKey="total" stroke={CHART.revenue} strokeWidth={2} dot={{ fill: CHART.revenue, r: 3 }} activeDot={{ r: 5 }} />
+                    </LineChart>
+                </ChartCard>
             </div>
         </div>
     );
 
-    return (
-        <div className={styles.reportsContainer}>
-            {/* Header */}
-            <div className={styles.reportsHeader}>
-                <div className={styles.controlsSection}>
-                    <div className={styles.yearSelector}>
-                        <Calendar size={16} />
-                        <select
-                            value={selectedYear}
-                            onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                            className={styles.yearSelect}
-                        >
-                            {availableYears.map(year => (
-                                <option key={year} value={year}>{year}</option>
-                            ))}
-                        </select>
-                    </div>
+    const REPORT_TABS = [
+        { key: 'revenue', label: 'הכנסות', icon: 'trending_up' },
+        { key: 'expenses', label: 'הוצאות', icon: 'receipt_long' },
+        { key: 'netProfit', label: 'יתרה', icon: 'account_balance_wallet' },
+        { key: 'tasks', label: 'משימות', icon: 'checklist' }
+    ];
 
-                    <div className={styles.reportTabs}>
-                        <button
-                            className={`${styles.tabButton} ${activeReport === 'revenue' ? styles.active : ''}`}
-                            onClick={() => setActiveReport('revenue')}
-                        >
-                            <TrendingDown size={20} />
-                            הכנסות
-                        </button>
-                        <button
-                            className={`${styles.tabButton} ${activeReport === 'expenses' ? styles.active : ''}`}
-                            onClick={() => setActiveReport('expenses')}
-                        >
-                            <TrendingUp size={18} />
-                            הוצאות
-                        </button>
-                        <button
-                            className={`${styles.tabButton} ${activeReport === 'netProfit' ? styles.active : ''}`}
-                            onClick={() => setActiveReport('netProfit')}
-                        >
-                            <ChartColumn size={20} />
-                            יתרה
-                        </button>
-                        <button
-                            className={`${styles.tabButton} ${activeReport === 'tasks' ? styles.active : ''}`}
-                            onClick={() => setActiveReport('tasks')}
-                        >
-                            <CheckSquare size={18} />
-                            משימות
-                        </button>
-                    </div>
+    return (
+        <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
+            {/* Title & period controls */}
+            <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
+                <div className="flex flex-col gap-gutter-xs">
+                    <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">דוחות וניתוחים</h1>
+                    <p className="font-body text-body-md text-light-on-surface-variant">סיכום הכנסות, הוצאות, יתרה ומשימות לשנת {selectedYear}</p>
                 </div>
+                <div className="flex items-center gap-gutter-sm">
+                    <span className="font-label text-label-lg text-light-on-surface-variant">שנה:</span>
+                    <SearchableSelect
+                        value={selectedYear}
+                        onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+                        aria-label="שנה"
+                        className="w-[110px]"
+                        mono
+                        searchPlaceholder="חיפוש שנה..."
+                    >
+                        {availableYears.map(year => (
+                            <option key={year} value={year}>{year}</option>
+                        ))}
+                    </SearchableSelect>
+                </div>
+            </div>
+
+            {/* Year KPIs */}
+            <section aria-label="סיכום שנתי" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
+                <KpiCard label={`סה"כ הכנסות (${selectedYear})`} value={formatMoney(revenueStats.total)} icon="trending_up" tone="primary" valueDir="ltr" sub={`ממוצע חודשי ${formatMoney(revenueStats.average)}`} />
+                <KpiCard label={`סה"כ הוצאות (${selectedYear})`} value={formatMoney(expensesStats.total)} icon="receipt_long" valueDir="ltr" sub={`ממוצע חודשי ${formatMoney(expensesStats.average)}`} />
+                <KpiCard label="יתרה שנתית" value={formatMoney(netProfitStats.total)} icon="account_balance_wallet" tone={netProfitStats.total >= 0 ? 'primary' : 'error'} valueDir="ltr" sub={`${tasksDataProcessed.reduce((sum, item) => sum + item.completed, 0)} מתוך ${tasksStats.total} משימות הושלמו`} />
+            </section>
+            <section aria-label="סיכום שנתי" className="grid md:hidden grid-cols-3 gap-gutter-sm">
+                {[
+                    ['הכנסות', formatCompact(revenueStats.total), 'text-light-primary'],
+                    ['הוצאות', formatCompact(expensesStats.total), 'text-light-on-surface'],
+                    ['יתרה', formatCompact(netProfitStats.total), netProfitStats.total >= 0 ? 'text-light-primary' : 'text-light-error']
+                ].map(([label, value, color]) => (
+                    <div key={label} className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs min-w-0">
+                        <span className="font-label text-label-sm text-light-on-surface-variant">{label}</span>
+                        <span className={`font-headline text-title-md tabular-nums truncate ${color}`} dir="ltr" style={{ textAlign: 'right' }}>{value}</span>
+                    </div>
+                ))}
+            </section>
+
+            {/* Report tabs */}
+            <div role="tablist" aria-label="סוג דוח" className="flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant overflow-x-auto self-stretch md:self-start">
+                {REPORT_TABS.map(tab => {
+                    const active = activeReport === tab.key;
+                    return (
+                        <button
+                            key={tab.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setActiveReport(tab.key)}
+                            className={`flex-1 md:flex-none shrink-0 inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded font-label text-label-lg transition-colors duration-state-change ${
+                                active ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-lowest'
+                            }`}
+                        >
+                            <Icon name={tab.icon} className="text-[18px]" />
+                            {tab.label}
+                        </button>
+                    );
+                })}
             </div>
 
             {/* Loading State */}
             {isLoading && (
-                <div className={styles.loadingContainer}>
-                    <RefreshCw size={24} className={styles.rotating} />
-                    <p>טוען נתוני דוחות...</p>
+                <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant">
+                    <Spinner />
+                    <p className="font-label text-label-lg">טוען נתוני דוחות...</p>
                 </div>
             )}
 
             {/* Report Content */}
             {!isLoading && (
-                <div className={styles.reportsContent}>
+                <div role="tabpanel">
                     {activeReport === 'revenue' && renderRevenueReport()}
                     {activeReport === 'expenses' && renderExpensesReport()}
                     {activeReport === 'netProfit' && renderNetProfitReport()}

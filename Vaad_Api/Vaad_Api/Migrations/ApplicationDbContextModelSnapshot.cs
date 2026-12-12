@@ -473,6 +473,9 @@ namespace Vaad_Api.Migrations
                     b.Property<string>("CheckNumber")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
@@ -587,6 +590,102 @@ namespace Vaad_Api.Migrations
                         .HasDatabaseName("IX_PaymentApps_SubscriptionID");
 
                     b.ToTable("PaymentApps");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.ServiceCall", b =>
+                {
+                    b.Property<int>("ServiceCallID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ServiceCallID"));
+
+                    b.Property<int>("ApartmentID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BuildingID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Urgency")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("UserID")
+                        .HasColumnType("int");
+
+                    b.HasKey("ServiceCallID");
+
+                    b.HasIndex("UserID");
+
+                    b.HasIndex("ApartmentID", "CreatedAt");
+
+                    b.HasIndex("BuildingID", "Status");
+
+                    b.ToTable("ServiceCalls");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.ServiceCallReply", b =>
+                {
+                    b.Property<int>("ServiceCallReplyID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ServiceCallReplyID"));
+
+                    b.Property<int>("AuthorUserID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsFromVaad")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ServiceCallID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("ServiceCallReplyID");
+
+                    b.HasIndex("AuthorUserID");
+
+                    b.HasIndex("ServiceCallID");
+
+                    b.ToTable("ServiceCallReplies");
                 });
 
             modelBuilder.Entity("VaadReact.Server.Models.Subscription", b =>
@@ -772,6 +871,10 @@ namespace Vaad_Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
+
+                    b.Property<string>("NationalIdHash")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -1552,6 +1655,52 @@ namespace Vaad_Api.Migrations
                     b.Navigation("Subscription");
                 });
 
+            modelBuilder.Entity("VaadReact.Server.Models.ServiceCall", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Apartment", "Apartment")
+                        .WithMany()
+                        .HasForeignKey("ApartmentID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Apartment");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.ServiceCallReply", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Users", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.ServiceCall", "ServiceCall")
+                        .WithMany("Replies")
+                        .HasForeignKey("ServiceCallID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("ServiceCall");
+                });
+
             modelBuilder.Entity("VaadReact.Server.Models.Subscription", b =>
                 {
                     b.HasOne("VaadReact.Server.Models.Building", "Building")
@@ -1773,6 +1922,11 @@ namespace Vaad_Api.Migrations
                     b.Navigation("UserApartments");
 
                     b.Navigation("UserBuildings");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.ServiceCall", b =>
+                {
+                    b.Navigation("Replies");
                 });
 
             modelBuilder.Entity("VaadReact.Server.Models.Supplier", b =>

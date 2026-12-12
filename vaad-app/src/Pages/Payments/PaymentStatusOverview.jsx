@@ -4,6 +4,7 @@ import { getListPaymentsByBuildingId } from '../../Fetch/fetchPayment';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import { getListUsers } from '../../Fetch/fetchUser';
 import styles from './PaymentStatusOverview.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const PaymentStatusOverview = ({ onClose, buildingId }) => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -335,15 +336,18 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
         <div className={styles.controls}>
           <div className={styles.controlGroup}>
             <label>שנה:</label>
-            <select 
-              value={selectedYear} 
+            <SearchableSelect
+              value={selectedYear}
               onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-              className={styles.select}
+              aria-label="שנה"
+              className="w-[110px]"
+              mono
+              searchPlaceholder="חיפוש שנה..."
             >
               {yearOptions.map(year => (
                 <option key={year} value={year}>{year}</option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className={styles.controlGroup}>
@@ -351,10 +355,12 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
               <Filter size={16} />
               סינון דירה:
             </label>
-            <select 
-              value={selectedApartment} 
+            <SearchableSelect
+              value={selectedApartment}
               onChange={(e) => setSelectedApartment(e.target.value)}
-              className={styles.select}
+              aria-label="סינון דירה"
+              className="w-[160px]"
+              searchPlaceholder="חיפוש דירה..."
             >
               <option value="all">כל הדירות</option>
               {apartments.map((apt, index) => {
@@ -366,7 +372,7 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
                   </option>
                 );
               })}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className={styles.stats}>

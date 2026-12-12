@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import styles from './SimpleUserForm.module.css';
-import { X, User, Mail, Phone, Lock, Shield, Users, Home } from 'lucide-react';
+import { Icon, Dialog, Spinner, btnPrimary, btnOutline, inputBase } from '../../components/ui/kit';
 import { addUserManager } from '../../Fetch/fetchUser';
 
 const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
@@ -152,160 +151,78 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
     }
   };
 
+  // ESC closes the dialog
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !loading) onCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [loading, onCancel]);
+
+  const fieldInput = (name) => `${inputBase} min-h-[44px] ${errors[name] ? '!border-light-error focus:!ring-light-error/20' : ''}`;
+  const labelClass = 'font-label text-label-lg text-light-on-surface';
+  const FieldError = ({ name }) => errors[name]
+    ? <span id={`${name}-error`} className="font-label text-label-sm text-light-error">{errors[name]}</span>
+    : null;
+
   return (
-    <div className={styles.modalOverlay}>
-      <div className={styles.modalContent}>
-        <div className={styles.modalHeader}>
-          <h2>הוספת משתמש חדש לבניין</h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            className={styles.closeButton}
-            aria-label="סגור"
-          >
-            <X size={24} />
+    <Dialog
+      title="הוספת משתמש חדש לבניין"
+      subtitle="משתמש עם הרשאת מנהל במערכת"
+      icon="person_add"
+      onClose={onCancel}
+      closeDisabled={loading}
+      size="sm:max-w-lg"
+      footer={(
+        <>
+          <button type="button" onClick={onCancel} className={`${btnOutline} flex-1 sm:flex-none`} disabled={loading}>ביטול</button>
+          <button type="submit" form="simple-user-form" className={`${btnPrimary} flex-1 sm:flex-none`} disabled={loading}>
+            {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
+            {loading ? 'שומר...' : 'הוסף משתמש'}
           </button>
+        </>
+      )}
+    >
+      <form id="simple-user-form" onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg" noValidate>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="FullName" className={labelClass}>שם מלא <span className="text-light-error">*</span></label>
+          <input type="text" id="FullName" name="FullName" value={formData.FullName} onChange={handleInputChange} placeholder="הכנס שם מלא" disabled={loading}
+            aria-invalid={!!errors.FullName} aria-describedby={errors.FullName ? 'FullName-error' : undefined} className={fieldInput('FullName')} />
+          <FieldError name="FullName" />
         </div>
 
-        <form onSubmit={handleSubmit} className={styles.form}>
-          <div className={styles.formSection}>
-            <h3 className={styles.sectionTitle}>
-              <User size={20} />
-              פרטים אישיים
-            </h3>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="userEmailField" className={labelClass}>דואר אלקטרוני <span className="text-light-error">*</span></label>
+          <input type="email" id="userEmailField" name="Email" value={formData.Email} onChange={handleInputChange} placeholder="example@email.com"
+            autoComplete="new-password" data-form-type="other" data-lpignore="true" disabled={loading} dir="ltr"
+            aria-invalid={!!errors.Email} aria-describedby={errors.Email ? 'Email-error' : undefined} className={`${fieldInput('Email')} text-right`} />
+          <FieldError name="Email" />
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="FullName" className={styles.required}>
-                שם מלא
-              </label>
-              <input
-                type="text"
-                id="FullName"
-                name="FullName"
-                value={formData.FullName}
-                onChange={handleInputChange}
-                className={errors.FullName ? styles.errorInput : ''}
-                placeholder="הכנס שם מלא"
-                disabled={loading}
-              />
-              {errors.FullName && (
-                <span className={styles.errorMessage}>{errors.FullName}</span>
-              )}
-            </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="Phone" className={labelClass}>טלפון <span className="text-light-error">*</span></label>
+          <input type="tel" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} placeholder="050-1234567" disabled={loading} dir="ltr"
+            aria-invalid={!!errors.Phone} aria-describedby={errors.Phone ? 'Phone-error' : undefined} className={`${fieldInput('Phone')} font-mono tabular-nums text-right`} />
+          <FieldError name="Phone" />
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="userEmailField" className={styles.required}>
-                <Mail size={16} />
-                דואר אלקטרוני
-              </label>
-              <input
-                type="email"
-                id="userEmailField"
-                name="Email"
-                value={formData.Email}
-                onChange={handleInputChange}
-                className={errors.Email ? styles.errorInput : ''}
-                placeholder="example@email.com"
-                autoComplete="new-password"
-                data-form-type="other"
-                data-lpignore="true"
-                disabled={loading}
-              />
-              {errors.Email && (
-                <span className={styles.errorMessage}>{errors.Email}</span>
-              )}
-            </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="PasswordHash" className={labelClass}>סיסמה (אופציונלי)</label>
+          <input type="password" id="PasswordHash" name="PasswordHash" value={formData.PasswordHash} onChange={handleInputChange} placeholder="השאר ריק ליצירת סיסמה אוטומטית" disabled={loading}
+            autoComplete="new-password" className={fieldInput('PasswordHash')} />
+          <span className="font-label text-label-sm text-light-on-surface-variant">אם לא תוזן סיסמה, המערכת תיצור סיסמה זמנית אוטומטית</span>
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="Phone" className={styles.required}>
-                <Phone size={16} />
-                טלפון
-              </label>
-              <input
-                type="tel"
-                id="Phone"
-                name="Phone"
-                value={formData.Phone}
-                onChange={handleInputChange}
-                className={errors.Phone ? styles.errorInput : ''}
-                placeholder="050-1234567"
-                disabled={loading}
-              />
-              {errors.Phone && (
-                <span className={styles.errorMessage}>{errors.Phone}</span>
-              )}
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="PasswordHash">
-                <Lock size={16} />
-                סיסמה (אופציונלי)
-              </label>
-              <input
-                type="password"
-                id="PasswordHash"
-                name="PasswordHash"
-                value={formData.PasswordHash}
-                onChange={handleInputChange}
-                placeholder="השאר ריק ליצירת סיסמה אוטומטית"
-                disabled={loading}
-              />
-              <small className={styles.fieldHint}>
-                אם לא תוזן סיסמה, המערכת תיצור סיסמה זמנית אוטומטית
-              </small>
-            </div>
+        <div className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-start gap-gutter-sm">
+          <Icon name="admin_panel_settings" className="text-light-primary text-[20px]" />
+          <div className="flex flex-col gap-[2px]">
+            <span className="font-label text-label-lg text-light-on-surface">הרשאה: מנהל</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant">גישה מלאה למערכת הניהול של הבניין</span>
           </div>
-
-          <div className={styles.formSection}>
-            <h3 className={styles.sectionTitle}>
-              <Shield size={20} />
-              הרשאות משתמש
-            </h3>
-
-            <div className={styles.checkboxGroup}>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  name="IsManager"
-                  checked={formData.IsManager === 'כן'}
-                  onChange={handleInputChange}
-                  disabled={true}
-                />
-                <Shield size={18} />
-                <span>מנהל</span>
-              </label>
-            </div>
-
-            <div className={styles.rolesInfo}>
-              <p className={styles.infoText}>
-                <strong>הרשאה:</strong>
-              </p>
-              <ul className={styles.rolesList}>
-                <li>• מנהל - גישה מלאה למערכת</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className={styles.formActions}>
-            <button
-              type="button"
-              onClick={onCancel}
-              className={styles.cancelButton}
-              disabled={loading}
-            >
-              ביטול
-            </button>
-            <button
-              type="submit"
-              className={styles.submitButton}
-              disabled={loading}
-            >
-              {loading ? 'שומר...' : 'הוסף משתמש'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </Dialog>
   );
 };
 

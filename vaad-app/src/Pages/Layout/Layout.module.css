@@ -2838,7 +2838,7 @@ body.ltr .subscriptionStatus {
   justify-content: space-between;
   align-items: center;
   padding: 1.25rem 1.5rem;
-  background: linear-gradient(135deg, #4a6da7 0%, #2d4a7c 100%);
+  background: linear-gradient(#005C55, #005C55);
   border-bottom: none;
   position: relative;
   overflow: hidden;
@@ -2925,7 +2925,7 @@ body.ltr .subscriptionStatus {
 
 .settingsMenuItem:hover {
   background: linear-gradient(135deg, #f0f4ff 0%, #e8f0fe 100%) padding-box,
-              linear-gradient(135deg, var(--item-color, #4a6da7), rgba(107, 139, 199, 0.6)) border-box;
+              linear-gradient(135deg, var(--item-color, #005C55), rgba(107, 139, 199, 0.6)) border-box;
   border-color: transparent;
   transform: translateX(-4px);
   box-shadow: 0 4px 16px rgba(74, 109, 167, 0.2),
@@ -2943,7 +2943,7 @@ body.ltr .subscriptionStatus {
 
 .settingsMenuItemActive {
   background: linear-gradient(135deg, #e8f0fe 0%, #dbeafe 100%) padding-box,
-              linear-gradient(135deg, var(--item-color, #4a6da7), #6b8bc7) border-box;
+              linear-gradient(135deg, var(--item-color, #005C55), #6b8bc7) border-box;
   border-color: transparent;
   box-shadow: 0 4px 12px rgba(74, 109, 167, 0.25),
               inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -2959,12 +2959,12 @@ body.ltr .subscriptionStatus {
   margin-left: 0.75rem;
   border-radius: 8px;
   background: linear-gradient(135deg, rgba(74, 109, 167, 0.1), rgba(107, 139, 199, 0.05));
-  color: var(--item-color, #4a6da7);
+  color: var(--item-color, #005C55);
   transition: all 0.3s ease;
 }
 
 .settingsMenuItem:hover .settingsMenuItemIcon {
-  background: linear-gradient(135deg, var(--item-color, #4a6da7), rgba(107, 139, 199, 0.6));
+  background: linear-gradient(135deg, var(--item-color, #005C55), rgba(107, 139, 199, 0.6));
   color: white;
   transform: scale(1.1);
 }
@@ -3015,7 +3015,7 @@ body.ltr .subscriptionStatus {
 
 .darkMode .settingsMenuItemActive {
   background: linear-gradient(135deg, #4b5563 0%, #374151 100%) padding-box,
-              linear-gradient(135deg, var(--item-color, #6b8bc7), #4a6da7) border-box;
+              linear-gradient(#005C55, #005C55) border-box;
   color: #f9fafb;
 }
 

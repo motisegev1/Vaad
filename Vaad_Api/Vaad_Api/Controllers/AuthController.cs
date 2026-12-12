@@ -362,7 +362,7 @@ public class AuthController : ControllerBase
 
             // Generate 6-digit verification code
             var resetCode = GenerateVerificationCode();
-            _logger.LogInformation($"[FORGOT-PASSWORD] Generated reset code: {resetCode}");
+            _logger.LogInformation("[FORGOT-PASSWORD] Generated reset code");
 
             // Store verification code in database
             var emailVerification = new EmailVerificationCode
@@ -760,7 +760,7 @@ public class AuthController : ControllerBase
 
             return Ok(new
             {
-                message = "ההרשמה הושלמה בהצלחה! התקבל מנוי ניסיון ל-30 יום.",
+                message = "ההרשמה הושלמה בהצלחה! התקבל מנוי ניסיון ל-14 יום.",
                 user = new
                 {
                     userId = user.UserID,
@@ -794,16 +794,16 @@ public class AuthController : ControllerBase
             {
                 BuildingID = buildingId,
                 TrialStartDate = DateTime.Now,
-                TrialEndDate = DateTime.Now.AddDays(30), // 30-day trial
+                TrialEndDate = DateTime.Now.AddDays(Subscription.TrialDays),
                 SubscriptionStatus = "Trial",
-                MonthlyPrice = 50.00m, // Default monthly price
+                MonthlyPrice = Subscription.DefaultMonthlyPrice,
                 CreatedDate = DateTime.Now
             };
 
             await _context.Subscriptions.AddAsync(subscription);
             await _context.SaveChangesAsync();
 
-            Console.WriteLine($"Created subscription for building {buildingId} with 30-day trial");
+            Console.WriteLine($"Created subscription for building {buildingId} with {Subscription.TrialDays}-day trial");
         }
         catch (Exception ex)
         {

@@ -1,0 +1,73 @@
+/* App-wide rules that used to live at the top of Pages/Expenses/Expenses.module.css.
+   That module was imported eagerly from App.js, so these rules applied to every page.
+   Kept verbatim here (same load position) so the Expenses redesign doesn't change other pages. */
+
+/* ========== כללי ========== */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Removed global input styles to prevent conflicts */
+
+/* Prevent horizontal overflow globally.
+   clip (not hidden): hidden on html+body turns body into a scroll container that never
+   scrolls, which breaks position: sticky everywhere in the app. */
+html, body {
+  overflow-x: clip !important;
+  max-width: 100vw !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+:root {
+  --primary-color: #005C55;
+  --primary-dark: #3a5a8c;
+  --primary-light: #6b8bc7;
+  --secondary-color: #54b689;
+  --secondary-dark: #48a178;
+  --accent-color: #f39c12;
+  --light-gray: #f4f6f8;
+  --medium-gray: #e1e5eb;
+  --border-color: #e1e5eb;
+  --text-color: #333;
+  --text-light: #666;
+  --text-muted: #999;
+  --danger-color: #dc3545;
+  --danger-light: rgba(220, 53, 69, 0.1);
+  --warning-color: #ffc107;
+  --warning-light: rgba(255, 193, 7, 0.1);
+  --success-color: #28a745;
+  --success-light: rgba(40, 167, 69, 0.1);
+  --table-header-bg: #f8fafc;
+  --shadow-light: 0 2px 4px rgba(0, 0, 0, 0.05);
+  --shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --shadow-heavy: 0 8px 32px rgba(0, 0, 0, 0.12);
+  --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.3);
+  --border-radius: 12px;
+  --border-radius-small: 8px;
+  --border-radius-large: 16px;
+  --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  --modal-overlay-bg: rgba(0, 0, 0, 0.6);
+  --glass: rgba(255, 255, 255, 0.25);
+  --glass-border: rgba(255, 255, 255, 0.18);
+}
+
+body {
+  direction: rtl;
+  background: #F8F9FF;
+  color: var(--text-color);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* Formerly in Pages/Report/Reports.module.css (global because of the element selector). */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

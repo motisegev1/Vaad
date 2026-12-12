@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 
+const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
+
 function WhatsAppSender() {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [message, setMessage] = useState('');
@@ -7,7 +9,7 @@ function WhatsAppSender() {
 
   const sendMessage = async () => {
     try {
-      const response = await fetch('/api/send-whatsapp', {
+      const response = await fetch(`${API_URL}/api/send-whatsapp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

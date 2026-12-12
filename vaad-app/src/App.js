@@ -43,6 +43,7 @@ import VaadsMessages from './Pages/VaadsMessages/VaadsMessages';
 import TaskManagement from './Pages/Tasks/TaskManagement';
 import Event from './Pages/Events/Event';
 import Payment from './Pages/Payments/Payment';
+import './styles/legacy-globals.css'; // global rules formerly in Expenses.module.css
 import Expenses from './Pages/Expenses/Expenses';
 import ElectricVehicle from './Pages/ElectricVehicle';
 import BankStatus from './Pages/BankStatus/BankStatus';
@@ -56,6 +57,14 @@ import ExtDashboard from './Pages/ExternalPage/ExtDashboard';
 import ExternalTaskPage from './Pages/ExternalTaskPage/ExternalTaskPage';
 import PersonalInformation from './Pages/PersonalInformation/PersonalInformation';
 import AddBuilding from './Pages/Building/AddBuilding';
+
+// Development-only preview of the shared UI components (dropped from production builds).
+const TenantPortal = React.lazy(() => import('./Pages/Tenant/TenantPortal'));
+const ServiceCalls = React.lazy(() => import('./Pages/ServiceCalls/ServiceCalls'));
+const UiPreview =
+  process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/UiPreview')) : null;
+const DashboardPreview =
+  process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/DashboardPreview')) : null;
 
 // Create Notification Context
 const NotificationContext = createContext();
@@ -615,39 +624,7 @@ function AppContent() {
     return () => window.removeEventListener('authTokenExpired', handleTokenExpired);
   }, [navigate]);
 
-  // Service Worker Registration
-  useEffect(() => {
-    const registerServiceWorker = () => {
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js')
-            .then((registration) => {
-
-              // Check for updates
-              registration.addEventListener('updatefound', () => {
-                const newWorker = registration.installing;
-
-                newWorker.addEventListener('statechange', () => {
-                  if (newWorker.state === 'installed') {
-                    if (navigator.serviceWorker.controller) {
-                      // New version available - optionally show update notification
-                    } else {
-                      // Content is cached for offline use
-                    }
-                  }
-                });
-              });
-            })
-            .catch((registrationError) => {
-            });
-        });
-      } else {
-      }
-    };
-
-    // Register service worker when component mounts
-    registerServiceWorker();
-  }, []);
+  // Service worker registration lives in src/pwa/registerServiceWorker.js (called from src/index.js)
 
   // 🔥 UPDATED: Helper function to check if user is authenticated
   const isAuthenticated = () => {
@@ -767,9 +744,37 @@ function AppContent() {
           />
 
           {/* Individual public routes redirect to landing page */}
-          <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path="/register" element={<Navigate to="/" replace />} />
+          <Route path="/login" element={<Navigate to="/" replace state={{ view: 'login' }} />} />
+          <Route path="/register" element={<Navigate to="/" replace state={{ view: 'registry' }} />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route
+            path="/tenant/*"
+            element={
+              <React.Suspense fallback={<div className="loading-screen">טוען...</div>}>
+                <TenantPortal />
+              </React.Suspense>
+            }
+          />
+          {UiPreview && (
+            <Route
+              path="/dev/ui"
+              element={
+                <React.Suspense fallback={null}>
+                  <UiPreview />
+                </React.Suspense>
+              }
+            />
+          )}
+          {DashboardPreview && (
+            <Route
+              path="/dev/dashboard"
+              element={
+                <React.Suspense fallback={null}>
+                  <DashboardPreview />
+                </React.Suspense>
+              }
+            />
+          )}
 
           {/* External routes - NO AUTHENTICATION REQUIRED */}
           <Route path="/external-dashboard" element={<ExtDashboard />} />
@@ -820,6 +825,14 @@ function AppContent() {
             <Route path="messages" element={<Messages />} />
             <Route path="vaads-messages" element={<VaadsMessages />} />
             <Route path="tasks" element={<TaskManagement />} />
+            <Route
+              path="service-calls"
+              element={
+                <React.Suspense fallback={<div className="loading-screen">טוען...</div>}>
+                  <ServiceCalls />
+                </React.Suspense>
+              }
+            />
             <Route path="events" element={<Event />} />
             <Route path="payments" element={<Payment />} />
             <Route path="expenses" element={<Expenses />} />

@@ -2,8 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createConsumption, getConsumptionsByBuildingId } from '../../Fetch/fetchElectricVehicleConsumption';
 import { getListUsers } from '../../Fetch/fetchUser';
-import { ChevronDown } from 'lucide-react';
-import styles from './ElectricVehicleForm.module.css';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { EvFormShell, EvSection, EvField, EvCalculation, EvBalance, EvActions, evInput, evNumberInput, evReadOnly } from './EvFormParts';
+
+// Today as yyyy-mm-dd in local time (toISOString gives yesterday's date before 03:00 in Israel)
+const todayLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const ElectricVehicleCreate = () => {
   const navigate = useNavigate();
@@ -13,10 +20,8 @@ const ElectricVehicleCreate = () => {
   const [users, setUsers] = useState([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState(null);
-  const [isTenantDropdownOpen, setIsTenantDropdownOpen] = useState(false);
-  const [tenantSearchTerm, setTenantSearchTerm] = useState('');
   const [formData, setFormData] = useState({
-    date: new Date().toISOString().split('T')[0],
+    date: todayLocal(),
     counter: '',
     previousCounter: '', // מונה חודש קודם - יטען אוטומטית
     powerConsumption: '', // יטען מהשורה האחרונה או 0
@@ -127,27 +132,12 @@ const ElectricVehicleCreate = () => {
     }));
   };
 
-  // Filter users based on search term
-  const filteredUsers = users.filter(user => {
-    if (!tenantSearchTerm) return true;
-    const searchLower = tenantSearchTerm.toLowerCase();
-    return (
-      user.fullName?.toLowerCase().includes(searchLower) ||
-      user.email?.toLowerCase().includes(searchLower) ||
-      user.apartmentNumber?.toString().includes(tenantSearchTerm)
-    );
-  }).sort((a, b) => {
+  // Tenants sorted by apartment number (search is handled by SearchableSelect)
+  const sortedUsers = [...users].sort((a, b) => {
     const apartmentA = parseInt(a.apartmentNumber) || 0;
     const apartmentB = parseInt(b.apartmentNumber) || 0;
     return apartmentA - apartmentB;
   });
-
-  const handleTenantDropdownToggle = () => {
-    setIsTenantDropdownOpen(!isTenantDropdownOpen);
-    if (!isTenantDropdownOpen) {
-      setTenantSearchTerm('');
-    }
-  };
 
   const handleTenantSelection = async (tenant) => {
     setSelectedTenant(tenant);
@@ -159,8 +149,6 @@ const ElectricVehicleCreate = () => {
       userID: tenant.userID || tenant.userId || tenant.id || '',
       parkingNumber: tenant.parkingNumber || ''
     }));
-    setIsTenantDropdownOpen(false);
-    setTenantSearchTerm('');
 
     // טעינת המונה האחרון של המשתמש הזה
     try {
@@ -243,335 +231,103 @@ const ElectricVehicleCreate = () => {
   };
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h1>הוספת צריכה</h1>
-        <button className={styles.backButton} onClick={handleCancel}>
-          חזור לרשימה
-        </button>
-      </div>
-
-      {error && (
-        <div className={styles.error}>
-          <p>{error}</p>
-        </div>
-      )}
-
-      <div className={styles.formContainer}>
-        <form onSubmit={handleSubmit} className={styles.form}>
-          {/* פרטים כלליים */}
-          <div className={styles.section}>
-            <h2 className={styles.sectionTitle}>פרטים כלליים</h2>
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label>בחר דייר: <span className={styles.required}>*</span></label>
-                <div style={{ position: 'relative' }}>
-                  <div
-                    style={{
-                      padding: '0.75rem',
-                      border: '1px solid #ddd',
-                      borderRadius: '8px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      backgroundColor: '#fff'
-                    }}
-                    onClick={handleTenantDropdownToggle}
-                  >
-                    <span>
-                      {selectedTenant ?
-                        `${selectedTenant.fullName} - דירה ${selectedTenant.apartmentNumber}` :
-                        'בחר דייר...'
-                      }
-                    </span>
-                    <ChevronDown size={20} />
-                  </div>
-
-                  {isTenantDropdownOpen && (
-                    <div style={{
-                      position: 'absolute',
-                      top: '100%',
-                      left: 0,
-                      right: 0,
-                      backgroundColor: '#fff',
-                      border: '1px solid #ddd',
-                      borderRadius: '8px',
-                      marginTop: '4px',
-                      maxHeight: '300px',
-                      overflowY: 'auto',
-                      zIndex: 1000,
-                      boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
-                    }}>
-                      <div style={{ padding: '0.5rem' }}>
-                        <input
-                          type="text"
-                          value={tenantSearchTerm}
-                          onChange={(e) => setTenantSearchTerm(e.target.value)}
-                          placeholder="חפש דייר..."
-                          style={{
-                            width: '100%',
-                            padding: '0.5rem',
-                            border: '1px solid #ddd',
-                            borderRadius: '4px'
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      </div>
-                      <div>
-                        {isLoadingUsers ? (
-                          <div style={{ padding: '1rem', textAlign: 'center' }}>טוען דיירים...</div>
-                        ) : filteredUsers.length === 0 ? (
-                          <div style={{ padding: '1rem', textAlign: 'center' }}>לא נמצאו דיירים</div>
-                        ) : (
-                          filteredUsers.map(user => (
-                            <div
-                              key={user.userID || user.userId || user.id}
-                              style={{
-                                padding: '0.75rem',
-                                cursor: 'pointer',
-                                borderBottom: '1px solid #eee',
-                                transition: 'background-color 0.2s'
-                              }}
-                              onClick={() => handleTenantSelection(user)}
-                              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f5f5f5'}
-                              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                            >
-                              <div style={{ fontWeight: 'bold' }}>{user.fullName}</div>
-                              <div style={{ fontSize: '0.875rem', color: '#666' }}>
-                                דירה {user.apartmentNumber}
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>מספר דירה: <span className={styles.required}>*</span></label>
-                <input
-                  type="number"
-                  name="apartmentNumber"
-                  value={formData.apartmentNumber}
-                  readOnly
-                  style={{ backgroundColor: '#f5f5f5' }}
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>שם: <span className={styles.required}>*</span></label>
-                <input
-                  type="text"
-                  name="userName"
-                  value={formData.userName}
-                  readOnly
-                  style={{ backgroundColor: '#f5f5f5' }}
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>טלפון: <span className={styles.required}>*</span></label>
-                <input
-                  type="tel"
-                  name="phoneNumber"
-                  value={formData.phoneNumber}
-                  readOnly
-                  style={{ backgroundColor: '#f5f5f5' }}
-                  required
-                />
-              </div>
+    <EvFormShell
+      title="הוספת צריכת חשמל"
+      subtitle="קריאת מונה חודשית לעמדת טעינה וחישוב החיוב לדייר"
+      icon="ev_station"
+      onBack={handleCancel}
+      error={error}
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
+        <EvSection icon="person" title="פרטים כלליים">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+            <div className="md:col-span-2">
+              <EvField label="בחר דייר" required hint={isLoadingUsers ? 'טוען דיירים...' : (users.length === 0 ? 'אין דיירים עם עמדת טעינה' : 'מוצגים רק דיירים עם עמדת טעינה')}>
+                <SearchableSelect
+                  value={selectedTenant ? String(selectedTenant.userID || selectedTenant.userId || selectedTenant.id) : ''}
+                  onChange={(e) => {
+                    const tenant = sortedUsers.find(u => String(u.userID || u.userId || u.id) === String(e.target.value));
+                    if (tenant) handleTenantSelection(tenant);
+                  }}
+                  aria-label="בחר דייר"
+                  searchPlaceholder="חפש דייר לפי שם או דירה..."
+                  disabled={isLoadingUsers}
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  <option value="">בחר דייר...</option>
+                  {sortedUsers.map(user => (
+                    <option key={user.userID || user.userId || user.id} value={String(user.userID || user.userId || user.id)}>
+                      {`${user.fullName} - דירה ${user.apartmentNumber}`}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              </EvField>
             </div>
 
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label>תאריך: <span className={styles.required}>*</span></label>
-                <input
-                  type="date"
-                  name="date"
-                  value={formData.date}
-                  onChange={handleInputChange}
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>מספר חניה: <span className={styles.required}>*</span></label>
-                <input
-                  type="text"
-                  name="parkingNumber"
-                  value={formData.parkingNumber}
-                  onChange={handleInputChange}
-                  placeholder="1"
-                  required
-                />
-                {formData.parkingNumber && formData.parkingNumber.includes(',') && (
-                  <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                    נמצאו מספר חניות - ניתן לערוך ולהשאיר רק את החניה הרלוונטית
-                  </small>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* צריכת חשמל וחיוב */}
-          <div className={styles.section}>
-            <h2 className={styles.sectionTitle}>צריכת חשמל וחיוב</h2>
-
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label>מונה חודש קודם (kWh):</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  name="previousCounter"
-                  value={formData.previousCounter}
-                  onChange={handleInputChange}
-                  placeholder="0.00"
-                  style={{ backgroundColor: '#f5f5f5' }}
-                />
-                <small>קריאת המונה מהחודש הקודם</small>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>מונה נוכחי (kWh): <span className={styles.required}>*</span></label>
-                <input
-                  type="number"
-                  step="0.01"
-                  name="counter"
-                  value={formData.counter}
-                  onChange={handleInputChange}
-                  placeholder="0.00"
-                  required
-                />
-                <small>קריאת המונה החדשה</small>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>מחיר לקילוואט (₪): <span className={styles.required}>*</span></label>
-                <input
-                  type="number"
-                  step="0.01"
-                  name="powerConsumption"
-                  value={formData.powerConsumption}
-                  onChange={handleInputChange}
-                  placeholder="0.58"
-                  required
-                />
-                <small>התעריף הנוכחי של חברת החשמל</small>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>סה"כ צריכה (kWh):</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  name="totalPowerConsumptionPerMonth"
-                  value={formData.totalPowerConsumptionPerMonth}
-                  readOnly
-                  style={{ backgroundColor: '#f5f5f5' }}
-                  placeholder="0.00"
-                />
-                <small>מונה נוכחי - מונה קודם</small>
-              </div>
-            </div>
-
-            <div className={styles.calculationBox}>
-              <div className={styles.calculationItem}>
-                <span>מונה נוכחי:</span>
-                <strong>{parseFloat(formData.counter || 0).toFixed(2)}</strong>
-              </div>
-              <div className={styles.calculationSymbol}>-</div>
-              <div className={styles.calculationItem}>
-                <span>מונה קודם:</span>
-                <strong>{parseFloat(formData.previousCounter || 0).toFixed(2)}</strong>
-              </div>
-              <div className={styles.calculationSymbol}>=</div>
-              <div className={styles.calculationItem}>
-                <span>צריכה:</span>
-                <strong>{parseFloat(formData.totalPowerConsumptionPerMonth || 0).toFixed(2)} kWh</strong>
-              </div>
-              <div className={styles.calculationSymbol}>×</div>
-              <div className={styles.calculationItem}>
-                <span>מחיר לקילוואט:</span>
-                <strong>₪{parseFloat(formData.powerConsumption || 0).toFixed(2)}</strong>
-              </div>
-              <div className={styles.calculationSymbol}>=</div>
-              <div className={styles.calculationResult}>
-                <span>סה"כ לתשלום:</span>
-                <strong>₪{formData.totalMoneyNeedPay.toFixed(2)}</strong>
-              </div>
-            </div>
-
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label>סכום ששולם (₪):</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  name="totalMoneyPaid"
-                  value={formData.totalMoneyPaid}
-                  onChange={handleInputChange}
-                  placeholder="0.00"
-                />
-                <small>סכום שכבר שולם (אופציונלי)</small>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>תאריך חיוב:</label>
-                <input
-                  type="date"
-                  name="dateCharged"
-                  value={formData.dateCharged || ''}
-                  onChange={handleInputChange}
-                />
-                <small>תאריך החיוב בפועל (אופציונלי)</small>
-              </div>
-
-              <div className={styles.formGroup}>
-                <div className={styles.balanceBox}>
-                  <span>
-                    {(formData.totalMoneyNeedPay - formData.totalMoneyPaid) > 0
-                      ? 'יתרה לתשלום:'
-                      : 'החזר לדייר:'}
-                  </span>
-                  <strong className={
-                    (formData.totalMoneyNeedPay - formData.totalMoneyPaid) > 0
-                      ? styles.unpaid
-                      : styles.paid
-                  }>
-                    ₪{Math.abs(formData.totalMoneyNeedPay - formData.totalMoneyPaid).toFixed(2)}
-                  </strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* כפתורי פעולה */}
-          <div className={styles.formActions}>
-            <button
-              type="submit"
-              className={styles.submitButton}
-              disabled={loading}
+            <EvField label="מספר דירה" htmlFor="apartmentNumber" required>
+              <input id="apartmentNumber" type="number" name="apartmentNumber" value={formData.apartmentNumber} readOnly required className={`${evNumberInput} ${evReadOnly}`} />
+            </EvField>
+            <EvField label="שם" htmlFor="userName" required>
+              <input id="userName" type="text" name="userName" value={formData.userName} readOnly required className={`${evInput} ${evReadOnly}`} />
+            </EvField>
+            <EvField label="טלפון" htmlFor="phoneNumber" required>
+              <input id="phoneNumber" type="tel" name="phoneNumber" value={formData.phoneNumber} readOnly required dir="ltr" className={`${evNumberInput} ${evReadOnly} text-right`} />
+            </EvField>
+            <EvField
+              label="מספר חניה"
+              htmlFor="parkingNumber"
+              required
+              hint={formData.parkingNumber && formData.parkingNumber.includes(',') ? 'נמצאו מספר חניות - ניתן לערוך ולהשאיר רק את החניה הרלוונטית' : undefined}
             >
-              {loading ? 'שומר...' : 'שמור רשומה'}
-            </button>
-            <button
-              type="button"
-              className={styles.cancelButton}
-              onClick={handleCancel}
-              disabled={loading}
-            >
-              ביטול
-            </button>
+              <input id="parkingNumber" type="text" name="parkingNumber" value={formData.parkingNumber} onChange={handleInputChange} placeholder="1" required className={evNumberInput} />
+            </EvField>
+            <EvField label="תאריך" required>
+              <DatePicker name="date" value={formData.date} onChange={handleInputChange} required aria-label="תאריך" inputClassName="min-h-[44px]" />
+            </EvField>
           </div>
-        </form>
-      </div>
-    </div>
+        </EvSection>
+
+        <EvSection icon="bolt" title="צריכת חשמל וחיוב">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
+            <EvField label="מונה חודש קודם (kWh)" htmlFor="previousCounter" hint="קריאת המונה מהחודש הקודם">
+              <input id="previousCounter" type="number" step="0.01" name="previousCounter" value={formData.previousCounter} onChange={handleInputChange} placeholder="0.00" className={`${evNumberInput} bg-light-surface-container-low`} />
+            </EvField>
+            <EvField label="מונה נוכחי (kWh)" htmlFor="counter" required hint="קריאת המונה החדשה">
+              <input id="counter" type="number" step="0.01" name="counter" value={formData.counter} onChange={handleInputChange} placeholder="0.00" required className={evNumberInput} />
+            </EvField>
+            <EvField label="מחיר לקוט״ש (₪)" htmlFor="powerConsumption" required hint="התעריף הנוכחי של חברת החשמל">
+              <input id="powerConsumption" type="number" step="0.01" name="powerConsumption" value={formData.powerConsumption} onChange={handleInputChange} placeholder="0.58" required className={evNumberInput} />
+            </EvField>
+            <EvField label='סה"כ צריכה (kWh)' htmlFor="totalPowerConsumptionPerMonth" hint="מונה נוכחי − מונה קודם">
+              <input id="totalPowerConsumptionPerMonth" type="number" step="0.01" name="totalPowerConsumptionPerMonth" value={formData.totalPowerConsumptionPerMonth} readOnly placeholder="0.00" className={`${evNumberInput} ${evReadOnly}`} />
+            </EvField>
+          </div>
+
+          <EvCalculation
+            counter={formData.counter}
+            previousCounter={formData.previousCounter}
+            consumption={formData.totalPowerConsumptionPerMonth}
+            price={formData.powerConsumption}
+            total={formData.totalMoneyNeedPay}
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-end">
+            <EvField label="סכום ששולם (₪)" htmlFor="totalMoneyPaid" hint="סכום שכבר שולם (אופציונלי)">
+              <input id="totalMoneyPaid" type="number" step="0.01" name="totalMoneyPaid" value={formData.totalMoneyPaid} onChange={handleInputChange} placeholder="0.00" className={evNumberInput} />
+            </EvField>
+            <EvField label="תאריך חיוב" hint="תאריך החיוב בפועל (אופציונלי)">
+              <DatePicker name="dateCharged" value={formData.dateCharged || ''} onChange={handleInputChange} aria-label="תאריך חיוב" inputClassName="min-h-[44px]" />
+            </EvField>
+            <div className="md:pb-[22px]">
+              <EvBalance needPay={formData.totalMoneyNeedPay} paid={formData.totalMoneyPaid} />
+            </div>
+          </div>
+        </EvSection>
+
+        <EvActions loading={loading} submitLabel="שמור רשומה" onCancel={handleCancel} />
+      </form>
+    </EvFormShell>
   );
 };
 

@@ -54,7 +54,7 @@
   left: 0;
   right: 0;
   height: 120px;
-  background: linear-gradient(135deg, #4a6da7 0%, #6b8bc7 100%);
+  background: linear-gradient(#005C55, #005C55);
   opacity: 0.08;
   border-radius: 16px 16px 0 0;
   pointer-events: none;
@@ -88,7 +88,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 24px 32px;
-  background: linear-gradient(135deg, #4a6da7 0%, #3a5a8c 100%);
+  background: linear-gradient(#005C55, #005C55);
   color: white;
   position: sticky;
   top: 0;
@@ -207,7 +207,7 @@
 .formGroup select:focus,
 .formGroup textarea:focus {
   outline: none;
-  border-color: #4a6da7;
+  border-color: #005C55;
   box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
 }
 
@@ -248,7 +248,7 @@
 
 .checkHeader h4 {
   margin: 0;
-  color: #4a6da7;
+  color: #005C55;
   font-size: 16px;
   font-weight: 600;
 }
@@ -320,7 +320,7 @@
 .sectionLabel {
   font-weight: 600;
   font-size: 16px;
-  color: #4a6da7;
+  color: #005C55;
   margin-bottom: 12px;
   display: block;
 }
@@ -416,7 +416,7 @@
 
 .fileName {
   font-weight: 600;
-  color: #4a6da7;
+  color: #005C55;
   font-size: 14px;
 }
 
@@ -446,7 +446,7 @@
   justify-content: center;
   width: 80px;
   height: 80px;
-  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1), rgba(102, 126, 234, 0.1));
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1), rgba(0, 92, 85, 0.1));
   border: 2px solid rgba(74, 109, 167, 0.3);
   border-radius: 12px;
   cursor: pointer;
@@ -456,7 +456,7 @@
 }
 
 .filePreviewIcon:hover {
-  background: linear-gradient(135deg, rgba(74, 109, 167, 0.2), rgba(102, 126, 234, 0.2));
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.2), rgba(0, 92, 85, 0.2));
   border-color: rgba(74, 109, 167, 0.5);
   transform: scale(1.05);
   box-shadow: 0 4px 12px rgba(74, 109, 167, 0.3);
@@ -467,13 +467,13 @@
 }
 
 .filePreviewIcon svg {
-  color: #4a6da7;
+  color: #005C55;
   stroke-width: 2;
 }
 
 .filePreviewIcon span {
   font-size: 11px;
-  color: #4a6da7;
+  color: #005C55;
   font-weight: 600;
   text-align: center;
 }
@@ -600,8 +600,8 @@
 
 .cancelButton:hover:not(:disabled) {
   background: #f4f6f8;
-  border-color: #4a6da7;
-  color: #4a6da7;
+  border-color: #005C55;
+  color: #005C55;
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
 }

@@ -1,39 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { createPortal } from 'react-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import {
   CreditCard,
   Mail,
   FileText,
-  Building,
-  Check,
   Calendar,
-  ChevronDown,
-  Plus,
-  User,
-  Home,
   Loader,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Edit,
-  Eye,
   X,
-  Trash,
-  List,
   Clock,
-  Users,
   Download,
   Receipt,
   FolderOpen,
-  ExternalLink,
-  FileSpreadsheet,
-  MessageSquare,
-  Upload,
-  Menu,
-  MoreVertical,
-  Printer
+  ExternalLink
 } from "lucide-react";
 import { getListUsers } from '../../Fetch/fetchUser';
 import {
@@ -59,361 +38,9 @@ import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import PaymentExcelUpload from './PaymentExcelUpload';
 import PaymentStatusOverview from './PaymentStatusOverview';
 import styles from "./Payment.module.css";
-
-// Action Menu Modal Component (replaces dropdown)
-const ActionMenu = ({ group, onViewDetails, onEditPayment, onViewReceipt, onViewEmail, onWhatsAppShare, loading }) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  const actions = [
-    {
-      label: '👁️ צפה בפרטים',
-      onClick: () => onViewDetails(group),
-      disabled: loading
-    },
-    {
-      label: '✏️ ערוך תשלום',
-      onClick: () => onEditPayment(group),
-      disabled: loading
-    }
-  ];
-
-  // Add conditional actions
-  if (group.hasReceipts) {
-    actions.push({
-      label: '🧾 צפה בקבלות',
-      onClick: () => onViewReceipt(group),
-      disabled: loading
-    });
-  }
-
-  if (group.hasEmailFiles) {
-    actions.push({
-      label: '📧 צפה בקבצי אימייל',
-      onClick: () => onViewEmail(group),
-      disabled: loading
-    });
-  }
-
-  actions.push({
-    label: '📱 שלח ב-WhatsApp',
-    onClick: () => onWhatsAppShare(group),
-    disabled: loading
-  });
-
-  const handleActionClick = (action) => {
-    if (!action.disabled) {
-      action.onClick();
-      setIsOpen(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={() => setIsOpen(true)}
-        disabled={loading}
-        aria-label="פתח תפריט פעולות"
-      >
-        <span>⋯</span>
-      </button>
-
-      {isOpen && createPortal(
-        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.actionMenuHeader}>
-              <h3>פעולות</h3>
-              <button
-                className={styles.closeButton}
-                onClick={() => setIsOpen(false)}
-                aria-label="סגור"
-              >
-                ✕
-              </button>
-            </div>
-            <div className={styles.actionMenuContent}>
-              {actions.map((action, index) => (
-                <button
-                  key={index}
-                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                  onClick={() => handleActionClick(action)}
-                  disabled={action.disabled}
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-    </>
-  );
-};
+import { PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal } from "./PaymentsView";
 
 // Payment Method Badge Component
-const PaymentMethodBadge = ({ method, className = "" }) => {
-  const getBadgeConfig = (paymentMethod) => {
-    switch (paymentMethod) {
-      case "מזומן":
-      case "Cash":
-        return {
-          text: "מזומן",
-          icon: <span className={styles.badgeIcon}>₪</span>,
-          className: styles.paymentMethodCash
-        };
-      case "צ'ק":
-        return {
-          text: "צ'ק",
-          icon: <FileText className={styles.badgeIcon} />,
-          className: styles.paymentMethodCheck
-        };
-      case "העברה בנקאית":
-        return {
-          text: "העברה בנקאית",
-          icon: <CreditCard className={styles.badgeIcon} />,
-          className: styles.paymentMethodBankTransfer
-        };
-      case "Credit Card":
-        return {
-          text: "כרטיס אשראי",
-          icon: <CreditCard className={styles.badgeIcon} />,
-          className: styles.paymentMethodCreditCard
-        };
-      default:
-        return {
-          text: method,
-          icon: <span className={styles.badgeIcon}>₪</span>,
-          className: styles.paymentMethodCash
-        };
-    }
-  };
-
-  const config = getBadgeConfig(method);
-
-  return (
-    <span className={`${styles.paymentMethodBadge} ${config.className} ${className}`}>
-      {config.icon}
-      {config.text}
-    </span>
-  );
-};
-
-// Updated PaymentCard Component
-const PaymentCard = ({
-  group,
-  onViewDetails,
-  onEditPayment,
-  onViewReceipt,
-  onViewEmail,
-  onWhatsAppShare,
-  formatAmount,
-  formatMonthsNumeric
-}) => (
-  <div className={styles.dataCard}>
-    <div className={styles.cardHeader}>
-      <div className={styles.cardTitle}>
-        <Building size={16} className={styles.cardIcon} />
-        <span>דירה {group.apartmentNumber} - {group.year}</span>
-      </div>
-      <span className={styles.monthsBadge}>
-        {formatMonthsNumeric(group.months, `card-${group.apartmentNumber}-${group.year}`)}
-      </span>
-    </div>
-    <div className={styles.cardBody}>
-      <div className={styles.cardInfo}>
-        <User size={14} />
-        <span>{group.tenantName || group.tenantEmail}</span>
-      </div>
-      <div className={styles.cardInfo}>
-        <Mail size={14} />
-        <span>{group.tenantEmail}</span>
-      </div>
-      <div className={styles.cardInfo}>
-        <span style={{fontSize: '14px'}}>₪</span>
-        <span>סה״כ: {formatAmount(group.totalAmount)}</span>
-      </div>
-      <div className={styles.cardInfo}>
-        <Calendar size={14} />
-        <span>שנה: {group.year}</span>
-      </div>
-      <div className={styles.cardInfo}>
-        <CreditCard size={14} />
-        <div className={styles.paymentMethodsContainer}>
-          {group.paymentMethods.map((method, idx) => (
-            <PaymentMethodBadge key={idx} method={method} />
-          ))}
-        </div>
-      </div>
-      <div className={styles.cardActions}>
-        <button
-          className={styles.actionButton}
-          title="צפה בפרטים"
-          onClick={() => onViewDetails(group)}
-        >
-          <Eye size={16} />
-        </button>
-        <button
-          className={styles.actionButton}
-          title="ערוך תשלום אחרון"
-          onClick={() => onEditPayment(group)}
-        >
-          <Edit size={16} />
-        </button>
-        {group.hasReceipts && (
-          <button
-            className={`${styles.actionButton} ${styles.receiptButton}`}
-            title="צפה בקבלות"
-            onClick={() => onViewReceipt(group)}
-          >
-            <Receipt size={16} />
-          </button>
-        )}
-        {group.hasEmailFiles && (
-          <button
-            className={`${styles.actionButton} ${styles.emailButton}`}
-            title="צפה בקבצי אימייל"
-            onClick={() => onViewEmail(group)}
-          >
-            <Mail size={16} />
-          </button>
-        )}
-        <button
-          className={`${styles.actionButton} ${styles.whatsappButton}`}
-          title="שלח ב-WhatsApp"
-          onClick={() => onWhatsAppShare(group)}
-        >
-          <MessageSquare size={16} />
-        </button>
-      </div>
-    </div>
-  </div>
-);
-
-// Mobile PaymentCard Component
-const MobilePaymentCard = ({
-  group,
-  onViewDetails,
-  onEditPayment,
-  onViewReceipt,
-  onViewEmail,
-  onWhatsAppShare,
-  formatAmount,
-  formatMonthsNumeric
-}) => {
-  const [showMenu, setShowMenu] = useState(false);
-
-  const getInitials = (name) => {
-    if (!name) return 'TP';
-    const parts = name.trim().split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
-  };
-
-  const handleViewDetails = () => {
-    setShowMenu(false);
-    onViewDetails(group);
-  };
-
-  const handleEdit = () => {
-    setShowMenu(false);
-    onEditPayment(group);
-  };
-
-  const handleViewReceipt = () => {
-    setShowMenu(false);
-    onViewReceipt(group);
-  };
-
-  const handleViewEmail = () => {
-    setShowMenu(false);
-    onViewEmail(group);
-  };
-
-  const handleWhatsApp = () => {
-    setShowMenu(false);
-    onWhatsAppShare(group);
-  };
-
-  return (
-    <div className={styles.mobilePaymentCard}>
-      {/* Menu Button - Top Right */}
-      <div className={styles.menuContainer}>
-        <button className={styles.menuBtn} onClick={() => setShowMenu(!showMenu)}>
-          <MoreVertical size={20} />
-        </button>
-        {showMenu && (
-          <>
-            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
-            <div className={styles.menuDropdown}>
-              <button className={styles.menuItem} onClick={handleViewDetails}>
-                <Eye size={16} />
-                <span>צפה בפרטים</span>
-              </button>
-              <button className={styles.menuItem} onClick={handleEdit}>
-                <Edit size={16} />
-                <span>ערוך</span>
-              </button>
-              {group.hasReceipts && (
-                <button className={styles.menuItem} onClick={handleViewReceipt}>
-                  <Receipt size={16} />
-                  <span>קבלות</span>
-                </button>
-              )}
-              {group.hasEmailFiles && (
-                <button className={styles.menuItem} onClick={handleViewEmail}>
-                  <Mail size={16} />
-                  <span>אימייל</span>
-                </button>
-              )}
-              <button className={styles.menuItem} onClick={handleWhatsApp}>
-                <MessageSquare size={16} />
-                <span>WhatsApp</span>
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Avatar - Top Left with CreditCard icon */}
-      <div className={styles.paymentAvatar}>
-        <CreditCard size={36} className={styles.avatarIcon} />
-      </div>
-
-      {/* Payment Info */}
-      <div className={styles.paymentInfo}>
-        <h2 className={styles.paymentName}>{group.tenantName || group.tenantEmail}</h2>
-        <p className={styles.paymentDetails}>דירה {group.apartmentNumber} | {group.year}</p>
-      </div>
-
-      {/* Months Display */}
-      <div className={styles.paymentMonths}>
-        {formatMonthsNumeric(group.months, `mobile-card-${group.apartmentNumber}-${group.year}`)}
-      </div>
-
-      {/* Stats */}
-      <div className={styles.paymentStats}>
-        <div className={styles.statItem}>
-          <div className={styles.statLabel}>סה"כ</div>
-          <div className={styles.statValue}>{formatAmount(group.totalAmount)}</div>
-        </div>
-        <div className={styles.statDivider}></div>
-        <div className={styles.statItem}>
-          <div className={styles.statLabel}>אמצעי תשלום</div>
-          <div className={styles.statValue}>
-            {group.paymentMethods.map((method, idx) => (
-              <PaymentMethodBadge key={idx} method={method} />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-
 export default function PaymentPage() {
   // Existing state variables...
   const { language } = useLanguage();
@@ -428,7 +55,7 @@ export default function PaymentPage() {
   const [showOneTimePaymentsOnly, setShowOneTimePaymentsOnly] = useState(false); // Filter for one-time payments
   const [showUnpaidOnly, setShowUnpaidOnly] = useState(false); // Filter for unpaid payments
   const [showUnpaidOneTimeOnly, setShowUnpaidOneTimeOnly] = useState(false); // Filter for users who haven't paid one-time payment
-  const [showMobileSearch, setShowMobileSearch] = useState(false); // Mobile search modal
+  const [yearFilter, setYearFilter] = useState("all"); // "all" or a year string
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [paymentsError, setPaymentsError] = useState("");
@@ -466,8 +93,6 @@ export default function PaymentPage() {
   const [isMobileDropdownOpen, setIsMobileDropdownOpen] = useState(false);
   const mobileDropdownRef = useRef(null);
   
-  // Search input ref for auto-focus
-  const tenantSearchInputRef = useRef(null);
 
   // Form state variables
   const [viewModalVisible, setViewModalVisible] = useState(false);
@@ -483,7 +108,6 @@ export default function PaymentPage() {
   const [completedPaymentData, setCompletedPaymentData] = useState(null);
   const [additionalPaymentDetails, setAdditionalPaymentDetails] = useState("");
   const [checkNumber, setCheckNumber] = useState("");
-  const [isPaymentMethodDropdownOpen, setIsPaymentMethodDropdownOpen] = useState(false);
 
   // Updated tenant/apartment fields
   const [selectedTenant, setSelectedTenant] = useState(null);
@@ -504,9 +128,7 @@ export default function PaymentPage() {
   // Users dropdown
   const [users, setUsers] = useState([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
-  const [isTenantDropdownOpen, setIsTenantDropdownOpen] = useState(false);
   const [usersError, setUsersError] = useState("");
-  const [tenantSearchTerm, setTenantSearchTerm] = useState("");
   const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
 
   // Payment methods array - NEW
@@ -1839,15 +1461,6 @@ export default function PaymentPage() {
   }, [users, currentView, originalPaymentData, selectedTenant]);
   
 
-  // Auto-focus search input when tenant dropdown opens
-  useEffect(() => {
-    if (isTenantDropdownOpen && tenantSearchInputRef.current) {
-      setTimeout(() => {
-        tenantSearchInputRef.current?.focus();
-      }, 100);
-    }
-  }, [isTenantDropdownOpen]);
-
   // Update grouped payments when payments change
   useEffect(() => {
     if (payments.length > 0) {
@@ -2461,6 +2074,9 @@ export default function PaymentPage() {
     .filter(group => {
       if (!group) return false;
 
+      // Year filter (chips above the table)
+      if (yearFilter !== 'all' && String(group.year) !== yearFilter) return false;
+
       // Unpaid filter - show only apartments that haven't paid for current month in current year
       if (showUnpaidOnly) {
         const currentMonth = new Date().getMonth() + 1;
@@ -2686,9 +2302,6 @@ export default function PaymentPage() {
     if (vaadAmount && vaadAmount > 0) {
       setAmount(vaadAmount.toString());
     }
-
-    setIsTenantDropdownOpen(false);
-    setTenantSearchTerm("");
   };
 
   useEffect(() => {
@@ -2731,28 +2344,6 @@ export default function PaymentPage() {
       });
     }
   }, [alreadyPaidMonths, paymentType]);
-
-  const filteredUsers = users.filter(user => {
-    if (!tenantSearchTerm) return true;
-    const searchLower = tenantSearchTerm.toLowerCase();
-    return (
-      user.fullName?.toLowerCase().includes(searchLower) ||
-      user.email?.toLowerCase().includes(searchLower) ||
-      user.apartmentNumber?.toString().includes(tenantSearchTerm)
-    );
-  }).sort((a, b) => {
-    // Sort by apartment number (convert to number for proper numerical sorting)
-    const apartmentA = parseInt(a.apartmentNumber) || 0;
-    const apartmentB = parseInt(b.apartmentNumber) || 0;
-    return apartmentA - apartmentB;
-  });
-
-  const handleTenantDropdownToggle = () => {
-    setIsTenantDropdownOpen(!isTenantDropdownOpen);
-    if (!isTenantDropdownOpen) {
-      setTenantSearchTerm("");
-    }
-  };
 
   const resetForm = () => {
     setIsPaymentComplete(false);
@@ -2834,1415 +2425,337 @@ export default function PaymentPage() {
     const group = selectedPaymentForView;
 
     return (
-      <div className={styles.modalOverlay} onClick={handleCloseViewModal}>
-        <div className={`${styles.modal} ${styles.paymentDetailsModal}`} onClick={(e) => e.stopPropagation()}>
-          {/* Enhanced Header with Icon and Gradient */}
-          <div className={styles.modalHeader}>
-            <div className={styles.modalHeaderContent}>
-              <div className={styles.modalTitleSection}>
-                <div className={styles.modalIcon}>
-                  <Eye size={24} />
-                </div>
-                <div className={styles.modalTitleText}>
-                  <h3 className={styles.modalTitle}>פרטי תשלומים</h3>
-                  <p className={styles.modalSubtitle}>דירה {group.apartmentNumber} • {group.year}</p>
-                </div>
-              </div>
-              <button
-                onClick={handleCloseViewModal}
-                className={styles.modalCloseButton}
-                title="סגור"
-              >
-                <X size={20} />
-              </button>
-            </div>
-          </div>
-
-          <div className={styles.modalContent}>
-            {/* Summary Card */}
-            <div className={styles.paymentSummaryCard}>
-              <div className={styles.summaryHeader}>
-                <h4 className={styles.summaryTitle}>סיכום התשלום</h4>
-              </div>
-              <div className={styles.summaryGrid}>
-                <div className={styles.summaryItem}>
-                  <div className={styles.summaryIcon}>
-                    <CreditCard size={16} />
-                  </div>
-                  <div className={styles.summaryContent}>
-                    <span className={styles.summaryLabel}>סה״כ סכום</span>
-                    <span className={styles.summaryValue}>{formatAmount(group.totalAmount)}</span>
-                  </div>
-                </div>
-                <div className={styles.summaryItem}>
-                  <div className={styles.summaryIcon}>
-                    <Calendar size={16} />
-                  </div>
-                  <div className={styles.summaryContent}>
-                    <span className={styles.summaryLabel}>חודשים</span>
-                    <span className={styles.summaryValue}>{group.months?.length || 0} חודשים</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Details Cards */}
-            <div className={styles.detailsCardsGrid}>
-              {/* Tenant Information Card */}
-              <div className={styles.detailCard}>
-                <div className={styles.cardHeader}>
-                  <User size={16} />
-                  <h5 className={styles.cardTitle}>פרטי דייר</h5>
-                </div>
-                <div className={styles.cardContent}>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>שם דייר:</span>
-                    <span className={styles.detailValue}>{group.tenantName || 'לא צוין'}</span>
-                  </div>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>אימייל:</span>
-                    <span className={styles.detailValue}>{group.tenantEmail || 'לא צוין'}</span>
-                  </div>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>דירה:</span>
-                    <span className={styles.detailValue}>
-                      {group.apartmentNumber}
-                      {group.buildingNumber && ` (בניין ${group.buildingNumber})`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Payment Information Card */}
-              <div className={styles.detailCard}>
-                <div className={styles.cardHeader}>
-                  <Receipt size={16} />
-                  <h5 className={styles.cardTitle}>פרטי תשלום</h5>
-                </div>
-                <div className={styles.cardContent}>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>שנה:</span>
-                    <span className={styles.detailValue}>{group.year}</span>
-                  </div>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>חודשים שולמו:</span>
-                    <span className={styles.detailValue}>
-                      {formatMonthsNumeric(group.months, `detail-${group.apartmentNumber}-${group.year}`)}
-                    </span>
-                  </div>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailLabel}>אמצעי תשלום:</span>
-                    <span className={styles.detailValue}>
-                      <div className={styles.paymentMethodsContainer}>
-                        {group.paymentMethods?.map((method, idx) => (
-                          <PaymentMethodBadge key={idx} method={method} />
-                        ))}
-                      </div>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className={styles.modalActions}>
-              {group.hasReceipts && (
-                <button
-                  onClick={() => {
-                    handleCloseViewModal();
-                    handleViewReceipt(group);
-                  }}
-                  className={`${styles.actionButton} ${styles.primaryAction}`}
-                >
-                  <Receipt size={16} />
-                  <span>צפה בקבלות</span>
-                </button>
-              )}
-
-              {group.hasEmailFiles && (
-                <button
-                  onClick={() => {
-                    handleCloseViewModal();
-                    handleViewEmail(group);
-                  }}
-                  className={`${styles.actionButton} ${styles.secondaryAction}`}
-                >
-                  <Mail size={16} />
-                  <span>צפה בקבצי אימייל</span>
-                </button>
-              )}
-
-              <button
-                onClick={() => handleWhatsAppShare(group)}
-                className={`${styles.actionButton} ${styles.whatsappAction}`}
-              >
-                <MessageSquare size={16} />
-                <span>שתף ב-WhatsApp</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <PaymentDetailsModal
+        group={group}
+        onClose={handleCloseViewModal}
+        onViewReceipts={group.hasReceipts ? () => {
+          handleCloseViewModal();
+          handleViewReceipt(group);
+        } : null}
+        onViewEmail={group.hasEmailFiles ? () => {
+          handleCloseViewModal();
+          handleViewEmail(group);
+        } : null}
+        onWhatsApp={() => handleWhatsAppShare(group)}
+      />
     );
   };
 
   // UPDATED: Payment success view to reflect multiple payments
-  if (isPaymentComplete) {
-    return (
-      <div className={styles.pageContainer}>
-        <div className={styles.contentContainer}>
-          <div className={styles.card}>
-            <div className={styles.header}>
-              <div className={`${styles.iconCircle} ${styles.green}`}>
-                <Check className={styles.iconGreen} />
-              </div>
-              <h2 className={styles.pageTitle}>
-                התשלומים בוצעו בהצלחה!
-              </h2>
-              <p className={styles.pageSubtitle}>
-                קבלות נשלחו לכתובת האימייל שלך ונשמרו במערכת
+  // ---- View model for the redesigned page (PaymentsView.jsx) ----
+  const isFormOpen = !isPaymentComplete && (currentView === "form" || currentView === "edit");
+  const isEditMode = currentView === "edit";
+
+  const findMonthlyAmountFor = (tenant) => {
+    if (!tenant) return null;
+    const ids = [tenant.userID, tenant.userId, tenant.UserID, tenant.userid, tenant.id, tenant.Id, tenant.ID];
+    for (const id of ids) {
+      if (id && vaadMonthlyData[id]) return vaadMonthlyData[id];
+    }
+    if (tenant.email && vaadMonthlyData[tenant.email.toLowerCase()]) return vaadMonthlyData[tenant.email.toLowerCase()];
+    if (tenant.fullName && vaadMonthlyData[tenant.fullName.toLowerCase()]) return vaadMonthlyData[tenant.fullName.toLowerCase()];
+    return null;
+  };
+  const autoAmount = findMonthlyAmountFor(selectedTenant);
+
+  const tenantKey = (user, index) => String(user.userId ?? user.userID ?? user.email ?? `idx-${index}`);
+  const sortedUsers = [...users].sort((a, b) => (parseInt(a.apartmentNumber) || 0) - (parseInt(b.apartmentNumber) || 0));
+  const tenantOptions = sortedUsers.map((user, index) => ({
+    value: tenantKey(user, index),
+    label: `${user.fullName || user.email || ''} — דירה ${user.apartmentNumber ?? ''}`,
+  }));
+  const selectedTenantIndex = selectedTenant ? sortedUsers.indexOf(selectedTenant) : -1;
+  const selectedTenantKey = selectedTenant
+    ? tenantKey(selectedTenant, selectedTenantIndex >= 0 ? selectedTenantIndex : 0)
+    : "";
+
+  const newMonths = getNewlySelectedMonths();
+  const unpaidMonthsCount = months.filter((m) => !alreadyPaidMonths.includes(m.value)).length;
+  const submitDisabled =
+    isProcessing ||
+    !apartmentNumber ||
+    (isEditMode ? selectedMonths.length === 0 : (paymentType === "one_time" ? selectedMonths.length === 0 : newMonths.length === 0)) ||
+    !paymentYear ||
+    !amount ||
+    (!isEditMode && !selectedTenant);
+
+  const availableYears = [...new Set(groupedPayments.map((g) => g.year).filter(Boolean))]
+    .sort((a, b) => b - a)
+    .slice(0, 3);
+
+  const resetToFirstPage = (fn) => (value) => {
+    fn(value);
+    setCurrentPage(1);
+  };
+  const filterSetters = {
+    oneTimeOnly: setShowOneTimePaymentsOnly,
+    unpaidOnly: setShowUnpaidOnly,
+    unpaidOneTimeOnly: setShowUnpaidOneTimeOnly,
+  };
+  const filterValues = {
+    oneTimeOnly: showOneTimePaymentsOnly,
+    unpaidOnly: showUnpaidOnly,
+    unpaidOneTimeOnly: showUnpaidOneTimeOnly,
+  };
+
+  const startAnotherPayment = () => {
+    setIsPaymentComplete(false);
+    setCompletedPaymentData(null);
+    handleNewPayment();
+  };
+
+  return (
+    <div className="w-full">
+      <PaymentsListView
+        stats={{
+          groups: groupedPayments.length,
+          payments: payments.length,
+          withReceipts: groupedPayments.filter((g) => g.hasReceipts).length,
+          withEmails: groupedPayments.filter((g) => g.hasEmailFiles).length,
+        }}
+        search={searchTerm}
+        onSearch={resetToFirstPage(setSearchTerm)}
+        years={availableYears}
+        yearFilter={yearFilter}
+        onYearFilter={resetToFirstPage(setYearFilter)}
+        filters={filterValues}
+        onToggleFilter={(key) => {
+          filterSetters[key]((v) => !v);
+          setCurrentPage(1);
+        }}
+        onClearFilters={() => {
+          setSearchTerm("");
+          setSelectedApartmentFilter("");
+          setShowOneTimePaymentsOnly(false);
+          setShowUnpaidOnly(false);
+          setShowUnpaidOneTimeOnly(false);
+          setYearFilter("all");
+          setCurrentPage(1);
+        }}
+        isLoading={isLoadingPayments}
+        error={paymentsError}
+        onRetry={fetchPayments}
+        groups={currentGroupedPayments}
+        pagination={{
+          page: currentPage,
+          totalPages: Math.max(totalPages, 1),
+          pageSize: itemsPerPage,
+          pageSizes: [5, 10, 15, 20],
+          onPageSize: (n) => {
+            setItemsPerPage(n);
+            setCurrentPage(1);
+          },
+          onPage: paginate,
+          from: filteredGroupedPayments.length ? indexOfFirstPayment + 1 : 0,
+          to: Math.min(indexOfLastPayment, filteredGroupedPayments.length),
+          total: filteredGroupedPayments.length,
+        }}
+        rowActions={{
+          onView: handleViewDetails,
+          onEdit: handleEditPayment,
+          onReceipts: handleViewReceipt,
+          onEmails: handleViewEmail,
+          onWhatsApp: handleWhatsAppShare,
+        }}
+        pageActions={{
+          onNewPayment: handleNewPayment,
+          onExportAll: () => exportToExcel(true),
+          onExportPage: () => exportToExcel(false),
+          isExporting,
+          onOpenYearly: () => setShowStatusOverview(true),
+          onOpenExcelUpload: () => setShowExcelUpload(true),
+        }}
+        unpaidOneTime={{
+          isLoading: isLoadingUsers,
+          users: usersWithoutOneTimePayment,
+          onPrint: printUnpaidOneTimeList,
+          onWhatsApp: (withPhones) => sendWhatsAppUnpaidOneTimeList(withPhones),
+        }}
+      />
+
+      {isFormOpen && (
+        <PaymentFormModal
+          isEdit={isEditMode}
+          onClose={() => (isEditMode ? handleCancelEdit() : setCurrentView("list"))}
+          canEscape={!showOneTimeWarning && !isProcessing}
+          tenants={{
+            options: tenantOptions,
+            selectedKey: selectedTenantKey,
+            onSelect: (key) => {
+              const index = tenantOptions.findIndex((o) => o.value === key);
+              if (index >= 0) handleTenantSelection(sortedUsers[index]);
+            },
+            isLoading: isLoadingUsers,
+            error: usersError,
+          }}
+          paymentType={paymentType}
+          onPaymentType={handlePaymentTypeChange}
+          paymentYear={paymentYear}
+          onPaymentYear={setPaymentYear}
+          yearOptions={generateYearOptions()}
+          months={months}
+          alreadyPaidMonths={alreadyPaidMonths}
+          selectedMonths={selectedMonths}
+          onToggleMonth={handleMonthToggle}
+          onSelectAllMonths={handleSelectAllMonths}
+          selectAllLabel={newMonths.length === unpaidMonthsCount ? "בטל בחירת חודשים חדשים" : "בחר כל החודשים הפנויים"}
+          onDeletePaidMonth={handleDeleteMonthPaymentDirect}
+          isProcessing={isProcessing}
+          amount={amount}
+          onAmount={setAmount}
+          amountInfo={{
+            auto: autoAmount && autoAmount > 0 ? autoAmount : 0,
+            isLoading: isLoadingVaadMonthly,
+            error: vaadMonthlyError,
+            showMissing: !!selectedTenant && !isLoadingVaadMonthly && !(autoAmount > 0),
+          }}
+          summary={
+            amount && newMonths.length > 0
+              ? {
+                  monthly: parseFloat(amount) || 0,
+                  count: newMonths.length,
+                  names: getNewlySelectedMonthNames(),
+                  total: calculateTotalAmount(),
+                  records: isEditMode ? 0 : newMonths.length,
+                }
+              : null
+          }
+          paymentMethod={paymentMethod}
+          paymentMethods={paymentMethods}
+          onPaymentMethod={setPaymentMethod}
+          checkNumber={checkNumber}
+          onCheckNumber={setCheckNumber}
+          email={email}
+          onEmail={setEmail}
+          notes={additionalPaymentDetails}
+          onNotes={setAdditionalPaymentDetails}
+          submitLabel={isEditMode ? (isProcessing ? "מעדכן תשלום..." : "עדכן תשלום") : getSubmitButtonText()}
+          submitDisabled={submitDisabled}
+          onSubmit={isEditMode ? handleUpdatePayment : handlePreSubmit}
+        />
+      )}
+
+      {isPaymentComplete && (
+        <PaymentSuccessModal
+          onBack={resetForm}
+          onNewPayment={startAnotherPayment}
+          onWhatsApp={handleCompletedPaymentWhatsApp}
+          total={calculateTotalAmount()}
+          period={[getNewlySelectedMonthNames(), paymentYear].filter(Boolean).join(" ")}
+          details={{
+            tenantName: selectedTenant?.fullName,
+            apartment: apartmentNumber,
+            building: buildingNumber,
+            type: paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום וועד בית",
+            method: getPaymentMethodName(paymentMethod),
+            checkNumber: paymentMethod === "check" ? checkNumber : "",
+            monthly: parseFloat(amount) || 0,
+            monthsCount: newMonths.length,
+            paymentsCount: completedPaymentData?.paymentDetails?.length ?? newMonths.length,
+            notes: additionalPaymentDetails,
+            email,
+          }}
+        />
+      )}
+
+      <ViewDetailsModal />
+      <ReceiptModal />
+      <EmailFilesModal />
+
+      {/* One-Time Payment Warning Modal (legacy styling, opens above the form modal) */}
+      {showOneTimeWarning && (
+        <div className={styles.modalOverlay} onClick={handleCancelOneTimePayment}>
+          <div className={`${styles.modal} ${styles.warningModal}`} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h2 className={styles.modalTitle}>⚠️ תשלום חד פעמי קיים</h2>
+              <button
+                className={styles.modalCloseBtn}
+                onClick={handleCancelOneTimePayment}
+                aria-label="סגור"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className={styles.modalContent}>
+              <p className={styles.warningText}>
+                קיים כבר תשלום חד פעמי עבור דירה זו. להלן פרטי התשלומים הקודמים:
               </p>
-            </div>
-
-            <div className={styles.successDetails}>
-              <h3 className={styles.successDetailsTitle}>פרטי תשלומים:</h3>
-              <div className={styles.successDetailsContent}>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>שם דייר:</span> {selectedTenant?.fullName}
-                </p>
-                {tenantId && (
-                  <p className={styles.successDetailsItem}>
-                    <span className={styles.successDetailsLabel}>ת.ז דייר:</span> {tenantId}
-                  </p>
-                )}
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>דירה:</span> {apartmentNumber}
-                  {buildingNumber && `, בניין ${buildingNumber}`}
-                </p>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>תקופת תשלום:</span> {getNewlySelectedMonthNames()} {paymentYear}
-                </p>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>סוג תשלום:</span> {paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום וועד בית"}
-                </p>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>סכום לחודש:</span> ₪{parseFloat(amount).toLocaleString()}
-                </p>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>מספר חודשים:</span> {getNewlySelectedMonths().length}
-                </p>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>מספר תשלומים שנוצרו:</span> {getNewlySelectedMonths().length}
-                </p>
-                <p className={styles.successDetailsItem} style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#28a745' }}>
-                  <span className={styles.successDetailsLabel}>סכום כולל:</span> ₪{calculateTotalAmount().toLocaleString()}
-                </p>
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>אמצעי תשלום:</span> {getPaymentMethodName(paymentMethod)}
-                </p>
-                {paymentMethod === "check" && checkNumber && (
-                  <p className={styles.successDetailsItem}>
-                    <span className={styles.successDetailsLabel}>מספר צ'ק:</span> {checkNumber}
-                  </p>
-                )}
-                {additionalPaymentDetails && (
-                  <p className={styles.successDetailsItem}>
-                    <span className={styles.successDetailsLabel}>פרטים נוספים:</span> {additionalPaymentDetails}
-                  </p>
-                )}
-                <p className={styles.successDetailsItem}>
-                  <span className={styles.successDetailsLabel}>אימייל לקבלת חשבוניות:</span> {email}
-                </p>
-              </div>
-            </div>
-
-            <div style={{ marginTop: "1.5rem", display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}>
-              <button
-                onClick={resetForm}
-                className={`${styles.button} ${styles.buttonPrimary}`}
-              >
-                חזרה לרשימת התשלומים
-              </button>
-              <button
-                onClick={() => {
-                  setIsPaymentComplete(false);
-                  setCurrentView("form");
-                  // Reset form data for new payment
-                  setSelectedTenant(null);
-                  setTenantId("");
-                  setApartmentNumber("");
-                  setBuildingNumber("");
-                  // Payment type is fixed to ועד בית
-                  setPaymentMethod("cash");
-                  setAmount("");
-                  setEmail("");
-                  setCheckNumber("");
-                  setAdditionalPaymentDetails("");
-                  handleNewPayment();
-                }}
-                className={`${styles.button} ${styles.buttonSecondary}`}
-                style={{
-                  backgroundColor: "#4F46E5",
-                  color: "white",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem"
-                }}
-              >
-                <Plus size={20} />
-                תשלום חדש
-              </button>
-              <button
-                onClick={handleCompletedPaymentWhatsApp}
-                className={`${styles.button} ${styles.whatsappButton}`}
-                style={{
-                  backgroundColor: "#25D366",
-                  color: "white",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem"
-                }}
-              >
-                <MessageSquare size={20} />
-                שלח ב-WhatsApp
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Rest of the component remains the same - List view and form view
-  if (currentView === "list") {
-    return (
-      <div className={styles.pageContainer}>
-        <div className={styles.listContainer}>
-          <div className={styles.header}>
-            <h1>ניהול תשלומים</h1>
-            <div className={styles.totalCounts}>
-              <span className={styles.countBadge}>
-                <List className={styles.countIcon} />
-                {groupedPayments.length} קבוצות תשלום
-              </span>
-              <span className={styles.countBadge}>
-                <span className={styles.countIcon}>₪</span>
-                {payments.length} תשלומים סה"כ
-              </span>
-              <span className={styles.countBadge}>
-                <Receipt className={styles.countIcon} />
-                {groupedPayments.filter(g => g.hasReceipts).length} עם קבלות
-              </span>
-              <span className={styles.countBadge}>
-                <Mail className={styles.countIcon} />
-                {groupedPayments.filter(g => g.hasEmailFiles).length} עם קבצי אימייל
-              </span>
-            </div>
-          </div>
-
-          {/* Actions Section - Similar to Message page */}
-          <div className={styles.actions}>
-            <div className={styles.filtersContainer}>
-              {/* Search Button - Opens modal for both desktop and mobile */}
-              <button
-                className={styles.searchButton}
-                onClick={() => setShowMobileSearch(true)}
-                title="חיפוש וסינון"
-              >
-                <Search size={20} />
-                <span>חיפוש וסינון</span>
-                {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly || showUnpaidOneTimeOnly) && (
-                  <span className={styles.activeFiltersIndicator}>
-                    {[searchTerm, selectedApartmentFilter, showOneTimePaymentsOnly, showUnpaidOnly, showUnpaidOneTimeOnly].filter(Boolean).length}
-                  </span>
-                )}
-              </button>
-            </div>
-            
-            {/* Action Buttons Group */}
-            <div className={styles.actionButtonsGroup}>
-              <button className={styles.addButton} onClick={handleNewPayment}>
-                <Plus size={20} />
-                הוסף תשלום
-              </button>
-
-              {/* All other actions in dropdown */}
-              <div className={styles.actionsDropdownContainer} ref={exportDropdownRef}>
-                <button
-                  className={styles.actionsDropdownButton}
-                  onClick={() => setIsExportDropdownOpen(!isExportDropdownOpen)}
-                >
-                  <Menu size={20} />
-                  <span>פעולות</span>
-                  <ChevronDown 
-                    size={16} 
-                    className={`${styles.dropdownArrow} ${isExportDropdownOpen ? styles.dropdownArrowOpen : ''}`} 
-                  />
-                </button>
-
-                {isExportDropdownOpen && (
-                  <div className={styles.actionsDropdownMenu}>
-                    <button
-                      onClick={() => {
-                        setShowStatusOverview(true);
-                        setIsExportDropdownOpen(false);
-                      }}
-                      className={styles.dropdownItem}
-                    >
-                      <Calendar size={18} />
-                      הצגה שנתית
-                    </button>
-
-                    <div className={styles.menuSeparator}></div>
-
-                    <button
-                      onClick={() => {
-                        setShowExcelUpload(true);
-                        setIsExportDropdownOpen(false);
-                      }}
-                      className={styles.dropdownItem}
-                    >
-                      <Upload size={18} />
-                      העלה מ-Excel
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        exportToExcel(false);
-                        setIsExportDropdownOpen(false);
-                      }}
-                      disabled={isExporting || currentGroupedPayments.length === 0}
-                      className={styles.dropdownItem}
-                    >
-                      {isExporting ? (
-                        <Loader size={18} className={styles.spinning} />
-                      ) : (
-                        <Download size={18} />
-                      )}
-                      ייצא עמוד נוכחי
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        exportToExcel(true);
-                        setIsExportDropdownOpen(false);
-                      }}
-                      disabled={isExporting || filteredGroupedPayments.length === 0}
-                      className={styles.dropdownItem}
-                    >
-                      {isExporting ? (
-                        <Loader size={18} className={styles.spinning} />
-                      ) : (
-                        <FileSpreadsheet size={18} />
-                      )}
-                      ייצא את כל הנתונים
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {isLoadingPayments && (
-            <div className={styles.loadingContainer}>
-              <Loader className={styles.loadingIcon} />
-              <span>טוען תשלומים...</span>
-            </div>
-          )}
-
-          {paymentsError && (
-            <div className={styles.errorContainer}>
-              <span className={styles.errorText}>{paymentsError}</span>
-              <button
-                onClick={fetchPayments}
-                className={styles.retryButton}
-              >
-                נסה שוב
-              </button>
-            </div>
-          )}
-
-          {!isLoadingPayments && !paymentsError && (
-            <>
-              {/* Show users who haven't paid one-time payment */}
-              {showUnpaidOneTimeOnly ? (
-                <div className={`table-container ${styles.tableContainer}`}>
-                  <div className={styles.unpaidOneTimeHeader}>
-                    <h3>דיירים שלא שילמו תשלום חד פעמי ({isLoadingUsers ? '...' : usersWithoutOneTimePayment.length})</h3>
-                    {/* Action Buttons */}
-                    {!isLoadingUsers && usersWithoutOneTimePayment.length > 0 && (
-                      <div className={styles.unpaidOneTimeActions}>
-                        {/* Print Button */}
-                        <button
-                          className={styles.printHeaderButton}
-                          onClick={printUnpaidOneTimeList}
-                          title="הדפס רשימה"
-                        >
-                          <Printer size={16} />
-                          <span>הדפסה</span>
-                        </button>
-
-                        {/* WhatsApp Button with Dropdown */}
-                        <div className={styles.whatsappDropdownContainer} ref={whatsappOneTimeDropdownRef}>
-                          <button
-                            className={styles.whatsappHeaderButton}
-                            onClick={() => setIsWhatsappOneTimeDropdownOpen(!isWhatsappOneTimeDropdownOpen)}
-                            title="שלח רשימה ב-WhatsApp"
-                          >
-                            <MessageSquare size={16} />
-                            <span>שליחה WhatsApp</span>
-                            <ChevronDown
-                              size={12}
-                              className={`${styles.chevronIcon} ${isWhatsappOneTimeDropdownOpen ? styles.rotated : ''}`}
-                            />
-                          </button>
-                          {isWhatsappOneTimeDropdownOpen && (
-                            <div className={styles.whatsappDropdownMenu}>
-                              <button
-                                className={styles.whatsappDropdownItem}
-                                onClick={() => {
-                                  sendWhatsAppUnpaidOneTimeList(false);
-                                  setIsWhatsappOneTimeDropdownOpen(false);
-                                }}
-                              >
-                                <MessageSquare size={16} />
-                                <span>ללא מספרי טלפון</span>
-                              </button>
-                              <button
-                                className={styles.whatsappDropdownItem}
-                                onClick={() => {
-                                  sendWhatsAppUnpaidOneTimeList(true);
-                                  setIsWhatsappOneTimeDropdownOpen(false);
-                                }}
-                              >
-                                <MessageSquare size={16} />
-                                <span>כולל מספרי טלפון</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  {isLoadingUsers ? (
-                    <div className={styles.loadingContainer}>
-                      <Loader className={styles.spinningLoader} size={32} />
-                      <span>טוען רשימת דיירים...</span>
-                    </div>
-                  ) : (
-                    <table className={`table ${styles.usersTable}`}>
-                      <thead>
-                        <tr>
-                          <th>שם דייר</th>
-                          <th>דירה</th>
-                          <th>טלפון</th>
-                          <th>אימייל</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {usersWithoutOneTimePayment.length === 0 ? (
-                          <tr>
-                            <td colSpan="4" className={styles.emptyState}>
-                              כל הדיירים שילמו תשלום חד פעמי
-                            </td>
-                          </tr>
-                        ) : (
-                          usersWithoutOneTimePayment.map((user, index) => (
-                            <tr key={user.id || index}>
-                              <td data-label="שם דייר">
-                                {user.FullName || user.fullName || `${user.FirstName || user.firstName || ''} ${user.LastName || user.lastName || ''}`.trim() || '-'}
-                              </td>
-                              <td data-label="דירה">
-                                {user.ApartmentNumber || user.apartmentNumber}
-                              </td>
-                              <td data-label="טלפון">
-                                {user.Phone || user.phone || '-'}
-                              </td>
-                              <td data-label="אימייל">
-                                {user.Email || user.email || '-'}
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              ) : (
-              <>
-              <div className={`table-container ${styles.tableContainer}`}>
-                <table className={`table ${styles.usersTable}`}>
-                  <thead>
-                    <tr>
-                      <th>שנה</th>
-                      <th>שם דייר</th>
-                      <th>דירה</th>
-                      <th>חודשים שולמו</th>
-                      <th>סה״כ סכום</th>
-                      <th>אמצעי תשלום</th>
-                      <th>קבלות</th>
-                      <th>קבצי אימייל</th>
-                      <th>פעולות</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {currentGroupedPayments.length === 0 ? (
-                      <tr>
-                        <td colSpan="9" className={styles.emptyState}>
-                          {searchTerm ? "לא נמצאו תוצאות" : "לא נמצאו תשלומים"}
-                        </td>
-                      </tr>
-                    ) : (
-                      currentGroupedPayments.map((group, index) => (
-                        <tr key={`${group.apartmentNumber}-${group.year}`}>
-                          <td data-label="שנה">{group.year}</td>
-                          <td data-label="שם דייר">
-                            {group.tenantName || group.tenantEmail}
-                          </td>
-                          <td data-label="דירה">
-                            {group.apartmentNumber}
-                            {group.buildingNumber && ` (בניין ${group.buildingNumber})`}
-                          </td>
-                          <td data-label="חודשים שולמו">
-                            <span className={styles.monthsBadge}>
-                              {formatMonthsNumeric(group.months, `table-${group.apartmentNumber}-${group.year}`)}
-                            </span>
-                          </td>
-                          <td data-label="סה״כ סכום">{formatAmount(group.totalAmount)}</td>
-                          <td data-label="אמצעי תשלום">
-                            <div className={styles.paymentMethodsContainer}>
-                              {group.paymentMethods.map((method, idx) => (
-                                <PaymentMethodBadge key={idx} method={method} />
-                              ))}
-                            </div>
-                          </td>
-                          <td data-label="קבלות">
-                            {group.hasReceipts ? (
-                              <span className={`table-badge table-badge-success ${styles.hasReceiptsBadge}`}>
-                                <Receipt className={styles.badgeIcon} />
-                                יש קבלות
-                              </span>
-                            ) : (
-                              <span className={`table-badge table-badge-neutral ${styles.noReceiptsBadge}`}>
-                                אין קבלות
-                              </span>
-                            )}
-                          </td>
-                          <td data-label="קבצי אימייל">
-                            {group.hasEmailFiles ? (
-                              <span className={`table-badge table-badge-info ${styles.hasEmailFilesBadge}`}>
-                                <Mail className={styles.badgeIcon} />
-                                יש קבצי אימייל
-                              </span>
-                            ) : (
-                              <span className={`table-badge table-badge-neutral ${styles.noEmailFilesBadge}`}>
-                                אין קבצי אימייל
-                              </span>
-                            )}
-                          </td>
-                          <td data-label="פעולות" className={styles.actionsCell}>
-                            <ActionMenu
-                              group={group}
-                              onViewDetails={handleViewDetails}
-                              onEditPayment={handleEditPayment}
-                              onViewReceipt={handleViewReceipt}
-                              onViewEmail={handleViewEmail}
-                              onWhatsAppShare={handleWhatsAppShare}
-                              loading={isLoadingPayments}
-                            />
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className={styles.mobileCardsContainer}>
-                <div className={styles.cardsGrid}>
-                  {currentGroupedPayments.length === 0 ? (
-                    <div className={styles.emptyState}>
-                      {searchTerm ? "לא נמצאו תוצאות" : "לא נמצאו תשלומים"}
-                    </div>
-                  ) : (
-                    currentGroupedPayments.map((group, index) => (
-                      <MobilePaymentCard
-                        key={`${group.apartmentNumber}-${group.year}`}
-                        group={group}
-                        onViewDetails={handleViewDetails}
-                        onEditPayment={handleEditPayment}
-                        onViewReceipt={handleViewReceipt}
-                        onViewEmail={handleViewEmail}
-                        onWhatsAppShare={handleWhatsAppShare}
-                        formatAmount={formatAmount}
-                        formatMonthsNumeric={formatMonthsNumeric}
-                      />
-                    ))
-                  )}
-                </div>
-              </div>
-              </>
-              )}
-
-              {!showUnpaidOneTimeOnly && filteredGroupedPayments.length > 0 && (
-                <div className={styles.pagination}>
-                  <div className={styles.paginationControls}>
-                    <button
-                      onClick={() => paginate(currentPage - 1)}
-                      disabled={currentPage === 1}
-                      className={styles.paginationButton}
-                      title="עמוד קודם"
-                    >
-                      <ChevronRight />
-                    </button>
-                    <span className={styles.pageInfo}>
-                      עמוד {currentPage} מתוך {totalPages}
-                    </span>
-                    <button
-                      onClick={() => paginate(currentPage + 1)}
-                      disabled={currentPage === totalPages}
-                      className={styles.paginationButton}
-                      title="עמוד הבא"
-                    >
-                      <ChevronLeft />
-                    </button>
-                  </div>
-
-
-                  <div className={styles.resultsPerPage}>
-                    <span>תוצאות בעמוד:</span>
-                    <select
-                      value={itemsPerPage}
-                      onChange={(e) => {
-                        setItemsPerPage(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                    >
-                      <option value={5}>5</option>
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={20}>20</option>
-                    </select>
-                  </div>
-                  <div className={styles.totalInfo}>
-                    מציג {indexOfFirstPayment + 1}-{Math.min(indexOfLastPayment, filteredGroupedPayments.length)} מתוך {filteredGroupedPayments.length} קבוצות תשלום
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          <div className={styles.footer}>
-            <p className={styles.footerText}>
-              © {new Date().getFullYear()} ניהול ועד בית - כל הזכויות שמורות
-            </p>
-          </div>
-        </div>
-
-        <ViewDetailsModal />
-        <ReceiptModal />
-        <EmailFilesModal />
-
-        {/* One-Time Payment Warning Modal */}
-        {showOneTimeWarning && (
-          <div className={styles.modalOverlay} onClick={handleCancelOneTimePayment}>
-            <div className={`${styles.modal} ${styles.warningModal}`} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.modalHeader}>
-                <h2 className={styles.modalTitle}>⚠️ תשלום חד פעמי קיים</h2>
-                <button
-                  className={styles.modalCloseBtn}
-                  onClick={handleCancelOneTimePayment}
-                  aria-label="סגור"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              <div className={styles.modalContent}>
-                <p className={styles.warningText}>
-                  קיים כבר תשלום חד פעמי עבור דירה זו. להלן פרטי התשלומים הקודמים:
-                </p>
-                <div className={styles.existingPaymentsList}>
-                  {existingOneTimePayments.map((payment, index) => (
-                    <div key={payment.paymentId || index} className={styles.existingPaymentItem}>
-                      <div className={styles.existingPaymentRow}>
-                        <span className={styles.existingPaymentLabel}>תאריך:</span>
-                        <span className={styles.existingPaymentValue}>
-                          {new Date(payment.date).toLocaleDateString('he-IL')}
-                        </span>
-                      </div>
-                      <div className={styles.existingPaymentRow}>
-                        <span className={styles.existingPaymentLabel}>סכום:</span>
-                        <span className={styles.existingPaymentValue}>₪{payment.amount?.toLocaleString()}</span>
-                      </div>
-                      <div className={styles.existingPaymentRow}>
-                        <span className={styles.existingPaymentLabel}>אמצעי תשלום:</span>
-                        <span className={styles.existingPaymentValue}>{payment.paymentMethod}</span>
-                      </div>
-                      {payment.tenantName && (
-                        <div className={styles.existingPaymentRow}>
-                          <span className={styles.existingPaymentLabel}>שם הדייר:</span>
-                          <span className={styles.existingPaymentValue}>{payment.tenantName}</span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <p className={styles.warningQuestion}>
-                  האם אתה בטוח שברצונך להוסיף תשלום חד פעמי נוסף?
-                </p>
-              </div>
-              <div className={styles.modalFooter}>
-                <button
-                  className={`${styles.button} ${styles.buttonSecondary}`}
-                  onClick={handleCancelOneTimePayment}
-                >
-                  ביטול
-                </button>
-                <button
-                  className={`${styles.button} ${styles.buttonPrimary}`}
-                  onClick={handleConfirmOneTimePayment}
-                >
-                  המשך בתשלום
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Excel Upload Modal */}
-        {showExcelUpload && (
-          <PaymentExcelUpload
-            onClose={() => setShowExcelUpload(false)}
-            onPaymentsCreated={() => {
-              setShowExcelUpload(false);
-              fetchPayments(); // Refresh payments list after upload
-            }}
-            buildingId={buildingId || getBuildingId()}
-          />
-        )}
-
-        {showStatusOverview && (
-          <PaymentStatusOverview
-            onClose={() => setShowStatusOverview(false)}
-            buildingId={buildingId || getBuildingId()}
-          />
-        )}
-
-        {/* Mobile Search Button - Rendered outside main container */}
-        {!showMobileSearch && createPortal(
-          <button
-            className={styles.mobileSearchButton}
-            onClick={() => setShowMobileSearch(true)}
-            aria-label="פתח חיפוש"
-          >
-            <Search size={22} />
-            {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly || showUnpaidOneTimeOnly) && (
-              <span className={styles.searchIndicatorDot}></span>
-            )}
-          </button>,
-          document.body
-        )}
-
-        {/* Mobile Search Modal */}
-        {showMobileSearch && createPortal(
-          <div className={styles.mobileSearchModal}>
-            <div className={styles.mobileSearchHeader}>
-              <h3>חיפוש וסינון</h3>
-              <button className={styles.mobileSearchClose} onClick={() => setShowMobileSearch(false)}>
-                <X size={24} />
-              </button>
-            </div>
-            <div className={styles.mobileSearchContent}>
-              <div className={styles.mobileSearchField}>
-                <Search size={20} className={styles.mobileSearchIcon} />
-                <input
-                  type="text"
-                  placeholder="חפש לפי שם דייר, סוג תשלום או סכום..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-              <div className={styles.mobileSearchField}>
-                <Home size={20} className={styles.mobileSearchIcon} />
-                <input
-                  type="text"
-                  placeholder="הזן מספר דירה"
-                  value={selectedApartmentFilter}
-                  onChange={(e) => setSelectedApartmentFilter(e.target.value)}
-                />
-              </div>
-              <label className={styles.mobileCheckboxFilter}>
-                <input
-                  type="checkbox"
-                  checked={showOneTimePaymentsOnly}
-                  onChange={(e) => setShowOneTimePaymentsOnly(e.target.checked)}
-                />
-                <span>תשלומים חד פעמיים בלבד</span>
-              </label>
-              <label className={styles.mobileCheckboxFilter}>
-                <input
-                  type="checkbox"
-                  checked={showUnpaidOnly}
-                  onChange={(e) => setShowUnpaidOnly(e.target.checked)}
-                />
-                <span>דירות שלא שילמו בחודש הנוכחי</span>
-              </label>
-              <label className={styles.mobileCheckboxFilter}>
-                <input
-                  type="checkbox"
-                  checked={showUnpaidOneTimeOnly}
-                  onChange={(e) => setShowUnpaidOneTimeOnly(e.target.checked)}
-                />
-                <span>דיירים שלא שילמו תשלום חד פעמי</span>
-              </label>
-              {(searchTerm || selectedApartmentFilter || showOneTimePaymentsOnly || showUnpaidOnly || showUnpaidOneTimeOnly) && (
-                <button
-                  className={styles.mobileSearchClear}
-                  onClick={() => {
-                    setSearchTerm('');
-                    setSelectedApartmentFilter('');
-                    setShowOneTimePaymentsOnly(false);
-                    setShowUnpaidOnly(false);
-                    setShowUnpaidOneTimeOnly(false);
-                  }}
-                >
-                  נקה הכל
-                </button>
-              )}
-              <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
-                החל
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
-      </div>
-    );
-  }
-
-  // Payment Form View - UPDATED with new submit button text
-  if (currentView === "form" || currentView === "edit") {
-    const isEditMode = currentView === "edit";
-
-    return (
-      <div className={styles.pageContainer}>
-        <div className={styles.contentContainer}>
-          <div className={styles.card}>
-            <div className={styles.backButtonContainer}>
-              <button
-                onClick={() => isEditMode ? handleCancelEdit() : setCurrentView("list")}
-                className={styles.backButton}
-              >
-                <ChevronRight className={styles.iconLeft} />
-                {isEditMode ? "בטל עריכה" : "חזרה לרשימת התשלומים"}
-              </button>
-            </div>
-
-            <div className={styles.header}>
-              <div className={`${styles.iconCircle} ${styles.blue}`}>
-                <Building className={styles.iconBlue} />
-              </div>
-              <h1 className={styles.pageTitle}>
-                {isEditMode ? "עריכת תשלום" : "תשלום חדש לוועד בית"}
-              </h1>
-              <p className={styles.pageSubtitle}>
-                {isEditMode ? "ערוך את פרטי התשלום" : "מלא את הפרטים כדי לבצע תשלום ולקבל קבלה"}
-              </p>
-            </div>
-
-            {/* Tenant Selection */}
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>
-                {isEditMode ? "דייר" : "בחר דייר"} *
-              </label>
-              <div className={styles.formInputContainer}>
-                <div className={styles.dropdownButton} onClick={handleTenantDropdownToggle}>
-                  <span className={styles.dropdownButtonText}>
-                    {selectedTenant ?
-                      `${selectedTenant.fullName} - דירה ${selectedTenant.apartmentNumber}` :
-                      "בחר דייר..."
-                    }
-                  </span>
-                  <ChevronDown className={styles.dropdownArrow} />
-                </div>
-
-                {isTenantDropdownOpen && (
-                  <div className={styles.dropdownMenu}>
-                    <div style={{ padding: '0.5rem' }}>
-                      <input
-                        ref={tenantSearchInputRef}
-                        type="text"
-                        value={tenantSearchTerm}
-                        onChange={(e) => setTenantSearchTerm(e.target.value)}
-                        className={styles.searchInput}
-                        placeholder="חפש דייר..."
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </div>
-                    <div className={styles.dropdownResults}>
-                      {isLoadingUsers ? (
-                        <div key="loading" className={styles.loadingContainer}>
-                          <Loader className={styles.loadingIcon} />
-                          <span>טוען דיירים...</span>
-                        </div>
-                      ) : filteredUsers.length === 0 ? (
-                        <div key="empty" className={styles.emptyState}>לא נמצאו דיירים</div>
-                      ) : (
-                        filteredUsers.map((user, index) => (
-                          <div
-                            key={`user-${user.userId || user.email || index}`}
-                            className={`${styles.dropdownItem} ${selectedTenant?.userId === user.userId ? styles.selected : ''}`}
-                            onClick={() => handleTenantSelection(user)}
-                          >
-                            <div className={styles.tenantDropdownItem}>
-                              <div className={styles.tenantInfo}>
-                                <div className={styles.tenantName}>{user.fullName}</div>
-                                <div className={styles.tenantDetails}>
-                                  {user.email} • דירה {user.apartmentNumber}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-              {usersError && (
-                <span className={styles.errorText}>{usersError}</span>
-              )}
-            </div>
-
-            {/* Payment Period Selection */}
-            <div className={styles.cardSection}>
-              <h3 style={{ marginBottom: '1rem', color: '#374151' }}>תקופת התשלום</h3>
-
-              <div className={styles.formGrid}>
-                <div className={styles.formGroup}>
-                  <label className={styles.formLabel}>סוג תשלום *</label>
-                  <select
-                    value={paymentType}
-                    onChange={(e) => handlePaymentTypeChange(e.target.value)}
-                    className={styles.formInput}
-                    required
-                  >
-                    <option value="regular">תשלום וועד בית</option>
-                    <option value="one_time">תשלום חד פעמי</option>
-                  </select>
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label className={styles.formLabel}>שנת תשלום *</label>
-                  <select
-                    value={paymentYear}
-                    onChange={(e) => setPaymentYear(e.target.value)}
-                    className={styles.formInput}
-                    required
-                  >
-                    {generateYearOptions().map(year => (
-                      <option key={year} value={year}>{year}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className={styles.monthSelectionHeader}>
-                <label className={styles.formLabel}>חודשים לתשלום *</label>
-                <button
-                  type="button"
-                  onClick={handleSelectAllMonths}
-                  className={styles.selectAllButton}
-                  disabled={isProcessing}
-                >
-                  {(() => {
-                    const unpaidMonths = months.filter(month => !alreadyPaidMonths.includes(month.value));
-                    const newlySelected = getNewlySelectedMonths();
-                    return newlySelected.length === unpaidMonths.length ? "בטל בחירת חודשים חדשים" : "בחר כל החודשים הפנויים";
-                  })()}
-                </button>
-              </div>
-
-              <div className={styles.monthCheckboxGrid}>
-                {months.map((month) => {
-                  const isPaid = alreadyPaidMonths.includes(month.value);
-                  const isChecked = selectedMonths.includes(month.value);
-                  
-                  return (
-                    <div
-                      key={month.value}
-                      className={`${styles.monthCheckboxItem} ${isPaid ? styles.monthPaid : ''}`}
-                    >
-                      <label className={styles.monthCheckboxLabel}>
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleMonthToggle(month.value)}
-                          className={`${styles.monthCheckbox} ${isPaid ? styles.monthCheckboxPaid : ''}`}
-                          disabled={isProcessing || isPaid || (isEditMode && !isPaid)} // In edit mode, only allow editing paid months
-                        />
-                        <span className={`${styles.monthLabelText} ${isPaid ? styles.monthLabelPaid : ''}`}>
-                          {month.label}
-                          {isPaid && (
-                            <span className={styles.paidIndicator}> (שולם)</span>
-                          )}
-                        </span>
-                      </label>
-                      {isPaid && (
-                        <div className={styles.monthActionButtons}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleDeleteMonthPaymentDirect(month.value, month.label);
-                            }}
-                            className={styles.deletePaymentButton}
-                            title={`מחק תשלום עבור ${month.label}`}
-                          >
-                            <Trash size={14} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {selectedMonths.length > 0 && (
-                <div className={styles.selectedMonthsDisplay}>
-                  {(alreadyPaidMonths.length > 0 || getNewlySelectedMonths().length > 0) && (
-                    <div>
-                      {alreadyPaidMonths.length > 0 && (
-                        <div className={styles.alreadyPaidMonthsDisplay}>
-                          <p className={styles.alreadyPaidMonthsText}>
-                            <strong>חודשים ששולמו כבר:</strong> {
-                              alreadyPaidMonths
-                                .map(value => months.find(month => month.value === value)?.label)
-                                .filter(Boolean)
-                                .join(', ')
-                            }
-                          </p>
-                        </div>
-                      )}
-
-                      {getNewlySelectedMonths().length > 0 && (
-                        <div className={styles.selectedMonthsDisplay}>
-                          <p className={styles.selectedMonthsText}>
-                            <strong>חודשים חדשים לתשלום:</strong> {getNewlySelectedMonthNames()}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Payment Type - Fixed to ועד בית */}
-
-            {/* Amount */}
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>
-                סכום *
-                {selectedTenant && (() => {
-                  let foundAmount = null;
-
-                  const possibleUserIds = [
-                    selectedTenant.userID,
-                    selectedTenant.userId,
-                    selectedTenant.UserID,
-                    selectedTenant.userid,
-                    selectedTenant.id,
-                    selectedTenant.Id,
-                    selectedTenant.ID
-                  ];
-
-                  for (const userId of possibleUserIds) {
-                    if (userId && vaadMonthlyData[userId]) {
-                      foundAmount = vaadMonthlyData[userId];
-                      break;
-                    }
-                  }
-
-                  if (!foundAmount && selectedTenant.email) {
-                    foundAmount = vaadMonthlyData[selectedTenant.email.toLowerCase()];
-                  }
-
-                  if (!foundAmount && selectedTenant.fullName) {
-                    foundAmount = vaadMonthlyData[selectedTenant.fullName.toLowerCase()];
-                  }
-
-                  return foundAmount && foundAmount > 0 ? (
-                    <span className={styles.autoPopulatedHint}>
-                      (הסכום נטען אוטומטית מתשלום החודשי: ₪{foundAmount})
-                    </span>
-                  ) : null;
-                })()}
-              </label>
-              <div className={styles.formInputContainer}>
-                <input
-                  type="number"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  onWheel={(e) => e.target.blur()}
-                  className={`${styles.formInput} ${selectedTenant && (() => {
-                    let hasAmount = false;
-
-                    const possibleUserIds = [
-                      selectedTenant.userID,
-                      selectedTenant.userId,
-                      selectedTenant.UserID,
-                      selectedTenant.userid,
-                      selectedTenant.id,
-                      selectedTenant.Id,
-                      selectedTenant.ID
-                    ];
-
-                    for (const userId of possibleUserIds) {
-                      if (userId && vaadMonthlyData[userId] && vaadMonthlyData[userId] > 0) {
-                        hasAmount = true;
-                        break;
-                      }
-                    }
-
-                    if (!hasAmount && selectedTenant.email && vaadMonthlyData[selectedTenant.email.toLowerCase()]) {
-                      hasAmount = true;
-                    }
-
-                    if (!hasAmount && selectedTenant.fullName && vaadMonthlyData[selectedTenant.fullName.toLowerCase()]) {
-                      hasAmount = true;
-                    }
-
-                    return hasAmount ? styles.autoPopulated : '';
-                  })()}`}
-                  placeholder="0.00"
-                  min="0"
-                  step="0.01"
-                  required
-                />
-                <div className={styles.formInputIcon}>
-                  <span className={styles.shekelIcon}>₪</span>
-                </div>
-              </div>
-              {isLoadingVaadMonthly && (
-                <span className={styles.loadingText}>טוען נתוני תשלום חודשי...</span>
-              )}
-              {vaadMonthlyError && (
-                <span className={styles.errorText}>{vaadMonthlyError}</span>
-              )}
-              {selectedTenant && !isLoadingVaadMonthly && (() => {
-                let hasAmount = false;
-
-                const possibleUserIds = [
-                  selectedTenant.userID,
-                  selectedTenant.userId,
-                  selectedTenant.UserID,
-                  selectedTenant.userid,
-                  selectedTenant.id,
-                  selectedTenant.Id,
-                  selectedTenant.ID
-                ];
-
-                for (const userId of possibleUserIds) {
-                  if (userId && vaadMonthlyData[userId] && vaadMonthlyData[userId] > 0) {
-                    hasAmount = true;
-                    break;
-                  }
-                }
-
-                if (!hasAmount && selectedTenant.email && vaadMonthlyData[selectedTenant.email.toLowerCase()]) {
-                  hasAmount = true;
-                }
-
-                if (!hasAmount && selectedTenant.fullName && vaadMonthlyData[selectedTenant.fullName.toLowerCase()]) {
-                  hasAmount = true;
-                }
-
-                return !hasAmount && (
-                  <span className={styles.warningText}>
-                    לא נמצא תשלום חודשי עבור דייר זה - אנא הזן סכום ידנית
-                  </span>
-                );
-              })()}
-            </div>
-            {amount && getNewlySelectedMonths().length > 0 && (
-              <div className={styles.totalAmountDisplay}>
-                <div className={styles.totalAmountCard}>
-                  <h4 className={styles.totalAmountTitle}>סיכום תשלום</h4>
-                  <div className={styles.totalAmountBreakdown}>
-                    <div className={styles.amountRow}>
-                      <span className={styles.amountLabel}>סכום לחודש:</span>
-                      <span className={styles.amountValue}>₪{parseFloat(amount).toLocaleString('he-IL')}</span>
-                    </div>
-                    <div className={styles.amountRow}>
-                      <span className={styles.amountLabel}>מספר חודשים:</span>
-                      <span className={styles.amountValue}>{getNewlySelectedMonths().length}</span>
-                    </div>
-                    <div className={styles.amountRow}>
-                      <span className={styles.amountLabel}>חודשים נבחרים:</span>
-                      <span className={styles.amountValue}>{getNewlySelectedMonthNames()}</span>
-                    </div>
-                    <hr className={styles.totalDivider} />
-                    <div className={styles.amountRow} style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>
-                      <span className={styles.amountLabel}>סכום כולל:</span>
-                      <span className={styles.amountValue} style={{ color: '#28a745' }}>
-                        ₪{calculateTotalAmount().toLocaleString('he-IL')}
+              <div className={styles.existingPaymentsList}>
+                {existingOneTimePayments.map((payment, index) => (
+                  <div key={payment.paymentId || index} className={styles.existingPaymentItem}>
+                    <div className={styles.existingPaymentRow}>
+                      <span className={styles.existingPaymentLabel}>תאריך:</span>
+                      <span className={styles.existingPaymentValue}>
+                        {new Date(payment.date).toLocaleDateString('he-IL')}
                       </span>
                     </div>
-                    {!isEditMode && getNewlySelectedMonths().length > 1 && (
-                      <div className={styles.amountRow} style={{ fontSize: '0.9rem', color: '#6b7280', fontStyle: 'italic' }}>
-                        <span className={styles.amountLabel}>תשלומים שייווצרו:</span>
-                        <span className={styles.amountValue}>{getNewlySelectedMonths().length} רשומות נפרדות</span>
+                    <div className={styles.existingPaymentRow}>
+                      <span className={styles.existingPaymentLabel}>סכום:</span>
+                      <span className={styles.existingPaymentValue}>₪{payment.amount?.toLocaleString()}</span>
+                    </div>
+                    <div className={styles.existingPaymentRow}>
+                      <span className={styles.existingPaymentLabel}>אמצעי תשלום:</span>
+                      <span className={styles.existingPaymentValue}>{payment.paymentMethod}</span>
+                    </div>
+                    {payment.tenantName && (
+                      <div className={styles.existingPaymentRow}>
+                        <span className={styles.existingPaymentLabel}>שם הדייר:</span>
+                        <span className={styles.existingPaymentValue}>{payment.tenantName}</span>
                       </div>
                     )}
                   </div>
-                </div>
+                ))}
               </div>
-            )}
-
-            {/* UPDATED Payment Method - NEW DROPDOWN */}
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>אמצעי תשלום *</label>
-              <div className={styles.formInputContainer}>
-                <div className={styles.dropdownButton} onClick={() => setIsPaymentMethodDropdownOpen(!isPaymentMethodDropdownOpen)}>
-                  <span className={styles.dropdownButtonText}>
-                    {getPaymentMethodName(paymentMethod)}
-                  </span>
-                  <ChevronDown className={styles.dropdownArrow} />
-                </div>
-
-                {isPaymentMethodDropdownOpen && (
-                  <div className={styles.dropdownMenu}>
-                    {paymentMethods.map((method) => (
-                      <div
-                        key={method.id}
-                        className={`${styles.dropdownItem} ${paymentMethod === method.id ? styles.selected : ''}`}
-                        onClick={() => {
-                          setPaymentMethod(method.id);
-                          setIsPaymentMethodDropdownOpen(false);
-                        }}
-                      >
-                        <span className={styles.dropdownItemText}>{method.name}</span>
-                        {paymentMethod === method.id && (
-                          <Check className={styles.dropdownItemCheck} />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <p className={styles.warningQuestion}>
+                האם אתה בטוח שברצונך להוסיף תשלום חד פעמי נוסף?
+              </p>
             </div>
-
-            {/* Check Number Field - Show only when payment method is check */}
-            {paymentMethod === "check" && (
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>מספר צ'ק *</label>
-                <input
-                  type="text"
-                  className={styles.formInput}
-                  value={checkNumber}
-                  onChange={(e) => setCheckNumber(e.target.value)}
-                  placeholder="הזן מספר צ'ק"
-                  required={paymentMethod === "check"}
-                />
-              </div>
-            )}
-
-            {/* Email */}
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>כתובת אימייל לקבלת חשבונית</label>
-              <div className={styles.formInputContainer}>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={styles.formInput}
-                  placeholder="example@email.com"
-                />
-                <div className={styles.formInputIcon}>
-                  <Mail size={16} />
-                </div>
-              </div>
-            </div>
-
-            {/* Additional Details */}
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>פרטים נוספים</label>
-              <textarea
-                value={additionalPaymentDetails}
-                onChange={(e) => setAdditionalPaymentDetails(e.target.value)}
-                className={styles.formTextarea}
-                rows="3"
-                placeholder="הערות או פרטים נוספים..."
-              />
-            </div>
-
-            {/* UPDATED Submit Button - uses new helper functions */}
-            <div>
+            <div className={styles.modalFooter}>
               <button
-                type="button"
-                onClick={isEditMode ? handleUpdatePayment : handlePreSubmit}
-                disabled={isProcessing ||
-                  !apartmentNumber ||
-                  (isEditMode ? selectedMonths.length === 0 : (paymentType === "one_time" ? selectedMonths.length === 0 : getNewlySelectedMonths().length === 0)) ||
-                  !paymentYear ||
-                  !amount ||
-                  (!isEditMode && !selectedTenant)}
-                className={`${styles.button} ${styles.buttonPrimary}`}
+                className={`${styles.button} ${styles.buttonSecondary}`}
+                onClick={handleCancelOneTimePayment}
               >
-                {isEditMode ?
-                  (isProcessing ? "מעדכן תשלום..." : "עדכן תשלום") :
-                  getSubmitButtonText()
-                }
+                ביטול
+              </button>
+              <button
+                className={`${styles.button} ${styles.buttonPrimary}`}
+                onClick={handleConfirmOneTimePayment}
+              >
+                המשך בתשלום
               </button>
             </div>
-
-            <div className={styles.securityNote}>
-              <FileText className={styles.securityNoteIcon} />
-              <span>פרטי התשלום מאובטחים ומוצפנים. קבלה תישמר במערכת כקובץ אימייל</span>
-            </div>
-          </div>
-
-          <div className={styles.footer}>
-            <p className={styles.footerText}>
-              © {new Date().getFullYear()} ניהול ועד בית - כל הזכויות שמורות
-            </p>
           </div>
         </div>
+      )}
 
-        {/* Excel Upload Modal */}
-        {showExcelUpload && (
-          <PaymentExcelUpload
-            onClose={() => setShowExcelUpload(false)}
-            onPaymentsCreated={() => {
-              setShowExcelUpload(false);
-              fetchPayments(); // Refresh payments list after upload
-            }}
-            buildingId={buildingId || getBuildingId()}
-          />
-        )}
+      {showExcelUpload && (
+        <PaymentExcelUpload
+          onClose={() => setShowExcelUpload(false)}
+          onPaymentsCreated={() => {
+            setShowExcelUpload(false);
+            fetchPayments(); // Refresh payments list after upload
+          }}
+          buildingId={buildingId || getBuildingId()}
+        />
+      )}
 
-        {showStatusOverview && (
-          <PaymentStatusOverview
-            onClose={() => setShowStatusOverview(false)}
-            buildingId={buildingId || getBuildingId()}
-          />
-        )}
+      {showStatusOverview && (
+        <PaymentStatusOverview
+          onClose={() => setShowStatusOverview(false)}
+          buildingId={buildingId || getBuildingId()}
+        />
+      )}
 
-        {/* Success Animation */}
-        {showSuccessAnimation && (
-          <div className={styles.successOverlay}>
-            <div className={styles.successCircle}>
-              <svg className={styles.successCheckmark} viewBox="0 0 52 52">
-                <path className={styles.checkmarkPath} fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
-              </svg>
-            </div>
+      {/* Success Animation */}
+      {showSuccessAnimation && (
+        <div className={styles.successOverlay}>
+          <div className={styles.successCircle}>
+            <svg className={styles.successCheckmark} viewBox="0 0 52 52">
+              <path className={styles.checkmarkPath} fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+            </svg>
           </div>
-        )}
-
-      </div>
-    );
-  }
-
-  return null;
+        </div>
+      )}
+    </div>
+  );
 }

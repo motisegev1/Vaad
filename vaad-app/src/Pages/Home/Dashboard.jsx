@@ -3,14 +3,10 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
-import {
-    Users, CreditCard, CheckSquare,
-    Calendar, RefreshCw, AlertTriangle, Mail, MessageSquare,
-    X, ChevronLeft, Clock, MapPin, User, Phone
-} from 'lucide-react';
+import { Calendar, RefreshCw, Mail, MessageSquare, X } from 'lucide-react';
 import { sendWhatsAppReminder } from '../../Fetch/fetchWhatsAppNotification';
-import { ChevronDown, BarChart3, FileText } from 'lucide-react';
 import styles from './Dashboard.module.css';
+import DashboardView from './DashboardView';
 
 // Import fetch functions
 import { getUsersByUserId, getListUsers } from '../../Fetch/fetchUser';
@@ -21,15 +17,10 @@ import { getExpenses } from '../../Fetch/fetchExpenses';
 import { sendPaymentReminderEmail } from '../../Fetch/fetchSendEmailNotification';
 import { getLatestBank } from '../../Fetch/fetchBank';
 
-import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
-import RecurringExpensesPopup from '../../Pages/Expenses/RecurringExpensesPopup';
 
 
 // Import whatsapp functions
 import { sendWhatsAppMessage, createDebtMessage, createSummaryReport, createSummaryReportWithPhones } from '../../utils/whatsappUtils';
-
-// Import backup functions
-import { listBackups } from '../../Fetch/fetchBackup';
 
 // Utility function for safe date parsing
 const safeParseDate = (dateValue, fallback = null) => {
@@ -399,208 +390,6 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
     );
 };
 
-// Card Components for Mobile
-const TaskCard = ({ description, status, date, taskUser, getStatusClass, onDoubleClick }) => (
-    <div className={styles.dataCard} onDoubleClick={onDoubleClick} style={{ cursor: 'pointer' }}>
-        <div className={styles.cardHeader}>
-            <div className={styles.cardTitle}>
-                <CheckSquare size={16} className={styles.cardIcon} />
-                <span>{description}</span>
-            </div>
-            <span className={`${styles.statusBadge} ${getStatusClass(status)}`}>
-                {status}
-            </span>
-        </div>
-        <div className={styles.cardBody}>
-            <div className={styles.cardInfo}>
-                <Calendar size={14} />
-                <span>תאריך יעד: {date}</span>
-            </div>
-            <div className={styles.cardInfo}>
-                <User size={14} />
-                <span>אחראי: {taskUser}</span>
-            </div>
-        </div>
-        <div className={styles.doubleClickHint}>
-            לחץ פעמיים לעריכה
-        </div>
-    </div>
-);
-
-const EventCard = ({ name, date, time, location, onDoubleClick }) => (
-    <div className={styles.dataCard} onDoubleClick={onDoubleClick} style={{ cursor: 'pointer' }}>
-        <div className={styles.cardHeader}>
-            <div className={styles.cardTitle}>
-                <Calendar size={16} className={styles.cardIcon} />
-                <span>{name}</span>
-            </div>
-        </div>
-        <div className={styles.cardBody}>
-            <div className={styles.cardInfo}>
-                <Calendar size={14} />
-                <span>תאריך: {date}</span>
-            </div>
-            <div className={styles.cardInfo}>
-                <Clock size={14} />
-                <span>שעה: {time}</span>
-            </div>
-            <div className={styles.cardInfo}>
-                <MapPin size={14} />
-                <span>מיקום: {location}</span>
-            </div>
-        </div>
-        <div className={styles.doubleClickHint}>
-            לחץ פעמיים לעריכה
-        </div>
-    </div>
-);
-
-const UnpaidApartmentCard = ({
-    apartmentNumber,
-    users,
-    usersCount,
-    monthsUnpaidCount,
-    buildingCreateDate,
-    getUnpaidPriorityClass,
-    getUnpaidPriorityText,
-    onClick
-}) => (
-    <div className={`${styles.dataCard} ${styles.unpaidUserCard}`} onClick={onClick}>
-        <div className={styles.cardHeader}>
-            <div className={styles.cardTitle}>
-                <AlertTriangle size={16} className={styles.cardIcon} />
-                <span>דירה {apartmentNumber}</span>
-            </div>
-            <span className={`${styles.priorityBadge} ${getUnpaidPriorityClass(monthsUnpaidCount)}`}>
-                {getUnpaidPriorityText(monthsUnpaidCount)}
-            </span>
-        </div>
-        <div className={styles.cardBody}>
-            <div className={styles.cardInfo}>
-                <User size={14} />
-                <span>{usersCount} דיירים</span>
-            </div>
-            <div className={styles.cardInfo}>
-                <User size={14} />
-                <span>דייר ראשי: {users[0]?.name}</span>
-            </div>
-            {users[0]?.phone && (
-                <div className={styles.cardInfo}>
-                    <Phone size={14} />
-                    <span>טלפון: {users[0].phone}</span>
-                </div>
-            )}
-            {users[0]?.email && (
-                <div className={styles.cardInfo}>
-                    <Mail size={14} />
-                    <span>{users[0].email}</span>
-                </div>
-            )}
-        </div>
-    </div>
-);
-
-// Custom hook for counting animation
-const useCountAnimation = (end, duration = 1000) => {
-    const [count, setCount] = useState(0);
-    const [hasAnimated, setHasAnimated] = useState(false);
-
-    useEffect(() => {
-        if (end === 0 || hasAnimated) {
-            setCount(end);
-            return;
-        }
-
-        setHasAnimated(true);
-        const startTime = Date.now();
-        const startValue = 0;
-
-        const animate = () => {
-            const now = Date.now();
-            const progress = Math.min((now - startTime) / duration, 1);
-
-            // Easing function for smooth animation
-            const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-            const currentCount = Math.floor(startValue + (end - startValue) * easeOutQuart);
-
-            setCount(currentCount);
-
-            if (progress < 1) {
-                requestAnimationFrame(animate);
-            } else {
-                setCount(end);
-            }
-        };
-
-        requestAnimationFrame(animate);
-    }, [end, duration, hasAnimated]);
-
-    return count;
-};
-
-// Stat Cards Component with counting animation
-const StatCards = ({ usersLength, currentMonthIncome, currentMonthExpenses, currentMonthNetProfit, tasksCount, isDashboardLoading, t }) => {
-    const animatedUsersLength = useCountAnimation(usersLength, 800);
-    const animatedIncome = useCountAnimation(currentMonthIncome, 1000);
-    const animatedExpenses = useCountAnimation(currentMonthExpenses, 1000);
-    const animatedNetProfit = useCountAnimation(currentMonthNetProfit, 1200);
-    const animatedTasksCount = useCountAnimation(tasksCount, 900);
-
-    return (
-        <div className={`${styles.statCards} ${isDashboardLoading ? styles.loading : ''}`}>
-            <div className={`${styles.statCard} ${styles.statIconBlue}`}>
-                <div className={styles.statContent}>
-                    <p className={styles.statLabel}>{t('totalResidents')}</p>
-                    <p className={styles.statValue}>{animatedUsersLength}</p>
-                </div>
-                <div className={styles.statIcon}>
-                    <Users size={28} className={styles.iconBlue} />
-                </div>
-            </div>
-
-            <div className={`${styles.statCard} ${styles.statIconGreen}`}>
-                <div className={styles.statContent}>
-                    <p className={styles.statLabel}>{t('thisMonthIncome')}</p>
-                    <p className={styles.statValue}>₪{animatedIncome.toLocaleString()}</p>
-                </div>
-                <div className={styles.statIcon}>
-                    <span style={{fontSize: '32px', color: '#10b981'}}>₪</span>
-                </div>
-            </div>
-
-            <div className={`${styles.statCard} ${styles.statIconRed}`}>
-                <div className={styles.statContent}>
-                    <p className={styles.statLabel}>{t('thisMonthExpenses')}</p>
-                    <p className={styles.statValue}>₪{animatedExpenses.toLocaleString()}</p>
-                </div>
-                <div className={styles.statIcon}>
-                    <CreditCard size={28} className={styles.iconRed} />
-                </div>
-            </div>
-
-            <div className={`${styles.statCard} ${currentMonthNetProfit >= 0 ? styles.statIconGreen : styles.statIconRed}`}>
-                <div className={styles.statContent}>
-                    <p className={styles.statLabel}>{t('netProfit')}</p>
-                    <p className={styles.statValue}>₪{animatedNetProfit.toLocaleString()}</p>
-                </div>
-                <div className={styles.statIcon}>
-                    <CreditCard size={28} className={currentMonthNetProfit >= 0 ? styles.iconGreen : styles.iconRed} />
-                </div>
-            </div>
-
-            <div className={`${styles.statCard} ${styles.statIconPurple}`}>
-                <div className={styles.statContent}>
-                    <p className={styles.statLabel}>{t('upcomingTasks')}</p>
-                    <p className={styles.statValue}>{animatedTasksCount}</p>
-                </div>
-                <div className={styles.statIcon}>
-                    <CheckSquare size={28} className={styles.iconPurple} />
-                </div>
-            </div>
-        </div>
-    );
-};
-
 export default function Dashboard({ userData }) {
     const navigate = useNavigate();
     const { language } = useLanguage();
@@ -631,49 +420,6 @@ export default function Dashboard({ userData }) {
 
     const [isWhatsappDropdownOpen, setIsWhatsappDropdownOpen] = useState(false);
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
-
-    // Backup list state (for admin user only)
-    const [recentBackups, setRecentBackups] = useState([]);
-    const [isBackupsLoading, setIsBackupsLoading] = useState(false);
-    const [showBackupModal, setShowBackupModal] = useState(false);
-
-    // Add recurring expenses hook
-    const {
-        recurringExpenses,
-        isLoading: isRecurringLoading,
-        error: recurringError,
-        showPopup: showRecurringPopup,
-        closePopup: closeRecurringPopup,
-        handleExpensesCreated: handleRecurringExpensesCreated,
-        refreshRecurringExpenses,
-        showPopupManually // For manual testing
-    } = useRecurringExpenses(userData?.buildingId, true);
-
-    // Add this function to handle recurring expenses creation
-    const handleRecurringExpenseCreated = (createdExpenses) => {
-        // Handle the created expenses
-        handleRecurringExpensesCreated(createdExpenses);
-        
-        // Refresh dashboard data to show the new expenses
-        refreshDashboardData();
-        
-        // Show success notification
-        setReminderNotification({
-            type: 'success',
-            message: `נוצרו ${createdExpenses.length} הוצאות חוזרות בהצלחה`
-        });
-        
-        setTimeout(() => setReminderNotification(null), 5000);
-    };
-
-    const handleTestRecurringExpenses = () => {
-        if (recurringExpenses.length > 0) {
-            showPopupManually();
-        } else {
-            // Force refresh to check for new recurring expenses
-            refreshRecurringExpenses(true);
-        }
-    };
 
     // Double-click handlers
     const handleTaskDoubleClick = (task) => {
@@ -1071,35 +817,6 @@ export default function Dashboard({ userData }) {
         return () => window.removeEventListener('buildingChanged', handleBuildingChange);
     }, []);
 
-    // Fetch recent backups for admin user
-    useEffect(() => {
-        const fetchRecentBackups = async () => {
-            if (userData?.email !== 'motisegev1@gmail.com') return;
-
-            setIsBackupsLoading(true);
-            try {
-                const result = await listBackups();
-                if (result?.backups) {
-                    const sevenDaysAgo = new Date();
-                    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-                    const recent = result.backups.filter(backup => {
-                        const backupDate = new Date(backup.createdAt);
-                        return backupDate >= sevenDaysAgo;
-                    });
-                    setRecentBackups(recent);
-                    setShowBackupModal(true);
-                }
-            } catch (error) {
-                console.error('Error fetching backups:', error);
-            } finally {
-                setIsBackupsLoading(false);
-            }
-        };
-
-        fetchRecentBackups();
-    }, [userData?.email]);
-
     // Handle unpaid apartment click
     const handleUnpaidApartmentClick = (apartment) => {
         setSelectedUnpaidApartment(apartment);
@@ -1241,28 +958,6 @@ export default function Dashboard({ userData }) {
         setIsWhatsappDropdownOpen(!isWhatsappDropdownOpen);
     };
 
-    // Utility functions
-    const getStatusClass = (status) => {
-        switch (status) {
-            case 'פתוח': return styles.statusInProgress;
-            case 'הושלם': return styles.statusCompleted;
-            case 'בטיפול': return styles.statusWaiting;
-            default: return styles.statusDefault;
-        }
-    };
-
-    const getUnpaidPriorityClass = (monthsCount) => {
-        if (monthsCount >= 2) return styles.priorityHigh;
-        if (monthsCount === 1) return styles.priorityMedium;
-        return styles.priorityLow;
-    };
-
-    const getUnpaidPriorityText = (monthsCount) => {
-        if (monthsCount === 0) return 'לא זמין';
-        if (monthsCount === 1) return '1 חודש';
-        return `${monthsCount} חודשים`;
-    };
-
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (isWhatsappDropdownOpen && !event.target.closest(`.${styles.whatsappDropdown}`)) {
@@ -1276,87 +971,20 @@ export default function Dashboard({ userData }) {
         };
     }, [isWhatsappDropdownOpen]);
 
-    // Enhanced table rendering with double-click functionality
-    const renderTable = (title, icon, data, columns, onViewAll, containerClass = '') => (
-        <div className={`${styles.tableContainer} ${containerClass} ${isDashboardLoading ? styles.loading : ''}`}>
-            <div className={styles.tableHeader}>
-                <h2 className={styles.tableTitle}>
-                    {icon}
-                    <span>{title}</span>
-                </h2>
-                <button className={styles.viewAllButton} onClick={onViewAll}>
-                    {title}
-                    <ChevronLeft size={16} className={styles.buttonIcon} />
-                </button>
-            </div>
-            <div className={styles.tableScroll}>
-                <table className={styles.dataTable}>
-                    <thead className={styles.tableThead}>
-                        <tr>
-                            {columns.map((column, index) => (
-                                <th key={index} className={styles.tableTh}>
-                                    {column.header}
-                                </th>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody className={styles.tableTbody}>
-                        {data && data.length > 0 ? (
-                            data.map((item, index) => (
-                                <tr
-                                    key={item.id || index}
-                                    className={`${styles.tableRow} ${item.className || ''}`}
-                                    onClick={item.onClick}
-                                    onDoubleClick={item.onDoubleClick}
-                                    style={item.onClick || item.onDoubleClick ? { cursor: 'pointer' } : {}}
-                                    title={item.onDoubleClick ? 'לחץ פעמיים לעריכה' : item.title}
-                                >
-                                    {columns.map((column, columnIndex) => (
-                                        <td key={columnIndex} className={`${styles.tableCell} ${column.cellClass || ''}`}>
-                                            {column.render ? column.render(item) : item[column.key]}
-                                        </td>
-                                    ))}
-                                </tr>
-                            ))
-                        ) : (
-                            <tr>
-                                <td colSpan={columns.length} className={styles.tableCell}>
-                                    {title === t('unpaidResidents') ? '🎉 כל הדיירים שילמו בזמן!' : `אין ${title} להצגה`}
-                                </td>
-                            </tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    );
-
-    // Enhanced card rendering for mobile with double-click functionality
-    const renderCards = (title, icon, data, CardComponent, onViewAll, containerClass = '') => (
-        <div className={`${styles.cardContainer} ${containerClass} ${isDashboardLoading ? styles.loading : ''}`}>
-            <div className={styles.cardContainerHeader}>
-                <h2 className={styles.tableTitle}>
-                    {icon}
-                    <span>{title}</span>
-                </h2>
-                <button className={styles.viewAllButton} onClick={onViewAll}>
-                    {title}
-                    <ChevronLeft size={16} className={styles.buttonIcon} />
-                </button>
-            </div>
-            <div className={styles.cardsGrid}>
-                {data && data.length > 0 ? (
-                    data.map((item, index) => (
-                        <CardComponent key={item.id || index} {...item} />
-                    ))
-                ) : (
-                    <div className={styles.emptyState}>
-                        {title === t('unpaidResidents') ? '🎉 כל הדיירים שילמו בזמן!' : `אין ${title} להצגה`}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+    const buildingCreateDate = buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate;
+    const buildingAddressText = [
+        buildingAddress?.buildingAddress || buildingAddress?.address,
+        buildingAddress?.addressNumber,
+        buildingAddress?.city
+    ].filter(Boolean).join(' ');
+    const countThisMonth = (items) => {
+        if (!Array.isArray(items)) return 0;
+        const now = new Date();
+        return items.filter(item => {
+            const d = safeParseDate(item.Date || item.date);
+            return d && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        }).length;
+    };
 
     return (
         <div>
@@ -1372,409 +1000,45 @@ export default function Dashboard({ userData }) {
                 </div>
             )}
 
-            {/* Dashboard Header */}
-            <div className={styles.dashboardHeader}>
-                <div className={styles.dashboardTitleSection}>
-                    {buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate ? (
-                        <div
-                            className={styles.buildingAge}
-                            onClick={() => navigate('/app/settings', { state: { activeTab: 'editBuilding' } })}
-                            style={{ cursor: 'pointer' }}
-                            title="לחץ לעריכת פרטי הבניין"
-                        >
-                            <span className={styles.desktopOnly}>
-                                📅 הבניין פעיל מאז: {safeDateFormat(buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate)}
-                                {' '}({Math.ceil((new Date() - safeParseDate(buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate)) / (1000 * 60 * 60 * 24 * 30))} חודשים)
-                            </span>
-                            <span className={styles.mobileOnly}>
-                                📍 {[
-                                    buildingAddress?.buildingAddress || buildingAddress?.address,
-                                    buildingAddress?.addressNumber,
-                                    buildingAddress?.city
-                                ].filter(Boolean).join(', ') || 'כתובת לא זמינה'}
-                            </span>
-                        </div>
-                    ) : (buildingAddress?.buildingAddress || buildingAddress?.address || buildingAddress?.city) ? (
-                        <div
-                            className={styles.buildingAge}
-                            onClick={() => navigate('/app/settings', { state: { activeTab: 'editBuilding' } })}
-                            style={{ cursor: 'pointer' }}
-                            title="לחץ לעריכת פרטי הבניין"
-                        >
-                            <span className={styles.mobileOnly}>
-                                📍 {[
-                                    buildingAddress?.buildingAddress || buildingAddress?.address,
-                                    buildingAddress?.addressNumber,
-                                    buildingAddress?.city
-                                ].filter(Boolean).join(', ')}
-                            </span>
-                        </div>
-                    ) : null}
-                    {currentBankBalance !== null && (
-                        <div
-                            className={styles.currentBalance}
-                            onClick={() => navigate('/app/bank-status')}
-                            style={{ cursor: 'pointer' }}
-                            title="לחץ לצפייה בסטטוס בנק"
-                        >
-                            💰 יתרה נוכחית: ₪{currentBankBalance.toLocaleString()}
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* Loading indicator */}
-            {isDashboardLoading && (
-                <div className={styles.loadingIndicator}>
-                    <p>טוען נתונים...</p>
-                </div>
-            )}
-
-            {/* Stat Cards */}
-            <StatCards
-                usersLength={usersLength}
-                currentMonthIncome={currentMonthIncome}
-                currentMonthExpenses={currentMonthExpenses}
-                currentMonthNetProfit={currentMonthNetProfit}
-                tasksCount={tasksData?.tasks?.length || 0}
-                isDashboardLoading={isDashboardLoading}
-                t={t}
+            <DashboardView
+                isLoading={isDashboardLoading}
+                activeSince={buildingCreateDate ? safeParseDate(buildingCreateDate) : null}
+                subtitleParts={[
+                    buildingData?.data?.bankName || buildingData?.bankName || buildingData?.BankName,
+                    buildingAddressText,
+                    usersLength ? `${usersLength} דיירים רשומים` : null,
+                ].filter(Boolean)}
+                bankBalance={currentBankBalance}
+                income={currentMonthIncome}
+                expenses={currentMonthExpenses}
+                net={currentMonthNetProfit}
+                paymentsCount={countThisMonth(paymentsData)}
+                expensesCount={countThisMonth(expensesData)}
+                unpaidApartments={unpaidApartments || []}
+                tasks={tasksData?.tasks || []}
+                events={eventsData || []}
+                parseDate={safeParseDate}
+                actions={{
+                    onEditBuilding: () => navigate('/app/settings', { state: { activeTab: 'editBuilding' } }),
+                    onOpenBank: () => navigate('/app/bank-status'),
+                    onNewTask: () => navigate('/app/tasks'),
+                    onOpenTasks: () => navigate('/app/tasks'),
+                    onOpenEvents: () => navigate('/app/events'),
+                    onOpenPayments: () => navigate('/app/payments'),
+                    onRecordPayment: () => navigate('/app/payments'),
+                    onApartmentClick: handleUnpaidApartmentClick,
+                    onTaskClick: handleTaskDoubleClick,
+                    onEventClick: handleEventDoubleClick,
+                }}
+                whatsapp={{
+                    open: isWhatsappDropdownOpen,
+                    onToggle: handleWhatsappDropdownToggle,
+                    onSendSummary: () => { sendWhatsAppSummaryReport(); setIsWhatsappDropdownOpen(false); },
+                    onSendWithPhones: () => { sendWhatsAppSummaryReportWithPhones(); setIsWhatsappDropdownOpen(false); },
+                    // Keeps the existing click-outside handler working.
+                    wrapperClassName: styles.whatsappDropdown,
+                }}
             />
-
-            {/* Desktop Tables */}
-            <div className={styles.tablesGrid}>
-                {/* Tasks Table with Double-Click - FIXED */}
-                {renderTable(
-                    t('upcomingTasks'),
-                    <CheckSquare size={20} className={styles.tableIcon} />,
-                    tasksData?.tasks?.map(task => ({
-                        id: task.tasksID,
-                        description: task.description,
-                        status: task.status,
-                        date: safeDateFormat(task.date, 'en-GB'),
-                        taskUser: task.taskUser,
-                        onDoubleClick: () => handleTaskDoubleClick(task)
-                    })) || [],
-                    [
-                        { header: t('description'), key: 'description', cellClass: styles.tableCellTitle },
-                        {
-                            header: t('status'),
-                            key: 'status',
-                            render: (item) => (
-                                <span className={`${styles.statusBadge} ${getStatusClass(item.status)}`}>
-                                    {item.status}
-                                </span>
-                            )
-                        },
-                        { header: t('dueDate'), key: 'date', cellClass: styles.tableCellDate },
-                        { header: t('residentName'), key: 'taskUser', cellClass: styles.tableCellText }
-                    ],
-                    () => navigate('/app/tasks')
-                )}
-
-                {/* Events Table with Double-Click */}
-                {renderTable(
-                    t('upcomingEvents'),
-                    <Calendar size={20} className={styles.tableIcon} />,
-                    eventsData?.map(event => ({
-                        id: event.id,
-                        name: event.name,
-                        date: event.date,
-                        time: event.time,
-                        location: event.location,
-                        onDoubleClick: () => handleEventDoubleClick(event)
-                    })) || [],
-                    [
-                        { header: t('events'), key: 'name', cellClass: styles.tableCellTitle },
-                        { header: t('date'), key: 'date', cellClass: styles.tableCellDate },
-                        { header: t('time'), key: 'time', cellClass: styles.tableCellText },
-                        { header: t('location'), key: 'location', cellClass: styles.tableCellText }
-                    ],
-                    () => navigate('/app/events')
-                )}
-
-                {/* Unpaid Apartments Table with Updated WhatsApp Button */}
-                <div className={`${styles.tableContainer} ${styles.alertsContainer} ${isDashboardLoading ? styles.loading : ''}`}>
-                    <div className={styles.tableHeader}>
-                        <h2 className={styles.tableTitle}>
-                            <AlertTriangle size={20} className={styles.tableIcon} />
-                            <span>{t('unpaidResidents')}</span>
-                        </h2>
-                        <div className={styles.tableHeaderButtons}>
-                            <div className={`${styles.whatsappDropdown} ${styles.actionsDropdown}`}>
-                                <button
-                                    className={`${styles.refreshButton} ${styles.whatsappSummaryButton}`}
-                                    onClick={handleWhatsappDropdownToggle}
-                                    disabled={isDashboardLoading || !unpaidApartments || unpaidApartments.length === 0}
-                                    title={`שלח דוח חובות בהודעת WhatsApp${unpaidApartments && unpaidApartments.length > 0 ? ` (${unpaidApartments.length} דירות חייבות)` : ''}`}
-                                >
-                                    <MessageSquare size={16} />
-                                    <span>שליחה WhatsApp</span>
-                                    <ChevronDown
-                                        size={12}
-                                        className={`${styles.chevronIcon} ${isWhatsappDropdownOpen ? styles.rotated : ''}`}
-                                    />
-                                    {unpaidApartments && unpaidApartments.length > 0 && (
-                                        <span className={styles.unpaidCount}>{unpaidApartments.length}</span>
-                                    )}
-                                </button>
-
-                                {isWhatsappDropdownOpen && (
-                                    <div 
-                                        className={styles.dropdownMenu}
-                                        style={{
-                                            top: `${dropdownPosition.top}px`,
-                                            left: `${dropdownPosition.left}px`
-                                        }}
-                                    >
-                                        <button
-                                            className={styles.dropdownItem}
-                                            onClick={() => {
-                                                sendWhatsAppSummaryReport();
-                                                setIsWhatsappDropdownOpen(false);
-                                            }}
-                                            disabled={isDashboardLoading}
-                                        >
-                                            <MessageSquare size={16} />
-                                            <span>ללא מספרי טלפון</span>
-                                        </button>
-                                        
-                                        <button
-                                            className={styles.dropdownItem}
-                                            onClick={() => {
-                                                sendWhatsAppSummaryReportWithPhones();
-                                                setIsWhatsappDropdownOpen(false);
-                                            }}
-                                            disabled={isDashboardLoading}
-                                        >
-                                            <MessageSquare size={16} />
-                                            <span>כולל מספרי טלפון</span>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                            <button className={styles.viewAllButton} onClick={() => navigate('/app/payments')}>
-                                {t('unpaidResidents')}
-                                <ChevronLeft size={16} className={styles.buttonIcon} />
-                            </button>
-                        </div>
-                    </div>
-                    <div className={styles.tableScroll}>
-                        <table className={styles.dataTable}>
-                            <thead className={styles.tableThead}>
-                                <tr>
-                                    <th className={styles.tableTh}>{t('residentName')}</th>
-                                    <th className={styles.tableTh}>{t('apartmentNumber')}</th>
-                                    <th className={styles.tableTh}>{t('phone')}</th>
-                                    <th className={styles.tableTh}>{t('unpaidMonths')}</th>
-                                </tr>
-                            </thead>
-                            <tbody className={styles.tableTbody}>
-                                {unpaidApartments && unpaidApartments.length > 0 ? (
-                                    unpaidApartments.map((apartment, index) => (
-                                        <tr
-                                            key={apartment.id}
-                                            className={`${styles.tableRow} ${styles.unpaidUserRow}`}
-                                            onClick={() => handleUnpaidApartmentClick(apartment)}
-                                            style={{ cursor: 'pointer' }}
-                                            title={t('clickForDetails')}
-                                        >
-                                            <td className={`${styles.tableCell} ${styles.tableCellTitle}`}>
-                                                <div>
-                                                    <div style={{ fontWeight: '700', fontSize: '1rem', marginBottom: '0.25rem' }}>
-                                                        דירה {apartment.apartmentNumber}
-                                                    </div>
-                                                    <div style={{ fontSize: '0.875rem', color: '#1e293b' }}>
-                                                        {apartment.users.slice(0, 2).map((user, index) => (
-                                                            <div key={user.id} style={{ marginBottom: '0.125rem' }}>
-                                                                {user.name}
-                                                            </div>
-                                                        ))}
-                                                        {apartment.users.length > 2 && (
-                                                            <div style={{ fontSize: '0.75rem', color: '#6b7280', fontStyle: 'italic' }}>
-                                                                +{apartment.users.length - 2} דיירים נוספים
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className={`${styles.tableCell} ${styles.tableCellText}`}>
-                                                <span style={{ fontWeight: '600' }}>{apartment.apartmentNumber}</span>
-                                            </td>
-                                            <td className={`${styles.tableCell} ${styles.tableCellText}`}>
-                                                <div>
-                                                    {apartment.users.filter(user => user.phone).slice(0, 2).map((user, index) => (
-                                                        <div key={user.id} style={{ fontSize: '0.875rem', marginBottom: '0.125rem' }}>
-                                                            {user.phone}
-                                                        </div>
-                                                    ))}
-                                                    {apartment.users.filter(user => user.phone).length === 0 && (
-                                                        <span style={{ color: '#94a3b8' }}>לא זמין</span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className={styles.tableCell}>
-                                                {(() => {
-                                                    const buildingCreateDate = buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate;
-                                                    let buildingAgeMonths = apartment.monthsUnpaidCount;
-
-                                                    if (buildingCreateDate && buildingCreateDate !== 'לא זמין') {
-                                                        const currentDate = new Date();
-                                                        const createDate = safeParseDate(buildingCreateDate);
-                                                        if (createDate) {
-                                                            buildingAgeMonths = Math.ceil((currentDate - createDate) / (1000 * 60 * 60 * 24 * 30));
-                                                        }
-                                                    }
-
-                                                    return (
-                                                        <span
-                                                            className={`${styles.priorityBadge} ${getUnpaidPriorityClass(apartment.monthsUnpaidCount)}`}
-                                                            title={`חודשים לא שולמו: ${apartment.unpaidMonths?.join(', ') || 'לא זמין'} (מתוך ${buildingAgeMonths} חודשים מאז הקמת הבניין)`}
-                                                        >
-                                                            {getUnpaidPriorityText(apartment.monthsUnpaidCount)} / {buildingAgeMonths}
-                                                        </span>
-                                                    );
-                                                })()}
-                                            </td>
-                                        </tr>
-                                    ))
-                                ) : (
-                                    <tr>
-                                        <td colSpan={4} className={styles.tableCell}>
-                                            🎉 כל הדיירים שילמו בזמן!
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            {/* Mobile Cards */}
-            <div className={styles.mobileCardsContainer}>
-                {/* Tasks Cards with Double-Click - FIXED */}
-                {renderCards(
-                    'משימות אחרונות',
-                    <CheckSquare size={20} className={styles.tableIcon} />,
-                    tasksData?.tasks?.map(task => ({
-                        id: task.tasksID,
-                        description: task.description,
-                        status: task.status,
-                        date: safeDateFormat(task.date, 'en-GB'),
-                        taskUser: task.taskUser,
-                        getStatusClass: getStatusClass,
-                        onDoubleClick: () => handleTaskDoubleClick(task)
-                    })) || [],
-                    TaskCard,
-                    () => navigate('/app/tasks')
-                )}
-
-                {/* Events Cards with Double-Click */}
-                {renderCards(
-                    'אירועים קרובים',
-                    <Calendar size={20} className={styles.tableIcon} />,
-                    eventsData?.map(event => ({
-                        id: event.id,
-                        name: event.name,
-                        date: event.date,
-                        time: event.time,
-                        location: event.location,
-                        onDoubleClick: () => handleEventDoubleClick(event)
-                    })) || [],
-                    EventCard,
-                    () => navigate('/app/events')
-                )}
-
-                {/* Unpaid Apartments Cards with Updated WhatsApp Button */}
-                <div className={`${styles.cardContainer} ${styles.alertsContainer} ${isDashboardLoading ? styles.loading : ''}`}>
-                    <div className={styles.cardContainerHeader}>
-                        <h2 className={styles.tableTitle}>
-                            <AlertTriangle size={20} className={styles.tableIcon} />
-                            <span>{t('unpaidResidents')}</span>
-                        </h2>
-                        <div className={styles.tableHeaderButtons}>
-                            <div className={`${styles.whatsappDropdown} ${styles.actionsDropdown}`}>
-                                <button
-                                    className={`${styles.refreshButton} ${styles.whatsappSummaryButton} ${styles.mobileWhatsappButton}`}
-                                    onClick={handleWhatsappDropdownToggle}
-                                    disabled={isDashboardLoading || !unpaidApartments || unpaidApartments.length === 0}
-                                    title={`שלח דוח חובות בהודעת WhatsApp${unpaidApartments && unpaidApartments.length > 0 ? ` (${unpaidApartments.length} דירות חייבות)` : ''}`}
-                                >
-                                    <MessageSquare size={14} />
-                                    <span>שליחה WhatsApp</span>
-                                    <ChevronDown
-                                        size={10}
-                                        className={`${styles.chevronIcon} ${isWhatsappDropdownOpen ? styles.rotated : ''}`}
-                                    />
-                                    {unpaidApartments && unpaidApartments.length > 0 && (
-                                        <span className={styles.unpaidCount}>{unpaidApartments.length}</span>
-                                    )}
-                                </button>
-
-                                {isWhatsappDropdownOpen && (
-                                    <div 
-                                        className={styles.dropdownMenu}
-                                        style={{
-                                            top: `${dropdownPosition.top}px`,
-                                            left: `${dropdownPosition.left}px`
-                                        }}
-                                    >
-                                        <button
-                                            className={styles.dropdownItem}
-                                            onClick={() => {
-                                                sendWhatsAppSummaryReport();
-                                                setIsWhatsappDropdownOpen(false);
-                                            }}
-                                            disabled={isDashboardLoading}
-                                        >
-                                            <MessageSquare size={14} />
-                                            <span>ללא מספרי טלפון</span>
-                                        </button>
-                                        
-                                        <button
-                                            className={styles.dropdownItem}
-                                            onClick={() => {
-                                                sendWhatsAppSummaryReportWithPhones();
-                                                setIsWhatsappDropdownOpen(false);
-                                            }}
-                                            disabled={isDashboardLoading}
-                                        >
-                                            <MessageSquare size={14} />
-                                            <span>כולל מספרי טלפון</span>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                            <button className={styles.viewAllButton} onClick={() => navigate('/app/payments')}>
-                                {t('unpaidResidents')}
-                                <ChevronLeft size={16} className={styles.buttonIcon} />
-                            </button>
-                        </div>
-                    </div>
-                    <div className={styles.cardsGrid}>
-                        {unpaidApartments && unpaidApartments.length > 0 ? (
-                            unpaidApartments.map((apartment, index) => (
-                                <UnpaidApartmentCard
-                                    key={apartment.id}
-                                    apartmentNumber={apartment.apartmentNumber}
-                                    users={apartment.users}
-                                    usersCount={apartment.usersCount}
-                                    monthsUnpaidCount={apartment.monthsUnpaidCount}
-                                    buildingCreateDate={buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate || 'לא זמין'}
-                                    getUnpaidPriorityClass={getUnpaidPriorityClass}
-                                    getUnpaidPriorityText={getUnpaidPriorityText}
-                                    onClick={() => handleUnpaidApartmentClick(apartment)}
-                                />
-                            ))
-                        ) : (
-                            <div className={styles.emptyState}>
-                                🎉 כל הדיירים שילמו בזמן!
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
 
             {/* Unpaid Details Modal */}
             <UnpaidDetailsModal
@@ -1785,61 +1049,6 @@ export default function Dashboard({ userData }) {
                 buildingData={buildingData}
             />
             
-            {/* Recent Backups Modal - Admin Only */}
-            {showBackupModal && (
-                <div className={styles.backupModalOverlay} onClick={() => setShowBackupModal(false)}>
-                    <div className={styles.backupModalContent} onClick={(e) => e.stopPropagation()}>
-                        <div className={styles.backupModalHeader}>
-                            <h3 className={styles.backupModalTitle}>
-                                <FileText size={20} />
-                                <span>גיבויים אחרונים (7 ימים)</span>
-                            </h3>
-                            <button className={styles.backupModalClose} onClick={() => setShowBackupModal(false)}>
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className={styles.backupModalBody}>
-                            {isBackupsLoading ? (
-                                <div className={styles.backupListLoading}>טוען גיבויים...</div>
-                            ) : recentBackups.length > 0 ? (
-                                <div className={styles.backupListTable}>
-                                    <div className={styles.backupCount}>{recentBackups.length} גיבויים</div>
-                                    <table>
-                                        <thead>
-                                            <tr>
-                                                <th>שם קובץ</th>
-                                                <th>תאריך</th>
-                                                <th>גודל</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {recentBackups.map((backup, index) => (
-                                                <tr key={index}>
-                                                    <td>{backup.fileName}</td>
-                                                    <td>{new Date(backup.createdAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                                                    <td>{backup.fileSizeMB} MB</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            ) : (
-                                <div className={styles.backupListEmpty}>אין גיבויים ב-7 ימים האחרונים</div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-             {/* Recurring Expenses Popup */}
-            <RecurringExpensesPopup
-                expenses={recurringExpenses}
-                isOpen={showRecurringPopup}
-                onClose={closeRecurringPopup}
-                onExpensesCreated={handleRecurringExpenseCreated}
-                buildingId={userData?.buildingId}
-            />
-
         </div>
     );
 }

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Save, Calendar, MapPin, Users, DollarSign, Plus, X } from 'lucide-react';
 import { createEvent, editEvent } from '../../Fetch/fetchEvent';
 import styles from './EventForm.module.css';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const EventForm = ({ event, onSave, onCancel }) => {
     const [formData, setFormData] = useState({
@@ -246,46 +248,49 @@ const EventForm = ({ event, onSave, onCancel }) => {
                     <div className={styles.formRow}>
                         <div className={styles.formGroup}>
                             <label htmlFor="name">סוג אירוע *</label>
-                            <select
+                            <SearchableSelect
                                 id="name"
                                 name="name"
                                 value={formData.name}
                                 onChange={handleInputChange}
-                                className={errors.name ? styles.error : ''}
+                                invalid={!!errors.name}
+                                placeholder="בחר סוג אירוע"
+                                triggerClassName="min-h-[44px]"
                             >
                                 <option value="">בחר סוג אירוע</option>
                                 <option value="ישיבת וועד">ישיבת וועד</option>
                                 <option value="חגים">חגים</option>
-                            </select>
+                            </SearchableSelect>
                             {errors.name && <span className={styles.fieldError}>{errors.name}</span>}
                         </div>
                         <div className={styles.formGroup}>
                             <label htmlFor="status">סטטוס</label>
-                            <select
+                            <SearchableSelect
                                 id="status"
                                 name="status"
                                 value={formData.status}
                                 onChange={handleInputChange}
-                                className={errors.status ? styles.error : ''}
+                                invalid={!!errors.status}
+                                triggerClassName="min-h-[44px]"
                             >
                                 <option value="ממתין">ממתין</option>
                                 <option value="מאושר">מאושר</option>
                                 <option value="מבוטל">מבוטל</option>
                                 <option value="הסתיים">הסתיים</option>
-                            </select>
+                            </SearchableSelect>
                         </div>
                     </div>
 
                     <div className={styles.formRow}>
                         <div className={styles.formGroup}>
                             <label htmlFor="date">תאריך *</label>
-                            <input
-                                type="date"
+                            <DatePicker
                                 id="date"
                                 name="date"
                                 value={formData.date}
                                 onChange={handleInputChange}
-                                className={errors.date ? styles.error : ''}
+                                invalid={!!errors.date}
+                                inputClassName="min-h-[44px]"
                             />
                             {errors.date && <span className={styles.fieldError}>{errors.date}</span>}
                         </div>

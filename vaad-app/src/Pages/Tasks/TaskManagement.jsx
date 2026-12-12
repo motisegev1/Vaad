@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import styles from './TaskManagement.module.css';
 import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTasks';
 import { getAllSuppliers, commonServiceTypes } from '../../Fetch/fetchSupplier';
 import { uploadImage, deleteImage, getImage, validateFile, formatFileSize } from '../../Fetch/fetchUploadImage';
-import { Edit, Trash, ExternalLink, Mail, Upload, Camera, Eye } from 'lucide-react';
+import { Icon, Dialog, KpiCard, EmptyState, Spinner, btnPrimary, btnOutline, iconButton, inputBase, menuItem } from '../../components/ui/kit';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 // External link utilities - Create this file if it doesn't exist
 const generateExternalTaskLink = async (buildingId, taskId) => {
@@ -108,6 +108,23 @@ ${externalUrl}
   window.location.href = emailUrl;
 };
 
+const STATUS_ORDER = ['פתוח', 'בטיפול', 'הושלם'];
+const STATUS_META = {
+  'פתוח': { column: 'ממתינות לטיפול', icon: 'radio_button_unchecked', iconColor: 'text-light-on-surface-variant', badge: 'bg-light-surface-container text-light-on-surface-variant' },
+  'בטיפול': { column: 'בטיפול', icon: 'pending', iconColor: 'text-light-tertiary', badge: 'bg-light-tertiary-container text-light-on-tertiary-container' },
+  'הושלם': { column: 'הושלמו', icon: 'task_alt', iconColor: 'text-light-primary', badge: 'bg-light-surface-container text-light-primary' }
+};
+
+// yyyy-mm-dd in local time (toISOString would shift the date back a day in Israel)
+const toDateInputValue = (value) => {
+  if (!value) return "";
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   const location = useLocation();
   const isInitialLoad = useRef(true);
@@ -136,7 +153,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   const [itemsPerPage, setItemsPerPage] = useState(5);
   const [currentPage, setCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'ascending' });
-  const [isMobile, setIsMobile] = useState(false);
+  const [viewMode, setViewMode] = useState('board');
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [showAllVendors, setShowAllVendors] = useState(false);
@@ -153,10 +170,6 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
 
     const initializeComponent = async () => {
       try {
-        const checkMobile = () => setIsMobile(window.innerWidth <= 768);
-        checkMobile();
-        window.addEventListener('resize', checkMobile);
-
         const userData = JSON.parse(localStorage.getItem('user'));
         const currentBuildingId = userData?.buildingId || buildingId;
         setBuilding(userData.currentBuilding);
@@ -184,7 +197,6 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
         window.addEventListener('userDataChanged', handleBuildingChange);
 
         return () => {
-          window.removeEventListener('resize', checkMobile);
           window.removeEventListener('buildingChanged', handleBuildingChange);
           window.removeEventListener('userDataChanged', handleBuildingChange);
         };
@@ -219,8 +231,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
         Description: navigationTask.Description || navigationTask.description || "",
         Status: navigationTask.Status || navigationTask.status || "",
         Priority: navigationTask.Priority || navigationTask.priority || "",
-        Date: navigationTask.Date || navigationTask.date ?
-          new Date(navigationTask.Date || navigationTask.date).toISOString().split('T')[0] : "",
+        Date: toDateInputValue(navigationTask.Date || navigationTask.date),
         TaskUser: navigationTask.TaskUser || navigationTask.taskUser || "",
         TaskImageURL: navigationTask.TaskImageURL || navigationTask.taskImageURL || "",
         BuildingID: navigationTask.BuildingID || navigationTask.buildingID || activeBuildingId
@@ -281,52 +292,24 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
     setCurrentPage(1);
   }, [tasks, searchTerm, statusFilter, priorityFilter]);
 
-  // MODAL KEYBOARD HANDLING
+  // Keep focused fields visible above the iOS keyboard
   useEffect(() => {
-    const handleIOSKeyboard = () => {
-      if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
-        const modalBody = document.querySelector(`.${styles.modalBody}`);
-        const inputs = document.querySelectorAll(`.${styles.formGroup} input, .${styles.formGroup} select`);
-
-        inputs.forEach(input => {
-          input.addEventListener('focus', () => {
-            setTimeout(() => {
-              if (modalBody) {
-                input.scrollIntoView({
-                  behavior: 'smooth',
-                  block: 'center',
-                  inline: 'nearest'
-                });
-              }
-            }, 300);
-          });
-
-          input.addEventListener('blur', () => {
-            setTimeout(() => {
-              window.scrollTo(0, 0);
-            }, 300);
-          });
-        });
-      }
+    if (!(showNewTaskForm || editingTask) || !/iPad|iPhone|iPod/.test(navigator.userAgent)) return;
+    const onFocusIn = (e) => {
+      const target = e.target;
+      if (!target.closest || !target.closest('[data-task-form]')) return;
+      if (!/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' }), 300);
     };
-
-    if (showNewTaskForm || editingTask) {
-      handleIOSKeyboard();
-    }
-
-    return () => {
-      const inputs = document.querySelectorAll(`.${styles.formGroup} input, .${styles.formGroup} select`);
-      inputs.forEach(input => {
-        input.removeEventListener('focus', handleIOSKeyboard);
-        input.removeEventListener('blur', handleIOSKeyboard);
-      });
-    };
-  }, [showNewTaskForm, editingTask, styles.modalBody, styles.formGroup]);
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [showNewTaskForm, editingTask]);
 
   // ESC KEY HANDLING
   useEffect(() => {
     const handleEscKey = (event) => {
       if (event.key === 'Escape') {
+        if (document.querySelector('[data-ui-popover]')) return;
         closeModal();
       }
     };
@@ -774,7 +757,7 @@ ${externalUrl}
       Description: task.Description || task.description || "",
       Status: task.Status || task.status || "",
       Priority: task.Priority || task.priority || "",
-      Date: task.Date || task.date ? new Date(task.Date || task.date).toISOString().split('T')[0] : "",
+      Date: toDateInputValue(task.Date || task.date),
       TaskUser: task.TaskUser || task.taskUser || "",
       TaskImageURL: task.TaskImageURL || task.taskImageURL || "",
       BuildingID: task.BuildingID || task.buildingID || activeBuildingId
@@ -796,8 +779,10 @@ ${externalUrl}
 
     setFilteredTasks(prevTasks => {
       return [...prevTasks].sort((a, b) => {
-        const aValue = a[key] || a[key.toLowerCase()] || "";
-        const bValue = b[key] || b[key.toLowerCase()] || "";
+        // API returns camelCase (tasksID, taskUser); the keys here are PascalCase
+        const camelKey = key.charAt(0).toLowerCase() + key.slice(1);
+        const aValue = a[key] || a[camelKey] || "";
+        const bValue = b[key] || b[camelKey] || "";
 
         if (aValue < bValue) {
           return direction === 'ascending' ? -1 : 1;
@@ -1036,61 +1021,46 @@ ${externalUrl}
     }
   };
 
-  // Get priority color class
-  const getPriorityClass = (priority) => {
-    switch (priority) {
-      case 'גבוה': return styles.priorityHigh;
-      case 'בינוני': return styles.priorityMedium;
-      case 'נמוך': return styles.priorityLow;
-      default: return '';
-    }
+  const taskId = (task) => task.TasksID || task.tasksID;
+  const taskStatus = (task) => task.Status || task.status;
+  const taskPriority = (task) => task.Priority || task.priority;
+  const taskDate = (task) => task.Date || task.date;
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const isOverdue = (task) => {
+    const d = taskDate(task);
+    return !!d && taskStatus(task) !== 'הושלם' && new Date(d) < todayStart;
   };
 
-  // Get status color class
-  const getStatusClass = (status) => {
-    switch (status) {
-      case 'פתוח': return styles.statusOpen;
-      case 'בטיפול': return styles.statusInProgress;
-      case 'הושלם': return styles.statusCompleted;
-      default: return '';
-    }
-  };
-
-  // Action Menu Modal Component
+  // Action Menu (sheet with share / edit / delete)
   const ActionMenu = ({ task, onEdit, onDelete, onWhatsAppShare, onGenerateLink, onEmailShare, loading }) => {
     const [isOpen, setIsOpen] = useState(false);
-    const isCompleted = (task.Status || task.status) === 'הושלם';
+    const isCompleted = taskStatus(task) === 'הושלם';
 
     const actions = [
       {
-        label: '📱 שתף WhatsApp',
+        label: 'שיתוף ב-WhatsApp',
+        icon: 'share',
         onClick: () => onWhatsAppShare(task),
         disabled: loading,
         title: 'שתף ב-WhatsApp' + (isCompleted ? ' (כולל הודעה שהמשימה הושלמה)' : ' עם קישור לעדכון')
       },
       {
-        label: '🔗 קישור חיצוני',
+        label: 'העתקת קישור חיצוני לעדכון',
+        icon: 'link',
         onClick: () => onGenerateLink(task),
         disabled: loading || isCompleted,
         title: isCompleted ? 'המשימה הושלמה - אין צורך בקישור עדכון' : 'צור קישור חיצוני לעדכון המשימה'
       },
       {
-        label: '📧 שתף באימייל',
+        label: 'שיתוף באימייל',
+        icon: 'mail',
         onClick: () => onEmailShare(task),
         disabled: loading || isCompleted,
         title: isCompleted ? 'המשימה הושלמה - אין צורך בשיתוף' : 'שתף באימייל עם קישור לעדכון'
       },
-      {
-        label: '✏️ ערוך',
-        onClick: () => onEdit(task),
-        disabled: loading
-      },
-      {
-        label: '🗑️ מחק',
-        onClick: () => onDelete(task.TasksID || task.tasksID),
-        disabled: loading,
-        isDanger: true
-      }
+      { label: 'עריכת משימה', icon: 'edit', onClick: () => onEdit(task), disabled: loading },
+      { label: 'מחיקה', icon: 'delete', onClick: () => onDelete(taskId(task)), disabled: loading, isDanger: true }
     ];
 
     const handleActionClick = (action) => {
@@ -1103,43 +1073,39 @@ ${externalUrl}
     return (
       <>
         <button
-          className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-          onClick={() => setIsOpen(true)}
+          type="button"
+          className={iconButton}
+          onClick={(e) => { e.stopPropagation(); setIsOpen(true); }}
           disabled={loading}
           aria-label="פתח תפריט פעולות"
+          title="פעולות"
         >
-          <span>⋯</span>
+          <Icon name="more_vert" />
         </button>
 
-        {isOpen && createPortal(
-          <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-            <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.actionMenuHeader}>
-                <h3>פעולות</h3>
+        {isOpen && (
+          <Dialog
+            title={task.Description || task.description || 'משימה'}
+            subtitle={`משימה #${taskId(task)} · ${taskStatus(task) || ''}`}
+            icon="assignment"
+            onClose={() => setIsOpen(false)}
+          >
+            <div className="flex flex-col gap-gutter-xs" onClick={(e) => e.stopPropagation()}>
+              {actions.map((action, index) => (
                 <button
-                  className={styles.closeButton}
-                  onClick={() => setIsOpen(false)}
-                  aria-label="סגור"
+                  key={index}
+                  type="button"
+                  onClick={() => handleActionClick(action)}
+                  disabled={action.disabled}
+                  title={action.title}
+                  className={`${menuItem} py-gutter-md ${action.isDanger ? '!text-light-error hover:!bg-light-error-container' : ''}`}
                 >
-                  ✕
+                  <Icon name={action.icon} className={action.isDanger ? 'text-light-error' : 'text-light-primary'} />
+                  {action.label}
                 </button>
-              </div>
-              <div className={styles.actionMenuContent}>
-                {actions.map((action, index) => (
-                  <button
-                    key={index}
-                    className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                    onClick={() => handleActionClick(action)}
-                    disabled={action.disabled}
-                    title={action.title}
-                  >
-                    {action.label}
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
-          </div>,
-          document.body
+          </Dialog>
         )}
       </>
     );
@@ -1147,708 +1113,658 @@ ${externalUrl}
 
   // Statistics
   const totalTasks = tasks.length;
-  const openTasks = tasks.filter(task => (task.Status || task.status) === 'פתוח').length;
-  const inProgressTasks = tasks.filter(task => (task.Status || task.status) === 'בטיפול').length;
-  const completedTasks = tasks.filter(task => (task.Status || task.status) === 'הושלם').length;
+  const openTasks = tasks.filter(task => taskStatus(task) === 'פתוח').length;
+  const inProgressTasks = tasks.filter(task => taskStatus(task) === 'בטיפול').length;
+  const completedTasks = tasks.filter(task => taskStatus(task) === 'הושלם').length;
+  const urgentTasks = tasks.filter(task => taskStatus(task) !== 'הושלם' && (taskPriority(task) === 'גבוה' || isOverdue(task))).length;
 
-  // Render mobile cards
-  const renderMobileCards = () => {
-    if (currentItems.length === 0) {
-      return (
-        <div className={styles.emptyState}>
-          {searchTerm || statusFilter || priorityFilter ? 'לא נמצאו משימות התואמות לחיפוש' : 'אין משימות'}
-        </div>
-      );
-    }
+  const hasFilters = !!(searchTerm || statusFilter || priorityFilter);
+  const emptyText = hasFilters ? 'לא נמצאו משימות התואמות לחיפוש' : 'אין משימות עדיין';
+  const actionProps = {
+    onEdit: startEditTask,
+    onDelete: handleDeleteTask,
+    onWhatsAppShare: handleWhatsAppShare,
+    onGenerateLink: handleGenerateExternalLink,
+    onEmailShare: handleEmailShare,
+    loading
+  };
 
+  const PriorityBadge = ({ task }) => {
+    const priority = taskPriority(task);
+    const tone = priority === 'גבוה'
+      ? 'bg-light-error-container text-light-on-error-container'
+      : priority === 'בינוני'
+        ? 'bg-light-surface-container text-light-secondary'
+        : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant';
     return (
-      <div className={styles.mobileCardsContainer}>
-        <div className={styles.cardsGrid}>
-          {currentItems.map((task, index) => (
-            <div key={task.TasksID || task.tasksID || `task-${index}`} className={styles.dataCard}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitle}>
-                  <span className={styles.cardIcon}>#</span>
-                  <span>משימה {task.TasksID || task.tasksID}</span>
-                </div>
-                <div className={styles.cardHeaderActions}>
-                  <span className={`${styles.statusBadge} ${getStatusClass(task.Status || task.status)}`}>
-                    {task.Status || task.status}
-                  </span>
-                  <ActionMenu
-                    task={task}
-                    onEdit={startEditTask}
-                    onDelete={handleDeleteTask}
-                    onWhatsAppShare={handleWhatsAppShare}
-                    onGenerateLink={handleGenerateExternalLink}
-                    onEmailShare={handleEmailShare}
-                    loading={loading}
-                  />
-                </div>
-              </div>
-
-              <div className={styles.cardBody}>
-                <div className={styles.cardInfo}>
-                  <span className={styles.infoLabel}>תיאור:</span>
-                  <span className={styles.infoValue}>{task.Description || task.description}</span>
-                </div>
-
-                <div className={styles.cardInfo}>
-                  <span className={styles.infoLabel}>עדיפות:</span>
-                  <span className={`${styles.priorityBadge} ${getPriorityClass(task.Priority || task.priority)}`}>
-                    {task.Priority || task.priority}
-                  </span>
-                </div>
-
-                <div className={styles.cardInfo}>
-                  <span className={styles.infoLabel}>תאריך יעד:</span>
-                  <span className={styles.infoValue}>{formatDate(task.Date || task.date)}</span>
-                </div>
-
-                <div className={styles.cardInfo}>
-                  <span className={styles.infoLabel}>אחראי:</span>
-                  <span className={styles.infoValue}>{task.TaskUser || task.taskUser}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <span className={`inline-flex items-center px-gutter-sm py-[2px] rounded-full font-label text-label-sm whitespace-nowrap ${tone}`}>
+        {priority === 'גבוה' ? 'דחוף' : `עדיפות ${priority || '-'}`}
+      </span>
     );
   };
 
-  // Render desktop table
-  const renderDesktopTable = () => {
+  const StatusBadge = ({ status }) => {
+    const meta = STATUS_META[status] || STATUS_META['פתוח'];
     return (
-      <div className={styles.tableContainer}>
-        <table className={styles.tasksTable}>
-          <thead>
+      <span className={`inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full font-label text-label-sm whitespace-nowrap ${meta.badge}`}>
+        <Icon name={meta.icon} className="text-[14px]" />
+        {status || '-'}
+      </span>
+    );
+  };
+
+  const DueDate = ({ task }) => {
+    const overdue = isOverdue(task);
+    return (
+      <span className={`inline-flex items-center gap-[2px] font-mono text-label-sm tabular-nums ${overdue ? 'text-light-error' : 'text-light-on-surface-variant'}`} title={overdue ? 'תאריך היעד עבר' : 'תאריך יעד'}>
+        {overdue && <Icon name="schedule" className="text-[14px]" />}
+        <span dir="ltr">{formatDate(taskDate(task)) || '-'}</span>
+      </span>
+    );
+  };
+
+  const TaskCard = ({ task, showStatus = false }) => {
+    const urgent = taskStatus(task) !== 'הושלם' && taskPriority(task) === 'גבוה';
+    const inProgress = taskStatus(task) === 'בטיפול';
+    return (
+      <article
+        className={`group rounded-md bg-light-surface-container-lowest border flex flex-col transition-colors duration-state-change hover:border-light-primary/50 ${
+          urgent ? 'border-light-error/40' : inProgress ? 'border-light-tertiary/40' : 'border-light-outline-variant'
+        }`}
+      >
+        <div className="p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between gap-gutter-xs">
+            <span className="flex items-center gap-gutter-xs min-w-0">
+              {showStatus ? <StatusBadge status={taskStatus(task)} /> : <PriorityBadge task={task} />}
+              {showStatus && taskPriority(task) === 'גבוה' && <PriorityBadge task={task} />}
+            </span>
+            <DueDate task={task} />
+          </div>
+          <button
+            type="button"
+            onClick={() => startEditTask(task)}
+            className="text-right font-headline text-title-md text-light-on-surface hover:text-light-primary break-words"
+          >
+            {task.Description || task.description}
+          </button>
+          <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/60">
+            <span className="flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant min-w-0">
+              <Icon name="person" className="text-[14px]" />
+              <span className="truncate">{task.TaskUser || task.taskUser || 'ללא אחראי'}</span>
+            </span>
+            <span className="flex items-center gap-gutter-xs shrink-0">
+              {(task.TaskImageURL || task.taskImageURL) && (
+                <Icon name="attach_file" className="text-[16px] text-light-on-surface-variant" />
+              )}
+              <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">#{taskId(task)}</span>
+              <ActionMenu task={task} {...actionProps} />
+            </span>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  // Board (desktop): one column per status
+  const renderBoard = () => (
+    <section aria-label="לוח משימות" className="hidden lg:grid grid-cols-3 gap-gutter-lg items-start">
+      {STATUS_ORDER.map(status => {
+        const meta = STATUS_META[status];
+        const items = filteredTasks.filter(task => taskStatus(task) === status);
+        return (
+          <div key={status} className="bg-light-surface-container-low/60 border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <div className="flex items-center justify-between pb-gutter-sm border-b border-light-outline-variant">
+              <span className="flex items-center gap-gutter-xs font-headline text-title-md text-light-on-surface">
+                <Icon name={meta.icon} className={meta.iconColor} />
+                {meta.column}
+              </span>
+              <span className="px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums">{items.length}</span>
+            </div>
+            {items.length > 0 ? (
+              items.map((task, index) => <TaskCard key={taskId(task) || `task-${index}`} task={task} />)
+            ) : (
+              <p className="py-gutter-lg text-center font-label text-label-md text-light-on-surface-variant">
+                {hasFilters ? 'אין משימות תואמות' : 'אין משימות'}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+
+  const sortHeader = (key, label) => {
+    const active = sortConfig.key === key;
+    return (
+      <th
+        scope="col"
+        onClick={() => requestSort(key)}
+        aria-sort={active ? (sortConfig.direction === 'ascending' ? 'ascending' : 'descending') : undefined}
+        className={`group px-gutter-lg py-gutter-md font-label text-label-md whitespace-nowrap cursor-pointer select-none ${active ? 'text-light-primary' : 'text-light-on-surface-variant hover:text-light-on-surface'}`}
+      >
+        <span className="inline-flex items-center gap-[2px]">
+          {label}
+          <Icon
+            name={active ? (sortConfig.direction === 'ascending' ? 'arrow_upward' : 'arrow_downward') : 'unfold_more'}
+            className={`text-[16px] ${active ? '' : 'opacity-0 group-hover:opacity-100 transition-opacity'}`}
+          />
+        </span>
+      </th>
+    );
+  };
+
+  // List view: table on desktop, cards on mobile
+  const renderList = () => (
+    <section className={`${viewMode === 'board' ? 'lg:hidden' : ''} flex flex-col gap-gutter-md md:gap-0 md:bg-light-surface-container-lowest md:border md:border-light-outline-variant md:rounded-md md:overflow-hidden`}>
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full text-right border-collapse">
+          <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>
-              <th onClick={() => requestSort('TasksID')}>
-                מספר {sortConfig.key === 'TasksID' && (sortConfig.direction === 'ascending' ? '↑' : '↓')}
-              </th>
-              <th onClick={() => requestSort('Description')}>
-                תיאור {sortConfig.key === 'Description' && (sortConfig.direction === 'ascending' ? '↑' : '↓')}
-              </th>
-              <th onClick={() => requestSort('Status')}>
-                סטטוס {sortConfig.key === 'Status' && (sortConfig.direction === 'ascending' ? '↑' : '↓')}
-              </th>
-              <th onClick={() => requestSort('Priority')}>
-                עדיפות {sortConfig.key === 'Priority' && (sortConfig.direction === 'ascending' ? '↑' : '↓')}
-              </th>
-              <th onClick={() => requestSort('Date')}>
-                תאריך יעד {sortConfig.key === 'Date' && (sortConfig.direction === 'ascending' ? '↑' : '↓')}
-              </th>
-              <th onClick={() => requestSort('TaskUser')}>
-                אחראי {sortConfig.key === 'TaskUser' && (sortConfig.direction === 'ascending' ? '↑' : '↓')}
-              </th>
-              <th>פעולות</th>
+              {sortHeader('TasksID', 'מספר')}
+              {sortHeader('Description', 'תיאור')}
+              {sortHeader('Status', 'סטטוס')}
+              {sortHeader('Priority', 'עדיפות')}
+              {sortHeader('Date', 'תאריך יעד')}
+              {sortHeader('TaskUser', 'אחראי')}
+              <th scope="col" className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">פעולות</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-light-outline-variant">
             {currentItems.length > 0 ? (
               currentItems.map((task, index) => (
-                <tr key={task.TasksID || task.tasksID || `task-${index}`}>
-                  <td className={styles.taskNumber}>#{task.TasksID || task.tasksID}</td>
-                  <td className={styles.taskDescription}>
-                    {task.Description || task.description}
+                <tr key={taskId(task) || `task-${index}`} className="hover:bg-light-surface-container-low/50 transition-colors duration-state-change">
+                  <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface-variant tabular-nums">#{taskId(task)}</td>
+                  <td className="px-gutter-lg py-gutter-md min-w-[220px]">
+                    <button type="button" onClick={() => startEditTask(task)} className="text-right font-label text-label-lg text-light-on-surface hover:text-light-primary">
+                      {task.Description || task.description}
+                    </button>
                   </td>
-                  <td>
-                    <span className={`${styles.statusBadge} ${getStatusClass(task.Status || task.status)}`}>
-                      {task.Status || task.status}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`${styles.priorityBadge} ${getPriorityClass(task.Priority || task.priority)}`}>
-                      {task.Priority || task.priority}
-                    </span>
-                  </td>
-                  <td>{formatDate(task.Date || task.date)}</td>
-                  <td className={styles.taskUser}>
-                    {task.TaskUser || task.taskUser}
-                  </td>
-                  <td className={styles.actionsCell}>
-                    <ActionMenu
-                      task={task}
-                      onEdit={startEditTask}
-                      onDelete={handleDeleteTask}
-                      onWhatsAppShare={handleWhatsAppShare}
-                      onGenerateLink={handleGenerateExternalLink}
-                      onEmailShare={handleEmailShare}
-                      loading={loading}
-                    />
+                  <td className="px-gutter-lg py-gutter-md"><StatusBadge status={taskStatus(task)} /></td>
+                  <td className="px-gutter-lg py-gutter-md"><PriorityBadge task={task} /></td>
+                  <td className="px-gutter-lg py-gutter-md whitespace-nowrap"><DueDate task={task} /></td>
+                  <td className="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface">{task.TaskUser || task.taskUser}</td>
+                  <td className="px-gutter-lg py-gutter-md">
+                    <div className="flex items-center gap-gutter-xs">
+                      <button type="button" className={iconButton} onClick={() => startEditTask(task)} disabled={loading} aria-label="ערוך משימה" title="עריכה">
+                        <Icon name="edit" />
+                      </button>
+                      <ActionMenu task={task} {...actionProps} />
+                    </div>
                   </td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan="7" className={styles.emptyState}>
-                  {searchTerm || statusFilter || priorityFilter ? 'לא נמצאו משימות התואמות לחיפוש' : 'אין משימות'}
+                <td colSpan="7" className="px-gutter-lg">
+                  <EmptyState icon={hasFilters ? 'search_off' : 'assignment'} text={emptyText} />
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-    );
-  };
 
-  // Render modal content
+      <div className="md:hidden flex flex-col gap-gutter-sm">
+        {currentItems.length > 0 ? (
+          currentItems.map((task, index) => <TaskCard key={taskId(task) || `task-${index}`} task={task} showStatus />)
+        ) : (
+          <div className="rounded-md border border-dashed border-light-outline-variant">
+            <EmptyState icon={hasFilters ? 'search_off' : 'assignment'} text={emptyText} />
+          </div>
+        )}
+      </div>
+
+      {filteredTasks.length > 0 && (
+        <nav aria-label="ניווט בין עמודים" className="md:px-gutter-lg md:py-gutter-md md:border-t md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+          <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
+            מציג {indexOfFirstItem + 1}–{Math.min(indexOfLastItem, filteredTasks.length)} מתוך {filteredTasks.length} משימות
+          </span>
+          <div className="flex items-center gap-gutter-md">
+            <div className="flex items-center gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">בעמוד:</span>
+              <SearchableSelect
+                value={itemsPerPage}
+                onChange={(e) => {
+                  setItemsPerPage(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                disabled={loading}
+                aria-label="משימות בעמוד"
+                mono
+                className="w-[80px]"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+              </SearchableSelect>
+            </div>
+            <div className="flex items-center gap-gutter-xs">
+              <button type="button" onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1 || loading} className={iconButton} aria-label="עמוד קודם">
+                <Icon name="chevron_right" />
+              </button>
+              <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">{currentPage} / {totalPages}</span>
+              <button type="button" onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages || loading} className={iconButton} aria-label="עמוד הבא">
+                <Icon name="chevron_left" />
+              </button>
+            </div>
+          </div>
+        </nav>
+      )}
+    </section>
+  );
+
+  // Add / edit task dialog
   const renderModal = () => {
     if (!showNewTaskForm && !editingTask) return null;
+    const current = editingTask || newTask;
+    const uploaded = current.uploadedFile;
+    const fieldLabel = 'font-label text-label-lg text-light-on-surface';
 
     return (
-      <div className={styles.modalOverlay} onClick={handleBackdropClick}>
-        <div className={styles.modalContent}>
-          {/* Modal Header */}
-          <div className={styles.modalHeader}>
-            <h3>{editingTask ? "עריכת משימה" : "הוספת משימה חדשה"}</h3>
-            <button className={styles.modalCloseButton} onClick={closeModal} type="button">
-              ✕
+      <Dialog
+        title={editingTask ? 'עריכת משימה' : 'הוספת משימה חדשה'}
+        subtitle={editingTask ? `משימה #${editingTask.TasksID}` : 'משימה לוועד הבית, עם אחראי ותאריך יעד'}
+        icon={editingTask ? 'edit_note' : 'add_task'}
+        onClose={closeModal}
+        closeDisabled={loading}
+        size="sm:max-w-3xl"
+        bodyClassName="p-gutter-lg lg:p-gutter-xl"
+        footer={(
+          <>
+            <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={closeModal} disabled={loading}>ביטול</button>
+            <button type="button" className={`${btnPrimary} flex-1 sm:flex-none`} onClick={editingTask ? handleUpdateTask : handleAddTask} disabled={loading}>
+              {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
+              {loading ? 'שומר...' : (editingTask ? 'עדכן משימה' : 'הוסף משימה')}
             </button>
-          </div>
-
-          {/* Error Message */}
+          </>
+        )}
+      >
+        <div data-task-form="" className="flex flex-col gap-gutter-lg">
           {error && (
-            <div className={styles.errorMessage}>
-              {error}
+            <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
+              <Icon name="error" />
+              <span>{error}</span>
             </div>
           )}
 
-          {/* Modal Body */}
-          <div className={styles.modalBody}>
-            <div className={styles.formGrid}>
-              <div className={styles.formGroup}>
-                <label>תיאור:</label>
-                <input
-                  type="text"
-                  name="Description"
-                  value={editingTask ? editingTask.Description || "" : newTask.Description}
-                  onChange={handleTaskInputChange}
-                  placeholder="הכנס תיאור משימה"
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>סטטוס:</label>
-                <select
-                  name="Status"
-                  value={editingTask ? editingTask.Status || "" : newTask.Status}
-                  onChange={handleTaskInputChange}
-                >
-                  <option value="פתוח">פתוח</option>
-                  <option value="בטיפול">בטיפול</option>
-                  <option value="הושלם">הושלם</option>
-                </select>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>עדיפות:</label>
-                <select
-                  name="Priority"
-                  value={editingTask ? editingTask.Priority || "" : newTask.Priority}
-                  onChange={handleTaskInputChange}
-                >
-                  <option value="נמוך">נמוך</option>
-                  <option value="בינוני">בינוני</option>
-                  <option value="גבוה">גבוה</option>
-                </select>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>תאריך יעד:</label>
-                <input
-                  type="date"
-                  name="Date"
-                  value={editingTask ? editingTask.Date || "" : newTask.Date}
-                  onChange={handleTaskInputChange}
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>אחראי:</label>
-                <input
-                  type="text"
-                  name="TaskUser"
-                  value={editingTask ? editingTask.TaskUser || "" : newTask.TaskUser}
-                  onChange={handleTaskInputChange}
-                  placeholder="שם האחראי"
-                  required
-                />
-              </div>
-
-              {/* Image Upload Section */}
-              <div className={styles.formGroup}>
-                <label>העלאת תמונה/קובץ:</label>
-                
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept="image/*,.pdf"
-                  style={{ display: 'none' }}
-                />
-
-                <input
-                  type="file"
-                  ref={cameraInputRef}
-                  onChange={handleCameraCapture}
-                  accept="image/*"
-                  capture="environment"
-                  style={{ display: 'none' }}
-                />
-
-                <div className={styles.uploadButtons}>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className={styles.uploadButton}
-                    disabled={isUploading}
-                  >
-                    <Upload size={16} />
-                    בחר קובץ
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => cameraInputRef.current?.click()}
-                    className={styles.cameraButton}
-                    disabled={isUploading}
-                  >
-                    <Camera size={16} />
-                    צלם תמונה
-                  </button>
-                </div>
-
-                {isUploading && (
-                  <div className={styles.uploadStatus}>
-                    <span className={styles.spinner}>⏳</span>
-                    מעלה קובץ לשרת...
-                  </div>
-                )}
-
-                {((editingTask && editingTask.uploadedFile) || (newTask && newTask.uploadedFile)) && (
-                  <div className={styles.uploadedFileInfo}>
-                    <div className={styles.fileDetails}>
-                      <span className={styles.fileName}>
-                        📎 {editingTask ? editingTask.uploadedFile?.name : newTask.uploadedFile?.name}
-                      </span>
-                      <span className={styles.fileSize}>
-                        ({formatFileSize(editingTask ? editingTask.uploadedFile?.size : newTask.uploadedFile?.size)})
-                      </span>
-                      <span className={styles.filePath}>
-                        שרת: {editingTask ? editingTask.uploadedFile?.path : newTask.uploadedFile?.path}
-                      </span>
-                    </div>
-                    <div className={styles.fileActions}>
-                      <button
-                        type="button"
-                        onClick={viewTaskImage}
-                        className={styles.viewFileButton}
-                        title="צפה בקובץ"
-                      >
-                        <Eye size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={removeUploadedFile}
-                        className={styles.removeFileButton}
-                        title="הסר קובץ"
-                      >
-                        <Trash size={16} />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Show existing task image if in edit mode and has TaskImageURL but no uploaded file */}
-                {editingTask && editingTask.TaskImageURL && !editingTask.uploadedFile && (
-                  <div className={styles.existingImageInfo}>
-                    <div className={styles.fileDetails}>
-                      <span className={styles.fileName}>📁 תמונה קיימת</span>
-                      <span className={styles.filePath}>{editingTask.TaskImageURL}</span>
-                    </div>
-                    <div className={styles.fileActions}>
-                      <button
-                        type="button"
-                        onClick={viewTaskImage}
-                        className={styles.viewFileButton}
-                        title="צפה בתמונה"
-                      >
-                        <Eye size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={removeExistingImage}
-                        className={styles.removeFileButton}
-                        title="מחק תמונה קיימת"
-                      >
-                        <Trash size={16} />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Fallback for manual URL input */}
-                <div className={styles.manualUrlSection}>
-                  <label>או הכנס קישור תמונה ידנית:</label>
-                  <input
-                    type="url"
-                    name="TaskImageURL"
-                    value={editingTask ? editingTask.TaskImageURL || "" : newTask.TaskImageURL}
-                    onChange={handleTaskInputChange}
-                    placeholder="קישור לתמונה (אופציונלי)"
-                    disabled={isUploading}
-                  />
-                </div>
-              </div>
+          <div className="p-gutter-lg rounded-md bg-light-surface-container-low/50 border border-light-outline-variant grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+            <div className="md:col-span-2 flex flex-col gap-gutter-xs">
+              <label htmlFor="task-description" className={fieldLabel}>תיאור <span className="text-light-error">*</span></label>
+              <input
+                id="task-description"
+                type="text"
+                name="Description"
+                value={editingTask ? editingTask.Description || '' : newTask.Description}
+                onChange={handleTaskInputChange}
+                placeholder="מה צריך לעשות?"
+                required
+                className={`${inputBase} min-h-[44px]`}
+              />
             </div>
 
-            {/* Suggested Vendors - Only show in create mode, not in edit mode */}
-            {!editingTask && (
-              <div className={styles.suggestedVendors}>
-                <div className={styles.vendorsHeader}>
-                  <h4>ספקים מומלצים ({suggestedVendors.length})</h4>
-                  {suggestedVendors.length > 0 && (
-                    <button
-                      type="button"
-                      className={styles.collapseButton}
-                      onClick={() => setIsVendorsCollapsed(!isVendorsCollapsed)}
-                    >
-                      {isVendorsCollapsed ? '🔽 הצג ספקים' : '🔼 הסתר ספקים'}
-                    </button>
-                  )}
-                </div>
+            <div className="flex flex-col gap-gutter-xs">
+              <label className={fieldLabel}>סטטוס</label>
+              <SearchableSelect
+                name="Status"
+                value={editingTask ? editingTask.Status || '' : newTask.Status}
+                onChange={handleTaskInputChange}
+                aria-label="סטטוס"
+                className="w-full"
+                triggerClassName="min-h-[44px]"
+              >
+                <option value="פתוח">פתוח</option>
+                <option value="בטיפול">בטיפול</option>
+                <option value="הושלם">הושלם</option>
+              </SearchableSelect>
+            </div>
 
-              {suggestedVendors.length > 0 && !isVendorsCollapsed ? (
+            <div className="flex flex-col gap-gutter-xs">
+              <label className={fieldLabel}>עדיפות</label>
+              <SearchableSelect
+                name="Priority"
+                value={editingTask ? editingTask.Priority || '' : newTask.Priority}
+                onChange={handleTaskInputChange}
+                aria-label="עדיפות"
+                className="w-full"
+                triggerClassName="min-h-[44px]"
+              >
+                <option value="נמוך">נמוך</option>
+                <option value="בינוני">בינוני</option>
+                <option value="גבוה">גבוה</option>
+              </SearchableSelect>
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label className={fieldLabel}>תאריך יעד <span className="text-light-error">*</span></label>
+              <DatePicker
+                name="Date"
+                value={editingTask ? editingTask.Date || '' : newTask.Date}
+                onChange={handleTaskInputChange}
+                required
+                aria-label="תאריך יעד"
+                inputClassName="min-h-[44px]"
+              />
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="task-user" className={fieldLabel}>אחראי <span className="text-light-error">*</span></label>
+              <input
+                id="task-user"
+                type="text"
+                name="TaskUser"
+                value={editingTask ? editingTask.TaskUser || '' : newTask.TaskUser}
+                onChange={handleTaskInputChange}
+                placeholder="שם האחראי"
+                required
+                className={`${inputBase} min-h-[44px]`}
+              />
+            </div>
+          </div>
+
+          {/* Image upload */}
+          <div className="flex flex-col gap-gutter-sm">
+            <span className={fieldLabel}>תמונה או קובץ מצורף</span>
+            <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
+            <input type="file" ref={cameraInputRef} onChange={handleCameraCapture} accept="image/*" capture="environment" className="hidden" />
+
+            <div className="p-gutter-lg rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-low/30 flex flex-col items-center gap-gutter-md">
+              <div className="flex flex-wrap items-center justify-center gap-gutter-md">
+                <button type="button" onClick={() => fileInputRef.current?.click()} className={btnOutline} disabled={isUploading}>
+                  <Icon name="upload_file" className="text-light-primary" />
+                  בחר קובץ
+                </button>
+                <button type="button" onClick={() => cameraInputRef.current?.click()} className={btnOutline} disabled={isUploading}>
+                  <Icon name="photo_camera" className="text-light-primary" />
+                  צלם תמונה
+                </button>
+              </div>
+
+              {isUploading && (
+                <div role="status" className="flex items-center gap-gutter-sm font-label text-label-lg text-light-primary">
+                  <Spinner className="w-4 h-4 border-2 border-light-primary" />
+                  מעלה קובץ לשרת...
+                </div>
+              )}
+
+              {uploaded && (
+                <div className="w-full max-w-md p-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm">
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <Icon name="attach_file" className="text-light-primary" />
+                    <span className="font-label text-label-lg text-light-on-surface truncate">{uploaded.name}</span>
+                    <span className="font-mono text-label-sm text-light-on-surface-variant shrink-0" dir="ltr">{formatFileSize(uploaded.size)}</span>
+                  </div>
+                  <div className="flex items-center gap-gutter-xs">
+                    <button type="button" onClick={viewTaskImage} className={iconButton} title="צפה בקובץ" aria-label="צפה בקובץ"><Icon name="visibility" /></button>
+                    <button type="button" onClick={removeUploadedFile} className={`${iconButton} hover:!text-light-error`} title="הסר קובץ" aria-label="הסר קובץ"><Icon name="delete" /></button>
+                  </div>
+                </div>
+              )}
+
+              {editingTask && editingTask.TaskImageURL && !editingTask.uploadedFile && (
+                <div className="w-full max-w-md p-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm">
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <Icon name="image" className="text-light-primary" />
+                    <span className="font-label text-label-lg text-light-on-surface">תמונה קיימת</span>
+                  </div>
+                  <div className="flex items-center gap-gutter-xs">
+                    <button type="button" onClick={viewTaskImage} className={iconButton} title="צפה בתמונה" aria-label="צפה בתמונה"><Icon name="visibility" /></button>
+                    <button type="button" onClick={removeExistingImage} className={`${iconButton} hover:!text-light-error`} title="מחק תמונה קיימת" aria-label="מחק תמונה קיימת"><Icon name="delete" /></button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="task-image-url" className="font-label text-label-md text-light-on-surface-variant">או הדבק קישור לתמונה</label>
+              <input
+                id="task-image-url"
+                type="url"
+                name="TaskImageURL"
+                dir="ltr"
+                value={editingTask ? editingTask.TaskImageURL || '' : newTask.TaskImageURL}
+                onChange={handleTaskInputChange}
+                placeholder="https://..."
+                disabled={isUploading}
+                className={`${inputBase} text-right`}
+              />
+            </div>
+          </div>
+
+          {/* Suggested vendors (create mode only) */}
+          {!editingTask && (
+            <div className="flex flex-col gap-gutter-sm">
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <span className="flex items-center gap-gutter-xs font-title text-title-md text-light-on-surface">
+                  <Icon name="storefront" className="text-light-primary" />
+                  ספקים מומלצים
+                  <span className="px-gutter-sm py-[2px] rounded-full bg-light-surface-container font-label text-label-sm text-light-on-surface-variant tabular-nums">{suggestedVendors.length}</span>
+                </span>
+                {suggestedVendors.length > 0 && (
+                  <button type="button" onClick={() => setIsVendorsCollapsed(!isVendorsCollapsed)} className="inline-flex items-center gap-[2px] font-label text-label-md text-light-primary hover:underline">
+                    <Icon name={isVendorsCollapsed ? 'expand_more' : 'expand_less'} />
+                    {isVendorsCollapsed ? 'הצג ספקים' : 'הסתר ספקים'}
+                  </button>
+                )}
+              </div>
+
+              {suggestedVendors.length === 0 ? (
+                <p className="p-gutter-md rounded-md bg-light-surface-container-low font-label text-label-md text-light-on-surface-variant flex items-start gap-gutter-sm">
+                  <Icon name="lightbulb" className="text-light-primary" />
+                  כתבו תיאור מפורט (למשל "תיקון מעלית" או "ניקיון חדר מדרגות") כדי לקבל המלצות על ספקים מתאימים מרשימת הספקים.
+                </p>
+              ) : !isVendorsCollapsed && (
                 <>
-                  {suggestedVendors.length > 3 && (
-                    <div className={styles.vendorsInfo}>
-                      <span className={styles.vendorsCount}>
-                        מציג {showAllVendors ? suggestedVendors.length : Math.min(3, suggestedVendors.length)} מתוך {suggestedVendors.length} ספקים
-                      </span>
-                      {!showAllVendors && suggestedVendors.length > 3 && (
-                        <button
-                          type="button"
-                          className={styles.showMoreButton}
-                          onClick={() => setShowAllVendors(true)}
-                        >
-                          הצג עוד {suggestedVendors.length - 3} ספקים
-                        </button>
-                      )}
-                      {showAllVendors && suggestedVendors.length > 3 && (
-                        <button
-                          type="button"
-                          className={styles.showLessButton}
-                          onClick={() => setShowAllVendors(false)}
-                        >
-                          הצג פחות ספקים
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div className={styles.vendorsGrid}>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm">
                     {(showAllVendors ? suggestedVendors : suggestedVendors.slice(0, 3)).map((vendor, index) => (
                       <div
                         key={vendor.supplierID || vendor.id || index}
-                        className={`${styles.vendorCard} ${vendor.isHighPriority ? styles.highPriorityVendor : ''}`}
+                        className={`p-gutter-md rounded-md border bg-light-surface-container-lowest flex flex-col gap-gutter-xs ${vendor.isHighPriority ? 'border-light-primary/50' : 'border-light-outline-variant'}`}
                       >
-                        <div className={styles.vendorHeader}>
-                          <div className={styles.vendorName}>{vendor.name}</div>
-                          <div className={styles.priorityIndicator}>
-                            {vendor.isHighPriority ? (
-                              <span className={styles.highPriority}>התאמה גבוהה</span>
-                            ) : (
-                              <span className={styles.normalPriority}>התאמה רגילה</span>
-                            )}
-                            <span className={styles.scoreIndicator}>{vendor.relevanceScore} נק'</span>
-                            <span className={`${styles.supplierPriorityBadge} ${vendor.supplierPriority <= 3 ? styles.highSupplierPriority : vendor.supplierPriority <= 6 ? styles.mediumSupplierPriority : styles.lowSupplierPriority}`}>
-                              עדיפות: {vendor.supplierPriority || 10}
-                            </span>
-                          </div>
+                        <div className="flex items-start justify-between gap-gutter-xs">
+                          <span className="font-label text-label-lg text-light-on-surface">{vendor.name}</span>
+                          <span className={`shrink-0 px-gutter-sm py-[2px] rounded-full font-label text-label-sm ${vendor.isHighPriority ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container text-light-on-surface-variant'}`}>
+                            {vendor.isHighPriority ? 'התאמה גבוהה' : 'התאמה חלקית'}
+                          </span>
                         </div>
-
-                        <div className={styles.vendorServices}>
-                          <strong>שירותים תואמים:</strong>
-                          <div className={styles.matchedServices}>
-                            {vendor.matchedServices && vendor.matchedServices.length > 0 ? (
-                              vendor.matchedServices.map((service, idx) => (
-                                <span key={idx} className={styles.serviceTag}>
-                                  {service}
-                                </span>
-                              ))
-                            ) : (
-                              <span>כל השירותים: {vendor.serviceType}</span>
-                            )}
-                          </div>
+                        <div className="flex flex-wrap gap-[4px]">
+                          {vendor.matchedServices && vendor.matchedServices.length > 0 ? (
+                            vendor.matchedServices.map((service, idx) => (
+                              <span key={idx} className="px-gutter-sm py-[1px] rounded-full bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">{service}</span>
+                            ))
+                          ) : (
+                            <span className="font-label text-label-sm text-light-on-surface-variant">{vendor.serviceType}</span>
+                          )}
                         </div>
-
-                        <div className={styles.vendorContact}>
-                          {vendor.contactPerson && <div><strong>איש קשר:</strong> {vendor.contactPerson}</div>}
+                        {vendor.contactPerson && <span className="font-label text-label-sm text-light-on-surface-variant">איש קשר: {vendor.contactPerson}</span>}
+                        <div className="flex flex-wrap items-center gap-gutter-sm">
                           {vendor.phone && (
-                            <div>
-                              <strong>טלפון:</strong>{' '}
-                              <a
-                                href={`tel:${vendor.phone.replace(/\s|-/g, '')}`}
-                                className={styles.phoneLink}
-                                title={`התקשר ל-${vendor.phone}`}
-                              >
-                                {vendor.phone}
-                              </a>
-                            </div>
+                            <a href={`tel:${vendor.phone.replace(/\s|-/g, '')}`} className="inline-flex items-center gap-[2px] font-mono text-label-md text-light-primary hover:underline" title={`התקשר ל-${vendor.phone}`} dir="ltr">
+                              <Icon name="call" className="text-[14px]" />
+                              {vendor.phone}
+                            </a>
                           )}
                           {vendor.email && (
-                            <div>
-                              <strong>אימייל:</strong>{' '}
-                              <a
-                                href={`mailto:${vendor.email}`}
-                                className={styles.emailLink}
-                                title={`שלח אימייל ל-${vendor.email}`}
-                              >
-                                {vendor.email}
-                              </a>
-                            </div>
+                            <a href={`mailto:${vendor.email}`} className="inline-flex items-center gap-[2px] font-label text-label-md text-light-primary hover:underline truncate" title={`שלח אימייל ל-${vendor.email}`}>
+                              <Icon name="mail" className="text-[14px]" />
+                              אימייל
+                            </a>
                           )}
                         </div>
+                        <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">
+                          ציון {vendor.relevanceScore} · עדיפות ספק {vendor.supplierPriority || 10}
+                        </span>
                       </div>
                     ))}
                   </div>
-                </>
-              ) : suggestedVendors.length === 0 ? (
-                <div className={styles.noVendorsMessage}>
-                  <div className={styles.noVendorsIcon}>🔍</div>
-                  <div className={styles.noVendorsText}>
-                    <p><strong>לא נמצאו ספקים מתאימים</strong></p>
-                    <p>הכנס תיאור מפורט יותר כדי לקבל המלצות על ספקים רלוונטיים</p>
-                  </div>
-                </div>
-              ) : null}
-
-                {/* Priority Legend - Only show when vendors exist */}
-                <div className={styles.priorityLegend}>
-                  {suggestedVendors.length > 0 ? (
-                    <>
-                      <div className={styles.legendItem}>
-                        <span className={styles.highPriorityDot}></span>
-                        <span>התאמה גבוהה - ספקים עם התאמה מדויקת לתיאור המשימה</span>
-                      </div>
-                      <div className={styles.legendItem}>
-                        <span className={styles.normalPriorityDot}></span>
-                        <span>התאמה רגילה - ספקים עם התאמה חלקית לתיאור המשימה</span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className={styles.legendItemEmpty}>
-                      <span className={styles.legendEmptyIcon}>💡</span>
-                      <span>המערכת תציג כאן הסבר על רמות ההתאמה כשיימצאו ספקים מתאימים</span>
-                    </div>
+                  {suggestedVendors.length > 3 && (
+                    <button type="button" onClick={() => setShowAllVendors(!showAllVendors)} className="self-start font-label text-label-md text-light-primary hover:underline">
+                      {showAllVendors ? 'הצג פחות ספקים' : `הצג עוד ${suggestedVendors.length - 3} ספקים`}
+                    </button>
                   )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Modal Footer */}
-          <div className={styles.modalFooter}>
-            <button
-              className={styles.saveButton}
-              onClick={editingTask ? handleUpdateTask : handleAddTask}
-              disabled={loading}
-              type="button"
-            >
-              {loading ? "שומר..." : (editingTask ? "עדכן משימה" : "הוסף משימה")}
-            </button>
-
-            <button
-              className={styles.cancelButton}
-              onClick={closeModal}
-              disabled={loading}
-              type="button"
-            >
-              ביטול
-            </button>
-          </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
-      </div>
+      </Dialog>
     );
   };
 
+  const STATUS_PILLS = [
+    { value: '', label: 'הכל', count: totalTasks },
+    { value: 'פתוח', label: 'פתוחות', count: openTasks },
+    { value: 'בטיפול', label: 'בטיפול', count: inProgressTasks },
+    { value: 'הושלם', label: 'הושלמו', count: completedTasks }
+  ];
+
   return (
-    <div className={styles.taskManagementContainer}>
-      {/* Header with Statistics */}
-      <div className={styles.header}>
-        <h1>ניהול משימות ועד בית</h1>
-        <div className={styles.stats}>
-          <div className={styles.statCard}>
-            <div>
-              <h3>סה"כ משימות</h3>
-              <p className={styles.statValue}>{totalTasks}</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <div>
-              <h3>משימות פתוחות</h3>
-              <p className={styles.statValue}>{openTasks}</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <div>
-              <h3>בטיפול</h3>
-              <p className={styles.statValue}>{inProgressTasks}</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <div>
-              <h3>הושלמו</h3>
-              <p className={styles.statValue}>{completedTasks}</p>
-            </div>
-          </div>
+    <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
+      {/* Title & primary action */}
+      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">משימות ותחזוקה</h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">ניהול משימות ועד הבית, מעקב אחראים וספקים מומלצים</p>
         </div>
-      </div>
-
-      {error && !showNewTaskForm && !editingTask && (
-        <div className={styles.errorMessage}>
-          {error}
-        </div>
-      )}
-
-      {/* Actions and Filters */}
-      <div className={styles.actions}>
-        <div className={styles.filtersContainer}>
-          <div className={styles.searchBar}>
-            <input
-              type="text"
-              placeholder="חיפוש משימות..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-
-          <div className={styles.filterGroup}>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={styles.filterSelect}
-            >
-              <option value="">כל הסטטוסים</option>
-              <option value="פתוח">פתוח</option>
-              <option value="בטיפול">בטיפול</option>
-              <option value="הושלם">הושלם</option>
-            </select>
-          </div>
-
-          <div className={styles.filterGroup}>
-            <select
-              value={priorityFilter}
-              onChange={(e) => setPriorityFilter(e.target.value)}
-              className={styles.filterSelect}
-            >
-              <option value="">כל העדיפויות</option>
-              <option value="גבוה">גבוה</option>
-              <option value="בינוני">בינוני</option>
-              <option value="נמוך">נמוך</option>
-            </select>
-          </div>
-
-          {(searchTerm || statusFilter || priorityFilter) && (
-            <button
-              className={styles.clearFiltersButton}
-              onClick={clearFilters}
-              title="נקה מסננים"
-            >
-              נקה
-            </button>
-          )}
-        </div>
-
         <button
-          className={styles.addButton}
+          type="button"
+          className={btnPrimary}
           onClick={() => {
             setShowNewTaskForm(true);
             setSuggestedVendors([]);
           }}
           disabled={loading}
         >
-          משימה חדשה +
+          <Icon name="add_task" />
+          הוסף משימה
         </button>
       </div>
 
-      {/* Mobile Sort Options */}
-      {isMobile && (
-        <div className={styles.mobileSortContainer}>
-          <label>מיון לפי:</label>
-          <select
-            onChange={(e) => requestSort(e.target.value)}
-            className={styles.sortSelect}
-          >
-            <option value="">בחר מיון</option>
-            <option value="TasksID">מספר משימה</option>
-            <option value="Description">תיאור</option>
-            <option value="Status">סטטוס</option>
-            <option value="Priority">עדיפות</option>
-            <option value="Date">תאריך יעד</option>
-            <option value="TaskUser">אחראי</option>
-          </select>
+      {/* KPI cards */}
+      <section aria-label="סיכום משימות" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
+        <KpiCard label="משימות פתוחות" value={openTasks + inProgressTasks} icon="assignment" sub={`${openTasks} ממתינות · ${inProgressTasks} בטיפול`} />
+        <KpiCard label="דחופות / באיחור" value={urgentTasks} icon="priority_high" tone={urgentTasks > 0 ? 'error' : 'neutral'} />
+        <KpiCard label="הושלמו" value={completedTasks} icon="task_alt" tone="primary" sub={`מתוך ${totalTasks} משימות`} />
+      </section>
+      <section aria-label="סיכום משימות" className="grid md:hidden grid-cols-2 gap-gutter-sm">
+        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-sm text-light-on-surface-variant">משימות פתוחות</span>
+          <span className="font-headline text-headline-md text-light-on-surface tabular-nums">{openTasks + inProgressTasks}</span>
+        </div>
+        <div className={`p-gutter-md rounded-md bg-light-surface-container-lowest border flex flex-col gap-gutter-xs ${urgentTasks > 0 ? 'border-light-error/40' : 'border-light-outline-variant'}`}>
+          <span className="font-label text-label-sm text-light-on-surface-variant">דחופות / באיחור</span>
+          <span className={`font-headline text-headline-md tabular-nums ${urgentTasks > 0 ? 'text-light-error' : 'text-light-on-surface'}`}>{urgentTasks}</span>
+        </div>
+      </section>
+
+      {error && !showNewTaskForm && !editingTask && (
+        <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
+          <Icon name="error" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Tasks Display */}
-      {loading ? (
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>טוען משימות...</p>
+      {/* Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm flex-1 min-w-0">
+          <div className="relative flex-1 min-w-0 lg:max-w-sm">
+            <Icon name="search" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              placeholder="חיפוש לפי תיאור, אחראי או מספר..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="חיפוש משימות"
+              className={`${inputBase} pr-10`}
+            />
+          </div>
+          <SearchableSelect
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            aria-label="סינון לפי עדיפות"
+            className="w-36 shrink-0"
+            triggerClassName="min-h-[40px]"
+          >
+            <option value="">כל העדיפויות</option>
+            <option value="גבוה">גבוה</option>
+            <option value="בינוני">בינוני</option>
+            <option value="נמוך">נמוך</option>
+          </SearchableSelect>
+        </div>
+
+        <div className="flex items-center justify-between lg:justify-end gap-gutter-sm">
+          <div className={`flex items-center gap-gutter-xs overflow-x-auto pb-1 lg:pb-0 ${viewMode === 'board' ? 'lg:hidden' : ''}`} role="group" aria-label="סינון לפי סטטוס">
+            {STATUS_PILLS.map(pill => {
+              const active = statusFilter === pill.value;
+              return (
+                <button
+                  key={pill.label}
+                  type="button"
+                  onClick={() => setStatusFilter(pill.value)}
+                  aria-pressed={active}
+                  className={`shrink-0 px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors duration-state-change ${
+                    active ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low'
+                  }`}
+                >
+                  {pill.label} <span className="tabular-nums">({pill.count})</span>
+                </button>
+              );
+            })}
+          </div>
+          {hasFilters && (
+            <button type="button" onClick={clearFilters} className={`${btnOutline} shrink-0 text-light-on-surface-variant`} title="נקה מסננים">
+              <Icon name="filter_alt_off" />
+              <span className="hidden sm:inline font-label text-label-md">נקה</span>
+            </button>
+          )}
+          <div className="hidden lg:inline-flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant" role="group" aria-label="תצוגה">
+            {[['board', 'view_kanban', 'לוח'], ['list', 'view_list', 'רשימה']].map(([mode, icon, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                aria-pressed={viewMode === mode}
+                className={`inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded font-label text-label-md transition-colors duration-state-change ${
+                  viewMode === mode ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:text-light-on-surface'
+                }`}
+              >
+                <Icon name={icon} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile sort */}
+      <div className="flex md:hidden items-center gap-gutter-sm">
+        <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">מיון לפי:</span>
+        <SearchableSelect
+          value={sortConfig.key || ''}
+          onChange={(e) => requestSort(e.target.value)}
+          aria-label="מיון לפי"
+          className="flex-1"
+        >
+          <option value="">בחר מיון</option>
+          <option value="TasksID">מספר משימה</option>
+          <option value="Description">תיאור</option>
+          <option value="Status">סטטוס</option>
+          <option value="Priority">עדיפות</option>
+          <option value="Date">תאריך יעד</option>
+          <option value="TaskUser">אחראי</option>
+        </SearchableSelect>
+      </div>
+
+      {/* Tasks */}
+      {loading && !showNewTaskForm && !editingTask ? (
+        <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant">
+          <Spinner />
+          <p className="font-label text-label-lg">טוען משימות...</p>
         </div>
       ) : (
         <>
-          {isMobile ? renderMobileCards() : renderDesktopTable()}
+          {viewMode === 'board' && renderBoard()}
+          {renderList()}
         </>
-      )}
-
-      {/* Pagination */}
-      {filteredTasks.length > 0 && (
-        <div className={styles.pagination}>
-          <div className={styles.paginationControls}>
-            <button
-              onClick={() => paginate(currentPage - 1)}
-              disabled={currentPage === 1 || loading}
-              className={styles.paginationButton}
-            >
-              הקודם
-            </button>
-            <span className={styles.pageInfo}>
-              עמוד {currentPage} מתוך {totalPages}
-            </span>
-            <button
-              onClick={() => paginate(currentPage + 1)}
-              disabled={currentPage === totalPages || loading}
-              className={styles.paginationButton}
-            >
-              הבא
-            </button>
-          </div>
-
-          <div className={styles.resultsPerPage}>
-            <span>משימות בעמוד:</span>
-            <select
-              value={itemsPerPage}
-              onChange={(e) => {
-                setItemsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              disabled={loading}
-            >
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-            </select>
-          </div>
-
-          <div className={styles.totalInfo}>
-            מציג {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredTasks.length)} מתוך {filteredTasks.length} משימות
-          </div>
-        </div>
       )}
 
       {/* Modal */}
@@ -1856,26 +1772,11 @@ ${externalUrl}
 
       {/* Task Image Modal */}
       {selectedTaskImage && (
-        <div className={styles.imageModalOverlay} onClick={() => setSelectedTaskImage(null)}>
-          <div className={styles.imageModalContent} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.imageModalHeader}>
-              <h3>תמונת משימה</h3>
-              <button
-                className={styles.imageModalClose}
-                onClick={() => setSelectedTaskImage(null)}
-              >
-                ✕
-              </button>
-            </div>
-            <div className={styles.imageContainer}>
-              <img
-                src={selectedTaskImage}
-                alt="תמונת משימה"
-                className={styles.modalImage}
-              />
-            </div>
+        <Dialog title="תמונת משימה" icon="image" onClose={() => setSelectedTaskImage(null)} size="sm:max-w-3xl">
+          <div className="flex items-center justify-center rounded-md bg-light-surface-container-low p-gutter-sm">
+            <img src={selectedTaskImage} alt="תמונת משימה" className="max-w-full max-h-[70vh] object-contain rounded" />
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

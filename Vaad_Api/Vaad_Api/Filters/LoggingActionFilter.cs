@@ -9,6 +9,15 @@ namespace Vaad_Api.Filters
 {
     public class LoggingActionFilter : IAsyncActionFilter
     {
+        private static string DescribeArgument(object? value)
+        {
+            if (value == null) return "null";
+            var type = value.GetType();
+            if (type.IsPrimitive || type.IsEnum || value is string || value is decimal || value is DateTime || value is Guid)
+                return value.ToString() ?? "";
+            return $"<{type.Name}>";
+        }
+
         private readonly ILoggerService _loggerService;
 
         public LoggingActionFilter(ILoggerService loggerService)
@@ -23,7 +32,12 @@ namespace Vaad_Api.Filters
             var stopwatch = Stopwatch.StartNew();
 
             // Log action start
-            var parameters = string.Join(", ", context.ActionArguments.Select(x => $"{x.Key}={x.Value}"));
+            // Never log arguments of sensitive actions; for others log only simple values
+            // (complex bodies are logged by type name so DTO contents such as IDs never reach the logs).
+            var skipArguments = context.ActionDescriptor.EndpointMetadata.OfType<NoArgumentLoggingAttribute>().Any();
+            var parameters = skipArguments
+                ? "[redacted]"
+                : string.Join(", ", context.ActionArguments.Select(x => $"{x.Key}={DescribeArgument(x.Value)}"));
             await _loggerService.LogInfoAsync(
                 $"{controllerName}Controller",
                 actionName,

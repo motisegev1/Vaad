@@ -6,6 +6,7 @@ import { useTranslation } from '../../translations/translations';
 import { createEvent, editEvent, deleteEvent, listEvents } from '../../Fetch/fetchEvent';
 import EventForm from './EventForm';
 import styles from './Event.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import { sendInvitations } from '../../Fetch/fetchSendInvitations';
 import { getEventsWithApprovalCounts, syncAllEventApprovalCounts } from '../../Fetch/fetchApprovalCounts';
 import { getUserData } from '../../utils/getUserData';
@@ -642,10 +643,13 @@ ${approvalLink}
                     </div>
 
                     <div className={styles.statusFilter}>
-                        <select
+                        <SearchableSelect
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className={styles.statusSelect}
+                            aria-label={t('allStatuses')}
+                            className="w-full"
+                            triggerClassName="min-h-[44px]"
+                            searchPlaceholder="חיפוש סטטוס..."
                         >
                             <option value="">{t('allStatuses')}</option>
                             {uniqueStatuses.map(status => (
@@ -653,8 +657,7 @@ ${approvalLink}
                                     {status}
                                 </option>
                             ))}
-                        </select>
-                        <Filter size={18} className={styles.filterIcon} />
+                        </SearchableSelect>
                     </div>
 
                     {(searchTerm || statusFilter) && (
@@ -839,18 +842,21 @@ ${approvalLink}
                             </div>
                             <div className={styles.resultsPerPage}>
                                 <span>תוצאות בעמוד:</span>
-                                <select
+                                <SearchableSelect
                                     value={eventsPerPage}
                                     onChange={(e) => {
                                         setEventsPerPage(Number(e.target.value));
                                         setCurrentPage(1);
                                     }}
+                                    aria-label="אירועים בעמוד"
+                                    mono
+                                    className="w-[80px]"
                                 >
                                     <option value={5}>5</option>
                                     <option value={10}>10</option>
                                     <option value={15}>15</option>
                                     <option value={20}>20</option>
-                                </select>
+                                </SearchableSelect>
                             </div>
                             <div className={styles.totalInfo}>
                                 מציג {indexOfFirstEvent + 1}-{Math.min(indexOfLastEvent, filteredEvents.length)} מתוך {filteredEvents.length} אירועים

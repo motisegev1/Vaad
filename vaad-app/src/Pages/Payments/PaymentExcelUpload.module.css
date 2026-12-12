@@ -52,7 +52,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(#005C55, #005C55);
   color: white;
   border-radius: 12px 12px 0 0;
 }
@@ -148,7 +148,7 @@
 
 .uploadLabel:hover {
   background: #edf2f7;
-  border-color: #667eea;
+  border-color: #005C55;
   transform: translateY(-2px);
 }
 
@@ -231,8 +231,8 @@
 
 .columnSelect:focus {
   outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  border-color: #005C55;
+  box-shadow: 0 0 0 3px rgba(0, 92, 85, 0.1);
 }
 
 .headerPreview {
@@ -288,13 +288,13 @@
 }
 
 .headerCell {
-  background: #667eea !important;
+  background: #005C55 !important;
   color: white !important;
   font-weight: 600;
 }
 
 .headerIndicator {
-  color: #667eea;
+  color: #005C55;
   font-weight: 600;
   font-size: 12px;
 }
@@ -358,7 +358,7 @@
   align-items: center;
   gap: 8px;
   padding: 10px 24px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(#005C55, #005C55);
   color: white;
   border: none;
   border-radius: 8px;
@@ -370,7 +370,7 @@
 
 .processButton:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 92, 85, 0.3);
 }
 
 .processButton:disabled {
@@ -445,7 +445,7 @@
 
 .progressFill {
   height: 100%;
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(#005C55, #005C55);
   transition: width 0.3s ease;
 }
 

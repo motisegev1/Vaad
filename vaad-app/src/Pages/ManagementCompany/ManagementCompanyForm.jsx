@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import styles from './ManagementCompany.module.css';
-import { ArrowRight, Save, Building } from 'lucide-react';
 import { createManagementCompany, updateManagementCompany, validateManagementCompanyData } from '../../Fetch/fetchManagementCompany';
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
+import { Icon, Dialog, ToggleRow, Spinner, btnPrimary, btnOutline, inputBase } from '../../components/ui/kit';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
 
 const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId }) => {
@@ -163,184 +162,97 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId }) => {
     onCancel();
   };
 
-  return (
-    <div className={styles.companyFormContainer}>
-      <div className={styles.formHeader}>
-        <button 
-          className={styles.backButton} 
-          onClick={handleCancel}
-          type="button"
-        >
-          <ArrowRight size={20} />
-        </button>
-        <h2>
-          {company ? 'עריכת חברת ניהול' : 'הוספת חברת ניהול חדשה'}
-        </h2>
-      </div>
+  // ESC closes (unless a dropdown popover is open)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]') || isSubmitting) return;
+      handleCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
 
-      <form onSubmit={handleSubmit} className={styles.companyForm}>
+  const fieldInput = (name) => `${inputBase} min-h-[44px] ${fieldErrors[name] ? '!border-light-error focus:!ring-light-error/20' : ''}`;
+  const FieldError = ({ name }) => fieldErrors[name]
+    ? <span id={`${name}-error`} className="font-label text-label-sm text-light-error">{fieldErrors[name]}</span>
+    : null;
+  const labelClass = 'font-label text-label-lg text-light-on-surface';
+
+  return (
+    <Dialog
+      title={company ? 'עריכת חברת ניהול' : 'הוספת חברת ניהול חדשה'}
+      subtitle={company ? company.Name : 'פרטי ההתקשרות עם חברת הניהול של הבניין'}
+      icon={company ? 'edit' : 'shield_person'}
+      onClose={handleCancel}
+      closeDisabled={isSubmitting}
+      size="sm:max-w-2xl"
+      footer={(
+        <>
+          <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={handleCancel} disabled={isSubmitting}>ביטול</button>
+          <button type="submit" form="management-company-form" className={`${btnPrimary} flex-1 sm:flex-none`} disabled={isSubmitting || !formData.Name.trim()}>
+            {isSubmitting ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
+            {isSubmitting ? 'שומר...' : (company ? 'עדכן' : 'שמור')}
+          </button>
+        </>
+      )}
+    >
+      <form id="management-company-form" onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
         {generalError && (
-          <div className={styles.errorMessage}>
-            {generalError}
+          <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
+            <Icon name="error" />
+            <span>{generalError}</span>
           </div>
         )}
 
-        <div className={styles.formSection}>
-          <h3>פרטי חברת הניהול</h3>
-          
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="Name">
-                שם החברה *
-              </label>
-              <input
-                type="text"
-                id="Name"
-                name="Name"
-                value={formData.Name}
-                onChange={handleInputChange}
-                className={fieldErrors.Name ? styles.error : ''}
-                required
-                placeholder="הזן שם חברת הניהול"
-                disabled={isSubmitting}
-              />
-              {fieldErrors.Name && (
-                <div className={styles.fieldError}>{fieldErrors.Name}</div>
-              )}
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="ContactPerson">
-                איש קשר
-              </label>
-              <input
-                type="text"
-                id="ContactPerson"
-                name="ContactPerson"
-                value={formData.ContactPerson}
-                onChange={handleInputChange}
-                className={fieldErrors.ContactPerson ? styles.error : ''}
-                placeholder="הזן שם איש הקשר"
-                disabled={isSubmitting}
-              />
-              {fieldErrors.ContactPerson && (
-                <div className={styles.fieldError}>{fieldErrors.ContactPerson}</div>
-              )}
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="Name" className={labelClass}>שם החברה <span className="text-light-error">*</span></label>
+            <input type="text" id="Name" name="Name" value={formData.Name} onChange={handleInputChange} required placeholder="הזן שם חברת הניהול" disabled={isSubmitting}
+              aria-invalid={!!fieldErrors.Name} aria-describedby={fieldErrors.Name ? 'Name-error' : undefined} className={fieldInput('Name')} />
+            <FieldError name="Name" />
           </div>
-
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="Phone">
-                טלפון
-              </label>
-              <input
-                type="tel"
-                id="Phone"
-                name="Phone"
-                value={formData.Phone}
-                onChange={handleInputChange}
-                className={fieldErrors.Phone ? styles.error : ''}
-                placeholder="הזן מספר טלפון"
-                disabled={isSubmitting}
-              />
-              {fieldErrors.Phone && (
-                <div className={styles.fieldError}>{fieldErrors.Phone}</div>
-              )}
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="Email">
-                דוא"ל
-              </label>
-              <input
-                type="email"
-                id="Email"
-                name="Email"
-                value={formData.Email}
-                onChange={handleInputChange}
-                className={fieldErrors.Email ? styles.error : ''}
-                placeholder="הזן כתובת דוא״ל"
-                disabled={isSubmitting}
-              />
-              {fieldErrors.Email && (
-                <div className={styles.fieldError}>{fieldErrors.Email}</div>
-              )}
-            </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="ContactPerson" className={labelClass}>איש קשר</label>
+            <input type="text" id="ContactPerson" name="ContactPerson" value={formData.ContactPerson} onChange={handleInputChange} placeholder="הזן שם איש הקשר" disabled={isSubmitting}
+              aria-invalid={!!fieldErrors.ContactPerson} className={fieldInput('ContactPerson')} />
+            <FieldError name="ContactPerson" />
           </div>
-
-          <div className={styles.formRow}>
-            <div className={styles.formGroup} style={{ gridColumn: '1 / -1' }}>
-              <label htmlFor="Address">
-                כתובת
-              </label>
-              <textarea
-                id="Address"
-                name="Address"
-                value={formData.Address}
-                onChange={handleInputChange}
-                className={fieldErrors.Address ? styles.error : ''}
-                placeholder="הזן כתובת חברת הניהול"
-                disabled={isSubmitting}
-                rows={3}
-              />
-              {fieldErrors.Address && (
-                <div className={styles.fieldError}>{fieldErrors.Address}</div>
-              )}
-            </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="Phone" className={labelClass}>טלפון</label>
+            <input type="tel" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} placeholder="הזן מספר טלפון" disabled={isSubmitting}
+              aria-invalid={!!fieldErrors.Phone} aria-describedby={fieldErrors.Phone ? 'Phone-error' : undefined} className={`${fieldInput('Phone')} font-mono tabular-nums`} />
+            <FieldError name="Phone" />
           </div>
-
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="IsActive">
-                פעיל
-              </label>
-              <select
-                id="IsActive"
-                name="IsActive"
-                value={formData.IsActive ? 'true' : 'false'}
-                onChange={(e) => setFormData(prev => ({ ...prev, IsActive: e.target.value === 'true' }))}
-                className={fieldErrors.IsActive ? styles.error : ''}
-                disabled={isSubmitting}
-              >
-                <option value="true">פעיל</option>
-                <option value="false">לא פעיל</option>
-              </select>
-              {fieldErrors.IsActive && (
-                <div className={styles.fieldError}>{fieldErrors.IsActive}</div>
-              )}
-            </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="Email" className={labelClass}>דוא"ל</label>
+            <input type="email" id="Email" name="Email" value={formData.Email} onChange={handleInputChange} placeholder="הזן כתובת דוא״ל" disabled={isSubmitting} dir="ltr"
+              aria-invalid={!!fieldErrors.Email} aria-describedby={fieldErrors.Email ? 'Email-error' : undefined} className={`${fieldInput('Email')} text-right`} />
+            <FieldError name="Email" />
+          </div>
+          <div className="flex flex-col gap-gutter-xs sm:col-span-2">
+            <label htmlFor="Address" className={labelClass}>כתובת</label>
+            <textarea id="Address" name="Address" value={formData.Address} onChange={handleInputChange} placeholder="הזן כתובת חברת הניהול" disabled={isSubmitting} rows={3}
+              aria-invalid={!!fieldErrors.Address} className={`${fieldInput('Address')} resize-y`} />
+            <FieldError name="Address" />
           </div>
         </div>
 
-        <div className={styles.formActions}>
-          <button
-            type="submit"
-            className={styles.saveButton}
-            disabled={isSubmitting || !formData.Name.trim()}
-          >
-            <Save size={16} />
-            {isSubmitting ? 'שומר...' : (company ? 'עדכן' : 'שמור')}
-          </button>
-          <button
-            type="button"
-            className={styles.cancelButton}
-            onClick={handleCancel}
-            disabled={isSubmitting}
-          >
-            ביטול
-          </button>
-          
-        </div>
+        <ToggleRow
+          checked={!!formData.IsActive}
+          onChange={(e) => setFormData(prev => ({ ...prev, IsActive: e.target.checked }))}
+          icon="verified"
+          label="חברה פעילה"
+          hint={formData.IsActive ? 'החברה מוצגת כחברת הניהול הפעילה של הבניין' : 'החברה תוצג תחת "לא פעילות"'}
+        />
       </form>
-      
+
       <ErrorPopup
         isOpen={errorPopup.isOpen}
         onClose={() => setErrorPopup({ isOpen: false, title: '', message: '' })}
         title={errorPopup.title}
         message={errorPopup.message}
       />
-    </div>
+    </Dialog>
   );
 };
 

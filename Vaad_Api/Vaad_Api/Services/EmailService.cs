@@ -156,7 +156,7 @@ namespace Vaad_Api.Services
             {
                 _logger.LogInformation($"[EMAIL-SERVICE] Starting SendPasswordResetEmailAsync");
                 _logger.LogInformation($"[EMAIL-SERVICE] To: {toEmail}, From: {_senderEmail}, SenderName: {_senderName}");
-                _logger.LogInformation($"[EMAIL-SERVICE] Reset Code: {resetCode}, User: {fullName}");
+                _logger.LogInformation("[EMAIL-SERVICE] Sending password reset code");
 
                 // Check if API key is configured
                 if (!brevo_csharp.Client.Configuration.Default.ApiKey.ContainsKey("api-key") || 

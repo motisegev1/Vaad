@@ -11,6 +11,62 @@
 @import './styles/tables.css';
 @import './styles/dashboard.css';
 
+/* 1b. Tailwind (2026 redesign). Preflight is disabled in tailwind.config.js. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Scoped reset for redesigned UI: put class "tw" on the root of every new
+   component/screen. Selectors keep element-level specificity (0,0,1) so they
+   beat the legacy globals in typography.css by order, while utilities (0,1,0) win. */
+@layer base {
+  :where(.tw), :where(.tw) *, :where(.tw) *::before, :where(.tw) *::after {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: theme('colors.light-outline-variant');
+  }
+  :where(.tw) h1, :where(.tw) h2, :where(.tw) h3, :where(.tw) h4, :where(.tw) h5, :where(.tw) h6,
+  :where(.tw) p, :where(.tw) ul, :where(.tw) ol, :where(.tw) li, :where(.tw) figure {
+    margin: 0;
+    padding: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    color: inherit;
+  }
+  :where(.tw) ul, :where(.tw) ol { list-style: none; }
+  :where(.tw) a { color: inherit; text-decoration: inherit; }
+  :where(.tw) button, :where(.tw) input, :where(.tw) select, :where(.tw) textarea {
+    font: inherit;
+    color: inherit;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+  }
+  :where(.tw) button { cursor: pointer; }
+  :where(.tw) button:disabled { cursor: not-allowed; }
+  :where(.tw) input::placeholder { opacity: 1; }
+  :where(.tw) input:focus, :where(.tw) button:focus, :where(.tw) textarea:focus, :where(.tw) select:focus { outline: none; }
+  :where(.tw) input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; }
+}
+
+/* typography.css mirrors .text-left/.text-right under [dir="rtl"] (specificity 0,2,0).
+   Inside redesigned UI, Tailwind's literal meaning applies. */
+.tw.text-right, .tw .text-right { text-align: right; }
+.tw.text-left, .tw .text-left { text-align: left; }
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
 /* 2. Base Styles */
 * {
   box-sizing: border-box;

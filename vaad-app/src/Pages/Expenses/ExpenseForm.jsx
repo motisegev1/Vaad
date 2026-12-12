@@ -1,7 +1,35 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import styles from './Expenses.module.css';
-import { ChevronRight, Plus, X, Upload, Camera, Trash, Eye, Check } from 'lucide-react';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { Icon } from '../../components/ui/kit';
+
+const inputClass = (invalid, extra = '') =>
+  `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ${
+    invalid ? 'border-light-error' : 'border-light-outline-variant'
+  } ${extra}`;
+
+const Field = ({ label, htmlFor, required, error, errorId, children }) => (
+  <div className="flex flex-col gap-gutter-xs min-w-0">
+    <label htmlFor={htmlFor} className="font-label text-label-lg text-light-on-surface">
+      {label}
+      {required && <span className="text-light-error"> *</span>}
+    </label>
+    {children}
+    {error && (
+      <p id={errorId} role="alert" className="font-label text-label-md text-light-error flex items-center gap-gutter-xs">
+        <Icon name="error" className="text-[16px]" />
+        {error}
+      </p>
+    )}
+  </div>
+);
+
+const sectionClass =
+  'p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-low/50 border border-light-outline-variant';
+
+const outlineButton =
+  'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[44px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed';
 
 const ExpenseForm = ({
   expense,
@@ -29,14 +57,12 @@ const ExpenseForm = ({
   formatFileSize,
   onViewInvoice
 }) => {
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
-
-  // Handle ESC key
+  // Handle ESC key (ignored while a select / date popover is open — it closes itself first)
   useEffect(() => {
     const handleEscKey = (event) => {
-      if (event.key === 'Escape') {
-        onCancel();
-      }
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[data-ui-popover]')) return;
+      onCancel();
     };
 
     document.addEventListener('keydown', handleEscKey);
@@ -46,559 +72,450 @@ const ExpenseForm = ({
     };
   }, [onCancel]);
 
-  // Handle window resize
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   const currentExpense = isEditing ? expense : newExpense;
+  const isCheck = currentExpense.paymentMethod === "צ'ק";
 
-  // Mobile update button (rendered via portal)
-  const mobileUpdateButton = isMobile && isEditing && createPortal(
-    <button
-      type="button"
-      className={`${styles.saveButton} ${styles.updateButton} ${styles.mobileFloatingButton}`}
-      onClick={(e) => {
-        e.preventDefault();
-        onSave(e);
-      }}
-      disabled={loading}
+  const clearCheckError = (index, field) => {
+    if (validationErrors.checks?.[`check_${index}`]?.[field]) {
+      setValidationErrors(prev => {
+        const newErrors = { ...prev };
+        if (newErrors.checks?.[`check_${index}`]) {
+          delete newErrors.checks[`check_${index}`][field];
+          if (Object.keys(newErrors.checks[`check_${index}`]).length === 0) {
+            delete newErrors.checks[`check_${index}`];
+          }
+        }
+        return newErrors;
+      });
+    }
+  };
+
+  const updateCheck = (index, field, value) => {
+    const newChecks = [...checks];
+    newChecks[index][field] = value;
+    setChecks(newChecks);
+    clearCheckError(index, field);
+  };
+
+  const addCheck = () => {
+    const hasEmptyChecks = checks.some(check =>
+      !check.checkNumber || !check.checkMaturityDate || !check.amount
+    );
+
+    if (hasEmptyChecks) {
+      alert('אנא מלא את כל פרטי הצ\'קים הקיימים לפני הוספת צ\'ק חדש');
+      return;
+    }
+
+    let newDate = '';
+    if (checks.length > 0 && checks[checks.length - 1].checkMaturityDate) {
+      const lastDate = new Date(checks[checks.length - 1].checkMaturityDate);
+      lastDate.setMonth(lastDate.getMonth() + 1);
+      newDate = lastDate.toISOString().split('T')[0];
+    }
+
+    setChecks([...checks, { checkNumber: '', checkMaturityDate: newDate, amount: '' }]);
+  };
+
+  const title = isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה';
+
+  return createPortal(
+    <div
+      className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
+      dir="rtl"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
     >
-      <Check size={20} />
-    </button>,
-    document.body
-  );
-
-  // Mobile cancel button (rendered via portal)
-  const mobileCancelButton = isMobile && createPortal(
-    <button
-      type="button"
-      className={`${styles.cancelButton} ${styles.mobileCancelButton}`}
-      onClick={onCancel}
-      disabled={loading}
-    >
-      <X size={20} />
-    </button>,
-    document.body
-  );
-
-  // Mobile header (rendered via portal)
-  const mobileHeader = isMobile && createPortal(
-    <div className={`${styles.formHeader} ${styles.mobileFormHeader}`}>
-      <button
-        className={styles.backButton}
-        onClick={onCancel}
-        type="button"
-        aria-label="חזור"
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="expense-modal-title"
+        data-expense-form=""
+        className="w-full sm:max-w-3xl h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface"
       >
-        <ChevronRight size={20} />
-      </button>
-      <h2>{isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה'}</h2>
-    </div>,
-    document.body
-  );
-
-  return (
-    <>
-    {mobileHeader}
-    <div className={styles.expenseFormContainer}>
-      {/* Form Header - Hidden on mobile (rendered via portal) */}
-      {!isMobile && (
-        <div className={styles.formHeader}>
+        {/* Header */}
+        <header className="px-gutter-lg lg:px-section py-gutter-lg lg:py-gutter-xl border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
+          <div className="flex items-center gap-gutter-md min-w-0">
+            <div className="w-10 h-10 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+              <Icon name={isEditing ? 'edit_note' : 'receipt_long'} className="text-[22px]" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <h2 id="expense-modal-title" className="font-headline text-title-lg lg:text-headline-md text-light-on-surface">{title}</h2>
+              <p className="font-body text-body-md text-light-on-surface-variant hidden sm:block">
+                {isEditing ? 'עדכון פרטי ההוצאה והחשבונית המצורפת' : 'תיעוד הוצאה בקופת הבניין עם צירוף חשבונית'}
+              </p>
+            </div>
+          </div>
           <button
-            className={styles.backButton}
-            onClick={onCancel}
             type="button"
-            aria-label="חזור"
+            onClick={onCancel}
+            aria-label="סגור חלון"
+            className="w-9 h-9 shrink-0 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low inline-flex items-center justify-center"
           >
-            <ChevronRight size={20} />
+            <Icon name="close" className="text-[20px]" />
           </button>
-          <h2>{isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה'}</h2>
-        </div>
-      )}
+        </header>
 
-      {/* Error Message */}
-      {error && (
-        <div className={styles.errorMessage} role="alert">
-          {error}
-        </div>
-      )}
+        <form
+          className="flex-1 min-h-0 flex flex-col"
+          onSubmit={(e) => { e.preventDefault(); onSave(); }}
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto p-gutter-lg lg:p-section flex flex-col gap-gutter-lg lg:gap-gutter-xl">
+            {error && (
+              <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
+                <Icon name="error" />
+                <span>{error}</span>
+              </div>
+            )}
 
-      {/* Form Body */}
-      <form className={styles.expenseForm} onSubmit={(e) => { e.preventDefault(); onSave(); }}>
-        {/* Main Fields Section */}
-        <div className={styles.formSection}>
-          <div className={styles.formRow}>
-            {/* Date Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="expenseDate">תאריך: *</label>
-              <input
-                id="expenseDate"
-                type="date"
-                name="date"
-                value={currentExpense.date || ''}
-                onChange={onExpenseInputChange}
-                disabled={currentExpense.paymentMethod === "צ'ק"}
-                required
-                className={validationErrors.date ? styles.error : ''}
-                aria-describedby={validationErrors.date ? "date-error" : undefined}
-              />
-              {validationErrors.date && (
-                <div id="date-error" className={styles.validationError} role="alert">
-                  {validationErrors.date}
+            {/* Section 1: core details */}
+            <div className={`${sectionClass} grid grid-cols-1 md:grid-cols-2 gap-gutter-lg`}>
+              <Field label="תאריך" htmlFor="expenseDate" required error={validationErrors.date} errorId="date-error">
+                <DatePicker
+                  id="expenseDate"
+                  name="date"
+                  value={currentExpense.date || ''}
+                  onChange={onExpenseInputChange}
+                  disabled={isCheck}
+                  required
+                  invalid={!!validationErrors.date}
+                  aria-describedby={validationErrors.date ? 'date-error' : undefined}
+                />
+              </Field>
+
+              <Field label="תיאור" htmlFor="expenseDescription" required error={validationErrors.description} errorId="description-error">
+                <input
+                  id="expenseDescription"
+                  type="text"
+                  name="description"
+                  value={currentExpense.description || ''}
+                  onChange={onExpenseInputChange}
+                  placeholder="תאר את ההוצאה"
+                  required
+                  className={inputClass(!!validationErrors.description)}
+                  aria-describedby={validationErrors.description ? 'description-error' : undefined}
+                />
+              </Field>
+
+              <Field label="סכום (₪)" htmlFor="expenseAmount" required error={validationErrors.amount} errorId="amount-error">
+                <input
+                  id="expenseAmount"
+                  type="number"
+                  name="amount"
+                  dir="ltr"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={currentExpense.amount || ''}
+                  onChange={onExpenseInputChange}
+                  placeholder="0.00"
+                  required
+                  className={inputClass(!!validationErrors.amount, 'font-mono text-mono-md text-left tabular-nums')}
+                  aria-describedby={validationErrors.amount ? 'amount-error' : undefined}
+                />
+              </Field>
+
+              <Field label="קטגוריה" htmlFor="expenseCategory">
+                <SearchableSelect
+                  id="expenseCategory"
+                  name="category"
+                  value={currentExpense.category || 'תחזוקה שוטפת'}
+                  onChange={onExpenseInputChange}
+                  searchPlaceholder="חיפוש קטגוריה..."
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  {categories.map(category => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </SearchableSelect>
+              </Field>
+
+              <Field label="סוג הוצאה" htmlFor="expenseType">
+                <SearchableSelect
+                  id="expenseType"
+                  name="expenseType"
+                  value={currentExpense.expenseType || 'משתנה'}
+                  onChange={onExpenseInputChange}
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  {expenseTypes.map(type => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
+                </SearchableSelect>
+              </Field>
+
+              <Field label="אמצעי תשלום" htmlFor="paymentMethod">
+                <SearchableSelect
+                  id="paymentMethod"
+                  name="paymentMethod"
+                  value={currentExpense.paymentMethod || 'מזומן'}
+                  onChange={onPaymentMethodChange}
+                  searchPlaceholder="חיפוש אמצעי תשלום..."
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  {paymentMethods.map(method => (
+                    <option
+                      key={method}
+                      value={method}
+                      disabled={method === "צ'ק" && !currentExpense.date}
+                    >
+                      {method === "צ'ק" && !currentExpense.date ? "צ'ק (נדרש תאריך)" : method}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              </Field>
+            </div>
+
+            {/* Checks */}
+            {isCheck && (
+              <div className={`${sectionClass} flex flex-col gap-gutter-md`}>
+                <div className="flex items-center justify-between gap-gutter-md">
+                  <h3 className="font-title text-title-md text-light-on-surface flex items-center gap-gutter-xs">
+                    <Icon name="payments" className="text-light-primary" />
+                    פרטי צ'קים
+                  </h3>
+                  <button type="button" onClick={addCheck} className={outlineButton}>
+                    <Icon name="add" className="text-light-primary" />
+                    הוסף צ'ק
+                  </button>
                 </div>
-              )}
-            </div>
 
-            {/* Description Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="expenseDescription">תיאור: *</label>
-              <input
-                id="expenseDescription"
-                type="text"
-                name="description"
-                value={currentExpense.description || ''}
-                onChange={onExpenseInputChange}
-                placeholder="תאר את ההוצאה"
-                required
-                className={validationErrors.description ? styles.error : ''}
-                aria-describedby={validationErrors.description ? "description-error" : undefined}
-              />
-              {validationErrors.description && (
-                <div id="description-error" className={styles.validationError} role="alert">
-                  {validationErrors.description}
-                </div>
-              )}
-            </div>
-          </div>
+                {checks.map((check, index) => {
+                  const checkErrors = validationErrors.checks?.[`check_${index}`] || {};
+                  return (
+                    <div
+                      key={index}
+                      className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-start gap-gutter-sm"
+                    >
+                      <span className="mt-[30px] w-6 h-6 shrink-0 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-label-sm inline-flex items-center justify-center tabular-nums">
+                        {index + 1}
+                      </span>
+                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+                        <Field label="מספר צ'ק" htmlFor={`checkNumber-${index}`} required error={checkErrors.checkNumber}>
+                          <input
+                            id={`checkNumber-${index}`}
+                            type="text"
+                            value={check.checkNumber}
+                            onChange={(e) => updateCheck(index, 'checkNumber', e.target.value)}
+                            placeholder="מספר צ'ק"
+                            required
+                            className={inputClass(!!checkErrors.checkNumber, 'font-mono text-mono-md')}
+                          />
+                        </Field>
 
-          <div className={styles.formRow}>
-            {/* Amount Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="expenseAmount">סכום (₪): *</label>
-              <input
-                id="expenseAmount"
-                type="number"
-                name="amount"
-                value={currentExpense.amount || ''}
-                onChange={onExpenseInputChange}
-                placeholder="0.00"
-                required
-                className={validationErrors.amount ? styles.error : ''}
-                aria-describedby={validationErrors.amount ? "amount-error" : undefined}
-              />
-              {validationErrors.amount && (
-                <div id="amount-error" className={styles.validationError} role="alert">
-                  {validationErrors.amount}
-                </div>
-              )}
-            </div>
+                        <Field label="תאריך פירעון" htmlFor={`checkMaturityDate-${index}`} required error={checkErrors.checkMaturityDate}>
+                          <DatePicker
+                            id={`checkMaturityDate-${index}`}
+                            value={check.checkMaturityDate}
+                            onChange={(e) => updateCheck(index, 'checkMaturityDate', e.target.value)}
+                            required
+                            invalid={!!checkErrors.checkMaturityDate}
+                          />
+                        </Field>
 
-            {/* Category Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="expenseCategory">קטגוריה:</label>
-              <select
-                id="expenseCategory"
-                name="category"
-                value={currentExpense.category || 'תחזוקה שוטפת'}
-                onChange={onExpenseInputChange}
-              >
-                {categories.map(category => (
-                  <option key={category} value={category}>{category}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+                        <Field label="סכום (₪)" htmlFor={`checkAmount-${index}`} required error={checkErrors.amount}>
+                          <input
+                            id={`checkAmount-${index}`}
+                            type="number"
+                            dir="ltr"
+                            inputMode="decimal"
+                            value={check.amount}
+                            onChange={(e) => updateCheck(index, 'amount', e.target.value)}
+                            placeholder="0.00"
+                            min="0"
+                            step="0.01"
+                            required
+                            className={inputClass(!!checkErrors.amount, 'font-mono text-mono-md text-left tabular-nums')}
+                          />
+                        </Field>
+                      </div>
 
-          <div className={styles.formRow}>
-            {/* Expense Type Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="expenseType">סוג הוצאה:</label>
-              <select
-                id="expenseType"
-                name="expenseType"
-                value={currentExpense.expenseType || 'משתנה'}
-                onChange={onExpenseInputChange}
-              >
-                {expenseTypes.map(type => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Payment Method Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="paymentMethod">אמצעי תשלום:</label>
-              <select
-                id="paymentMethod"
-                name="paymentMethod"
-                value={currentExpense.paymentMethod || 'מזומן'}
-                onChange={onPaymentMethodChange}
-              >
-                {paymentMethods.map(method => (
-                  <option
-                    key={method}
-                    value={method}
-                    disabled={method === "צ'ק" && !currentExpense.date}
-                  >
-                    {method === "צ'ק" && !currentExpense.date ? "צ'ק (נדרש תאריך)" : method}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Check Payment Fields */}
-        {currentExpense.paymentMethod === "צ'ק" && (
-          <div className={styles.formSection}>
-            <div className={styles.checkHeader}>
-              <h4>פרטי צ'קים</h4>
-              <button
-                type="button"
-                className={styles.addCheckButton}
-                onClick={() => {
-                  const hasEmptyChecks = checks.some(check =>
-                    !check.checkNumber || !check.checkMaturityDate || !check.amount
+                      {checks.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setChecks(checks.filter((_, i) => i !== index))}
+                          title="מחק צ'ק"
+                          aria-label={`מחק צ'ק ${index + 1}`}
+                          className="mt-[26px] w-9 h-9 shrink-0 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container inline-flex items-center justify-center"
+                        >
+                          <Icon name="delete" />
+                        </button>
+                      )}
+                    </div>
                   );
+                })}
+              </div>
+            )}
 
-                  if (hasEmptyChecks) {
-                    alert('אנא מלא את כל פרטי הצ\'קים הקיימים לפני הוספת צ\'ק חדש');
-                    return;
-                  }
+            {/* Section 2: vendor & invoice */}
+            <div className={`${sectionClass} grid grid-cols-1 md:grid-cols-3 gap-gutter-lg`}>
+              <Field label="תשלום ל-" htmlFor="paidTo">
+                <input
+                  id="paidTo"
+                  type="text"
+                  name="paidTo"
+                  value={currentExpense.paidTo || ''}
+                  onChange={onExpenseInputChange}
+                  placeholder="שם המקבל"
+                  className={inputClass(false)}
+                />
+              </Field>
 
-                  let newDate = '';
-                  if (checks.length > 0 && checks[checks.length - 1].checkMaturityDate) {
-                    const lastDate = new Date(checks[checks.length - 1].checkMaturityDate);
-                    lastDate.setMonth(lastDate.getMonth() + 1);
-                    newDate = lastDate.toISOString().split('T')[0];
-                  }
+              <Field label="שם ספק" htmlFor="vendor">
+                <input
+                  id="vendor"
+                  type="text"
+                  name="vendor"
+                  value={currentExpense.vendor || ''}
+                  onChange={onExpenseInputChange}
+                  placeholder="שם הספק (אופציונלי)"
+                  className={inputClass(false)}
+                />
+              </Field>
 
-                  setChecks([...checks, { checkNumber: '', checkMaturityDate: newDate, amount: '' }]);
-                }}
-              >
-                <Plus size={16} />
-                הוסף צ'ק
-              </button>
+              <Field label="מספר חשבונית" htmlFor="invoiceNumber">
+                <input
+                  id="invoiceNumber"
+                  type="text"
+                  name="invoiceNumber"
+                  value={currentExpense.invoiceNumber || ''}
+                  onChange={onExpenseInputChange}
+                  placeholder="אופציונלי"
+                  className={inputClass(false, 'font-mono text-mono-md')}
+                />
+              </Field>
             </div>
 
-            {checks.map((check, index) => (
-              <div key={index} className={styles.checkRow}>
-                <div className={styles.checkFields}>
-                  <div className={styles.formGroup}>
-                    <label htmlFor={`checkNumber-${index}`}>מספר צ'ק: *</label>
-                    <input
-                      id={`checkNumber-${index}`}
-                      type="text"
-                      value={check.checkNumber}
-                      onChange={(e) => {
-                        const newChecks = [...checks];
-                        newChecks[index].checkNumber = e.target.value;
-                        setChecks(newChecks);
+            {/* Section 3: file upload */}
+            <div className="flex flex-col gap-gutter-sm">
+              <span className="font-label text-label-lg text-light-on-surface">העלאת קובץ / צילום חשבונית</span>
 
-                        if (validationErrors.checks?.[`check_${index}`]?.checkNumber) {
-                          setValidationErrors(prev => {
-                            const newErrors = { ...prev };
-                            if (newErrors.checks?.[`check_${index}`]) {
-                              delete newErrors.checks[`check_${index}`].checkNumber;
-                              if (Object.keys(newErrors.checks[`check_${index}`]).length === 0) {
-                                delete newErrors.checks[`check_${index}`];
-                              }
-                            }
-                            return newErrors;
-                          });
-                        }
-                      }}
-                      placeholder="מספר צ'ק"
-                      required
-                      className={validationErrors.checks?.[`check_${index}`]?.checkNumber ? styles.invalid : ''}
-                    />
-                    {validationErrors.checks?.[`check_${index}`]?.checkNumber && (
-                      <div className={styles.validationError}>
-                        {validationErrors.checks[`check_${index}`].checkNumber}
-                      </div>
-                    )}
-                  </div>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={onFileUpload}
+                accept="image/*,.pdf"
+                className="hidden"
+              />
+              <input
+                type="file"
+                ref={cameraInputRef}
+                onChange={onCameraCapture}
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+              />
 
-                  <div className={styles.formGroup}>
-                    <label htmlFor={`checkMaturityDate-${index}`}>תאריך פירעון: *</label>
-                    <input
-                      id={`checkMaturityDate-${index}`}
-                      type="date"
-                      value={check.checkMaturityDate}
-                      onChange={(e) => {
-                        const newChecks = [...checks];
-                        newChecks[index].checkMaturityDate = e.target.value;
-                        setChecks(newChecks);
-
-                        if (validationErrors.checks?.[`check_${index}`]?.checkMaturityDate) {
-                          setValidationErrors(prev => {
-                            const newErrors = { ...prev };
-                            if (newErrors.checks?.[`check_${index}`]) {
-                              delete newErrors.checks[`check_${index}`].checkMaturityDate;
-                              if (Object.keys(newErrors.checks[`check_${index}`]).length === 0) {
-                                delete newErrors.checks[`check_${index}`];
-                              }
-                            }
-                            return newErrors;
-                          });
-                        }
-                      }}
-                      required
-                      className={validationErrors.checks?.[`check_${index}`]?.checkMaturityDate ? styles.invalid : ''}
-                    />
-                    {validationErrors.checks?.[`check_${index}`]?.checkMaturityDate && (
-                      <div className={styles.validationError}>
-                        {validationErrors.checks[`check_${index}`].checkMaturityDate}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className={styles.formGroup}>
-                    <label htmlFor={`checkAmount-${index}`}>סכום (₪): *</label>
-                    <input
-                      id={`checkAmount-${index}`}
-                      type="number"
-                      value={check.amount}
-                      onChange={(e) => {
-                        const newChecks = [...checks];
-                        newChecks[index].amount = e.target.value;
-                        setChecks(newChecks);
-
-                        if (validationErrors.checks?.[`check_${index}`]?.amount) {
-                          setValidationErrors(prev => {
-                            const newErrors = { ...prev };
-                            if (newErrors.checks?.[`check_${index}`]) {
-                              delete newErrors.checks[`check_${index}`].amount;
-                              if (Object.keys(newErrors.checks[`check_${index}`]).length === 0) {
-                                delete newErrors.checks[`check_${index}`];
-                              }
-                            }
-                            return newErrors;
-                          });
-                        }
-                      }}
-                      placeholder="0.00"
-                      min="0"
-                      step="0.01"
-                      required
-                      className={validationErrors.checks?.[`check_${index}`]?.amount ? styles.invalid : ''}
-                    />
-                    {validationErrors.checks?.[`check_${index}`]?.amount && (
-                      <div className={styles.validationError}>
-                        {validationErrors.checks[`check_${index}`].amount}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {checks.length > 1 && (
+              <div className="p-gutter-lg lg:p-gutter-xl rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-low/30 flex flex-col items-center gap-gutter-md">
+                <div className="flex flex-wrap items-center justify-center gap-gutter-md">
                   <button
                     type="button"
-                    className={styles.removeCheckButton}
-                    onClick={() => {
-                      const newChecks = checks.filter((_, i) => i !== index);
-                      setChecks(newChecks);
-                    }}
-                    title="מחק צ'ק"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={outlineButton}
+                    disabled={isUploading}
                   >
-                    <X size={16} />
+                    <Icon name="upload_file" className="text-light-primary" />
+                    בחר קובץ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className={outlineButton}
+                    disabled={isUploading}
+                  >
+                    <Icon name="photo_camera" className="text-light-primary" />
+                    צלם תמונה
+                  </button>
+                </div>
+                <p className="font-label text-label-md text-light-on-surface-variant">תמונה או PDF של החשבונית</p>
+
+                {isUploading && (
+                  <div role="status" className="flex items-center gap-gutter-sm font-label text-label-lg text-light-primary">
+                    <span className="w-4 h-4 rounded-full border-2 border-light-primary border-t-transparent animate-spin" aria-hidden="true" />
+                    מעלה קובץ לשרת...
+                  </div>
+                )}
+
+                {currentExpense.uploadedFile && (
+                  <div className="w-full max-w-md p-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm">
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <Icon name="attach_file" className="text-light-primary" />
+                      <span className="font-label text-label-lg text-light-on-surface truncate">{currentExpense.uploadedFile.name}</span>
+                      <span className="font-mono text-label-sm text-light-on-surface-variant shrink-0" dir="ltr">
+                        {formatFileSize(currentExpense.uploadedFile.size)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onRemoveUploadedFile}
+                      title="הסר קובץ"
+                      aria-label="הסר קובץ"
+                      className="w-8 h-8 shrink-0 rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container inline-flex items-center justify-center"
+                    >
+                      <Icon name="delete" />
+                    </button>
+                  </div>
+                )}
+
+                {currentExpense.receiptImageURL && !currentExpense.uploadedFile && (
+                  <button
+                    type="button"
+                    onClick={() => onViewInvoice && onViewInvoice(currentExpense.receiptImageURL)}
+                    title="לחץ לצפייה בקובץ"
+                    className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md hover:bg-light-surface-container-high"
+                  >
+                    <Icon name="visibility" />
+                    קובץ קיים — צפייה
                   </button>
                 )}
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* Additional Fields Section */}
-        <div className={styles.formSection}>
-          <div className={styles.formRow}>
-            {/* Paid To Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="paidTo">תשלום ל-:</label>
-              <input
-                id="paidTo"
-                type="text"
-                name="paidTo"
-                value={currentExpense.paidTo || ''}
-                onChange={onExpenseInputChange}
-                placeholder="תשלום ל"
-              />
-            </div>
-
-            {/* Vendor Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="vendor">שם ספק:</label>
-              <input
-                id="vendor"
-                type="text"
-                name="vendor"
-                value={currentExpense.vendor || ''}
-                onChange={onExpenseInputChange}
-                placeholder="שם הספק (אופציונלי)"
-              />
-            </div>
-          </div>
-
-          <div className={styles.formRow}>
-            {/* Invoice Number Field */}
-            <div className={styles.formGroup}>
-              <label htmlFor="invoiceNumber">מספר חשבונית:</label>
-              <input
-                id="invoiceNumber"
-                type="text"
-                name="invoiceNumber"
-                value={currentExpense.invoiceNumber || ''}
-                onChange={onExpenseInputChange}
-                placeholder="מספר חשבונית (אופציונלי)"
-              />
-            </div>
-            <div className={styles.formGroup}>
-              {/* Empty div for grid layout */}
-            </div>
-          </div>
-        </div>
-
-        {/* File Upload Section */}
-        <div className={styles.formSection}>
-          <h4 style={{ marginBottom: '16px', fontSize: '16px', fontWeight: '600', color: '#333' }}>
-            העלאת קובץ/תמונה:
-          </h4>
-
-          <div className={styles.fileUploadContainer}>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={onFileUpload}
-              accept="image/*,.pdf"
-              style={{ display: 'none' }}
-            />
-
-            <input
-              type="file"
-              ref={cameraInputRef}
-              onChange={onCameraCapture}
-              accept="image/*"
-              capture="environment"
-              style={{ display: 'none' }}
-            />
-
-            <div className={styles.uploadButtons}>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className={styles.uploadButton}
-                disabled={isUploading}
-              >
-                <Upload size={16} />
-                בחר קובץ
-              </button>
-
-              <button
-                type="button"
-                onClick={() => cameraInputRef.current?.click()}
-                className={styles.cameraButton}
-                disabled={isUploading}
-              >
-                <Camera size={16} />
-                צלם תמונה
-              </button>
-            </div>
-
-            {isUploading && (
-              <div className={styles.uploadStatus}>
-                <span className={styles.spinner}>⏳</span>
-                מעלה קובץ לשרת...
-              </div>
-            )}
-
-            {currentExpense.uploadedFile && (
-              <div className={styles.uploadedFileInfo}>
-                <div className={styles.fileDetails}>
-                  <span className={styles.fileName}>📎 {currentExpense.uploadedFile.name}</span>
-                  <span className={styles.fileSize}>({formatFileSize(currentExpense.uploadedFile.size)})</span>
+              {currentExpense.invoiceImage && (
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md text-light-on-surface-variant">תמונת חשבונית:</span>
+                  <img
+                    src={currentExpense.invoiceImage}
+                    alt="תמונת חשבונית"
+                    className="max-h-64 w-auto self-start rounded-md border border-light-outline-variant object-contain bg-light-surface-container-low"
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={onRemoveUploadedFile}
-                  className={styles.removeFileButton}
-                  title="הסר קובץ"
-                >
-                  <Trash size={16} />
-                </button>
-              </div>
-            )}
-
-            {currentExpense.receiptImageURL && !currentExpense.uploadedFile && (
-              <div className={styles.existingFilePreview}>
-                <div
-                  className={styles.filePreviewIcon}
-                  onClick={() => onViewInvoice && onViewInvoice(currentExpense.receiptImageURL)}
-                  title="לחץ לצפייה בקובץ"
-                >
-                  <Eye size={24} />
-                  <span>קובץ קיים</span>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
-          {/* Invoice Image Preview */}
-          {currentExpense.invoiceImage && (
-            <div className={styles.imagePreviewSection}>
-              <h4 style={{ marginBottom: '12px', fontSize: '14px', fontWeight: '600', color: '#666' }}>
-                תמונת חשבונית:
-              </h4>
-              <div className={styles.invoiceImageContainer}>
-                <img
-                  src={currentExpense.invoiceImage}
-                  alt="תמונת חשבונית"
-                  className={styles.invoiceImagePreview}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Form Actions */}
-        <div className={styles.formActions}>
-          {/* Hide cancel button on mobile (will be rendered via portal) */}
-          {!isMobile && (
+          {/* Footer */}
+          <div className="shrink-0 px-gutter-lg lg:px-section py-gutter-md lg:py-gutter-lg border-t border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-end gap-gutter-md">
             <button
               type="button"
-              className={styles.cancelButton}
               onClick={onCancel}
               disabled={loading}
+              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low disabled:opacity-50"
             >
               ביטול
             </button>
-          )}
-          {/* Hide update button on mobile when editing (will be rendered via portal) */}
-          {!(isMobile && isEditing) && (
             <button
               type="submit"
-              className={`${styles.saveButton} ${isEditing ? styles.updateButton : ''}`}
               disabled={loading}
+              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {loading ? 'שומר...' : isEditing ? (
+              {loading ? (
                 <>
-                  <Check size={20} />
-                  <span className={styles.buttonTextDesktop}>עדכן הוצאה</span>
+                  <span className="w-4 h-4 rounded-full border-2 border-light-on-primary border-t-transparent animate-spin" aria-hidden="true" />
+                  שומר...
                 </>
-              ) : 'הוסף הוצאה'}
+              ) : (
+                <>
+                  <Icon name="check" />
+                  {isEditing ? 'עדכן הוצאה' : 'הוסף הוצאה'}
+                </>
+              )}
             </button>
-          )}
-        </div>
-      </form>
-    </div>
-    {mobileCancelButton}
-    {mobileUpdateButton}
-    </>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
   );
 };
 

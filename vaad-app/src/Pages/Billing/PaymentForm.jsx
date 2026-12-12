@@ -13,14 +13,14 @@ const getSubscriptionPrice = (numApartments) => {
     console.log('PaymentForm - Converted to number:', apartmentCount);
     
     if (apartmentCount <= 16) {
-        console.log('PaymentForm - Returning small building price: 50');
-        return { price: 50, plan: 'בניין קטן' };
-    } else if (apartmentCount <= 80) {
-        console.log('PaymentForm - Returning medium building price: 70');
-        return { price: 70, plan: 'בניין בינוני' };
+        console.log('PaymentForm - Returning small building price: 59');
+        return { price: 59, plan: 'בניין קטן' };
+    } else if (apartmentCount <= 40) {
+        console.log('PaymentForm - Returning medium building price: 89');
+        return { price: 89, plan: 'בניין בינוני' };
     } else {
-        console.log('PaymentForm - Returning large building price: 120');
-        return { price: 120, plan: 'בניין גדול' };
+        console.log('PaymentForm - Returning large building price: 149');
+        return { price: 149, plan: 'בניין גדול' };
     }
 };
 

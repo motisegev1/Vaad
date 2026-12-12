@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import styles from './LandingPage.module.css';
-import DashboardImage from '../../img/dashboardImg.png';
 import Login from './../Account/Login';
 import Registry from './../Account/Registry';
 import EmailVerification from './../Account/EmailVerification';
 import Issue from '../Issues/Issue';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { isTrialBypassUser } from '../../utils/trialBypass';
-import { AlertTriangle, CreditCard, X } from 'lucide-react';
+import { tenantSession } from '../../utils/tenantSession';
+import { AUTH_IMAGE, AuthBackdrop } from '../../components/auth/AuthShell';
+import BrandIcon from '../../components/ui/BrandIcon';
+import InstallBanner from '../../pwa/InstallBanner';
 
 const LandingPage = ({
   setIsLoggedIn,
@@ -18,22 +19,21 @@ const LandingPage = ({
   userData,
   subscriptionExpiredMessage
 }) => {
-  const [currentView, setCurrentView] = useState('main');
-  const [scrollY, setScrollY] = useState(0);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Other screens can open a specific view: navigate('/', { state: { view: 'login' } })
+  const requestedView = ['login', 'registry', 'issue'].includes(location.state?.view) ? location.state.view : null;
+  const [currentView, setCurrentView] = useState(requestedView || 'main');
   const [showExpiredAlert, setShowExpiredAlert] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
   const [expiredBuildingId, setExpiredBuildingId] = useState(null);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const redirectInitiated = useRef(false);
 
-  const navigate = useNavigate();
-  const location = useLocation();
-
   useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    if (requestedView) setCurrentView(requestedView);
+  }, [requestedView, location.key]);
 
   useEffect(() => {
     // Check for subscription expired message from App.js
@@ -67,6 +67,13 @@ const LandingPage = ({
       }
     }
   }, [subscriptionExpiredMessage, location]);
+
+  // A tenant who is already signed in goes straight to the tenant portal
+  useEffect(() => {
+    if (!isAuthenticated && tenantSession.isActive()) {
+      navigate('/tenant', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   // Fixed redirect logic with ref to prevent infinite loops
   useEffect(() => {
@@ -200,44 +207,29 @@ const LandingPage = ({
     }
   };
 
-  // Subscription Expired Alert Component
+  // Subscription Expired Alert (fixed banner)
   const SubscriptionExpiredAlert = () => {
     if (!showExpiredAlert || !alertMessage) return null;
 
     return (
-      <div className={styles.subscriptionAlert}>
-        <div className={styles.alertCard}>
-          <div className={styles.alertIcon}>
-            <AlertTriangle size={24} />
-          </div>
-
-          <div className={styles.alertContent}>
-            <h3 className={styles.alertTitle}>תקופת הניסיון הסתיימה</h3>
-            <p className={styles.alertMessage}>{alertMessage}</p>
-
-            <div className={styles.alertActions}>
-              <button
-                onClick={handleGoToPayment}
-                className={styles.paymentButton}
-              >
-                <CreditCard size={16} />
+      <div className="tw fixed top-4 inset-x-4 z-[1000] flex justify-center pointer-events-none" dir="rtl">
+        <div role="alert" className="pointer-events-auto w-full max-w-lg rounded-lg border border-[#F5C26B] bg-[#FFF4E5] text-[#7A4B00] p-4 flex items-start gap-3 shadow-[0_8px_24px_rgba(11,28,48,0.12)]">
+          <Icon name="warning" className="!text-[22px] mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h3 className="font-headline text-title-md">תקופת הניסיון הסתיימה</h3>
+            <p className="mt-1 text-body-md">{alertMessage}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button onClick={handleGoToPayment} className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">
+                <Icon name="credit_card" />
                 בחר תוכנית תשלום
               </button>
-
-              <button
-                onClick={dismissAlert}
-                className={styles.dismissButton}
-              >
+              <button onClick={dismissAlert} className="inline-flex items-center px-3 py-2 rounded border border-[#F5C26B] bg-white font-label text-label-lg">
                 סגור
               </button>
             </div>
           </div>
-
-          <button
-            onClick={dismissAlert}
-            className={styles.closeButton}
-          >
-            <X size={16} />
+          <button onClick={dismissAlert} aria-label="סגור" className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded hover:bg-black/5">
+            <Icon name="close" />
           </button>
         </div>
       </div>
@@ -247,406 +239,420 @@ const LandingPage = ({
   // Show loading state during redirect to prevent flash
   if (isRedirecting) {
     return (
-      <div className={styles.container}>
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>מפנה לדשבורד...</p>
-        </div>
+      <div className="tw min-h-screen flex flex-col items-center justify-center gap-3 bg-light-surface text-light-on-surface-variant" dir="rtl">
+        <Icon name="progress_activity" className="!text-[32px] text-light-primary animate-spin" />
+        <p className="text-body-md">מפנה לדשבורד...</p>
       </div>
     );
   }
 
-  if (currentView !== 'main') {
+  // Login gets the full split-screen design
+  if (currentView === 'login') {
     return (
-      <div className={styles.container}>
-        {/* Animated background elements */}
-        <div className={styles.backgroundElements}>
-          <div className={`${styles.backgroundBlob} ${styles.blob1}`}></div>
-          <div className={`${styles.backgroundBlob} ${styles.blob2}`}></div>
-          <div className={`${styles.backgroundBlob} ${styles.blob3}`}></div>
-        </div>
-
-        {/* Subscription Alert */}
+      <>
         <SubscriptionExpiredAlert />
+        <Login
+          setIsLoggedIn={setIsLoggedIn}
+          setUserData={setUserData}
+          onLoginSuccess={handleLoginSuccess}
+          setCurrentPage={setCurrentView}
+          onBack={showMain}
+        />
+      </>
+    );
+  }
 
-        {/* Back button */}
-        <button onClick={showMain} className={styles.modernBackButton}>
-          <span className={styles.backButtonContent}>
-            <svg className={styles.backIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            חזור לעמוד הראשי
-          </span>
-        </button>
+  // Registration gets the full split-screen design (Stitch vaad_10/11)
+  if (currentView === 'registry') {
+    return (
+      <>
+        <SubscriptionExpiredAlert />
+        <Registry
+          setIsLoggedIn={setIsLoggedIn}
+          setUserData={setUserData}
+          setCurrentPage={setCurrentView}
+          onBack={showMain}
+        />
+      </>
+    );
+  }
 
-        {/* Component content */}
-        <div className={styles.componentWrapper}>
-          <div className={styles.componentContainer}>
-            {currentView === 'login' && (
-              <Login
-                setIsLoggedIn={setIsLoggedIn}
-                setUserData={setUserData}
-                onLoginSuccess={handleLoginSuccess}
-                setCurrentPage={setCurrentView}
-              />
-            )}
-            {currentView === 'registry' && (
-              <Registry
-                setIsLoggedIn={setIsLoggedIn}
-                setUserData={setUserData}
-                setCurrentPage={setCurrentView}
-              />
-            )}
-            {currentView === 'verification' && (
-              <EmailVerification
-                email={(() => {
-                  try {
-                    const pending = localStorage.getItem('pendingVerification');
-                    return pending ? JSON.parse(pending).email : '';
-                  } catch {
-                    return '';
-                  }
-                })()}
-                onVerificationComplete={(userData) => {
-                  // Check if this is coming from login flow or new registration
-                  const pendingVerification = localStorage.getItem('pendingVerification');
-                  let fromLogin = false;
-                  
-                  try {
-                    if (pendingVerification) {
-                      const pendingData = JSON.parse(pendingVerification);
-                      fromLogin = pendingData.fromLogin === true;
-                    }
-                  } catch {
-                    fromLogin = false;
-                  }
-                  
-                  if (fromLogin) {
-                    // Coming from login - just go back to login page
-                    setCurrentView('login');
-                  } else {
-                    // New registration - log them in
-                    setIsLoggedIn(true);
-                    setUserData(userData);
-                    if (onLoginSuccess) {
-                      onLoginSuccess();
-                    }
-                  }
-                }}
-                onBack={() => setCurrentView('login')}
-                setCurrentPage={setCurrentView}
-              />
-            )}
-            {currentView === 'issue' && (
-              <Issue />
-            )}
+  // Email verification (Stitch vaad_24/25)
+  if (currentView === 'verification') {
+    return (
+      <>
+        <SubscriptionExpiredAlert />
+        <EmailVerification
+          email={(() => {
+            try {
+              const pending = localStorage.getItem('pendingVerification');
+              return pending ? JSON.parse(pending).email : '';
+            } catch {
+              return '';
+            }
+          })()}
+          onVerificationComplete={(userData) => {
+            // Check if this is coming from login flow or new registration
+            const pendingVerification = localStorage.getItem('pendingVerification');
+            let fromLogin = false;
+
+            try {
+              if (pendingVerification) {
+                const pendingData = JSON.parse(pendingVerification);
+                fromLogin = pendingData.fromLogin === true;
+              }
+            } catch {
+              fromLogin = false;
+            }
+
+            if (fromLogin) {
+              // Coming from login - just go back to login page
+              setCurrentView('login');
+            } else {
+              // New registration - log them in
+              setIsLoggedIn(true);
+              setUserData(userData);
+              if (onLoginSuccess) {
+                onLoginSuccess();
+              }
+            }
+          }}
+          onBack={() => setCurrentView('login')}
+          setCurrentPage={setCurrentView}
+        />
+      </>
+    );
+  }
+
+  // Contact form keeps a clean shell
+  if (currentView !== 'main') {
+    const titles = { issue: 'השארת פרטים' };
+    return (
+      <div className="min-h-screen bg-[#F8F9FF]" dir="rtl">
+        <SubscriptionExpiredAlert />
+        <header className="tw sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
+          <div className="max-w-6xl mx-auto h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
+            <button type="button" onClick={showMain} className="flex items-center gap-3" aria-label="בילדי - דף הבית">
+              <BrandMark />
+            </button>
+            <span className="hidden sm:block font-headline text-title-md text-light-on-surface">{titles[currentView] || ''}</span>
+            <button type="button" onClick={showMain} className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low">
+              <Icon name="arrow_forward" />
+              חזרה לדף הבית
+            </button>
           </div>
+        </header>
+        <div className="max-w-3xl mx-auto px-4 py-8">
+          {currentView === 'issue' && <Issue />}
         </div>
       </div>
     );
   }
+
+  // Design: Stitch vaad_23 (desktop) / vaad_22 (mobile)
+  const features = [
+    { icon: 'payments', title: 'גבייה וקבלות אוטומטיות', text: 'תיעוד תשלומים, תזכורות חכמות לחייבים והפקת קבלה דיגיטלית בלחיצה.' },
+    { icon: 'person_pin', title: 'פורטל אישי לדייר', text: 'כניסה מהירה עם פלאפון ות.ז., צפייה בחודשים ששולמו ופתיחת קריאות שירות.' },
+    { icon: 'account_balance', title: 'הוצאות וסטטוס בנק', text: 'סריקת חשבוניות, התאמת תנועות בנק ודוחות הכנסות מול הוצאות.' },
+    { icon: 'ev_station', title: 'משימות ורכבים חשמליים', text: 'לוח משימות ותחזוקה משולב עם קריאות דיירים וניהול מוני טעינה בחניון.' },
+  ];
+
+  const tenantPoints = [
+    { icon: 'smartphone', text: 'כניסה עם מספר הנייד ותעודת הזהות — בלי סיסמה לזכור' },
+    { icon: 'calendar_month', text: 'מפת 12 חודשים: מה שולם ומה פתוח' },
+    { icon: 'handyman', text: 'פתיחת קריאת שירות וקבלת מענה מהוועד' },
+  ];
+
+  const securityPoints = [
+    { icon: 'encrypted', title: 'ת.ז. מוצפנת', text: 'מספרי תעודת זהות נשמרים מגובבים בלבד ואינם נחשפים בשום מסך או דוח.' },
+    { icon: 'admin_panel_settings', title: 'הפרדת הרשאות', text: 'חברי ועד, חברת ניהול ודיירים — כל אחד רואה רק את מה שמותר לו.' },
+    { icon: 'receipt_long', title: 'שקיפות מלאה', text: 'כל תשלום והוצאה מתועדים עם קבלה, ודוחות זמינים לכל הדיירים.' },
+  ];
+
+  const plans = [
+    {
+      name: 'בניין קטן', size: 'עד 16 דירות', price: 59,
+      description: 'מתאים לבתים משותפים קטנים וועדים בתחילת הדרך.',
+      points: ['גבייה חודשית וקבלות דיגיטליות', 'פורטל דיירים עם כניסת OTP', 'מעקב הוצאות, בנק וקריאות שירות'],
+    },
+    {
+      name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
+      description: 'הבחירה המועדפת לבניינים משותפים סטנדרטיים.',
+      points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים והתאמות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
+    },
+    {
+      name: 'בניין גדול / מגדל', size: '41+ דירות', price: 149,
+      description: 'למגדלי מגורים וועדים עם פעילות מרובה.',
+      points: ['כל היכולות ללא הגבלת דיירים', 'ניהול עמדות טעינה חשמליות (EV)', 'הרשאות מרובות ותמיכה בעדיפות'],
+    },
+  ];
+
+  const navLinks = [
+    { id: 'features', label: 'יכולות המערכת' },
+    { id: 'resident-portal', label: 'פורטל דיירים' },
+    { id: 'security', label: 'שקיפות ואבטחה' },
+    { id: 'pricing', label: 'תוכניות ומחירים' },
+  ];
+
+  const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const primaryBtn = 'inline-flex items-center justify-center gap-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change';
+  const outlineBtn = 'inline-flex items-center justify-center gap-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change';
 
   return (
-    <div className={styles.container}>
-      {/* Animated background elements */}
-      <div className={styles.backgroundElements}>
-        <div className={`${styles.backgroundBlob} ${styles.blob1}`}></div>
-        <div className={`${styles.backgroundBlob} ${styles.blob2}`}></div>
-        <div className={`${styles.backgroundBlob} ${styles.blob3}`}></div>
-      </div>
-
-      {/* Subscription Alert */}
+    <div className="tw min-h-screen flex flex-col bg-light-surface text-light-on-surface font-body antialiased" dir="rtl">
       <SubscriptionExpiredAlert />
 
-      {/* Navigation */}
-      <nav className={styles.modernNavigation}>
-        <button onClick={showLogin} className={`${styles.modernNavButton} ${styles.loginButton}`}>
-          <span className={styles.navButtonContent}>
-            <svg className={styles.navIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-            </svg>
-            כניסה
-          </span>
-        </button>
-        <button onClick={showRegistry} className={`${styles.modernNavButton} ${styles.registryButton}`}>
-          <span className={styles.navButtonContent}>
-            <svg className={styles.navIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-            </svg>
-            רישום
-          </span>
-        </button>
-        <button onClick={showIssue} className={`${styles.modernNavButton} ${styles.issueButton}`}>
-          <span className={styles.navButtonContent}>
-            <svg className={styles.navIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            השאר פרטים
-          </span>
-        </button>
-      </nav>
-
-      {/* Hero Section */}
-      <section className={styles.heroSection}>
-        <div className={styles.heroContent}>
-          <div className={styles.heroText}>
-            <h1 className={styles.heroTitle}>ברוכים הבאים</h1>
-            <div className={styles.heroSubtitles}>
-              <p className={styles.heroSubtitle}>מערכת לניהול חכם של ועד בית</p>
-              <p className={styles.heroDescription}>הדרך הקלה, המהירה והיעילה ביותר לנהל את הבניין שלך</p>
-            </div>
-          </div>
-
-          {/* CTA Buttons */}
-          <div className={styles.ctaButtons}>
-            <button onClick={showRegistry} className={styles.primaryCta}>
-              <span className={styles.ctaContent}>
-                התחל עכשיו - 30 ימי ניסיון
-                <svg className={styles.ctaIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                </svg>
-              </span>
+      {/* Top site navigation (sticky) */}
+      <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+        <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin h-16 flex items-center justify-between gap-gutter-xl">
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="בילדי - לראש העמוד">
+            <BrandMark />
+          </button>
+          <nav aria-label="ניווט ראשי" className="hidden lg:flex items-center gap-gutter-xl">
+            {navLinks.map(l => (
+              <button key={l.id} type="button" onClick={() => scrollTo(l.id)} className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary">
+                {l.label}
+              </button>
+            ))}
+          </nav>
+          <div className="flex items-center gap-gutter-sm">
+            <button type="button" onClick={showLogin} className={`${outlineBtn} px-gutter-md sm:px-gutter-lg py-gutter-sm`}>
+              התחברות
             </button>
-            <button onClick={showLogin} className={styles.secondaryCta}>
-              כניסה למשתמשים קיימים
+            <button type="button" onClick={showRegistry} className={`${primaryBtn} px-gutter-md sm:px-gutter-lg py-gutter-sm`}>
+              <span className="sm:hidden">הרשמה</span>
+              <span className="hidden sm:inline">הקמת בניין בחינם</span>
             </button>
           </div>
-
-          {/* Scroll indicator */}
-          <div className={styles.scrollIndicator}>
-            <svg className={styles.scrollIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-            </svg>
-          </div>
         </div>
-      </section>
+      </header>
 
-      {/* Features Section */}
-      <section className={styles.featuresSection}>
-        <div className={styles.featuresContainer}>
-          {/* Section header */}
-          <div className={styles.featuresHeader}>
-            <h2 className={styles.featuresTitle}>✨ הפיצ'רים המרכזיים</h2>
-            <p className={styles.featuresSubtitle}>
-              כל מה שאתם צריכים כדי לנהל את הבניין שלכם בצורה חכמה ויעילה
-            </p>
-          </div>
-
-          {/* Features grid */}
-          <div className={styles.featuresGrid}>
-            <div className={`${styles.featureCard} ${styles.feature1}`}>
-              <div className={styles.featureGradient}></div>
-              <div className={styles.featureContent}>
-                <div className={styles.featureIcon}>✅</div>
-                <h3 className={styles.featureTitle}>ניהול משימות וספקים</h3>
-                <p className={styles.featureDescription}>יצירת ומעקב אחר משימות תחזוקה עם שיוך לספקים מורשים.</p>
-              </div>
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+          <div className="lg:col-span-7 flex flex-col gap-gutter-xl">
+            <div className="inline-flex items-center gap-gutter-xs self-start px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary">
+              <Icon name="verified" className="!text-[16px]" />
+              <span className="font-label text-label-md">מערכת ניהול מתקדמת לוועדי בתים וחברות ניהול</span>
             </div>
-
-            <div className={`${styles.featureCard} ${styles.feature2}`}>
-              <div className={styles.featureGradient}></div>
-              <div className={styles.featureContent}>
-                <div className={styles.featureIcon}>💰</div>
-                <h3 className={styles.featureTitle}>ניהול הכנסות וועד הבית</h3>
-                <p className={styles.featureDescription}>תיעוד וניהול הכנסות מדיירים, כולל מעקב אחר תשלומים.</p>
-              </div>
+            <div className="flex flex-col gap-gutter-md">
+              <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance">ניהול ועד בית שקוף, מסודר ובשליטה מלאה.</h1>
+              <p className="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty">
+                גבייה חודשית בלי רדיפות, הוצאות ודוחות בנק בזמן אמת, פורטל אישי לכל דייר ומעקב תקלות מסודר — במקום קבוצות וואטסאפ וטבלאות אקסל.
+              </p>
             </div>
-
-            <div className={`${styles.featureCard} ${styles.feature3}`}>
-              <div className={styles.featureGradient}></div>
-              <div className={styles.featureContent}>
-                <div className={styles.featureIcon}>🔔</div>
-                <h3 className={styles.featureTitle}>מערכת התראות חכמה</h3>
-                <p className={styles.featureDescription}>קבלת עדכונים בזמן אמת על משימות, תשלומים והודעות.</p>
-              </div>
-            </div>
-
-            <div className={`${styles.featureCard} ${styles.feature4}`}>
-              <div className={styles.featureGradient}></div>
-              <div className={styles.featureContent}>
-                <div className={styles.featureIcon}>🧑‍🤝‍🧑</div>
-                <h3 className={styles.featureTitle}>ניהול דיירים ומשתמשים</h3>
-                <p className={styles.featureDescription}>יצירת משתמשים עם הרשאות מותאמות, שמירה על פרטיות ועדכון פרטי הדיירים.</p>
-              </div>
-            </div>
-
-            <div className={`${styles.featureCard} ${styles.feature5}`}>
-              <div className={styles.featureGradient}></div>
-              <div className={styles.featureContent}>
-                <div className={styles.featureIcon}>📅</div>
-                <h3 className={styles.featureTitle}>ניהול אירועים בלוח שנה משולב</h3>
-                <p className={styles.featureDescription}>תכנון פגישות, אסיפות דיירים ותזכורות חשובות.</p>
-              </div>
-            </div>
-
-            <div className={`${styles.featureCard} ${styles.feature6}`}>
-              <div className={styles.featureGradient}></div>
-              <div className={styles.featureContent}>
-                <div className={styles.featureIcon}>✉️</div>
-                <h3 className={styles.featureTitle}>שליחת הודעות קבוצתיות לדיירים</h3>
-                <p className={styles.featureDescription}>תקשורת פשוטה ואפקטיבית לכלל הבניין – ישירות מהמערכת.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Image showcase section */}
-      <section className={styles.imageSection}>
-        <div className={styles.imageContainer}>
-          <div className={styles.imageWrapper}>
-            <img
-              src={DashboardImage}
-              alt="Platform showcase"
-              className={styles.mainImage}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing Section */}
-      <section className={styles.pricingSection} id="pricing">
-        <div className={styles.pricingContainer}>
-          <div className={styles.pricingHeader}>
-            <h2 className={styles.pricingTitle}>תמחור פשוט ושקוף</h2>
-            <p className={styles.pricingSubtitle}>
-              בחרו את החבילה שמתאימה לגודל הבניין שלכם
-            </p>
-          </div>
-
-          <div className={styles.pricingGrid}>
-            {/* חבילה לבניינים קטנים */}
-            <div className={styles.pricingCard}>
-              <div className={styles.pricingPlan}>
-                <h3 className={styles.planName}>בניין קטן</h3>
-                <div className={styles.priceDisplay}>
-                  <span className={styles.priceAmount}>₪50</span>
-                  <span className={styles.pricePeriod}>לחודש</span>
-                </div>
-                <div className={styles.planSize}>עד 16 דירות</div>
-                <button onClick={showRegistry} className={styles.ctaButton}>
-                  התחל ניסיון חינם
-                </button>
-              </div>
-            </div>
-
-            {/* חבילה לבניינים בינוניים */}
-            <div className={styles.pricingCard}>
-              <div className={styles.pricingPlan}>
-                <h3 className={styles.planName}>בניין בינוני</h3>
-                <div className={styles.priceDisplay}>
-                  <span className={styles.priceAmount}>₪70</span>
-                  <span className={styles.pricePeriod}>לחודש</span>
-                </div>
-                <div className={styles.planSize}>17-80 דירות</div>
-                <button onClick={showRegistry} className={styles.ctaButton}>
-                  התחל ניסיון חינם
-                </button>
-              </div>
-            </div>
-
-            {/* חבילה לבניינים גדולים */}
-            <div className={styles.pricingCard}>
-              <div className={styles.pricingPlan}>
-                <h3 className={styles.planName}>בניין גדול</h3>
-                <div className={styles.priceDisplay}>
-                  <span className={styles.priceAmount}>₪120</span>
-                  <span className={styles.pricePeriod}>לחודש</span>
-                </div>
-                <div className={styles.planSize}>מעל 80 דירות</div>
-                <button onClick={showRegistry} className={styles.ctaButton}>
-                  התחל ניסיון חינם
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* רשימת פיצ'רים מרכזית */}
-          <div className={styles.centralFeaturesList}>
-            <h3 className={styles.centralFeaturesTitle}>כל החבילות כוללות:</h3>
-            <div className={styles.featuresGrid}>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                ניהול דיירים ותשלומים
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                ניהול הוצאות והכנסות
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                מערכת הודעות והתראות
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                דוחות וסטטיסטיקות
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                ניהול משימות וספקים
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                לוח שנה ואירועים
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                העלאת קבצים ומסמכים
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                ייצוא לאקסל
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                לוח בקרה חיצוני
-              </div>
-              <div className={styles.featureItem}>
-                <span className={styles.checkIcon}>✓</span>
-                תמיכה טכנית מלאה
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.pricingNote}>
-            <p>✅ 30 ימי ניסיון חינם לכל החבילות</p>
-            <p>✅ ללא דמי הרשמה או עלויות נסתרות</p>
-            <p>✅ ביטול בכל עת ללא התחייבות</p>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className={styles.finalCtaSection}>
-        <div className={styles.finalCtaContainer}>
-          <div className={styles.finalCtaCard}>
-            <h2 className={styles.finalCtaTitle}>מוכנים לקחת את הניהול לשלב הבא?</h2>
-            <p className={styles.finalCtaDescription}>
-              הצטרפו לעשרות ועדים שכבר נהנים ממערכת מתקדמת, תמיכה מלאה, וכלי ניהול שיעשו לכם סדר בבניין.
-              הרשמה פשוטה, התחלה מיידית.
-            </p>
-            <div className={styles.finalCtaButtons}>
-              <button onClick={showRegistry} className={styles.finalPrimaryCta}>
-                הרשמה עכשיו
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-gutter-md">
+              <button type="button" onClick={showRegistry} className={`${primaryBtn} px-gutter-xl py-gutter-md`}>
+                <span>התחל בחינם עכשיו</span>
+                <Icon name="arrow_back" />
               </button>
-              <button onClick={showIssue} className={styles.finalSecondaryCta}>
-                יש לכם שאלות?
+              <button type="button" onClick={showLogin} className={`${outlineBtn} px-gutter-xl py-gutter-md`}>
+                <Icon name="login" className="text-light-primary" />
+                <span>כניסת דייר / וועד</span>
               </button>
             </div>
+            {/* Trust strip — facts about the product, not marketing figures */}
+            <dl className="grid grid-cols-3 gap-gutter-lg pt-gutter-lg border-t border-light-outline-variant">
+              <div className="flex flex-col gap-gutter-xs">
+                <dt className="order-2 font-label text-label-md text-light-on-surface-variant">ניסיון חינם, ללא התחייבות</dt>
+                <dd className="order-1 font-headline text-title-lg sm:text-headline-md text-light-primary tabular-nums">14 יום</dd>
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <dt className="order-2 font-label text-label-md text-light-on-surface-variant">להקמת בניין חדש</dt>
+                <dd className="order-1 font-headline text-title-lg sm:text-headline-md text-light-on-surface tabular-nums">2 דקות</dd>
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <dt className="order-2 font-label text-label-md text-light-on-surface-variant">אבטחת פרטיות מלאה</dt>
+                <dd className="order-1 font-headline text-title-lg sm:text-headline-md text-light-on-surface">ת.ז. מוצפנת</dd>
+              </div>
+            </dl>
           </div>
-        </div>
-      </section>
+
+          {/* Architectural visual showcase */}
+          <figure className="lg:col-span-5 relative rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest">
+            <picture>
+              <source srcSet={AUTH_IMAGE.webp} type="image/webp" />
+              <img src={AUTH_IMAGE.jpg} alt="בניין מגורים מודרני" className="w-full h-[200px] sm:h-[320px] lg:h-[440px] object-cover" />
+            </picture>
+            <figcaption className="p-gutter-lg bg-light-surface-container-lowest border-t border-light-outline-variant flex items-center justify-between gap-gutter-md">
+              <div className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md text-light-primary">תצוגת מערכת לדוגמה</span>
+                <span className="font-body text-body-md text-light-on-surface-variant">75 מתוך 81 דירות שילמו החודש</span>
+              </div>
+              <span className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-mono text-mono-md tabular-nums" dir="ltr">93%</span>
+            </figcaption>
+          </figure>
+        </section>
+
+        {/* Core features */}
+        <section id="features" className="scroll-mt-16 bg-light-surface-container-lowest border-y border-light-outline-variant py-gutter-xl lg:py-section">
+          <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin flex flex-col gap-gutter-xl">
+            <div className="flex flex-col gap-gutter-xs">
+              <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">
+                <span className="lg:hidden">היתרונות המרכזיים</span>
+                <span className="hidden lg:inline">כל מה שהבניין צריך במקום אחד</span>
+              </h2>
+              <p className="font-body text-body-lg text-light-on-surface-variant">ממשק ייעודי לוועד הבית וממשק שקוף ונפרד לדיירים</p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch">
+              {features.map(f => (
+                <article key={f.title} className="p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface border border-light-outline-variant flex flex-row lg:flex-col items-start gap-gutter-md">
+                  <div className="w-10 h-10 shrink-0 rounded bg-light-surface-container text-light-primary flex items-center justify-center">
+                    <Icon name={f.icon} className="!text-[20px]" />
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs lg:gap-gutter-md">
+                    <h3 className="font-headline text-title-md text-light-on-surface">{f.title}</h3>
+                    <p className="font-body text-body-md text-light-on-surface-variant">{f.text}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Resident portal + security */}
+        <section className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section grid grid-cols-1 lg:grid-cols-2 gap-gutter-xl">
+          <div id="resident-portal" className="scroll-mt-20 relative rounded-lg overflow-hidden bg-light-inverse-surface p-gutter-xl flex flex-col gap-gutter-lg">
+            <AuthBackdrop overlay="bg-light-inverse-surface/85" />
+            <div className="relative z-10 flex flex-col gap-gutter-xs">
+              <span className="self-start px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-md">פורטל דיירים</span>
+              <h2 className="font-headline text-headline-md text-light-on-primary">כל דייר רואה את מה שחשוב לו</h2>
+            </div>
+            <ul className="relative z-10 flex flex-col gap-gutter-md">
+              {tenantPoints.map(p => (
+                <li key={p.text} className="flex items-center gap-gutter-sm font-body text-body-md text-light-inverse-on-surface">
+                  <span className="w-8 h-8 shrink-0 rounded bg-light-surface-container-lowest/95 text-light-primary inline-flex items-center justify-center">
+                    <Icon name={p.icon} />
+                  </span>
+                  {p.text}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={showLogin} className="relative z-10 self-start inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-surface-container-lowest text-light-primary font-label text-label-lg hover:bg-light-surface-container">
+              כניסת דיירים
+              <Icon name="arrow_back" />
+            </button>
+          </div>
+
+          <div id="security" className="scroll-mt-20 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl flex flex-col gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-xs">
+              <span className="self-start px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">שקיפות ואבטחה</span>
+              <h2 className="font-headline text-headline-md text-light-on-surface">המידע של הבניין מוגן</h2>
+            </div>
+            <ul className="flex flex-col gap-gutter-lg">
+              {securityPoints.map(p => (
+                <li key={p.title} className="flex items-start gap-gutter-md">
+                  <span className="w-10 h-10 shrink-0 rounded bg-light-surface-container text-light-primary inline-flex items-center justify-center">
+                    <Icon name={p.icon} className="!text-[20px]" />
+                  </span>
+                  <div className="flex flex-col gap-gutter-xs">
+                    <h3 className="font-headline text-title-md text-light-on-surface">{p.title}</h3>
+                    <p className="font-body text-body-md text-light-on-surface-variant">{p.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Plans & pricing */}
+        <section id="pricing" className="scroll-mt-16 bg-light-surface-container-lowest border-y border-light-outline-variant py-gutter-xl lg:py-section">
+          <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin flex flex-col gap-gutter-xl">
+            <div className="flex flex-col gap-gutter-xs lg:items-center lg:text-center">
+              <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface text-balance">תמחור פשוט ושקוף לפי גודל הבניין</h2>
+              <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">כל היכולות כלולות בכל המסלולים • 14 יום ניסיון חינם ללא כרטיס אשראי</p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+              {plans.map(p => (
+                <article
+                  key={p.name}
+                  aria-label={`מסלול ${p.name}`}
+                  className={`relative p-gutter-xl rounded-md bg-light-surface flex flex-col gap-gutter-lg ${p.featured ? 'border-2 border-light-primary' : 'border border-light-outline-variant'}`}
+                >
+                  {p.featured && (
+                    <span className="absolute -top-3 right-gutter-xl px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md">הנפוץ ביותר</span>
+                  )}
+                  <div className="flex flex-col gap-gutter-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                      <h3 className="font-headline text-title-lg text-light-on-surface">{p.name}</h3>
+                      <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">
+                        <Icon name="apartment" className="!text-[16px]" />
+                        {p.size}
+                      </span>
+                    </div>
+                    <p className="flex items-baseline gap-gutter-xs">
+                      <span className="font-display text-display-lg text-light-on-surface tabular-nums" dir="ltr">₪{p.price}</span>
+                      <span className="font-body text-body-md text-light-on-surface-variant">/ לחודש</span>
+                    </p>
+                    <p className="font-body text-body-md text-light-on-surface-variant">{p.description}</p>
+                  </div>
+                  <ul className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline-variant">
+                    {p.points.map(point => (
+                      <li key={point} className="flex items-start gap-gutter-xs font-body text-body-md text-light-on-surface">
+                        <Icon name="check_circle" className="text-light-primary shrink-0 !text-[20px]" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <button type="button" onClick={showRegistry} className={`mt-auto w-full py-gutter-sm min-h-[44px] ${p.featured ? primaryBtn : outlineBtn}`}>
+                    התחל 14 יום ניסיון חינם
+                  </button>
+                </article>
+              ))}
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant text-center text-pretty">
+              המחירים כוללים מע״מ • ניתן לבטל בכל עת ללא התחייבות • מנהלים כמה בניינים?{' '}
+              <button type="button" onClick={showIssue} className="font-label text-label-lg text-light-primary hover:underline">דברו איתנו למסלול חברות ניהול</button>
+            </p>
+          </div>
+        </section>
+
+        {/* Final CTA */}
+        <section className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section">
+          <div className="p-gutter-xl rounded-lg bg-light-primary text-light-on-primary flex flex-wrap items-center justify-between gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-xs">
+              <h2 className="font-headline text-headline-md text-light-on-primary">מוכנים להכניס סדר ושקיפות לבניין?</h2>
+              <p className="font-body text-body-lg text-light-on-primary-container">פתחו חשבון ועד תוך שתי דקות והתחילו לנהל את הבניין בצורה חכמה.</p>
+            </div>
+            <button type="button" onClick={showRegistry} className="px-gutter-xl py-gutter-md rounded bg-light-surface-container-lowest text-light-primary font-label text-label-lg hover:bg-light-surface-container-low">
+              הקמת בניין בחינם
+            </button>
+          </div>
+        </section>
+      </main>
+
+      {/* Mobile only: "add Vaad AI to the home screen", above the footer */}
+      <InstallBanner storageKey="vaadai-install-banner-landing-dismissed" className="mx-gutter-lg mb-gutter-xl" />
 
       {/* Footer */}
-      <footer className={styles.footer}>
-        <div className={styles.footerContent}>
-          <p className={styles.footerText}>
-            © 2025 מערכת ניהול ועד בית. כל הזכויות שמורות.
-          </p>
+      <footer className="bg-light-surface-container-lowest border-t border-light-outline-variant py-gutter-xl">
+        <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin flex flex-wrap items-center justify-between gap-gutter-md">
+          <BrandMark />
+          <span className="font-label text-label-md text-light-on-surface-variant">© {new Date().getFullYear()} בילדי — ניהול ועד בית חכם. כל הזכויות שמורות</span>
+          <nav aria-label="קישורי תחתית" className="flex items-center gap-gutter-lg">
+            <button type="button" onClick={showLogin} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">כניסה למערכת</button>
+            <button type="button" onClick={showRegistry} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">הרשמה</button>
+            <button type="button" onClick={showIssue} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">צור קשר</button>
+          </nav>
         </div>
       </footer>
     </div>
   );
 };
+
+const Icon = ({ name, className = '' }) => (
+  <span className={`material-symbols-outlined text-[18px] ${className}`} aria-hidden="true">{name}</span>
+);
+
+const BrandMark = ({ small = false }) => (
+  <span className="tw flex items-center gap-gutter-sm">
+    <BrandIcon size={small ? 32 : 38} />
+    <span className="flex flex-col items-start">
+      <span className="font-headline text-title-md text-light-on-surface leading-none">בילדי</span>
+      {!small && <span className="font-label text-label-md text-light-on-surface-variant">ניהול ועד בית חכם</span>}
+    </span>
+  </span>
+);
 
 export default LandingPage;

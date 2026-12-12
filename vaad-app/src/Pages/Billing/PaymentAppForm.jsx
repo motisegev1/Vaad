@@ -11,6 +11,7 @@ import {
     Info
 } from 'lucide-react';
 import styles from './PaymentAppForm.module.css';
+import DatePicker from '../../components/ui/DatePicker';
 import { 
     getBuildingSubscription, 
     processPayment,
@@ -26,14 +27,14 @@ const getSubscriptionPrice = (numApartments) => {
     console.log('PaymentAppForm - Converted to number:', apartmentCount);
     
     if (apartmentCount <= 16) {
-        console.log('PaymentAppForm - Returning small building price: 50');
-        return { price: 50, plan: 'בניין קטן' };
-    } else if (apartmentCount <= 80) {
-        console.log('PaymentAppForm - Returning medium building price: 70');
-        return { price: 70, plan: 'בניין בינוני' };
+        console.log('PaymentAppForm - Returning small building price: 59');
+        return { price: 59, plan: 'בניין קטן' };
+    } else if (apartmentCount <= 40) {
+        console.log('PaymentAppForm - Returning medium building price: 89');
+        return { price: 89, plan: 'בניין בינוני' };
     } else {
-        console.log('PaymentAppForm - Returning large building price: 120');
-        return { price: 120, plan: 'בניין גדול' };
+        console.log('PaymentAppForm - Returning large building price: 149');
+        return { price: 149, plan: 'בניין גדול' };
     }
 };
 
@@ -382,12 +383,11 @@ const PaymentAppForm = ({ buildingId, onPaymentSuccess, onCancel, userRole = "ad
                                 <Calendar size={16} />
                                 תאריך תשלום *
                             </label>
-                            <input
+                            <DatePicker
                                 id="paymentDate"
-                                type="date"
                                 value={formData.paymentDate}
                                 onChange={(e) => handleInputChange('paymentDate', e.target.value)}
-                                className={formErrors.paymentDate ? styles.inputError : ''}
+                                invalid={!!formErrors.paymentDate}
                                 max={new Date().toISOString().split('T')[0]}
                                 disabled={isSubmitting}
                             />
@@ -403,12 +403,11 @@ const PaymentAppForm = ({ buildingId, onPaymentSuccess, onCancel, userRole = "ad
                                 <Calendar size={16} />
                                 תאריך סיום תשלום *
                             </label>
-                            <input
+                            <DatePicker
                                 id="nextPaymentDue"
-                                type="date"
                                 value={formData.nextPaymentDue}
                                 onChange={(e) => handleInputChange('nextPaymentDue', e.target.value)}
-                                className={formErrors.nextPaymentDue ? styles.inputError : ''}
+                                invalid={!!formErrors.nextPaymentDue}
                                 min={formData.paymentDate ? 
                                     new Date(new Date(formData.paymentDate).getTime() + 24 * 60 * 60 * 1000)
                                         .toISOString().split('T')[0] : 

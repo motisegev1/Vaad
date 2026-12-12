@@ -4,6 +4,12 @@ namespace VaadReact.Server.Models
 {
     public class Subscription
     {
+        // Length of the free trial for a new building (matches the landing page)
+        public const int TrialDays = 14;
+
+        // Price of the smallest plan (up to 16 apartments); the stored default before a plan is chosen
+        public const decimal DefaultMonthlyPrice = 59.00m;
+
         [Key]
         public int SubscriptionID { get; set; }
 
@@ -25,7 +31,7 @@ namespace VaadReact.Server.Models
         public string SubscriptionStatus { get; set; } = "Trial"; // Trial, Active, Overdue, Suspended
 
         [Required]
-        public decimal MonthlyPrice { get; set; } = 50.00m; // Default monthly price
+        public decimal MonthlyPrice { get; set; } = DefaultMonthlyPrice;
 
         public DateTime CreatedDate { get; set; } = DateTime.Now;
 

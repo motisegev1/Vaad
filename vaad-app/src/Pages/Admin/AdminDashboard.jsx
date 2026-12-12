@@ -4,9 +4,11 @@ import {
     Building2, Users, DollarSign, AlertTriangle, Calendar,
     RefreshCw, TrendingUp, TrendingDown, Plus, Edit, Trash2,
     Eye, CheckCircle, XCircle, Filter, Search, ChevronLeft, ChevronRight,
-    ChevronDown, ChevronUp, History, CreditCard, Receipt, FileText, Database
+    ChevronDown, ChevronUp, History, CreditCard, Receipt, FileText
 } from 'lucide-react';
 import styles from './AdminDashboard.module.css';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 // Import API functions
 import {
@@ -27,19 +29,6 @@ import {
     commonServiceTypes,
     cleanSupplierData
 } from '../../Fetch/fetchSupplier';
-
-import {
-    listBackups,
-    createBackup,
-    deleteBackup,
-    cleanupOldBackups,
-    restoreBackup,
-    getBackupStatus,
-    cleanupTo14Days,
-    formatFileSize,
-    formatAge,
-    formatDate
-} from '../../Fetch/fetchBackup';
 
 import {
     fetchBuildings,
@@ -84,14 +73,14 @@ const getSubscriptionPrice = (numApartments) => {
     }
     
     if (apartmentCount <= 16) {
-        console.log('Returning small building price: 50');
-        return { price: 50, plan: 'בניין קטן' };
-    } else if (apartmentCount <= 80) {
-        console.log('Returning medium building price: 70');
-        return { price: 70, plan: 'בניין בינוני' };
+        console.log('Returning small building price: 59');
+        return { price: 59, plan: 'בניין קטן' };
+    } else if (apartmentCount <= 40) {
+        console.log('Returning medium building price: 89');
+        return { price: 89, plan: 'בניין בינוני' };
     } else {
-        console.log('Returning large building price: 120');
-        return { price: 120, plan: 'בניין גדול' };
+        console.log('Returning large building price: 149');
+        return { price: 149, plan: 'בניין גדול' };
     }
 };
 
@@ -461,12 +450,12 @@ const BuildingModal = ({ isOpen, onClose, building, onSave }) => {
                     <div className={styles.formRow}>
                         <div className={styles.formGroup}>
                             <label>תאריך יצירה *</label>
-                            <input
-                                type="date"
+                            <DatePicker
                                 value={formData.createDate}
                                 onChange={(e) => setFormData({ ...formData, createDate: e.target.value })}
-                                className={errors.createDate ? styles.inputError : ''}
+                                invalid={!!errors.createDate}
                                 max={new Date().toISOString().split('T')[0]} // Prevent future dates
+                                aria-label="תאריך יצירה"
                             />
                             {errors.createDate && <span className={styles.errorText}>{errors.createDate}</span>}
                             <small className={styles.fieldHint}>
@@ -1857,15 +1846,19 @@ const PaymentHistoryTab = () => {
                         />
                     </div>
 
-                    <select
+                    <SearchableSelect
                         value={selectedYear}
                         onChange={handleYearChange}
-                        className={styles.yearSelect}
+                        aria-label="שנה"
+                        mono
+                        searchPlaceholder="חיפוש שנה..."
+                        className="min-w-[100px] max-md:w-full max-md:mb-2"
+                        triggerClassName="min-h-[48px]"
                     >
                         {yearOptions.map(year => (
                             <option key={`year-${year}`} value={year}>{year}</option>
                         ))}
-                    </select>
+                    </SearchableSelect>
 
                     <button
                         onClick={loadPaymentHistory}
@@ -2112,10 +2105,10 @@ const PaymentModal = ({ isOpen, onClose, payment, onSave, buildings }) => {
                 <form onSubmit={handleSubmit} className={styles.modalForm}>
                     <div className={styles.formGroup}>
                         <label>בניין</label>
-                        <select
+                        <SearchableSelect
                             value={formData.buildingId}
                             onChange={(e) => {
-                                const selectedBuilding = buildings.find(b => b.buildingId === e.target.value);
+                                const selectedBuilding = buildings.find(b => String(b.buildingId) === e.target.value);
                                 const suggestedPrice = selectedBuilding ? getSubscriptionPrice(selectedBuilding.numApartments).price : '';
                                 setFormData({ 
                                     ...formData, 
@@ -2123,7 +2116,10 @@ const PaymentModal = ({ isOpen, onClose, payment, onSave, buildings }) => {
                                     money: suggestedPrice
                                 });
                             }}
-                            className={errors.buildingId ? styles.inputError : ''}
+                            invalid={!!errors.buildingId}
+                            aria-label="בניין"
+                            searchPlaceholder="חיפוש בניין..."
+                            triggerClassName="min-h-[50px]"
                         >
                             <option value="">בחר בניין</option>
                             {buildings.map(building => {
@@ -2134,7 +2130,7 @@ const PaymentModal = ({ isOpen, onClose, payment, onSave, buildings }) => {
                                     </option>
                                 );
                             })}
-                        </select>
+                        </SearchableSelect>
                         {errors.buildingId && <span className={styles.errorText}>{errors.buildingId}</span>}
                     </div>
 
@@ -2154,17 +2150,20 @@ const PaymentModal = ({ isOpen, onClose, payment, onSave, buildings }) => {
 
                         <div className={styles.formGroup}>
                             <label>חודש</label>
-                            <select
+                            <SearchableSelect
                                 value={formData.month}
                                 onChange={(e) => setFormData({ ...formData, month: e.target.value })}
-                                className={errors.month ? styles.inputError : ''}
+                                invalid={!!errors.month}
+                                aria-label="חודש"
+                                searchPlaceholder="חיפוש חודש..."
+                                triggerClassName="min-h-[50px]"
                             >
                                 {Array.from({ length: 12 }, (_, i) => (
                                     <option key={`month-option-${i + 1}`} value={i + 1}>
                                         {new Date(2024, i).toLocaleDateString('he-IL', { month: 'long' })}
                                     </option>
                                 ))}
-                            </select>
+                            </SearchableSelect>
                             {errors.month && <span className={styles.errorText}>{errors.month}</span>}
                         </div>
                     </div>
@@ -2173,7 +2172,7 @@ const PaymentModal = ({ isOpen, onClose, payment, onSave, buildings }) => {
                         <label>
                             סכום לתשלום (₪)
                             {formData.buildingId && (() => {
-                                const selectedBuilding = buildings.find(b => b.buildingId === formData.buildingId);
+                                const selectedBuilding = buildings.find(b => String(b.buildingId) === String(formData.buildingId));
                                 if (selectedBuilding) {
                                     const { price, plan } = getSubscriptionPrice(selectedBuilding.numApartments);
                                     return (
@@ -2241,11 +2240,14 @@ const BuildingSelector = ({ onBuildingSelect, selectedBuildingId }) => {
     return (
         <div className={styles.buildingSelector}>
             <label>בחר בניין:</label>
-            <select
+            <SearchableSelect
                 value={selectedBuildingId || ''}
                 onChange={(e) => onBuildingSelect(e.target.value)}
                 disabled={loading}
-                className={styles.buildingSelectorDropdown}
+                aria-label="בחר בניין"
+                searchPlaceholder="חיפוש בניין..."
+                className="min-w-[250px]"
+                triggerClassName="min-h-[48px]"
             >
                 <option value="">-- בחר בניין --</option>
                 {buildings.map(building => (
@@ -2253,7 +2255,7 @@ const BuildingSelector = ({ onBuildingSelect, selectedBuildingId }) => {
                         {building.address} {building.addressNumber}, {building.city}
                     </option>
                 ))}
-            </select>
+            </SearchableSelect>
         </div>
     );
 };
@@ -2337,7 +2339,7 @@ const AdminPaymentFormTab = () => {
         // Check if buildings is an array
         if (Array.isArray(buildings)) {
             // Find the selected building
-            const selectedBuilding = buildings.find(b => b.buildingId === selectedBuildingId);
+            const selectedBuilding = buildings.find(b => String(b.buildingId) === String(selectedBuildingId));
             console.log('Selected Building Data:', selectedBuilding);
             
             if (selectedBuilding) {
@@ -2441,346 +2443,6 @@ const AdminSubscriptionHistoryTab = () => {
     );
 };
 
-// Backups Tab Component
-const BackupsTab = () => {
-    const [backups, setBackups] = useState([]);
-    const [backupStatus, setBackupStatus] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isCreatingBackup, setIsCreatingBackup] = useState(false);
-    const [isCleaningUp, setIsCleaningUp] = useState(false);
-    const [backupName, setBackupName] = useState('');
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
-    const [showRestoreConfirm, setShowRestoreConfirm] = useState(null);
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(null);
-
-    useEffect(() => {
-        loadBackupData();
-    }, []);
-
-    const loadBackupData = async () => {
-        setIsLoading(true);
-        setError('');
-        try {
-            const [backupsData, statusData] = await Promise.all([
-                listBackups(),
-                getBackupStatus()
-            ]);
-            setBackups(backupsData.backups || []);
-            setBackupStatus(statusData.status);
-        } catch (error) {
-            setError('שגיאה בטעינת נתוני הגיבויים: ' + error.message);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const handleCreateBackup = async () => {
-        setIsCreatingBackup(true);
-        setError('');
-        setSuccess('');
-        try {
-            const result = await createBackup(backupName || null);
-            setSuccess(`גיבוי נוצר בהצלחה: ${result.backupDetails.fileName}`);
-            setBackupName('');
-            await loadBackupData();
-        } catch (error) {
-            setError('שגיאה ביצירת גיבוי: ' + error.message);
-        } finally {
-            setIsCreatingBackup(false);
-        }
-    };
-
-    const handleAutoBackup = async () => {
-        setIsCreatingBackup(true);
-        setError('');
-        setSuccess('');
-        try {
-            const result = await createBackup('AutoBackup');
-            setSuccess(`גיבוי אוטומטי נוצר בהצלחה: ${result.backupDetails.fileName}`);
-            await loadBackupData();
-        } catch (error) {
-            setError('שגיאה ביצירת גיבוי אוטומטי: ' + error.message);
-        } finally {
-            setIsCreatingBackup(false);
-        }
-    };
-
-    const handleDeleteBackup = async (fileName) => {
-        try {
-            await deleteBackup(fileName);
-            setSuccess(`גיבוי נמחק בהצלחה: ${fileName}`);
-            setShowDeleteConfirm(null);
-            await loadBackupData();
-        } catch (error) {
-            setError('שגיאה במחיקת גיבוי: ' + error.message);
-        }
-    };
-
-    const handleRestoreBackup = async (fileName) => {
-        try {
-            await restoreBackup(fileName);
-            setSuccess(`מסד נתונים שוחזר בהצלחה מגיבוי: ${fileName}`);
-            setShowRestoreConfirm(null);
-            // Note: After restore, the application might need to be refreshed
-            setTimeout(() => {
-                alert('השחזור הושלם בהצלחה. העמוד ירוענן כעת.');
-                window.location.reload();
-            }, 2000);
-        } catch (error) {
-            setError('שגיאה בשחזור גיבוי: ' + error.message);
-        }
-    };
-
-    const handleCleanupOld = async () => {
-        setIsCleaningUp(true);
-        setError('');
-        setSuccess('');
-        try {
-            const result = await cleanupTo14Days();
-            setSuccess(`ניקוי הושלם: נמחקו ${result.summary.backupsDeleted} גיבויים ישנים`);
-            await loadBackupData();
-        } catch (error) {
-            setError('שגיאה בניקוי גיבויים: ' + error.message);
-        } finally {
-            setIsCleaningUp(false);
-        }
-    };
-
-    if (isLoading) {
-        return (
-            <div className={styles.loadingContainer}>
-                <RefreshCw className={styles.loadingIcon} />
-                <p>טוען נתוני גיבויים...</p>
-            </div>
-        );
-    }
-
-    return (
-        <div className={styles.tabContent}>
-            <div className={styles.sectionHeader}>
-                <h2>ניהול גיבויים</h2>
-                <p>צור, נהל ושחזר גיבויי מסד נתונים</p>
-            </div>
-
-            {error && (
-                <div className={styles.errorMessage}>
-                    <AlertTriangle size={20} />
-                    {error}
-                </div>
-            )}
-
-            {success && (
-                <div className={styles.successMessage}>
-                    <CheckCircle size={20} />
-                    {success}
-                </div>
-            )}
-
-            {/* Backup Status Card */}
-            {backupStatus && (
-                <div className={styles.statusCard}>
-                    <h3>סטטוס גיבויים</h3>
-                    <div className={styles.statusGrid}>
-                        <div className={styles.statusItem}>
-                            <span className={styles.statusLabel}>תיקיית גיבויים:</span>
-                            <span className={styles.statusValue}>{backupStatus.backupDirectory}</span>
-                        </div>
-                        <div className={styles.statusItem}>
-                            <span className={styles.statusLabel}>מסד נתונים:</span>
-                            <span className={styles.statusValue}>{backupStatus.databaseName}</span>
-                        </div>
-                        <div className={styles.statusItem}>
-                            <span className={styles.statusLabel}>סה"כ גיבויים:</span>
-                            <span className={styles.statusValue}>{backupStatus.totalBackups}</span>
-                        </div>
-                        <div className={styles.statusItem}>
-                            <span className={styles.statusLabel}>סה"כ גודל:</span>
-                            <span className={styles.statusValue}>{formatFileSize(backupStatus.totalSizeMB)}</span>
-                        </div>
-                        <div className={styles.statusItem}>
-                            <span className={styles.statusLabel}>מקום פנוי:</span>
-                            <span className={styles.statusValue}>{backupStatus.freeSpaceGB} GB</span>
-                        </div>
-                        <div className={styles.statusItem}>
-                            <span className={styles.statusLabel}>גיבוי אחרון:</span>
-                            <span className={styles.statusValue}>
-                                {backupStatus.lastBackup ? formatDate(backupStatus.lastBackup) : 'אין גיבויים'}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Create Backup Section */}
-            <div className={styles.actionCard}>
-                <h3>יצירת גיבוי חדש</h3>
-                <div className={styles.createBackupForm}>
-                    <input
-                        type="text"
-                        placeholder="שם גיבוי (אופציונלי)"
-                        value={backupName}
-                        onChange={(e) => setBackupName(e.target.value)}
-                        className={styles.backupNameInput}
-                        disabled={isCreatingBackup}
-                    />
-                    <button
-                        onClick={handleCreateBackup}
-                        disabled={isCreatingBackup}
-                        className={styles.createBackupButton}
-                    >
-                        {isCreatingBackup ? (
-                            <>
-                                <RefreshCw size={16} className={styles.spinning} />
-                                יוצר גיבוי...
-                            </>
-                        ) : (
-                            <>
-                                <Plus size={16} />
-                                צור גיבוי
-                            </>
-                        )}
-                    </button>
-                    <button
-                        onClick={() => handleAutoBackup()}
-                        disabled={isCreatingBackup}
-                        className={styles.autoBackupButton}
-                    >
-                        {isCreatingBackup ? (
-                            <>
-                                <RefreshCw size={16} className={styles.spinning} />
-                                יוצר גיבוי...
-                            </>
-                        ) : (
-                            <>
-                                <Database size={16} />
-                                גבה עכשיו
-                            </>
-                        )}
-                    </button>
-                    <button
-                        onClick={handleCleanupOld}
-                        disabled={isCleaningUp}
-                        className={styles.cleanupButton}
-                    >
-                        {isCleaningUp ? (
-                            <>
-                                <RefreshCw size={16} className={styles.spinning} />
-                                מנקה...
-                            </>
-                        ) : (
-                            <>
-                                <Trash2 size={16} />
-                                נקה גיבויים ישנים
-                            </>
-                        )}
-                    </button>
-                </div>
-            </div>
-
-            {/* Backups List */}
-            <div className={styles.backupsCard}>
-                <h3>רשימת גיבויים</h3>
-                {backups.length === 0 ? (
-                    <div className={styles.noBackups}>
-                        <Database size={48} />
-                        <p>אין גיבויים זמינים</p>
-                        <p>צור גיבוי ראשון כדי להתחיל</p>
-                    </div>
-                ) : (
-                    <div className={styles.backupsTable}>
-                        <div className={styles.tableHeader}>
-                            <span>שם קובץ</span>
-                            <span>גודל</span>
-                            <span>תאריך יצירה</span>
-                            <span>גיל</span>
-                            <span>פעולות</span>
-                        </div>
-                        {backups.map((backup, index) => (
-                            <div key={index} className={styles.tableRow}>
-                                <span className={styles.fileName}>{backup.fileName}</span>
-                                <span>{formatFileSize(backup.fileSizeMB)}</span>
-                                <span>{formatDate(backup.createdAt)}</span>
-                                <span>{formatAge(backup.ageInDays)}</span>
-                                <div className={styles.actionButtons}>
-                                    <button
-                                        onClick={() => setShowRestoreConfirm(backup)}
-                                        className={styles.restoreButton}
-                                        title="שחזר מגיבוי זה"
-                                    >
-                                        <RefreshCw size={14} />
-                                    </button>
-                                    <button
-                                        onClick={() => setShowDeleteConfirm(backup)}
-                                        className={styles.deleteButton}
-                                        title="מחק גיבוי"
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-
-            {/* Restore Confirmation Modal */}
-            {showRestoreConfirm && (
-                <div className={styles.modal}>
-                    <div className={styles.modalContent}>
-                        <h3>אישור שחזור</h3>
-                        <p>האם אתה בטוח שברצונך לשחזר את מסד הנתונים מהגיבוי:</p>
-                        <p className={styles.fileName}>{showRestoreConfirm.fileName}</p>
-                        <p className={styles.warning}>
-                            <AlertTriangle size={16} />
-                            אזהרה: פעולה זו תחליף את כל הנתונים הנוכחיים!
-                        </p>
-                        <div className={styles.modalActions}>
-                            <button
-                                onClick={() => setShowRestoreConfirm(null)}
-                                className={styles.cancelButton}
-                            >
-                                ביטול
-                            </button>
-                            <button
-                                onClick={() => handleRestoreBackup(showRestoreConfirm.fileName)}
-                                className={styles.confirmButton}
-                            >
-                                שחזר
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Delete Confirmation Modal */}
-            {showDeleteConfirm && (
-                <div className={styles.deleteModal}>
-                    <div className={styles.deleteModalContent}>
-                        <h3>אישור מחיקה</h3>
-                        <p>האם אתה בטוח שברצונך למחוק את הגיבוי:</p>
-                        <p className={styles.deleteFileName}>{showDeleteConfirm.fileName}</p>
-                        <div className={styles.deleteModalActions}>
-                            <button
-                                onClick={() => setShowDeleteConfirm(null)}
-                                className={styles.deleteModalCancel}
-                            >
-                                ביטול
-                            </button>
-                            <button
-                                onClick={() => handleDeleteBackup(showDeleteConfirm.fileName)}
-                                className={styles.deleteModalConfirm}
-                            >
-                                מחק
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};
-
 
 const AdminDashboard = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -2805,8 +2467,7 @@ const AdminDashboard = () => {
         { id: 'payment-history', label: 'היסטוריית תשלומים', icon: <History size={18} />, color: '#f97316' },
         { id: 'billing-dashboard', label: 'לוח בקרה חיוב', icon: <CreditCard size={18} />, color: '#06b6d4' },
         { id: 'payment-form', label: 'טופס תשלום', icon: <Receipt size={18} />, color: '#84cc16' },
-        { id: 'subscription-history', label: 'היסטוריית מנויים', icon: <FileText size={18} />, color: '#ec4899' },
-        { id: 'backups', label: 'גיבויים', icon: <Database size={18} />, color: '#6366f1' }
+        { id: 'subscription-history', label: 'היסטוריית מנויים', icon: <FileText size={18} />, color: '#ec4899' }
     ];
 
     // Update active tab when URL changes
@@ -3050,8 +2711,6 @@ const AdminDashboard = () => {
                 return <AdminPaymentFormTab />;
             case 'subscription-history':
                 return <AdminSubscriptionHistoryTab />;
-            case 'backups':
-                return <BackupsTab />;
             case 'dashboard':
             default:
                 return renderDashboardContent();

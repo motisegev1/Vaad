@@ -94,9 +94,9 @@ namespace Vaad_Api.Controllers
                 {
                     BuildingID = request.BuildingId,
                     TrialStartDate = DateTime.Now,
-                    TrialEndDate = DateTime.Now.AddDays(30),
+                    TrialEndDate = DateTime.Now.AddDays(Subscription.TrialDays),
                     SubscriptionStatus = "Trial",
-                    MonthlyPrice = 50.00m,
+                    MonthlyPrice = Subscription.DefaultMonthlyPrice,
                     CreatedDate = DateTime.Now
                 };
 

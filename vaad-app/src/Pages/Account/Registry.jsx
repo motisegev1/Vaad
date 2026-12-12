@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import styles from './Registry.module.css'; // Import CSS module
-import { Mail, Lock, User, Phone, Home, Plus, Shield, ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryButton, AuthPasswordToggle, PasswordRules, authInputClass } from '../../components/auth/AuthShell';
 import { registerUser } from '../../Fetch/fetchUser';
 import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress';
 import EmailVerification from './EmailVerification'; // Import the verification component
@@ -371,475 +371,257 @@ export default function Registry({
         setCurrentPage('login');
     };
 
-    // Show verification component if in verification step
+    // Show verification component if in verification step (full-screen, its own shell)
     if (verificationStep === 'verification') {
         return (
-            <div>
-                {/* Back Button for verification step too */}
-                {showBackButton && (
-                    <div className={styles.backButtonContainer}>
-                        <button
-                            onClick={handleBackClick}
-                            className={styles.backToHomeButton}
-                            type="button"
-                        >
-                            <ArrowLeft size={20} />
-                            חזרה לעמוד הראשי
-                        </button>
-                    </div>
-                )}
-                <EmailVerification
-                    email={pendingEmail}
-                    onVerificationComplete={handleVerificationComplete}
-                    onBack={handleBackToForm}
-                    setCurrentPage={setCurrentPage}
-                />
-            </div>
+            <EmailVerification
+                email={pendingEmail}
+                onVerificationComplete={handleVerificationComplete}
+                onBack={handleBackToForm}
+                setCurrentPage={setCurrentPage}
+            />
         );
     }
 
-    // Main registration form
+    const confirmMismatch = !!formData.confirmPassword && formData.password !== formData.confirmPassword;
+    const confirmMatch = !!formData.confirmPassword && formData.password === formData.confirmPassword;
+    const goHome = (onBack || setCurrentPage) ? handleBackClick : undefined;
+
+    // Main registration form (design: Stitch vaad_10 desktop / vaad_11 mobile)
     return (
-        <div className={styles.registryContainer} dir="rtl">
-            {/* Back Button */}
-            {showBackButton && (
-                <div className={styles.backButtonContainer}>
-                    <button
-                        onClick={handleBackClick}
-                        className={styles.backToHomeButton}
-                        type="button"
-                    >
-                        <ArrowLeft size={20} />
-                        חזרה לעמוד הראשי
-                    </button>
+        <AuthShell
+            chip="הקמת בניין חדש"
+            mobileSubtitle="הרשמה למערכת"
+            width="max-w-lg"
+            onBrandClick={goHome}
+            topAction={goHome ? { label: 'חזרה לדף הבית', mobileLabel: 'דף הבית', onClick: goHome } : undefined}
+            showcase={{
+                chip: 'הקמה מהירה תוך דקה',
+                title: 'ניהול שקוף ומסודר לבניין שלך, מהיום הראשון.',
+                text: 'פתחו חשבון ועד בית, הגדירו את הדירות והתחילו לעקוב אחרי גבייה, הוצאות ותקלות בצורה פשוטה וברורה.',
+                features: [
+                    { icon: 'verified_user', label: 'הצפנת ת.ז. מלאה' },
+                    { icon: 'receipt_long', label: 'קבלות אוטומטיות' },
+                    { icon: 'smartphone', label: 'פורטל ייעודי לדיירים' },
+                ],
+            }}
+        >
+            <AuthHero
+                title="הרשמה למערכת ניהול ועד בית"
+                text="אנא מלא את הפרטים הבאים כדי להקים את חשבון הבניין שלך"
+            />
+
+            <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-gutter-lg">
+                {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
+
+                {/* Full name & email */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+                    <Field id="fullName" label="שם מלא">
+                        <div className="relative">
+                            <AuthFieldIcon name="person" />
+                            <input type="text" id="fullName" name="fullName" className={authInputClass(false)} placeholder="ישראל ישראלי" value={formData.fullName} onChange={handleChange} autoComplete="name" required />
+                        </div>
+                    </Field>
+                    <Field id="email" label="דואר אלקטרוני">
+                        <div className="relative">
+                            <AuthFieldIcon name="mail" />
+                            <input type="email" id="email" name="email" dir="ltr" className={`${authInputClass(false)} text-left`} placeholder="name@example.com" value={formData.email} onChange={handleChange} required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
+                        </div>
+                    </Field>
                 </div>
-            )}
 
-            <div className={styles.registryCardWrapper}>
-                <div className={styles.registryCard}>
-
-                    {error && (
-                        <div className={styles.errorMessage}>
-                            {error}
+                {/* Phone & role */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+                    <Field id="phone" label="טלפון" hint="הקלד מספר טלפון — המקף יתווסף אוטומטית">
+                        <div className="relative">
+                            <AuthFieldIcon name="call" />
+                            <input type="tel" id="phone" name="phone" dir="ltr" inputMode="tel" className={`${authInputClass(false, { mono: true })} text-left tabular-nums`} placeholder="050-1234567" value={formData.phone} onChange={handleChange} aria-describedby="phone-hint" autoComplete="tel" required />
                         </div>
-                    )}
+                    </Field>
+                    <Field id="isvaad" label="תפקיד">
+                        <SearchableSelect
+                            id="isvaad"
+                            name="isvaad"
+                            triggerClassName="min-h-[42px]"
+                            value={formData.isVaad}
+                            onChange={(e) => setFormData({ ...formData, isVaad: e.target.value })}
+                            required
+                        >
+                            <option value="">בחר אפשרות</option>
+                            <option value="כן">חבר וועד / מנהל בניין</option>
+                            <option value="לא">חברת ניהול</option>
+                        </SearchableSelect>
+                    </Field>
+                </div>
 
-                    <div className={styles.formContainer}>
-                        <div className={styles.header}>
-                            <div className={styles.logoContainer}>
-                                <User className={styles.logoIcon} />
-                            </div>
-                            <h1 className={styles.appTitle}>הרשמה למערכת ניהול ועד בית</h1>
-                            <p className={styles.appSubtitle}>אנא מלא את הפרטים הבאים להרשמה</p>
-                        </div>
-
-                        <form onSubmit={handleSubmit} autoComplete="off">
-                            <div className={styles.formGroup}>
-                                <label htmlFor="fullName" className={styles.formLabel}>שם מלא</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="text"
-                                        id="fullName"
-                                        name="fullName"
-                                        className={styles.formInput}
-                                        placeholder="ישראל ישראלי"
-                                        value={formData.fullName}
-                                        onChange={handleChange}
-                                        required
+                {/* Building address */}
+                <fieldset className="m-0 min-w-0 p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-md">
+                    <legend className="sr-only">פרטי הבניין</legend>
+                    <span className="font-label text-label-md text-light-primary" aria-hidden="true">פרטי הבניין</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+                        <Field id="city" label="עיר" small>
+                            <div className="relative">
+                                <AuthFieldIcon name="location_city" />
+                                <input
+                                    type="text"
+                                    id="city"
+                                    name="city"
+                                    className={authInputClass(false)}
+                                    placeholder="הזן עיר"
+                                    value={formData.city}
+                                    onChange={handleChange}
+                                    onFocus={() => {
+                                        if (formData.city.trim() && !newCityMode) {
+                                            const filtered = israeliCities.filter(city =>
+                                                typeof city === 'string' &&
+                                                city.toLowerCase().includes(formData.city.toLowerCase())
+                                            );
+                                            setCitySuggestions(filtered);
+                                            setShowCitySuggestions(filtered?.length > 0);
+                                        }
+                                    }}
+                                    autoComplete="off"
+                                    required
+                                />
+                                {showCitySuggestions && !newCityMode && (
+                                    <Suggestions
+                                        innerRef={citySuggestionsRef}
+                                        items={citySuggestions}
+                                        loading={false}
+                                        onPick={(v) => handleSuggestionClick('city', v)}
+                                        addLabel="הוסף עיר חדשה"
+                                        onAdd={() => handleAddNew('city')}
+                                        onClose={() => setShowCitySuggestions(false)}
                                     />
-                                    <div className={styles.inputIconWrapper}>
-                                        <User className={styles.inputIcon} />
-                                    </div>
-                                </div>
+                                )}
                             </div>
-
-                            <div className={styles.formGroup}>
-                                <label htmlFor="email" className={styles.formLabel}>דואר אלקטרוני</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="email"
-                                        id="email"
-                                        name="email"
-                                        className={styles.formInput}
-                                        placeholder=""
-                                        value={formData.email}
-                                        onChange={handleChange}
-                                        required
-                                        autoComplete="off"
-                                        autoCorrect="off"
-                                        autoCapitalize="off"
-                                        spellCheck="false"
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Mail className={styles.inputIcon} />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label htmlFor="phone" className={styles.formLabel}>טלפון</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="tel"
-                                        id="phone"
-                                        name="phone"
-                                        className={styles.formInput}
-                                        placeholder="050-1234567"
-                                        value={formData.phone}
-                                        onChange={handleChange}
-                                        required
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Phone className={styles.inputIcon} />
-                                    </div>
-                                </div>
-                                <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px', textAlign: 'right' }}>
-                                    הקלד מספר טלפון - הפורמט יתווסף אוטומטית (050-1234567)
-                                </small>
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label htmlFor="isvaad" className={styles.formLabel}>וועד?</label>
-                                <div className={styles.inputWrapper}>
-                                    <select
-                                        id="isvaad"
-                                        name="isvaad"
-                                        className={styles.formInput}
-                                        value={formData.isVaad}
-                                        onChange={(e) => setFormData({ ...formData, isVaad: e.target.value })}
-                                        required
-                                    >
-                                        <option value="">בחר אפשרות</option>
-                                        <option value="כן">כן</option>
-                                        <option value="לא">לא</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className={styles.formRow}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="city" className={styles.formLabel}>עיר</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="text"
-                                            id="city"
-                                            name="city"
-                                            className={styles.formInput}
-                                            placeholder="הזן עיר"
-                                            value={formData.city}
-                                            onChange={handleChange}
-                                            onFocus={() => {
-                                                if (formData.city.trim() && !newCityMode) {
-                                                    const filtered = israeliCities.filter(city =>
-                                                        typeof city === 'string' &&
-                                                        city.toLowerCase().includes(formData.city.toLowerCase())
-                                                    );
-                                                    setCitySuggestions(filtered);
-                                                    setShowCitySuggestions(filtered?.length > 0);
-                                                }
-                                            }}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-
-                                    {showCitySuggestions && !newCityMode && (
-                                        <div
-                                            ref={citySuggestionsRef}
-                                            className={styles.suggestionsContainer}
-                                        >
-                                            <div className={styles.dropdownList}>
-                                                {citySuggestions?.length > 0 ? (
-                                                    citySuggestions?.map((city, index) => (
-                                                        <div
-                                                            key={index}
-                                                            className={styles.dropdownItem}
-                                                            onClick={() => handleSuggestionClick('city', city)}
-                                                        >
-                                                            {city}
-                                                        </div>
-                                                    ))
-                                                ) : (
-                                                    <div className={styles.dropdownEmpty}>לא נמצאו תוצאות</div>
-                                                )}
-                                            </div>
-
-                                            <div className={styles.dropdownAction}>
-                                                <div className={styles.actionButtons}>
-                                                    <button
-                                                        type="button"
-                                                        className={styles.addNewButton}
-                                                        onClick={() => handleAddNew('city')}
-                                                    >
-                                                        <span>
-                                                            <Plus size={16} />
-                                                            הוסף עיר חדשה
-                                                        </span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className={styles.cancelButton}
-                                                        onClick={() => setShowCitySuggestions(false)}
-                                                    >
-                                                        סגור
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label htmlFor="address" className={styles.formLabel}>רחוב</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="text"
-                                        id="address"
-                                        name="address"
-                                        className={styles.formInput}
-                                        placeholder="הזן רחוב"
-                                        value={formData.address}
-                                        onChange={handleChange}
-                                        onFocus={() => {
-                                            if (formData.address.trim() && !newAddressMode) {
-                                                debouncedSearchStreets(formData.address.trim());
-                                            }
-                                        }}
-                                        required
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Home className={styles.inputIcon} />
-                                    </div>
-                                </div>
-
+                        </Field>
+                        <Field id="address" label="רחוב" small>
+                            <div className="relative">
+                                <AuthFieldIcon name="signpost" />
+                                <input
+                                    type="text"
+                                    id="address"
+                                    name="address"
+                                    className={authInputClass(false)}
+                                    placeholder="הזן רחוב"
+                                    value={formData.address}
+                                    onChange={handleChange}
+                                    onFocus={() => {
+                                        if (formData.address.trim() && !newAddressMode) {
+                                            debouncedSearchStreets(formData.address.trim());
+                                        }
+                                    }}
+                                    autoComplete="off"
+                                    required
+                                />
                                 {showAddressSuggestions && !newAddressMode && (
-                                    <div
-                                        ref={addressSuggestionsRef}
-                                        className={styles.suggestionsContainer}
-                                    >
-                                        <div className={styles.dropdownList}>
-                                            {isAddressSearching ? (
-                                                <div className={styles.dropdownLoading}>
-                                                    מחפש...
-                                                </div>
-                                            ) : addressSuggestions?.length > 0 ? (
-                                                addressSuggestions?.map((street, index) => (
-                                                    <div
-                                                        key={index}
-                                                        className={styles.dropdownItem}
-                                                        onClick={() => handleSuggestionClick('address', street)}
-                                                    >
-                                                        {street}
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <div className={styles.dropdownEmpty}>לא נמצאו תוצאות</div>
-                                            )}
-                                        </div>
-
-                                        <div className={styles.dropdownAction}>
-                                            <div className={styles.actionButtons}>
-                                                <button
-                                                    type="button"
-                                                    className={styles.addNewButton}
-                                                    onClick={() => handleAddNew('address')}
-                                                >
-                                                    <span>
-                                                        <Plus size={16} />
-                                                        הוסף רחוב חדש
-                                                    </span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={styles.cancelButton}
-                                                    onClick={() => setShowAddressSuggestions(false)}
-                                                >
-                                                    סגור
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className={styles.formRow}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="addressNumber" className={styles.formLabel}>מספר רחוב</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="text"
-                                            id="addressNumber"
-                                            name="addressNumber"
-                                            className={styles.formInput}
-                                            placeholder="הזן מספר"
-                                            value={formData.addressNumber}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="numApartments" className={styles.formLabel}>מספר דירות</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="text"
-                                            id="numApartments"
-                                            name="numApartments"
-                                            className={styles.formInput}
-                                            placeholder="הזן מספר"
-                                            value={formData.numApartments}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="numFloors" className={styles.formLabel}>מספר קומות (אופציונלי)</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="text"
-                                            id="numFloors"
-                                            name="numFloors"
-                                            className={styles.formInput}
-                                            placeholder="הזן מספר"
-                                            value={formData.numFloors}
-                                            onChange={handleChange}
-                                            autoComplete="off"
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label htmlFor="password" className={styles.formLabel}>סיסמה</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type={showPassword ? "text" : "password"}
-                                        id="password"
-                                        name="password"
-                                        className={`${styles.formInput} ${passwordErrors.length > 0 ? styles.inputError : ''}`}
-                                        placeholder=""
-                                        value={formData.password}
-                                        onChange={handleChange}
-                                        required
-                                        autoComplete="new-password"
-                                        autoCorrect="off"
-                                        autoCapitalize="off"
-                                        spellCheck="false"
+                                    <Suggestions
+                                        innerRef={addressSuggestionsRef}
+                                        items={addressSuggestions}
+                                        loading={isAddressSearching}
+                                        onPick={(v) => handleSuggestionClick('address', v)}
+                                        addLabel="הוסף רחוב חדש"
+                                        onAdd={() => handleAddNew('address')}
+                                        onClose={() => setShowAddressSuggestions(false)}
                                     />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Lock className={styles.inputIcon} />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className={styles.passwordToggle}
-                                        onClick={() => setShowPassword(!showPassword)}
-                                    >
-                                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                                    </button>
-                                </div>
-                                
-                                {/* Password Requirements */}
-                                <div className={styles.passwordRequirements}>
-                                    <p className={styles.requirementsTitle}>דרישות הסיסמה:</p>
-                                    <ul className={styles.requirementsList}>
-                                        <li className={formData.password.length >= 8 ? styles.valid : styles.invalid}>
-                                            לפחות 8 תווים
-                                        </li>
-                                        <li className={/[a-z]/.test(formData.password) ? styles.valid : styles.invalid}>
-                                            אות קטנה באנגלית
-                                        </li>
-                                        <li className={/[0-9]/.test(formData.password) ? styles.valid : styles.invalid}>
-                                            ספרה אחת לפחות
-                                        </li>
-                                    </ul>
-                                </div>
-
-                                {passwordErrors.length > 0 && (
-                                    <div className={styles.passwordErrors}>
-                                        {passwordErrors.map((error, index) => (
-                                            <p key={index} className={styles.passwordError}>
-                                                {error}
-                                            </p>
-                                        ))}
-                                    </div>
                                 )}
                             </div>
+                        </Field>
+                    </div>
+                    <div className="grid grid-cols-3 gap-gutter-sm">
+                        <Field id="addressNumber" label="מספר רחוב" small>
+                            <input type="text" id="addressNumber" name="addressNumber" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.addressNumber} onChange={handleChange} required />
+                        </Field>
+                        <Field id="numApartments" label="מספר דירות" small>
+                            <input type="text" id="numApartments" name="numApartments" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numApartments} onChange={handleChange} required />
+                        </Field>
+                        <Field id="numFloors" label="קומות (אופציונלי)" small>
+                            <input type="text" id="numFloors" name="numFloors" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numFloors} onChange={handleChange} autoComplete="off" />
+                        </Field>
+                    </div>
+                </fieldset>
 
-                            <div className={styles.formGroup}>
-                                <label htmlFor="confirmPassword" className={styles.formLabel}>אימות סיסמה</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type={showConfirmPassword ? "text" : "password"}
-                                        id="confirmPassword"
-                                        name="confirmPassword"
-                                        className={`${styles.formInput} ${formData.confirmPassword && formData.password !== formData.confirmPassword ? styles.inputError : ''}`}
-                                        placeholder=""
-                                        value={formData.confirmPassword}
-                                        onChange={handleChange}
-                                        required
-                                        autoComplete="new-password"
-                                        autoCorrect="off"
-                                        autoCapitalize="off"
-                                        spellCheck="false"
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Lock className={styles.inputIcon} />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className={styles.passwordToggle}
-                                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                    >
-                                        {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                                    </button>
-                                </div>
-                                
-                                {formData.confirmPassword && formData.password !== formData.confirmPassword && (
-                                    <p className={styles.passwordError}>
-                                        הסיסמאות אינן תואמות
-                                    </p>
-                                )}
-                                
-                                {formData.confirmPassword && formData.password === formData.confirmPassword && formData.confirmPassword.length > 0 && (
-                                    <p className={styles.passwordMatch}>
-                                        הסיסמאות תואמות ✓
-                                    </p>
-                                )}
-                            </div>
+                {/* Password & confirm */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+                    <Field id="password" label="סיסמה">
+                        <div className="relative">
+                            <AuthFieldIcon name="lock" />
+                            <input type={showPassword ? 'text' : 'password'} id="password" name="password" dir="ltr" placeholder="••••••••" className={`${authInputClass(passwordErrors.length > 0 && !!formData.password, { toggle: true, mono: true })} text-left`} value={formData.password} onChange={handleChange} required autoComplete="new-password" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
+                            <AuthPasswordToggle shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
+                        </div>
+                    </Field>
+                    <Field id="confirmPassword" label="אימות סיסמה">
+                        <div className="relative">
+                            <AuthFieldIcon name="lock" />
+                            <input type={showConfirmPassword ? 'text' : 'password'} id="confirmPassword" name="confirmPassword" dir="ltr" placeholder="••••••••" className={`${authInputClass(confirmMismatch, { toggle: true, mono: true })} text-left`} value={formData.confirmPassword} onChange={handleChange} required autoComplete="new-password" autoCorrect="off" autoCapitalize="off" spellCheck="false" aria-invalid={confirmMismatch} />
+                            <AuthPasswordToggle shown={showConfirmPassword} onToggle={() => setShowConfirmPassword(!showConfirmPassword)} />
+                        </div>
+                        {confirmMismatch && (
+                            <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-error"><AuthIcon name="error" className="!text-[16px]" />הסיסמאות אינן תואמות</p>
+                        )}
+                        {confirmMatch && (
+                            <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-primary"><AuthIcon name="check_circle" className="!text-[16px]" />הסיסמאות תואמות</p>
+                        )}
+                    </Field>
+                </div>
 
-                            <button
-                                type="submit"
-                                className={`${styles.registryButton} ${isLoading ? styles.disabled : ''}`}
-                                disabled={isLoading}
-                            >
-                                {isLoading ? 'מעבד...' : 'הרשם'}
+                <PasswordRules password={formData.password} />
+
+                <AuthPrimaryButton icon="person_add" loading={isLoading} loadingText="יוצר חשבון..." disabled={isLoading}>
+                    הרשם
+                </AuthPrimaryButton>
+
+                <div className="text-center pt-gutter-xs">
+                    <span className="font-body text-body-md text-light-on-surface-variant">כבר יש לך חשבון? </span>
+                    <button type="button" onClick={handleLoginClick} className="font-label text-label-lg text-light-primary hover:underline">התחבר עכשיו</button>
+                </div>
+            </form>
+        </AuthShell>
+    );
+}
+
+/* ---------- local helpers (module level so inputs keep focus) ---------- */
+
+function Field({ id, label, hint, small, children }) {
+    return (
+        <div className="flex flex-col gap-gutter-xs min-w-0">
+            <label htmlFor={id} className={`font-label ${small ? 'text-label-md' : 'text-label-lg'} text-light-on-surface`}>{label}</label>
+            {children}
+            {hint && <span id={`${id}-hint`} className="font-label text-label-sm text-light-on-surface-variant">{hint}</span>}
+        </div>
+    );
+}
+
+function Suggestions({ innerRef, items, loading, onPick, addLabel, onAdd, onClose }) {
+    return (
+        <div ref={innerRef} className="absolute z-30 top-full mt-1 inset-x-0 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-lg overflow-hidden">
+            <ul className="max-h-56 overflow-y-auto py-gutter-xs" role="listbox">
+                {loading ? (
+                    <li className="px-gutter-md py-gutter-sm flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
+                        <AuthIcon name="progress_activity" className="animate-spin" />
+                        מחפש...
+                    </li>
+                ) : items?.length > 0 ? (
+                    items.map((item, index) => (
+                        <li key={index} role="option" aria-selected="false">
+                            <button type="button" onClick={() => onPick(item)} className="w-full text-right px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface hover:bg-light-surface-container-low">
+                                {item}
                             </button>
-                        </form>
-                    </div>
-
-                    <div className={styles.loginContainer}>
-                        <p className={styles.loginText}>
-                            כבר יש לך חשבון? <a href="#" onClick={handleLoginClick} className={styles.link}>התחבר עכשיו</a>
-                        </p>
-                    </div>
-                </div>
-
-                <div className={styles.footer}>
-                    <p className={styles.copyright}>© 2025 ניהול ועד בית. כל הזכויות שמורות.</p>
-                </div>
+                        </li>
+                    ))
+                ) : (
+                    <li className="px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface-variant">לא נמצאו תוצאות</li>
+                )}
+            </ul>
+            <div className="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low">
+                <button type="button" onClick={onAdd} className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-md text-light-primary hover:bg-light-surface-container">
+                    <AuthIcon name="add" />
+                    {addLabel}
+                </button>
+                <button type="button" onClick={onClose} className="px-gutter-sm py-gutter-xs rounded font-label text-label-md text-light-on-surface-variant hover:bg-light-surface-container">
+                    סגור
+                </button>
             </div>
         </div>
     );

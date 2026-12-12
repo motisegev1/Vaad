@@ -2,38 +2,54 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { useDarkMode } from '../../contexts/DarkModeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import {
-    Menu, X, Users, CreditCard, CheckSquare,
-    Calendar, Bell, Settings, Home, User, LogOut, ChevronRight, HelpCircle,
-    Building, ChevronDown, MessageSquare, Shield, AlertTriangle, Mail, Info, Clock, Plus,
-    History, Receipt, FileText, Database, Zap, BarChart3, Landmark
+    X, Users, CreditCard, CheckSquare,
+    Calendar, Bell, Settings, Home, HelpCircle,
+    Building, ChevronDown, MessageSquare, Shield, AlertTriangle, Info, Clock,
+    History, Receipt, FileText, Zap, BarChart3, Landmark
 } from 'lucide-react';
 import styles from './Layout.module.css';
+import BrandIcon from '../../components/ui/BrandIcon';
+import InstallMenuItem from '../../pwa/InstallMenuItem';
 import { getUserBuildings } from '../../Fetch/fetchBuilding';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { getAdminDashboard } from '../../Fetch/fetchBuildingPayment';
 import { getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { hasUnreadMessages, markMessagesAsRead } from '../../Fetch/fetchVaadsMessages';
 import { isTrialBypassUser } from '../../utils/trialBypass';
+import { getOpenServiceCallCount } from '../../Fetch/fetchServiceCalls';
 
-// Notification Component
-const NotificationBell = ({ hasNewMessages, onNotificationClick }) => (
-    <div className={styles.notificationContainer}>
-        <button
-            className={styles.notificationButton}
-            onClick={onNotificationClick}
-            title={hasNewMessages ? 'יש לך הודעות חדשות' : 'אין הודעות חדשות'}
-        >
-            <Mail size={20} />
-            {hasNewMessages && (
-                <span className={styles.notificationDot}></span>
-            )}
-        </button>
-    </div>
-)
+// ---- Navigation structure for the 2026 shell (grouping and icons only; items come from getFilteredMenuItems) ----
+const NAV_GROUPS = [
+    { label: 'ראשי', ids: ['dashboard', 'reports'] },
+    { label: 'כספים', ids: ['payments', 'expenses', 'bank-status'] },
+    { label: 'בניין ודיירים', ids: ['users', 'electric-vehicle', 'management-company', 'managers'] },
+    { label: 'תפעול', ids: ['tasks', 'service-calls', 'events', 'messages', 'notifications'] },
+    { label: 'חשבון', ids: ['personal-information', 'issue', 'settings'] },
+];
+const NAV_SYMBOLS = {
+    dashboard: 'dashboard',
+    reports: 'bar_chart',
+    payments: 'payments',
+    expenses: 'receipt_long',
+    'bank-status': 'account_balance',
+    users: 'group',
+    'electric-vehicle': 'ev_station',
+    'management-company': 'shield_person',
+    managers: 'manage_accounts',
+    tasks: 'checklist',
+    'service-calls': 'handyman',
+    events: 'event',
+    messages: 'campaign',
+    notifications: 'notifications',
+    'personal-information': 'info',
+    issue: 'support_agent',
+    settings: 'settings',
+};
+const BOTTOM_NAV_IDS = ['dashboard', 'payments', 'users', 'tasks'];
+const BOTTOM_NAV_LABELS = { payments: 'תשלומים' };
 
 // 🔥 FIXED SUBSCRIPTION LOGIC: isExpired = true ONLY when BOTH trial AND payment expired
 const calculateCorrectSubscriptionStatus = (subscriptionData) => {
@@ -695,7 +711,6 @@ const isBuildingExpired = (building, subscriptions, bypass = false) => {
 };
 
 const Layout = ({ userData, onLogout }) => {
-    const { isDarkMode } = useDarkMode();
     const { language } = useLanguage();
     const { t } = useTranslation(language);
     const location = useLocation();
@@ -710,6 +725,15 @@ const Layout = ({ userData, onLogout }) => {
     // Building-related state
     const [availableBuildings, setAvailableBuildings] = useState([]);
     const [selectedBuildingId, setSelectedBuildingId] = useState(null);
+    const [openServiceCalls, setOpenServiceCalls] = useState(0);
+
+    // Sidebar badge: open service calls of the selected building (refreshed on navigation)
+    useEffect(() => {
+        let cancelled = false;
+        if (!selectedBuildingId) { setOpenServiceCalls(0); return undefined; }
+        getOpenServiceCallCount(selectedBuildingId).then(n => { if (!cancelled) setOpenServiceCalls(n); });
+        return () => { cancelled = true; };
+    }, [selectedBuildingId, location.pathname]);
     const [isBuildingsLoading, setIsBuildingsLoading] = useState(false);
     const [hasNoAccess, setHasNoAccess] = useState(false);
 
@@ -1301,13 +1325,6 @@ const Layout = ({ userData, onLogout }) => {
                 icon: <FileText size={18} />,
                 path: '/app/admin-dashboard?tab=subscription-history',
                 color: '#ec4899'
-            },
-            {
-                id: 'admin-backups',
-                label: 'גיבויים',
-                icon: <Database size={18} />,
-                path: '/app/admin-dashboard?tab=backups',
-                color: '#6366f1'
             }
         ];
     };
@@ -1403,6 +1420,14 @@ const Layout = ({ userData, onLogout }) => {
                 icon: <CheckSquare size={20} />,
                 path: '/app/tasks',
                 color: '#8b5cf6',
+                requiresAccess: true
+            },
+            {
+                id: 'service-calls',
+                label: 'קריאות שירות',
+                icon: null,
+                path: '/app/service-calls',
+                color: '#005C55',
                 requiresAccess: true
             },
             {
@@ -1536,8 +1561,100 @@ const Layout = ({ userData, onLogout }) => {
         return currentItem ? currentItem.label : 'דשבורד';
     };
 
+    // ---- 2026 shell redesign (Stitch vaad_1 / vaad_2) ----
+    const groupedNav = NAV_GROUPS.map(group => ({
+        ...group,
+        items: menuItems.filter(item => group.ids.includes(item.id)),
+    }));
+    const ungrouped = menuItems.filter(item => !NAV_GROUPS.some(g => g.ids.includes(item.id)));
+    if (ungrouped.length) groupedNav[groupedNav.length - 1].items.push(...ungrouped);
+    const bottomNavItems = BOTTOM_NAV_IDS.map(id => menuItems.find(item => item.id === id)).filter(Boolean);
+    const isActive = (item) => location.pathname === item.path;
+    const roleLabel = hasNoAccess ? t('tenant') : t('buildingManager');
+    const initials = (userData?.name || '').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('');
+
+    const navIcon = (item, filled = false) => (
+        <span
+            className="material-symbols-outlined text-[20px]"
+            style={filled ? { fontVariationSettings: "'FILL' 1" } : undefined}
+            aria-hidden="true"
+        >
+            {NAV_SYMBOLS[item.id] || 'chevron_left'}
+        </span>
+    );
+
+    const brand = (
+        <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs text-right">
+            <BrandIcon size={isMobile ? 32 : 38} />
+            <span className="flex flex-col">
+                <span className="font-title text-title-md text-light-on-surface leading-none dark:text-dark-on-surface">בילדי</span>
+                <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">ניהול ועד בית</span>
+            </span>
+        </button>
+    );
+
+    const navList = (
+        <nav aria-label="ניווט ראשי" className="flex flex-col gap-gutter-lg">
+            {groupedNav.filter(g => g.items.length).map(group => (
+                <div key={group.label} className="flex flex-col gap-gutter-xs">
+                    <span className="px-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">{group.label}</span>
+                    {group.items.map(item => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleMenuItemClick(item)}
+                            aria-current={isActive(item) ? 'page' : undefined}
+                            className={`w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary ${
+                                isActive(item)
+                                    ? 'bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary'
+                                    : 'text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-low dark:hover:text-dark-on-surface'
+                            }`}
+                        >
+                            {navIcon(item)}
+                            <span className="flex-1">{item.label}</span>
+                            {item.id === 'service-calls' && openServiceCalls > 0 && (
+                                <span className={`min-w-[20px] h-5 px-1.5 rounded-full font-mono text-label-sm tabular-nums inline-flex items-center justify-center ${isActive(item) ? 'bg-light-on-primary text-light-primary' : 'bg-light-error text-light-on-error'}`} aria-label={`${openServiceCalls} קריאות פתוחות`}>
+                                    {openServiceCalls}
+                                </span>
+                            )}
+                        </button>
+                    ))}
+                </div>
+            ))}
+        </nav>
+    );
+
+    const logoutButton = (
+        <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-error hover:bg-light-error-container font-label text-label-lg text-right dark:text-dark-error"
+        >
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+            <span>{t('logout')}</span>
+        </button>
+    );
+
+    const iconButton = 'relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface-variant';
+
+    const buildingSelector = (
+        <div className="flex items-center gap-gutter-sm min-w-0">
+            {/* Existing selector keeps its subscription/payment-alert behaviour. */}
+            <BuildingDropdown
+                buildings={availableBuildings}
+                selectedBuildingId={selectedBuildingId}
+                onBuildingChange={handleBuildingChange}
+                isLoading={isBuildingsLoading || isLoadingSubscriptions}
+                hasNoAccess={hasNoAccess}
+                subscriptions={buildingSubscriptions}
+                t={t}
+                bypassSubscriptionCheck={isTrialBypassUser(userData?.email)}
+            />
+        </div>
+    );
+
     return (
-        <div className={`${styles.appContainer} ${isDarkMode ? styles.darkMode : ''}`}>
+        <div dir="rtl" className="h-screen flex bg-light-surface overflow-hidden relative dark:bg-dark-surface">
             {/* No Access Warning Overlay */}
             {hasNoAccess && (
                 <>
@@ -1554,167 +1671,64 @@ const Layout = ({ userData, onLogout }) => {
                 </>
             )}
 
-            {/* Sidebar Overlay for Mobile */}
-            {isMobile && sidebarOpen && (
-                <div
-                    className={styles.sidebarOverlay}
-                    onClick={() => setSidebarOpen(false)}
-                />
+            {/* Desktop: persistent right sidebar */}
+            {!isMobile && (
+                <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-light-surface-container-lowest border-l border-light-outline-variant font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
+                    <div className="shrink-0 p-gutter-lg pb-gutter-md">{brand}</div>
+                    <div className="flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-lg">{navList}</div>
+                    <div className="shrink-0 p-gutter-lg border-t border-light-outline-variant dark:border-dark-outline-variant">{logoutButton}</div>
+                </aside>
             )}
 
-            {/* Sidebar */}
-            <aside className={`${styles.sidebar} ${sidebarOpen ? styles.sidebarOpen : styles.sidebarClosed}`}>
-                <div className={styles.sidebarHeader}>
-                    <div className={styles.logoContainer}>
-                        <h1 className={styles.logoText}>Bildi App</h1>
-                    </div>
-                    {isMobile && (
-                        <button
-                            onClick={() => setSidebarOpen(false)}
-                            className={styles.closeSidebarButton}
-                        >
-                            <X size={24} />
-                        </button>
-                    )}
-                </div>
-
-                {/* Mobile Header Center Content - Show in sidebar when mobile */}
-                {isMobile && (
-                    <div className={styles.mobileHeaderCenter}>
-                        <button
-                            className={styles.addBuildingButton}
-                            onClick={() => navigate('/app/add-building')}
-                            title="הוסף בניין חדש"
-                        >
-                            <Plus size={20} />
-                        </button>
-                        <BuildingDropdown
-                            buildings={availableBuildings}
-                            selectedBuildingId={selectedBuildingId}
-                            onBuildingChange={handleBuildingChange}
-                            isLoading={isBuildingsLoading || isLoadingSubscriptions}
-                            hasNoAccess={hasNoAccess}
-                            subscriptions={buildingSubscriptions}
-                            t={t}
-                            bypassSubscriptionCheck={isTrialBypassUser(userData?.email)}
-                        />
-                    </div>
-                )}
-
-                <nav className={styles.sidebarNav}>
-                    <ul className={styles.menuList}>
-                        {menuItems.map((item) => (
-                            <li key={item.id}>
-                                <button
-                                    className={`${styles.menuItem} ${location.pathname === item.path || (item.hasSubMenu && location.pathname.startsWith('/app/admin-dashboard')) ? styles.menuItemActive : ''
-                                        }`}
-                                    onClick={() => handleMenuItemClick(item)}
-                                    style={{
-                                        '--item-color': item.color
-                                    }}
-                                >
-                                    <div className={styles.menuItemIcon}>
-                                        {item.icon}
-                                    </div>
-                                    <span className={styles.menuItemLabel}>{item.label}</span>
-                                    {item.hasSubMenu ? (
-                                        <ChevronDown 
-                                            size={16} 
-                                            className={`${styles.subMenuIndicator} ${expandedMenus.has(item.id) ? styles.subMenuIndicatorExpanded : ''}`}
-                                        />
-                                    ) : (
-                                        location.pathname === item.path && (
-                                            <ChevronRight size={16} className={styles.activeIndicator} />
-                                        )
-                                    )}
-                                </button>
-                                
-                                {/* Sub-menu items */}
-                                {item.hasSubMenu && expandedMenus.has(item.id) && (
-                                    <ul className={styles.subMenu}>
-                                        {item.subItems.map((subItem) => (
-                                            <li key={subItem.id}>
-                                                <button
-                                                    className={`${styles.subMenuItem} ${location.pathname + location.search === subItem.path ? styles.subMenuItemActive : ''}`}
-                                                    onClick={(e) => handleSubMenuItemClick(subItem.path, e)}
-                                                    style={{
-                                                        '--item-color': subItem.color
-                                                    }}
-                                                >
-                                                    <div className={styles.subMenuItemIcon}>
-                                                        {subItem.icon}
-                                                    </div>
-                                                    <span className={styles.subMenuItemLabel}>{subItem.label}</span>
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-
-                    <div className={styles.sidebarFooter}>
-                        <button
-                            className={styles.logoutButton}
-                            onClick={handleLogout}
-                        >
-                            <LogOut size={20} />
-                            <span>{t('logout')}</span>
-                        </button>
-                    </div>
-                </nav>
-            </aside>
-
-            {/* Main Content */}
-            <div className={styles.mainLayout}>
-                {/* Header */}
-                <header className={styles.header}>
-                    <div className={styles.headerContent}>
-                        <div className={styles.headerLeft}>
-                            <button
-                                onClick={() => setSidebarOpen(!sidebarOpen)}
-                                className={styles.menuToggle}
-                            >
-                                <Menu size={22} />
+            {/* Mobile: slide-over drawer */}
+            {isMobile && sidebarOpen && (
+                <div role="dialog" aria-modal="true" aria-label="תפריט צידי" className="tw fixed inset-0 z-[1000] font-body">
+                    <div className="absolute inset-0 bg-light-inverse-surface/40" onClick={() => setSidebarOpen(false)} />
+                    <aside className="absolute top-0 right-0 h-full w-72 max-w-[85vw] flex flex-col bg-light-surface-container-lowest border-l border-light-outline-variant shadow-lg dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
+                        <div className="flex items-center justify-between gap-gutter-sm p-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">
+                            {brand}
+                            <button type="button" className={iconButton} onClick={() => setSidebarOpen(false)} aria-label="סגור תפריט">
+                                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
                             </button>
-                            <div className={styles.pageTitle}>
-                                <h2>{getCurrentPageTitle()}</h2>
-                            </div>
+                        </div>
+                        <div className="p-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">{buildingSelector}</div>
+                        <div className="flex-1 overflow-y-auto p-gutter-lg">{navList}</div>
+                        <div className="p-gutter-lg border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+                            <InstallMenuItem />
+                            {logoutButton}
+                        </div>
+                    </aside>
+                </div>
+            )}
+
+            {/* Workspace column */}
+            <div className="flex-1 min-w-0 flex flex-col">
+                <header className="tw shrink-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
+                    <div className={`h-16 flex items-center justify-between gap-gutter-md ${isMobile ? 'px-gutter-lg' : 'px-page-margin'}`}>
+                        <div className="flex items-center gap-gutter-md min-w-0">
+                            {isMobile ? (
+                                <>
+                                    <button type="button" className={iconButton} onClick={() => setSidebarOpen(true)} aria-label="פתח תפריט צידי">
+                                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+                                    </button>
+                                    <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="shrink-0" aria-label="בילדי - לוח בקרה">
+                                        <BrandIcon size={32} />
+                                    </button>
+                                    <span className="font-title text-title-md text-light-on-surface truncate dark:text-dark-on-surface">{getCurrentPageTitle()}</span>
+                                </>
+                            ) : (
+                                buildingSelector
+                            )}
                         </div>
 
-                        {/* Desktop Header Center Content - Hide on mobile */}
-                        {!isMobile && (
-                            <div className={styles.headerCenter}>
-                                <button
-                                    className={styles.addBuildingButton}
-                                    onClick={() => navigate('/app/add-building')}
-                                    title="הוסף בניין חדש"
-                                >
-                                    <Plus size={20} />
-                                </button>
-                                <BuildingDropdown
-                                    buildings={availableBuildings}
-                                    selectedBuildingId={selectedBuildingId}
-                                    onBuildingChange={handleBuildingChange}
-                                    isLoading={isBuildingsLoading || isLoadingSubscriptions}
-                                    hasNoAccess={hasNoAccess}
-                                    subscriptions={buildingSubscriptions}
-                                    t={t}
-                                    bypassSubscriptionCheck={isTrialBypassUser(userData?.email)}
-                                />
-                            </div>
-                        )}
-
-                        <div className={styles.headerRight}>
+                        <div className="flex items-center gap-gutter-md shrink-0">
                             {/* Subscription Status - shows when 3 days or less remaining */}
                             <SubscriptionStatusWrapper
-                                key={`subscription-${selectedBuildingId}`} // Force remount when building changes
+                                key={`subscription-${selectedBuildingId}`}
                                 selectedBuildingId={selectedBuildingId}
                                 buildingSubscriptions={buildingSubscriptions}
                                 availableBuildings={availableBuildings}
                                 onGoToPayment={(buildingId) => {
-                                    // Store building address info for payment form
                                     const selectedBuilding = availableBuildings.find(b => b.buildingID === buildingId);
                                     if (selectedBuilding) {
                                         const buildingNeedPay = {
@@ -1737,21 +1751,28 @@ const Layout = ({ userData, onLogout }) => {
                                 }}
                             />
 
-                            {/* Cross-Building Notification Bell with Real-time Updates */}
-                            <NotificationBell
-                                hasNewMessages={hasNewMessages}
-                                onNotificationClick={handleNotificationClick}
-                            />
+                            <button
+                                type="button"
+                                className={iconButton}
+                                onClick={handleNotificationClick}
+                                aria-label={hasNewMessages ? 'יש הודעות חדשות' : 'הודעות'}
+                                title={hasNewMessages ? 'יש לך הודעות חדשות' : 'אין הודעות חדשות'}
+                            >
+                                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+                                {hasNewMessages && <span className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary" />}
+                            </button>
 
-                            {/* Settings Gear Icon (Admin only) */}
+                            {/* System management (admin only) */}
                             {isAdmin() && (
                                 <>
                                     <button
-                                        className={styles.settingsButton}
+                                        type="button"
+                                        className={iconButton}
                                         onClick={() => setIsSettingsDropdownOpen(!isSettingsDropdownOpen)}
                                         title="ניהול מערכת"
+                                        aria-label="ניהול מערכת"
                                     >
-                                        <Settings size={20} />
+                                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
                                     </button>
 
                                     {isSettingsDropdownOpen && createPortal(
@@ -1790,53 +1811,71 @@ const Layout = ({ userData, onLogout }) => {
                             )}
 
                             {userData && (
-                                <div
-                                    className={styles.userProfile}
+                                <button
+                                    type="button"
                                     onClick={handleUserProfileClick}
+                                    title="פרופיל"
+                                    className={`flex items-center gap-gutter-sm text-right ${isMobile ? '' : 'pr-gutter-md border-r border-light-outline-variant dark:border-dark-outline-variant'}`}
                                 >
-                                    <div className={styles.userAvatar}>
-                                        {(() => {
-                                            if (isLoadingProfilePic) {
-                                                return <div className={styles.avatarSpinner}>⏳</div>;
-                                            } else if (userProfilePicture) {
-                                                return (
-                                                    <img
-                                                        src={userProfilePicture}
-                                                        alt="תמונת פרופיל"
-                                                        className={styles.avatarImage}
-                                                        onError={(e) => {
-                                                            setUserProfilePicture(null);
-                                                        }}
-                                                        onLoad={() => {
-                                                        }}
-                                                    />
-                                                );
-                                            } else {
-                                                return <User size={20} />;
-                                            }
-                                        })()}
-                                    </div>
-                                    <div className={styles.userInfo}>
-                                        <span className={styles.userName}>
-                                            {userData.name || t('user')}
+                                    <span className="w-9 h-9 rounded-full overflow-hidden bg-light-surface-container text-light-primary flex items-center justify-center font-headline text-label-lg shrink-0 dark:bg-dark-surface-container dark:text-dark-primary">
+                                        {isLoadingProfilePic ? (
+                                            <span className="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">progress_activity</span>
+                                        ) : userProfilePicture ? (
+                                            <img
+                                                src={userProfilePicture}
+                                                alt="תמונת פרופיל"
+                                                className="w-full h-full object-cover"
+                                                onError={() => setUserProfilePicture(null)}
+                                            />
+                                        ) : (
+                                            <span>{initials || <span className="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>}</span>
+                                        )}
+                                    </span>
+                                    {!isMobile && (
+                                        <span className="flex flex-col">
+                                            <span className="font-label text-label-lg text-light-on-surface leading-tight dark:text-dark-on-surface">{userData.name || t('user')}</span>
+                                            <span className="font-label text-label-md text-light-on-surface-variant leading-tight dark:text-dark-on-surface-variant">{roleLabel}</span>
                                         </span>
-                                        <span className={styles.userRole}>
-                                            {hasNoAccess ? t('tenant') : t('buildingManager')}
-                                        </span>
-                                    </div>
-                                </div>
+                                    )}
+                                </button>
                             )}
                         </div>
                     </div>
                 </header>
 
-                {/* Page Content */}
-                <main className={styles.mainContent}>
+                {/* Page Content (legacy pages are not inside .tw, so the scoped reset does not touch them) */}
+                <main className={`flex-1 overflow-y-auto relative bg-light-surface dark:bg-dark-surface ${isMobile ? 'pb-16' : ''}`}>
                     <div className={styles.contentWrapper}>
                         <Outlet />
                     </div>
                 </main>
             </div>
+
+            {/* Mobile: bottom navigation */}
+            {isMobile && (
+                <nav aria-label="ניווט תחתון" className="tw fixed bottom-0 inset-x-0 z-[900] h-16 grid bg-light-surface-container-lowest border-t border-light-outline-variant font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant" style={{ gridTemplateColumns: `repeat(${bottomNavItems.length + 1}, minmax(0, 1fr))` }}>
+                    {bottomNavItems.map(item => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleMenuItemClick(item)}
+                            aria-current={isActive(item) ? 'page' : undefined}
+                            className={`flex flex-col items-center justify-center gap-gutter-xs font-label text-label-sm ${isActive(item) ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'}`}
+                        >
+                            {navIcon(item, isActive(item))}
+                            <span className="truncate max-w-full px-1">{BOTTOM_NAV_LABELS[item.id] || item.label}</span>
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        onClick={() => setSidebarOpen(true)}
+                        className="flex flex-col items-center justify-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    >
+                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+                        <span>עוד</span>
+                    </button>
+                </nav>
+            )}
         </div>
     );
 };

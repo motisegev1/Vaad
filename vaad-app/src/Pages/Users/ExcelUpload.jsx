@@ -3,6 +3,7 @@ import { Upload, FileSpreadsheet, X, Download, Users, AlertCircle, CheckCircle, 
 import { createUsersFromExcel, validateExcelUsersData } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import styles from './ExcelUpload.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import * as XLSX from 'xlsx';
 
 const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
@@ -19,7 +20,8 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
     floorNumber: '',
     relationshipType: '',
     ownerName: '',
-    ownerPhone: ''
+    ownerPhone: '',
+    nationalId: ''
   });
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
@@ -155,7 +157,8 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
       floorNumber: '',
       relationshipType: '',
       ownerName: '',
-      ownerPhone: ''
+      ownerPhone: '',
+      nationalId: ''
     });
   };
 
@@ -295,6 +298,8 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
         headers.findIndex(h => h === columnMapping.ownerName) : -1;
       const ownerPhoneIndex = columnMapping.ownerPhone ?
         headers.findIndex(h => h === columnMapping.ownerPhone) : -1;
+      const nationalIdIndex = columnMapping.nationalId ?
+        headers.findIndex(h => h === columnMapping.nationalId) : -1;
 
       // Process each row to create user data objects
       for (let i = 0; i < excelData.length; i++) {
@@ -316,6 +321,8 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
         const relationshipType = relationshipIndex >= 0 ? row[relationshipIndex]?.toString().trim() : '';
         const ownerName = ownerNameIndex >= 0 ? row[ownerNameIndex]?.toString().trim() : '';
         const ownerPhone = ownerPhoneIndex >= 0 ? row[ownerPhoneIndex]?.toString().trim() : '';
+        // National ID: digits only, sent to the server which stores a hash (never logged here)
+        const nationalId = nationalIdIndex >= 0 ? (row[nationalIdIndex]?.toString() || '').replace(/\D/g, '') : '';
 
         // Get apartment ID if apartment number is provided
         const apartmentId = apartmentNumber ? getApartmentIdByNumber(apartmentNumber) : null;
@@ -339,6 +346,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
           OwnerPhone: ownerPhone || '',
           TenantName: tenantName || '', // This populates the apartment tenant field
           TenantPhone: tenantPhone || '', // This populates the apartment tenant phone field
+          ...(nationalId && { NationalId: nationalId }),
           ...(floorNumber !== undefined && { FloorNumber: floorNumber }),
           VaadMonthly: 0,
           // Add row index for error tracking
@@ -490,7 +498,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
   // Download template - updated to focus on tenant information
   const downloadTemplate = () => {
     const csvContent = [
-      ['שם דייר', 'טלפון דייר', 'דוא"ל (אופציונלי)', 'מספר דירה', 'מספר קומה', 'סוג יחס', 'שם בעלים', 'טלפון בעלים'],
+      ['שם דייר', 'טלפון דייר', 'דוא"ל (אופציונלי)', 'מספר דירה', 'מספר קומה', 'סוג יחס', 'שם בעלים', 'טלפון בעלים', 'תעודת זהות (אופציונלי)'],
       ['יוסי כהן', '052-1234567', 'yossi@example.com', '12', '3', 'בעלים', '', ''],
       ['רחל לוי', '054-9876543', '', '15', '4', 'שוכר', 'יוסי כהן', '052-1111111'],
       ['דוד ישראלי', '', 'david@example.com', '8', '2', 'בעלים', '', '']
@@ -513,7 +521,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
     setExcelData([]);
     setHeaders([]);
     setHeaderRowIndex(0);
-    setColumnMapping({ tenantName: '', tenantPhone: '', email: '', apartmentNumber: '', floorNumber: '', relationshipType: '', ownerName: '', ownerPhone: '' });
+    setColumnMapping({ tenantName: '', tenantPhone: '', email: '', apartmentNumber: '', floorNumber: '', relationshipType: '', ownerName: '', ownerPhone: '', nationalId: '' });
     setCurrentStep(1);
     setResults({ success: [], errors: [] });
   };
@@ -540,7 +548,8 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
                 <ul>
                   <li>קובץ CSV או Excel חייב להכיל שורת כותרות</li>
                   <li>חובה: לפחות שם דייר או מספר דירה</li>
-                  <li>אופציונלי: דוא"ל, מספר קומה, סוג יחס, שם בעלים, וטלפון בעלים</li>
+                  <li>אופציונלי: דוא"ל, מספר קומה, סוג יחס, שם בעלים, טלפון בעלים ותעודת זהות</li>
+                  <li>תעודת זהות: משמשת לכניסת הדייר לפורטל, נשמרת מוצפנת בלבד</li>
                   <li>טלפון דייר: מספר בפורמט ישראלי (למשל: 052-1234567 או 0521234567)</li>
                   <li>סוג יחס: "בעלים" או "שוכר" (ברירת מחדל: בעלים)</li>
                   <li>שם בעלים וטלפון בעלים: רלוונטי רק כאשר סוג היחס הוא "שוכר"</li>
@@ -587,17 +596,19 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
 
               <div className={styles.headerRowSelector}>
                 <label>שורת כותרות (מתחילה מ-1):</label>
-                <select
+                <SearchableSelect
                   value={headerRowIndex + 1}
                   onChange={(e) => handleHeaderRowChange(parseInt(e.target.value) - 1)}
-                  className={styles.columnSelect}
+                  aria-label="שורת כותרות"
+                  searchPlaceholder="חיפוש שורה..."
+                  mono
                 >
                   {rawData.map((_, index) => (
                     <option key={index} value={index + 1}>
                       שורה {index + 1}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Preview of selected header row and data */}
@@ -680,114 +691,137 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
               <div className={styles.mappingGrid}>
                 <div className={styles.mappingRow}>
                   <label>שם דייר (מומלץ):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.tenantName}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, tenantName: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="שם דייר (מומלץ)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>טלפון דייר (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.tenantPhone}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, tenantPhone: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="טלפון דייר (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>דוא"ל (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.email}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, email: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label='דוא"ל (אופציונלי)'
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
 
                 <div className={styles.mappingRow}>
                   <label>מספר דירה (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.apartmentNumber}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, apartmentNumber: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="מספר דירה (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>מספר קומה (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.floorNumber}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, floorNumber: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="מספר קומה (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div className={styles.mappingRow}>
                   <label>סוג יחס (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.relationshipType}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, relationshipType: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="סוג יחס (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>שם בעלים (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.ownerName}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, ownerName: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="שם בעלים (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>טלפון בעלים (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.ownerPhone}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, ownerPhone: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="טלפון בעלים (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
+                </div>
+
+                <div className={styles.mappingRow}>
+                  <label>תעודת זהות (אופציונלי):</label>
+                  <SearchableSelect
+                    value={columnMapping.nationalId}
+                    onChange={(e) => setColumnMapping(prev => ({ ...prev, nationalId: e.target.value }))}
+                    aria-label="תעודת זהות (אופציונלי)"
+                    searchPlaceholder="חיפוש עמודה..."
+                  >
+                    <option value="">בחר עמודה</option>
+                    {headers.map((header, index) => (
+                      <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
+                    ))}
+                  </SearchableSelect>
                 </div>
 
               </div>

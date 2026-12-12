@@ -1,8 +1,7 @@
 // ForgotPassword.jsx - עם EmailVerification כמו Registry
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import styles from './Login.module.css'; // Using the same CSS as Login
-import { Mail, Lock, ArrowRight, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
+import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryButton, AuthPasswordToggle, authInputClass } from '../../components/auth/AuthShell';
 import { forgotPassword, verifyResetCode, resetPassword, resendVerificationCode } from '../../Fetch/fetchUser';
 import EmailVerification from './EmailVerification'; // Import the verification component
 
@@ -11,6 +10,7 @@ const ForgotPassword = () => {
     const [resetCode, setResetCode] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [showNewPassword, setShowNewPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
@@ -155,8 +155,8 @@ const ForgotPassword = () => {
             
             // Redirect to login after 2 seconds
             setTimeout(() => {
-                navigate('/login', { 
-                    state: { 
+                navigate('/', { 
+                    state: { view: 'login',
                         message: 'הסיסמה שונתה בהצלחה! אנא התחבר עם הסיסמה החדשה.' 
                     } 
                 });
@@ -204,8 +204,8 @@ const ForgotPassword = () => {
     // Handle email verification completion - like Registry.jsx
     const handleVerificationComplete = (result) => {
         // Navigate to login page with success message
-        navigate('/login', {
-            state: {
+        navigate('/', {
+            state: { view: 'login',
                 message: 'כתובת המייל אומתה בהצלחה! כעת תוכל לאפס את הסיסמה. אנא התחבר למערכת.'
             }
         });
@@ -258,336 +258,190 @@ const ForgotPassword = () => {
         }
     };
 
-    const getStepSubtitle = () => {
-        switch (step) {
-            case 'email': return 'הזן את כתובת המייל שלך לקבלת קוד איפוס';
-            case 'code': return 'הזן את קוד האימות שנשלח אליך במייל';
-            case 'password': return 'הזן את הסיסמה החדשה שלך';
-            default: return '';
-        }
-    };
-
     // Show verification component if in verification step - like Registry.jsx
-    if (verificationStep === 'verification') {        
+    if (verificationStep === 'verification') {
         return (
             <EmailVerification
                 email={pendingEmail}
                 onVerificationComplete={handleVerificationComplete}
                 onBack={handleBackToForm}
-                fromForgotPassword={true}  // צריך להעביר את הפרמטר הזה
+                fromForgotPassword={true}
             />
         );
     }
 
-    // Main forgot password form - like Registry.jsx structure
+    const goToLogin = () => navigate('/', { state: { view: 'login' } });
+    const stepIndex = { email: 0, code: 1, password: 2 }[step] ?? 0;
+    const heroIcon = { email: 'lock_reset', code: 'pin', password: 'password' }[step] || 'lock_reset';
+    const heroText = {
+        email: 'הזן את כתובת הדואר האלקטרוני שאיתה נרשמת, ונשלח אליך קוד מאובטח להגדרת סיסמה חדשה.',
+        code: 'הזן את קוד האימות בן 6 הספרות שנשלח לכתובת:',
+        password: 'בחר סיסמה חדשה לחשבון שלך.',
+    }[step];
+    const confirmMismatch = !!confirmPassword && newPassword !== confirmPassword;
+
+    // Design: Stitch vaad_28 (desktop) / vaad_29 (mobile)
     return (
-        <div className={styles.loginContainer} dir="rtl">
-            <div className={styles.loginCardWrapper}>
-                <div className={styles.loginCard}>
-                    {/* Progress indicator */}
-                    <div style={{ 
-                        display: 'flex', 
-                        justifyContent: 'center', 
-                        marginBottom: '1rem',
-                        gap: '0.5rem'
-                    }}>
-                        <div style={{
-                            width: '8px',
-                            height: '8px',
-                            borderRadius: '50%',
-                            backgroundColor: step === 'email' ? '#007bff' : '#e9ecef'
-                        }} />
-                        <div style={{
-                            width: '8px',
-                            height: '8px',
-                            borderRadius: '50%',
-                            backgroundColor: step === 'code' ? '#007bff' : '#e9ecef'
-                        }} />
-                        <div style={{
-                            width: '8px',
-                            height: '8px',
-                            borderRadius: '50%',
-                            backgroundColor: step === 'password' ? '#007bff' : '#e9ecef'
-                        }} />
-                    </div>
-
-                    {error && (
-                        <div className={`${styles.messageContainer} ${styles.error}`}>
-                            <AlertCircle size={20} />
-                            <p className={styles.message}>{error}</p>
+        <AuthShell
+            chip="שחזור גישה"
+            mobileSubtitle="שחזור סיסמה"
+            topAction={{ label: 'חזרה למסך הכניסה', mobileLabel: 'חזרה לכניסה', onClick: goToLogin }}
+            onBrandClick={() => navigate('/')}
+            showcase={{
+                chip: 'שחזור חשבון מאובטח',
+                title: 'חזרה מהירה לניהול הבניין שלך.',
+                text: 'שכחת את הסיסמה? תוך דקה תוכל להגדיר סיסמה חדשה ולחזור לעקוב אחרי תשלומים, הוצאות וקריאות דיירים.',
+                features: [
+                    { icon: 'timer', label: 'קוד תקף ל-30 דק׳' },
+                    { icon: 'encrypted', label: 'הצפנה מלאה' },
+                    { icon: 'support_agent', label: 'תמיכה זמינה' },
+                ],
+            }}
+        >
+            <div className="flex flex-col gap-gutter-md">
+                {/* Step indicator */}
+                <ol className="flex items-center gap-gutter-sm" aria-label="שלבי איפוס הסיסמה">
+                    {['מייל', 'קוד אימות', 'סיסמה חדשה'].map((label, i) => (
+                        <li key={label} className="flex items-center gap-gutter-sm" aria-current={i === stepIndex ? 'step' : undefined}>
+                            <span className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full font-label text-label-sm border ${i === stepIndex ? 'bg-light-primary text-light-on-primary border-light-primary' : i < stepIndex ? 'bg-light-surface-container text-light-primary border-light-primary/30' : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'}`}>
+                                {i < stepIndex ? <AuthIcon name="check" className="!text-[14px]" /> : <span className="font-mono tabular-nums">{i + 1}</span>}
+                                {label}
+                            </span>
+                            {i < 2 && <span className="w-4 h-px bg-light-outline-variant" aria-hidden="true" />}
+                        </li>
+                    ))}
+                </ol>
+                <AuthHero icon={heroIcon} title={getStepTitle() === 'איפוס סיסמה' ? 'איפוס סיסמה לחשבון' : getStepTitle()} text={heroText} />
+                {step !== 'email' && (
+                    <div className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
+                        <div className="flex items-center gap-gutter-sm min-w-0">
+                            <AuthIcon name="mail" className="text-light-primary shrink-0" />
+                            <span className="font-mono text-mono-md text-light-on-surface truncate" dir="ltr">{email}</span>
                         </div>
-                    )}
-                    
-                    {message && (
-                        <div className={`${styles.messageContainer} ${styles.success}`}>
-                            <CheckCircle size={20} />
-                            <p className={styles.message}>{message}</p>
-                        </div>
-                    )}
-
-                    <div className={styles.formContainer}>
-                        <div className={styles.header}>
-                            <div className={styles.logoContainer}>
-                                <Mail className={styles.logoIcon} />
-                            </div>
-                            <h1 className={styles.appTitle}>{getStepTitle()}</h1>
-                            <p className={styles.appSubtitle}>{getStepSubtitle()}</p>
-                        </div>
-
-                        {step === 'email' && (
-                            <form onSubmit={handleForgotPassword}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="email" className={styles.formLabel}>דואר אלקטרוני</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="email"
-                                            id="email"
-                                            className={styles.formInput}
-                                            placeholder="name@example.com"
-                                            value={email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                            disabled={loading}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Mail className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <button 
-                                    type="submit" 
-                                    className={`${styles.loginButton} ${loading ? styles.disabled : ''}`}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'שולח...' : 'שלח קוד איפוס'}
-                                </button>
-                            </form>
-                        )}
-
                         {step === 'code' && (
-                            <form onSubmit={handleVerifyCode}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="code" className={styles.formLabel}>קוד אימות</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="text"
-                                            id="code"
-                                            className={styles.formInput}
-                                            placeholder="הזן קוד 6 ספרות"
-                                            value={resetCode}
-                                            onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                            disabled={loading}
-                                            maxLength="6"
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Mail className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <button 
-                                    type="submit" 
-                                    className={`${styles.loginButton} ${loading ? styles.disabled : ''}`}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'מאמת...' : 'אמת קוד'}
-                                </button>
-
-                                <div className={styles.verificationMessage} style={{ marginTop: '1rem' }}>
-                                    <p>לא קיבלת קוד?</p>
-                                    <button
-                                        type="button"
-                                        onClick={handleResendCode}
-                                        className={`${styles.resendButton} ${styles.secondary}`}
-                                        disabled={loading}
-                                        style={{ marginTop: '0.5rem' }}
-                                    >
-                                        <RefreshCw 
-                                            size={16} 
-                                            className={loading ? styles.spinning : ''} 
-                                        />
-                                        {loading ? 'שולח...' : 'שלח קוד חדש'}
-                                    </button>
-                                    
-                                    <button
-                                        type="button"
-                                        onClick={handleGoBack}
-                                        className={`${styles.resendButton} ${styles.secondary}`}
-                                        disabled={loading}
-                                        style={{ marginTop: '0.5rem' }}
-                                    >
-                                        חזור לשלב הקודם
-                                    </button>
-                                </div>
-                            </form>
-                        )}
-
-                        {step === 'password' && (
-                            <form onSubmit={handleResetPassword}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="newPassword" className={styles.formLabel}>סיסמה חדשה</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="password"
-                                            id="newPassword"
-                                            className={styles.formInput}
-                                            placeholder="הזן סיסמה חדשה"
-                                            value={newPassword}
-                                            onChange={(e) => setNewPassword(e.target.value)}
-                                            disabled={loading}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Lock className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="confirmPassword" className={styles.formLabel}>אימות סיסמה</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="password"
-                                            id="confirmPassword"
-                                            className={styles.formInput}
-                                            placeholder="הזן את הסיסמה שוב"
-                                            value={confirmPassword}
-                                            onChange={(e) => setConfirmPassword(e.target.value)}
-                                            disabled={loading}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Lock className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <button 
-                                    type="submit" 
-                                    className={`${styles.loginButton} ${loading ? styles.disabled : ''}`}
-                                    disabled={loading}
-                                >
-                                    {loading ? 'משנה סיסמה...' : 'שנה סיסמה'}
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={handleGoBack}
-                                    className={`${styles.resendButton} ${styles.secondary}`}
-                                    disabled={loading}
-                                    style={{ marginTop: '1rem' }}
-                                >
-                                    חזור לשלב הקודם
-                                </button>
-                            </form>
+                            <button type="button" onClick={handleGoBack} disabled={loading} className="font-label text-label-md text-light-primary hover:underline shrink-0 disabled:opacity-50">שנה כתובת</button>
                         )}
                     </div>
+                )}
+            </div>
 
-                    {showVerificationHelp && (
-                        <div className={styles.verificationMessage} style={{ 
-                            marginTop: '1rem', 
-                            padding: '1rem',
-                            backgroundColor: '#f8f9fa',
-                            border: '1px solid #e9ecef',
-                            borderRadius: '8px'
-                        }}>
-                            <div className={styles.verificationPrimary} style={{
-                                fontWeight: 'bold',
-                                color: '#495057',
-                                marginBottom: '0.5rem'
-                            }}>
-                                נדרש אימות כתובת מייל
-                            </div>
-                            <p style={{ color: '#6c757d', marginBottom: '1rem' }}>
-                                כדי לאפס את הסיסמה, עליך קודם לאמת את כתובת המייל שלך.
-                            </p>
-                            <div className={styles.verificationActions} style={{
-                                display: 'flex',
-                                gap: '0.5rem',
-                                flexDirection: 'column'
-                            }}>
-                                <button
-                                    onClick={handleResendVerification}
-                                    className={styles.resendButton}
-                                    disabled={loading}
-                                    style={{
-                                        backgroundColor: '#007bff',
-                                        color: 'white',
-                                        border: 'none',
-                                        padding: '0.5rem 1rem',
-                                        borderRadius: '4px',
-                                        cursor: loading ? 'not-allowed' : 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '0.5rem',
-                                        justifyContent: 'center'
-                                    }}
-                                >
-                                    <RefreshCw 
-                                        size={16} 
-                                        className={loading ? styles.spinning : ''} 
-                                    />
-                                    {loading ? 'שולח...' : 'שלח קוד אימות חדש'}
-                                </button>
-                                <button
-                                    onClick={() => navigate('/register')}
-                                    className={`${styles.resendButton} ${styles.secondary}`}
-                                    disabled={loading}
-                                    style={{
-                                        backgroundColor: '#6c757d',
-                                        color: 'white',
-                                        border: 'none',
-                                        padding: '0.5rem 1rem',
-                                        borderRadius: '4px',
-                                        cursor: loading ? 'not-allowed' : 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
-                                    }}
-                                >
-                                    מעבר לדף הרשמה
-                                </button>
-                            </div>
-                            <p className={styles.verificationSecondary} style={{
-                                fontSize: '0.875rem',
-                                color: '#6c757d',
-                                marginTop: '0.5rem',
-                                textAlign: 'center'
-                            }}>
-                                כתובת המייל: {email}
-                            </p>
-                        </div>
-                    )}
+            <div className="flex flex-col gap-gutter-lg">
+                {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
+                {message && <AuthNotice tone="success" icon="check_circle" title={message} />}
 
-                    <div className={styles.registerContainer}>
-                        <p className={styles.registerText}>
-                            <button 
-                                onClick={() => navigate('/login')}
-                                className={styles.link}
-                                style={{ 
-                                    background: 'none', 
-                                    border: 'none', 
-                                    padding: 0,
-                                    cursor: 'pointer',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '8px'
-                                }}
-                            >
-                                <ArrowRight size={16} />
-                                חזרה להתחברות
+                {showVerificationHelp && (
+                    <AuthNotice tone="warning" icon="mark_email_unread" title="נדרש אימות כתובת מייל">
+                        <p>כדי לאפס את הסיסמה, עליך קודם לאמת את כתובת המייל שלך.</p>
+                        <div className="mt-gutter-sm flex flex-wrap gap-gutter-sm">
+                            <button type="button" onClick={handleResendVerification} disabled={loading} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md disabled:opacity-60">
+                                <AuthIcon name="refresh" className={`!text-[16px] ${loading ? 'animate-spin' : ''}`} />
+                                {loading ? 'שולח...' : 'שלח קוד אימות חדש'}
                             </button>
-                        </p>
-                    </div>
-                </div>
+                            <button type="button" onClick={() => navigate('/', { state: { view: 'registry' } })} disabled={loading} className="inline-flex items-center px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-md">
+                                מעבר לדף הרשמה
+                            </button>
+                        </div>
+                        <p className="mt-gutter-sm font-label text-label-md">כתובת המייל: <span dir="ltr" className="font-mono">{email}</span></p>
+                    </AuthNotice>
+                )}
 
-                <div className={styles.footer}>
-                    <p className={styles.copyright}>© 2025 ניהול ועד בית. כל הזכויות שמורות.</p>
+                {step === 'email' && (
+                    <form onSubmit={handleForgotPassword} className="flex flex-col gap-gutter-lg" noValidate>
+                        <div className="flex flex-col gap-gutter-xs">
+                            <label htmlFor="reset-email" className="font-label text-label-lg text-light-on-surface">דואר אלקטרוני</label>
+                            <div className="relative">
+                                <AuthFieldIcon name="mail" />
+                                <input type="email" id="reset-email" dir="ltr" className={`${authInputClass(!!error, { mono: true })} text-left`} placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={loading} autoComplete="email" required />
+                            </div>
+                        </div>
+                        <AuthPrimaryButton icon="send" loading={loading} loadingText="שולח..." disabled={loading}>
+                            שלח קוד לאיפוס סיסמה
+                        </AuthPrimaryButton>
+                        <AuthNotice tone="info" icon="verified_user">
+                            מטעמי אבטחה, אם הכתובת קיימת במערכת תקבל מייל איפוס תוך מספר שניות.
+                        </AuthNotice>
+                    </form>
+                )}
+
+                {step === 'code' && (
+                    <form onSubmit={handleVerifyCode} className="flex flex-col gap-gutter-lg" noValidate>
+                        {!message && !error && (
+                            <AuthNotice tone="success" icon="mark_email_unread" title="קוד איפוס נשלח בהצלחה">
+                                בדוק את תיבת המייל שלך (וגם את תיקיית הספאם). הקוד תקף ל-30 הדקות הקרובות.
+                            </AuthNotice>
+                        )}
+                        <div className="flex flex-col gap-gutter-xs">
+                            <label htmlFor="reset-code" className="font-label text-label-lg text-light-on-surface">קוד אימות</label>
+                            <input
+                                type="text"
+                                id="reset-code"
+                                dir="ltr"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                className={`${authInputClass(!!error, { icon: false, mono: true })} h-14 text-center text-headline-md tracking-[0.5em] tabular-nums`}
+                                placeholder="••••••"
+                                value={resetCode}
+                                onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                disabled={loading}
+                                maxLength="6"
+                                required
+                            />
+                        </div>
+                        <AuthPrimaryButton icon="check_circle" loading={loading} loadingText="מאמת..." disabled={loading || resetCode.length !== 6}>
+                            אמת קוד
+                        </AuthPrimaryButton>
+                        <div className="flex items-center justify-between gap-gutter-sm">
+                            <button type="button" onClick={handleResendCode} disabled={loading} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline disabled:opacity-60">
+                                <AuthIcon name="refresh" className="!text-[16px]" />
+                                שלח קוד חדש
+                            </button>
+                            <button type="button" onClick={handleGoBack} disabled={loading} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">
+                                <AuthIcon name="arrow_forward" className="!text-[16px]" />
+                                חזור לשלב הקודם
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {step === 'password' && (
+                    <form onSubmit={handleResetPassword} className="flex flex-col gap-gutter-lg" noValidate>
+                        <div className="flex flex-col gap-gutter-xs">
+                            <label htmlFor="newPassword" className="font-label text-label-lg text-light-on-surface">סיסמה חדשה</label>
+                            <div className="relative">
+                                <AuthFieldIcon name="lock" />
+                                <input type={showNewPassword ? 'text' : 'password'} id="newPassword" dir="ltr" className={`${authInputClass(false, { toggle: true, mono: true })} text-left`} placeholder="••••••••" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} disabled={loading} autoComplete="new-password" required />
+                                <AuthPasswordToggle shown={showNewPassword} onToggle={() => setShowNewPassword(v => !v)} />
+                            </div>
+                            <span className="font-label text-label-sm text-light-on-surface-variant">לפחות 6 תווים</span>
+                        </div>
+                        <div className="flex flex-col gap-gutter-xs">
+                            <label htmlFor="confirmPassword" className="font-label text-label-lg text-light-on-surface">אימות סיסמה</label>
+                            <div className="relative">
+                                <AuthFieldIcon name="lock" />
+                                <input type={showNewPassword ? 'text' : 'password'} id="confirmPassword" dir="ltr" className={`${authInputClass(confirmMismatch, { mono: true })} text-left`} placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={loading} autoComplete="new-password" required aria-invalid={confirmMismatch} />
+                            </div>
+                            {confirmMismatch && (
+                                <span className="flex items-center gap-gutter-xs font-label text-label-md text-light-error"><AuthIcon name="error" className="!text-[16px]" />הסיסמאות אינן תואמות</span>
+                            )}
+                        </div>
+                        <AuthPrimaryButton icon="key" loading={loading} loadingText="משנה סיסמה..." disabled={loading}>
+                            שנה סיסמה
+                        </AuthPrimaryButton>
+                        <button type="button" onClick={handleGoBack} disabled={loading} className="inline-flex items-center justify-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">
+                            <AuthIcon name="arrow_forward" className="!text-[16px]" />
+                            חזור לשלב הקודם
+                        </button>
+                    </form>
+                )}
+
+                <div className="text-center pt-gutter-xs">
+                    <button type="button" onClick={goToLogin} className="inline-flex items-center gap-gutter-xs font-label text-label-lg text-light-primary hover:underline">
+                        <AuthIcon name="arrow_forward" />
+                        <span>חזרה למסך הכניסה</span>
+                    </button>
                 </div>
             </div>
-        </div>
+        </AuthShell>
     );
 };
 

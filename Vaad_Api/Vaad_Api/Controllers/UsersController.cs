@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 using System.Data;
 using System.Numerics;
 using System.Threading.Tasks;
-using System.Web.Helpers;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
@@ -22,12 +21,45 @@ namespace Vaad_Api.Controllers
         public ApplicationDbContext _context;
         private readonly IPhoneNumberService _phoneNumberService;
         private readonly ILoggerService _loggerService;
+        private readonly INationalIdService _nationalIdService;
         
-        public UsersController(ApplicationDbContext context, IPhoneNumberService phoneNumberService, ILoggerService loggerService)
+        public UsersController(ApplicationDbContext context, IPhoneNumberService phoneNumberService, ILoggerService loggerService,
+            INationalIdService nationalIdService)
         {
             _context = context;
             _phoneNumberService = phoneNumberService;
             _loggerService = loggerService;
+            _nationalIdService = nationalIdService;
+        }
+
+        private const string InvalidNationalIdMessage = "מספר תעודת הזהות אינו תקין";
+
+        // Returns false when a national ID was sent but is not a valid Israeli ID.
+        private bool IsNationalIdInputValid(UserAddUpdateDTO dto) =>
+            string.IsNullOrWhiteSpace(dto.NationalId) || _nationalIdService.Normalize(dto.NationalId) != null;
+
+        // Hashes (or clears) the national ID on the entity and wipes the plain value from the DTO.
+        // Returns true when the entity changed.
+        private bool ApplyNationalId(Users user, UserAddUpdateDTO dto)
+        {
+            try
+            {
+                if (dto.ClearNationalId == true)
+                {
+                    user.NationalIdHash = null;
+                    return true;
+                }
+                if (!string.IsNullOrWhiteSpace(dto.NationalId))
+                {
+                    user.NationalIdHash = _nationalIdService.Hash(dto.NationalId);
+                    return true;
+                }
+                return false;
+            }
+            finally
+            {
+                dto.NationalId = null;
+            }
         }
 
         [Authorize]
@@ -104,6 +136,7 @@ namespace Vaad_Api.Controllers
                        fullName = u.FullName,
                        email = u.Email,
                        phone = u.Phone,
+                       hasNationalId = u.NationalIdHash != null, // only a flag, never the ID or its hash
                        // Get building-specific roles from UserBuildings table only
                        isVaad = u.UserBuildings
                            .Where(ub => ub.BuildingID == buildingId && ub.IsActive)
@@ -208,6 +241,7 @@ namespace Vaad_Api.Controllers
                        fullName = u.FullName,
                        email = u.Email,
                        phone = u.Phone,
+                       hasNationalId = u.NationalIdHash != null, // only a flag, never the ID or its hash
 
                        // UserBuildings fields
                        isVaad = u.UserBuildings
@@ -405,6 +439,11 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { message = "נתוני המשתמש או מזהה המשתמש חסרים" });
                 }
 
+                if (!IsNationalIdInputValid(_users))
+                {
+                    return BadRequest(new { message = InvalidNationalIdMessage });
+                }
+
                 var user = await _context.Users
                     .Include(u => u.UserApartments)
                     .Include(u => u.UserBuildings)
@@ -437,6 +476,7 @@ namespace Vaad_Api.Controllers
                 user.Email = _users.Email;
                 user.FullName = _users.FullName;
                 user.Phone = _users.Phone;
+                ApplyNationalId(user, _users);
 
                 if (!string.IsNullOrEmpty(_users.PasswordHash))
                 {
@@ -797,6 +837,7 @@ namespace Vaad_Api.Controllers
                         fullName = u.FullName,
                         email = u.Email,
                         phone = u.Phone,
+                       hasNationalId = u.NationalIdHash != null, // only a flag, never the ID or its hash
                         isEmailVerified = u.IsEmailVerified,
 
                         // Get all buildings user is associated with
@@ -958,6 +999,11 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { message = "חסרים נתונים חובה" });
                 }
 
+                if (!IsNationalIdInputValid(_user))
+                {
+                    return BadRequest(new { message = InvalidNationalIdMessage });
+                }
+
                 if (!string.IsNullOrEmpty(_user.Phone) && _user.Phone != "000-0000000")
                 {
                     _user.Phone = SafeCleanPhoneNumber(_user.Phone);
@@ -1040,6 +1086,11 @@ namespace Vaad_Api.Controllers
                         _context.Users.Update(tempUser);
                         await _context.SaveChangesAsync();
                     }
+                }
+
+                if (ApplyNationalId(tempUser, _user))
+                {
+                    await _context.SaveChangesAsync();
                 }
 
                 string apartmentNumber = null;
@@ -1284,6 +1335,20 @@ namespace Vaad_Api.Controllers
                             continue;
                         }
 
+                        if (!IsNationalIdInputValid(_user))
+                        {
+                            errorResults.Add(new
+                            {
+                                userIndex = processedCount,
+                                fullName = _user.FullName,
+                                email = _user.Email ?? "לא צוין",
+                                phone = _user.Phone ?? "לא צוין",
+                                error = InvalidNationalIdMessage
+                            });
+                            _user.NationalId = null;
+                            continue;
+                        }
+
                         // Clean phone number if provided and not placeholder - use safe method
                         if (!string.IsNullOrEmpty(_user.Phone) && _user.Phone != "000-0000000")
                         {
@@ -1394,6 +1459,11 @@ namespace Vaad_Api.Controllers
 
                             await _context.Users.AddAsync(tempUser);
                             await _context.SaveChangesAsync(); // Save to get UserID
+                        }
+
+                        if (ApplyNationalId(tempUser, _user))
+                        {
+                            await _context.SaveChangesAsync();
                         }
 
                         string apartmentNumber = null;
@@ -1942,6 +2012,15 @@ namespace Vaad_Api.Controllers
                 {
                     dependencies.Add($"תשלומים ({paymentsCount})");
                     reasons.Add("למשתמש יש היסטוריית תשלומים");
+                }
+
+                // Service calls (opened by the user or answered by them) keep their history
+                var serviceCallsCount = await _context.ServiceCalls.CountAsync(c => c.UserID == userId)
+                    + await _context.ServiceCallReplies.CountAsync(r => r.AuthorUserID == userId);
+                if (serviceCallsCount > 0)
+                {
+                    dependencies.Add($"קריאות שירות ({serviceCallsCount})");
+                    reasons.Add("למשתמש יש היסטוריית קריאות שירות");
                 }
 
                 // Add more checks based on your database structure

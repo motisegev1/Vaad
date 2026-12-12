@@ -3,7 +3,7 @@ export const SUBSCRIPTION_PLANS = {
   SMALL: {
     id: 'small',
     name: 'בניין קטן',
-    price: 50,
+    price: 59,
     maxApartments: 16,
     features: {
       // פיצ'רים בסיסיים - זמינים לכולם
@@ -93,9 +93,9 @@ export const SUBSCRIPTION_PLANS = {
   MEDIUM: {
     id: 'medium',
     name: 'בניין בינוני',
-    price: 70,
+    price: 89,
     minApartments: 17,
-    maxApartments: 80,
+    maxApartments: 40,
     features: {
       tenants: {
         enabled: true,
@@ -205,8 +205,8 @@ export const SUBSCRIPTION_PLANS = {
   LARGE: {
     id: 'large',
     name: 'בניין גדול',
-    price: 120,
-    minApartments: 81,
+    price: 149,
+    minApartments: 41,
     maxApartments: null, // ללא הגבלה
     features: {
       tenants: {
@@ -372,7 +372,7 @@ export const SUBSCRIPTION_PLANS = {
 export const getPlanByApartmentCount = (apartmentCount) => {
   if (apartmentCount <= 16) {
     return SUBSCRIPTION_PLANS.SMALL;
-  } else if (apartmentCount <= 80) {
+  } else if (apartmentCount <= 40) {
     return SUBSCRIPTION_PLANS.MEDIUM;
   } else {
     return SUBSCRIPTION_PLANS.LARGE;

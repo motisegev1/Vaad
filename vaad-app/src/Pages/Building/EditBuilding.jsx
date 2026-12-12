@@ -4,6 +4,7 @@ import { Building, MapPin, CreditCard, Hash, Landmark, UserCheck, Save, X, Edit3
 import { getBuildingById, updateBuilding } from '../../Fetch/fetchBuilding';
 import { getUserBuildings } from '../../Fetch/fetchUser';
 import styles from './EditBuilding.module.css';
+import DatePicker from '../../components/ui/DatePicker';
 
 const EditBuilding = ({ userData }) => {
     const [isEditing, setIsEditing] = useState(false);
@@ -477,11 +478,11 @@ const EditBuilding = ({ userData }) => {
                                 תאריך הקמת בניין
                             </label>
                             {isEditing ? (
-                                <input
-                                    type="date"
+                                <DatePicker
                                     value={formData.createDate ? formData.createDate.split('T')[0] : ''}
                                     onChange={(e) => handleInputChange('createDate', e.target.value)}
-                                    className={styles.infoInput}
+                                    aria-label="תאריך הקמת בניין"
+                                    inputClassName="min-h-[42px]"
                                 />
                             ) : (
                                 <span className={styles.infoValue}>

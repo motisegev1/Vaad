@@ -190,8 +190,9 @@ li {
 /* ============================================
    RTL SUPPORT (for Hebrew)
    ============================================ */
-[dir="rtl"] ul,
-[dir="rtl"] ol {
+/* :where keeps this at element specificity so component classes and the .tw reset can override it. */
+:where([dir="rtl"]) ul,
+:where([dir="rtl"]) ol {
   padding-right: 0;
   padding-left: var(--space-lg);
 }

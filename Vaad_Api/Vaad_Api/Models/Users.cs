@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Vaad_Api.Models;
 
@@ -21,6 +21,13 @@ namespace VaadReact.Server.Models
 
         public string? ProfilePicture { get; set; }
         public string? ProfileImagePath { get; set; }
+
+        // Keyed hash of the Israeli national ID (see NationalIdService). Never the plain ID.
+        // Hidden from every JSON response, even when an endpoint returns the entity itself.
+        [MaxLength(100)]
+        [System.Text.Json.Serialization.JsonIgnore]
+        [Newtonsoft.Json.JsonIgnore]
+        public string? NationalIdHash { get; set; }
 
         // Navigation properties
         public ICollection<UserApartment> UserApartments { get; set; } // Many-to-many with apartments

@@ -316,7 +316,7 @@ export default function AddBuilding() {
                             </div>
                             <h1 className={styles.appTitle}>הוספת בניין חדש</h1>
                             <p className={styles.appSubtitle}>אנא מלא את פרטי הבניין החדש</p>
-                            <p className={styles.trialText}>30 ימי ניסיון</p>
+                            <p className={styles.trialText}>14 ימי ניסיון</p>
                         </div>
 
                         <form onSubmit={handleSubmit} autoComplete="off">

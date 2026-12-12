@@ -1,12 +1,49 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Eye, EyeOff, Save, User, Phone, Mail, Home, Shield, Building, RefreshCw, Loader, Check, X } from 'lucide-react';
-import styles from './UsersManagement.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { Icon, Spinner } from '../../components/ui/kit';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
+import { isValidIsraeliId } from '../../utils/israeliId';
+
+const fieldInput = (invalid, extra = '') =>
+  `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change disabled:opacity-60 ${
+    invalid ? 'border-light-error' : 'border-light-outline-variant'
+  } ${extra}`;
+
+const fieldAction =
+  'w-7 h-7 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-primary hover:bg-light-surface-container';
+
+const Field = ({ label, htmlFor, required, error, errorId, help, action, children }) => (
+  <div className="flex flex-col gap-gutter-xs min-w-0">
+    <div className="flex items-center justify-between gap-gutter-sm min-h-[28px]">
+      <label htmlFor={htmlFor} className="font-label text-label-lg text-light-on-surface">
+        {label}
+        {required && <span className="text-light-error"> *</span>}
+      </label>
+      {action}
+    </div>
+    {children}
+    {error ? (
+      <p id={errorId} role="alert" className="font-label text-label-md text-light-error flex items-center gap-gutter-xs">
+        <Icon name="error" className="text-[16px]" />
+        {error}
+      </p>
+    ) : help}
+  </div>
+);
+
+const Section = ({ icon, title, columns = 'md:grid-cols-2', children }) => (
+  <section className="p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-low/50 border border-light-outline-variant flex flex-col gap-gutter-lg">
+    <h3 className="font-title text-title-md text-light-on-surface flex items-center gap-gutter-xs">
+      <Icon name={icon} className="text-light-primary" />
+      {title}
+    </h3>
+    <div className={`grid grid-cols-1 ${columns} gap-gutter-lg`}>{children}</div>
+  </section>
+);
 
 const UserForm = ({ user, onSave, onCancel }) => {
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [formData, setFormData] = useState({
     FullName: '',
     Email: '', // Will be auto-generated if empty
@@ -26,7 +63,9 @@ const UserForm = ({ user, onSave, onCancel }) => {
     BuildingId: null,
     ApartmentID: null,
     ParkingNumber: '', // Parking numbers as string (comma separated)
-    ChargingStation: false // Charging station yes/no
+    ChargingStation: false, // Charging station yes/no
+    NationalId: '', // Write-only: hashed by the server, never loaded back
+    ClearNationalId: false
   });
 
   const [errors, setErrors] = useState({});
@@ -213,7 +252,9 @@ const UserForm = ({ user, onSave, onCancel }) => {
         VaadMonthly: user.VaadMonthly || 0,
         // Make sure BuildingId is set - try user's BuildingId first, then fall back to localStorage
         BuildingId: user.BuildingId || getCurrentBuildingId(),
-        ApartmentID: user.ApartmentID || null
+        ApartmentID: user.ApartmentID || null,
+        NationalId: '',
+        ClearNationalId: false
       });
       
       // AGGRESSIVE AUTOFILL PREVENTION: Force clear fields after state update
@@ -401,6 +442,11 @@ const UserForm = ({ user, onSave, onCancel }) => {
       if (!emailRegex.test(formData.Email.trim())) {
         newErrors.Email = 'כתובת דוא"ל לא תקינה';
       }
+    }
+
+    // National ID (optional) - Israeli check digit
+    if (formData.NationalId?.trim() && !isValidIsraeliId(formData.NationalId)) {
+      newErrors.NationalId = 'מספר תעודת זהות לא תקין';
     }
 
     // Phone validation - updated to work with formatted phone
@@ -685,6 +731,10 @@ const handleSubmit = async (e) => {
       TenantPhone: finalFormData.TenantPhone || null,
       VaadMonthly: parseInt(finalFormData.VaadMonthly) || 0,
 
+      // National ID - only sent when typed (or explicitly cleared); hashed server-side
+      ...(finalFormData.NationalId?.trim() && { NationalId: finalFormData.NationalId.replace(/\D/g, '') }),
+      ...(finalFormData.ClearNationalId && !finalFormData.NationalId?.trim() && { ClearNationalId: true }),
+
       // Role permissions - send as Hebrew strings (conversion handled in fetchUser)
       IsManager: finalFormData.IsManager, // Will be converted to Hebrew in fetchUser
       IsVaad: finalFormData.IsVaad,
@@ -772,580 +822,492 @@ const handleSubmit = async (e) => {
     }
   };
 
-  // Handle window resize
+  // ESC closes the dialog (unless a select / date popover is open) and the page behind is locked
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
+    const handleEscKey = (event) => {
+      if (event.key !== 'Escape' || loading) return;
+      if (document.querySelector('[data-ui-popover]')) return;
+      onCancel();
     };
+    document.addEventListener('keydown', handleEscKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', handleEscKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onCancel, loading]);
 
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  // Mobile update button (rendered via portal)
-  const mobileUpdateButton = isMobile && user && createPortal(
-    <button
-      type="button"
-      className={`${styles.saveButton} ${styles.updateButton} ${styles.mobileFloatingButton}`}
-      onClick={(e) => {
-        e.preventDefault();
-        handleSubmit(e);
-      }}
-      disabled={loading}
-    >
-      <Check size={20} />
-    </button>,
-    document.body
-  );
-
-  // Mobile cancel button (rendered via portal)
-  const mobileCancelButton = isMobile && createPortal(
-    <button
-      type="button"
-      className={`${styles.cancelButton} ${styles.mobileCancelButton}`}
-      onClick={onCancel}
-      disabled={loading}
-    >
-      <X size={20} />
-    </button>,
-    document.body
-  );
-
-  // Mobile header (rendered via portal)
-  const mobileHeader = isMobile && createPortal(
-    <div className={`${styles.formHeader} ${styles.mobileFormHeader}`}>
-      <button
-        className={styles.backButton}
-        onClick={onCancel}
-        type="button"
-        aria-label="חזור"
-      >
-        <ChevronRight size={20} />
-      </button>
-      <h2>{user ? 'עריכת דייר' : 'הוספת דייר חדש'}</h2>
-    </div>,
-    document.body
-  );
-
-  return (
+  const title = user ? 'עריכת דייר' : 'הוספת דייר חדש';
+  const help = 'font-label text-label-sm text-light-on-surface-variant';
+  const yesNo = (
     <>
-    {mobileHeader}
-    <div className={styles.userFormContainer}>
-      {/* Form Header - Hidden on mobile (rendered via portal) */}
-      {!isMobile && (
-        <div className={styles.formHeader}>
+      <option value="לא">לא</option>
+      <option value="כן">כן</option>
+    </>
+  );
+
+  return createPortal(
+    <div
+      className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
+      dir="rtl"
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !loading) onCancel(); }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-modal-title"
+        className="w-full sm:max-w-3xl h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface"
+      >
+        {/* Header */}
+        <header className="px-gutter-lg lg:px-section py-gutter-lg lg:py-gutter-xl border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
+          <div className="flex items-center gap-gutter-md min-w-0">
+            <div className="w-10 h-10 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+              <Icon name={user ? 'manage_accounts' : 'person_add'} className="text-[22px]" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <h2 id="user-modal-title" className="font-headline text-title-lg lg:text-headline-md text-light-on-surface">{title}</h2>
+              <p className="font-body text-body-md text-light-on-surface-variant hidden sm:block">
+                {user ? `${user.FullName || ''} · דירה ${user.ApartmentNumber || '-'}` : 'פרטי קשר, שיוך לדירה והרשאות במערכת'}
+              </p>
+            </div>
+          </div>
           <button
-            className={styles.backButton}
-            onClick={onCancel}
             type="button"
-            aria-label="חזור"
+            onClick={onCancel}
+            disabled={loading}
+            aria-label="סגור חלון"
+            className="w-9 h-9 shrink-0 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low inline-flex items-center justify-center disabled:opacity-50"
           >
-            <ChevronRight size={20} />
+            <Icon name="close" className="text-[20px]" />
           </button>
-          <h2>{user ? 'עריכת דייר' : 'הוספת דייר חדש'}</h2>
-        </div>
-      )}
+        </header>
 
-      <form className={styles.userForm} onSubmit={handleSubmit} autoComplete="off">
-        {/* Honeypot fields to confuse autofill */}
-        <input 
-          type="email" 
-          name="email" 
-          tabIndex="-1" 
-          style={{ position: 'absolute', left: '-9999px', opacity: 0, pointerEvents: 'none' }}
-          autoComplete="email"
-        />
-        <input 
-          type="password" 
-          name="password" 
-          tabIndex="-1" 
-          style={{ position: 'absolute', left: '-9999px', opacity: 0, pointerEvents: 'none' }}
-          autoComplete="current-password"
-        />
-        
-        {errors.general && (
-          <div className={styles.errorMessage} role="alert">
-            {errors.general}
-          </div>
-        )}
+        <form className="flex-1 min-h-0 flex flex-col" onSubmit={handleSubmit} autoComplete="off">
+          {/* Honeypot fields to confuse autofill */}
+          <input
+            type="email"
+            name="email"
+            tabIndex="-1"
+            aria-hidden="true"
+            style={{ position: 'absolute', left: '-9999px', opacity: 0, pointerEvents: 'none' }}
+            autoComplete="email"
+          />
+          <input
+            type="password"
+            name="password"
+            tabIndex="-1"
+            aria-hidden="true"
+            style={{ position: 'absolute', left: '-9999px', opacity: 0, pointerEvents: 'none' }}
+            autoComplete="current-password"
+          />
 
-        {/* Personal Information Section */}
-        <div className={styles.formSection}>
-          <h3 tabIndex="0">
-            <User size={18} style={{ marginLeft: '8px' }} />
-            פרטים אישיים
-          </h3>
-          
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="fullName">
-                שם מלא {isFieldRequired('FullName') && '*'}
-              </label>
-              <input
-                id="fullName"
-                type="text"
-                name="FullName"
-                value={formData.FullName}
-                onChange={handleInputChange}
-                className={errors.FullName ? styles.error : ''}
-                placeholder="הכנס שם מלא"
-                required={isFieldRequired('FullName')}
-                aria-describedby={errors.FullName ? "fullName-error" : undefined}
-              />
-              {errors.FullName && (
-                <div id="fullName-error" className={styles.fieldError} role="alert">
-                  {errors.FullName}
-                </div>
-              )}
-            </div>
+          <div className="flex-1 min-h-0 overflow-y-auto p-gutter-lg lg:p-section flex flex-col gap-gutter-lg lg:gap-gutter-xl">
+            {errors.general && (
+              <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm whitespace-pre-line">
+                <Icon name="error" />
+                <span>{errors.general}</span>
+              </div>
+            )}
 
-            <div className={styles.formGroup}>
-              <label htmlFor="phone">
-                טלפון {isFieldRequired('Phone') && '*'}
-              </label>
-              <input
-                id="phone"
-                type="tel"
-                name="Phone"
-                value={formData.Phone}
-                onChange={handleInputChange}
-                className={errors.Phone ? styles.error : ''}
-                placeholder="050-1234567"
-                required={isFieldRequired('Phone')}
-                aria-describedby={errors.Phone ? "phone-error" : "phone-help"}
-              />
-              {errors.Phone && (
-                <div id="phone-error" className={styles.fieldError} role="alert">
-                  {errors.Phone}
-                </div>
-              )}
-              <small id="phone-help" style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                הקלד מספר טלפון - הפורמט יתווסף אוטומטית (050-1234567)
-              </small>
-            </div>
-          </div>
+            {/* Personal details */}
+            <Section icon="person" title="פרטים אישיים">
+              <Field label="שם מלא" htmlFor="fullName" required={isFieldRequired('FullName')} error={errors.FullName} errorId="fullName-error">
+                <input
+                  id="fullName"
+                  type="text"
+                  name="FullName"
+                  value={formData.FullName}
+                  onChange={handleInputChange}
+                  className={fieldInput(!!errors.FullName)}
+                  placeholder="הכנס שם מלא"
+                  required={isFieldRequired('FullName')}
+                  aria-describedby={errors.FullName ? 'fullName-error' : undefined}
+                />
+              </Field>
 
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="email">
-                דוא"ל {isEmailGenerated ? '(נוצר אוטומטית)' : ''}
-                {!user && (
-                  <button
-                    type="button"
-                    className={styles.togglePassword}
-                    onClick={handleGenerateTempEmail}
-                    aria-label="יצירת דוא״ל זמני"
-                    title="יצירת דוא״ל זמני חדש"
-                  >
-                    <RefreshCw size={16} />
+              <Field label="טלפון נייד" htmlFor="phone" required={isFieldRequired('Phone')} error={errors.Phone} errorId="phone-error"
+                help={<span id="phone-help" className={help}>הפורמט מתווסף אוטומטית (050-1234567)</span>}
+              >
+                <input
+                  id="phone"
+                  type="tel"
+                  name="Phone"
+                  dir="ltr"
+                  value={formData.Phone}
+                  onChange={handleInputChange}
+                  className={fieldInput(!!errors.Phone, 'font-mono text-mono-md text-right tabular-nums')}
+                  placeholder="050-1234567"
+                  required={isFieldRequired('Phone')}
+                  aria-describedby={errors.Phone ? 'phone-error' : 'phone-help'}
+                />
+              </Field>
+
+              <Field
+                label="תעודת זהות (לכניסת דייר לפורטל)"
+                htmlFor="nationalId"
+                error={errors.NationalId}
+                errorId="nationalId-error"
+                help={(
+                  <span id="nationalId-help" className={`${help} flex flex-wrap items-center gap-gutter-xs`}>
+                    <Icon name="lock" className="text-[14px] text-light-primary" />
+                    נשמרת מוצפנת בלבד ואינה מוצגת שוב.
+                    {user?.HasNationalId && !formData.NationalId && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData(prev => ({ ...prev, ClearNationalId: !prev.ClearNationalId }))}
+                        className="font-label text-label-sm text-light-error underline"
+                      >
+                        {formData.ClearNationalId ? 'בטל הסרה' : 'הסר תעודת זהות שמורה'}
+                      </button>
+                    )}
+                  </span>
+                )}
+              >
+                <input
+                  id="nationalId"
+                  type="text"
+                  name="NationalId"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={9}
+                  dir="ltr"
+                  value={formData.NationalId}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 9);
+                    setFormData(prev => ({ ...prev, NationalId: digits, ClearNationalId: false }));
+                    if (errors.NationalId) setErrors(prev => ({ ...prev, NationalId: '' }));
+                  }}
+                  className={fieldInput(!!errors.NationalId, 'font-mono text-mono-md text-right tabular-nums')}
+                  placeholder={user?.HasNationalId && !formData.ClearNationalId ? 'שמורה במערכת — הקלד כדי להחליף' : 'לא חובה'}
+                  aria-describedby={errors.NationalId ? 'nationalId-error' : 'nationalId-help'}
+                />
+              </Field>
+
+              <Field
+                label={`דוא"ל${isEmailGenerated ? ' (נוצר אוטומטית)' : ''}`}
+                htmlFor="email"
+                error={errors.Email}
+                errorId="email-error"
+                action={!user && (
+                  <button type="button" onClick={handleGenerateTempEmail} className={fieldAction} aria-label="יצירת דוא״ל זמני" title="יצירת דוא״ל זמני חדש">
+                    <Icon name="autorenew" className="text-[16px]" />
                   </button>
                 )}
-              </label>
-              <input
-                id="email"
-                type="email"
-                name="Email"
-                data-form-type="other"
-                value={formData.Email}
-                onChange={handleInputChange}
-                onBlur={handleEmailBlur}
-                className={errors.Email ? styles.error : ''}
-                placeholder="user@example.com"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck="false"
-                readOnly={false}
-                aria-describedby={errors.Email ? "email-error" : "email-help"}
-                disabled={isAutoFilling}
-              />
-              {isAutoFilling && (
-                <div style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '8px', 
-                  marginTop: '8px', 
-                  fontSize: '14px', 
-                  color: '#666' 
-                }}>
-                  <Loader size={16} className={styles.loadingSpinner} />
-                  טוען נתוני משתמש...
-                </div>
-              )}
-              {errors.Email && (
-                <div id="email-error" className={styles.fieldError} role="alert">
-                  {errors.Email}
-                </div>
-              )}
-              <small id="email-help" style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                {isEmailGenerated 
-                  ? 'דוא"ל זמני נוצר אוטומטית. ניתן לערוך או ליצור חדש.'
-                  : user 
-                    ? 'הכנס דוא"ל אמיתי או השאר ריק ליצירת דוא"ל זמני'
-                    : 'הכנס דוא"ל קיים לטעינה אוטומטית של נתוני המשתמש, או השאר ריק ליצירת דוא"ל זמני'
-                }
-              </small>
-            </div>
+                help={(
+                  <span id="email-help" className={help}>
+                    {isEmailGenerated
+                      ? 'דוא"ל זמני נוצר אוטומטית. ניתן לערוך או ליצור חדש.'
+                      : user
+                        ? 'הכנס דוא"ל אמיתי או השאר ריק ליצירת דוא"ל זמני'
+                        : 'הכנס דוא"ל קיים לטעינה אוטומטית של נתוני המשתמש, או השאר ריק ליצירת דוא"ל זמני'}
+                  </span>
+                )}
+              >
+                <input
+                  id="email"
+                  type="email"
+                  name="Email"
+                  dir="ltr"
+                  data-form-type="other"
+                  value={formData.Email}
+                  onChange={handleInputChange}
+                  onBlur={handleEmailBlur}
+                  className={fieldInput(!!errors.Email, 'text-right')}
+                  placeholder="user@example.com"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck="false"
+                  aria-describedby={errors.Email ? 'email-error' : 'email-help'}
+                  disabled={isAutoFilling}
+                />
+                {isAutoFilling && (
+                  <span role="status" className="flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant">
+                    <Spinner className="w-4 h-4 border-2 border-light-primary" />
+                    טוען נתוני משתמש...
+                  </span>
+                )}
+              </Field>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="password">
-                {user ? 'סיסמה חדשה (אופציונלי)' : `סיסמה ${isFieldRequired('PasswordHash') ? '*' : ''}`}
-                <div style={{ display: 'flex', gap: '8px', marginRight: 'auto' }}>
-                  <button
-                    type="button"
-                    className={styles.togglePassword}
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                  {!user && (
-                    <button
-                      type="button"
-                      className={styles.togglePassword}
-                      onClick={handleGeneratePassword}
-                      aria-label="יצירת סיסמה חדשה"
-                      title="יצירת סיסמה חדשה"
-                    >
-                      <RefreshCw size={16} />
-                    </button>
-                  )}
-                </div>
-              </label>
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                name="PasswordHash"
-                data-form-type="other"
-                value={formData.PasswordHash}
-                onChange={handleInputChange}
-                className={errors.PasswordHash ? styles.error : ''}
-                placeholder={user ? 'השאר ריק כדי לא לשנות' : 'סיסמה נוצרה אוטומטית'}
+              <Field
+                label={user ? 'סיסמה חדשה (אופציונלי)' : 'סיסמה'}
+                htmlFor="password"
                 required={isFieldRequired('PasswordHash')}
-                autoComplete="new-password"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck="false"
-                readOnly={false}
-                minLength={!user ? 6 : undefined}
-                aria-describedby={errors.PasswordHash ? "password-error" : undefined}
-              />
-              {errors.PasswordHash && (
-                <div id="password-error" className={styles.fieldError} role="alert">
-                  {errors.PasswordHash}
-                </div>
-              )}
-              {!user && (
-                <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                  סיסמה נוצרה אוטומטית. לחץ על כפתור הרענון ליצירת סיסמה חדשה.
-                </small>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Apartment Information Section */}
-        <div className={styles.formSection}>
-          <h3 tabIndex="0">
-            <Home size={18} style={{ marginLeft: '8px' }} />
-            פרטי דירה
-          </h3>
-          
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="apartment">
-                דירה {isFieldRequired('ApartmentID') && '*'}
-              </label>
-              <select
-                id="apartment"
-                name="ApartmentID"
-                value={formData.ApartmentID || ''}
-                onChange={handleApartmentChange}
-                className={errors.ApartmentID ? styles.error : ''}
-                required={isFieldRequired('ApartmentID')}
-                aria-describedby={errors.ApartmentID ? "apartment-error" : undefined}
+                error={errors.PasswordHash}
+                errorId="password-error"
+                action={(
+                  <span className="flex items-center gap-gutter-xs">
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} className={fieldAction} aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}>
+                      <Icon name={showPassword ? 'visibility_off' : 'visibility'} className="text-[16px]" />
+                    </button>
+                    {!user && (
+                      <button type="button" onClick={handleGeneratePassword} className={fieldAction} aria-label="יצירת סיסמה חדשה" title="יצירת סיסמה חדשה">
+                        <Icon name="autorenew" className="text-[16px]" />
+                      </button>
+                    )}
+                  </span>
+                )}
+                help={!user && <span className={help}>הסיסמה נוצרה אוטומטית. לחיצה על החץ המעגלי יוצרת סיסמה חדשה.</span>}
               >
-                <option value="">בחר דירה</option>
-                {apartments.map(apt => (
-                  <option key={apt.ApartmentID} value={apt.ApartmentID}>
-                    דירה {apt.Number}
-                    {formData.ApartmentID === apt.ApartmentID && ' (נוכחי)'}
-                  </option>
-                ))}
-              </select>
-              {errors.ApartmentID && (
-                <div id="apartment-error" className={styles.fieldError} role="alert">
-                  {errors.ApartmentID}
-                </div>
-              )}
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="relationshipType">סוג קשר לדירה</label>
-              <select
-                id="relationshipType"
-                name="RelationshipType"
-                value={formData.RelationshipType}
-                onChange={handleInputChange}
-              >
-                <option value="בעלים">בעלים</option>
-                <option value="שוכר">שוכר</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Owner Information - Show only when RelationshipType is 'שוכר' */}
-          {formData.RelationshipType === 'שוכר' && (
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label htmlFor="ownerName">שם בעלים</label>
                 <input
-                  id="ownerName"
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  name="PasswordHash"
+                  dir="ltr"
+                  data-form-type="other"
+                  value={formData.PasswordHash}
+                  onChange={handleInputChange}
+                  className={fieldInput(!!errors.PasswordHash, 'font-mono text-mono-md text-right')}
+                  placeholder={user ? 'השאר ריק כדי לא לשנות' : 'סיסמה נוצרה אוטומטית'}
+                  required={isFieldRequired('PasswordHash')}
+                  autoComplete="new-password"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck="false"
+                  minLength={!user ? 6 : undefined}
+                  aria-describedby={errors.PasswordHash ? 'password-error' : undefined}
+                />
+              </Field>
+            </Section>
+
+            {/* Apartment details */}
+            <Section icon="door_front" title="פרטי דירה">
+              <Field label="דירה" htmlFor="apartment" required={isFieldRequired('ApartmentID')} error={errors.ApartmentID} errorId="apartment-error">
+                <SearchableSelect
+                  id="apartment"
+                  name="ApartmentID"
+                  value={formData.ApartmentID || ''}
+                  onChange={handleApartmentChange}
+                  invalid={!!errors.ApartmentID}
+                  required={isFieldRequired('ApartmentID')}
+                  searchPlaceholder="חיפוש דירה..."
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                  aria-describedby={errors.ApartmentID ? 'apartment-error' : undefined}
+                >
+                  <option value="">בחר דירה</option>
+                  {apartments.map(apt => (
+                    <option key={apt.ApartmentID} value={apt.ApartmentID}>
+                      דירה {apt.Number}
+                      {formData.ApartmentID === apt.ApartmentID && ' (נוכחי)'}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              </Field>
+
+              <Field label="סוג קשר לדירה" htmlFor="relationshipType">
+                <SearchableSelect
+                  id="relationshipType"
+                  name="RelationshipType"
+                  value={formData.RelationshipType}
+                  onChange={handleInputChange}
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  <option value="בעלים">בעלים</option>
+                  <option value="שוכר">שוכר</option>
+                </SearchableSelect>
+              </Field>
+
+              {/* Owner Information - Show only when RelationshipType is 'שוכר' */}
+              {formData.RelationshipType === 'שוכר' && (
+                <>
+                  <Field label="שם בעלים" htmlFor="ownerName">
+                    <input
+                      id="ownerName"
+                      type="text"
+                      name="OwnerName"
+                      value={formData.OwnerName}
+                      onChange={handleInputChange}
+                      className={fieldInput(false)}
+                      placeholder="שם מלא של הבעלים"
+                    />
+                  </Field>
+                  <Field label="טלפון בעלים" htmlFor="ownerPhone">
+                    <input
+                      id="ownerPhone"
+                      type="tel"
+                      name="OwnerPhone"
+                      dir="ltr"
+                      value={formData.OwnerPhone}
+                      onChange={handleInputChange}
+                      className={fieldInput(false, 'font-mono text-mono-md text-right')}
+                      placeholder="05X-XXX-XXXX"
+                    />
+                  </Field>
+                </>
+              )}
+
+              {/* Tenant Information - Show only when RelationshipType is 'בעלים' */}
+              {formData.RelationshipType === 'בעלים' && (
+                <>
+                  <Field label="שם דייר" htmlFor="tenantName" help={<span className={help}>מתמלא אוטומטית מפרטי המשתמש כשהוא בעלים</span>}>
+                    <input
+                      id="tenantName"
+                      type="text"
+                      name="TenantName"
+                      value={formData.TenantName}
+                      onChange={handleInputChange}
+                      className={fieldInput(false)}
+                      placeholder="שם מלא של הדייר"
+                    />
+                  </Field>
+                  <Field label="טלפון דייר" htmlFor="tenantPhone" help={<span className={help}>מתמלא אוטומטית מפרטי המשתמש כשהוא בעלים</span>}>
+                    <input
+                      id="tenantPhone"
+                      type="tel"
+                      name="TenantPhone"
+                      dir="ltr"
+                      value={formData.TenantPhone}
+                      onChange={handleInputChange}
+                      className={fieldInput(false, 'font-mono text-mono-md text-right')}
+                      placeholder="05X-XXX-XXXX"
+                    />
+                  </Field>
+                </>
+              )}
+
+              <Field label="קומה" htmlFor="floorNumber">
+                <input
+                  id="floorNumber"
+                  type="number"
+                  name="FloorNumber"
+                  dir="ltr"
+                  value={formData.FloorNumber}
+                  onChange={handleInputChange}
+                  min="0"
+                  max="50"
+                  className={fieldInput(false, 'font-mono text-mono-md text-right tabular-nums')}
+                  placeholder="מספר קומה"
+                />
+              </Field>
+
+              <Field label="דמי ועד חודשיים (₪)" htmlFor="vaadMonthly">
+                <input
+                  id="vaadMonthly"
+                  type="number"
+                  name="VaadMonthly"
+                  dir="ltr"
+                  value={formData.VaadMonthly}
+                  onChange={handleInputChange}
+                  min="0"
+                  step="10"
+                  className={fieldInput(false, 'font-mono text-mono-md text-right tabular-nums')}
+                  placeholder="0"
+                />
+              </Field>
+
+              <Field label="מספרי חניה" htmlFor="parkingNumber" help={<span className={help}>ניתן להזין כמה חניות מופרדות בפסיק</span>}>
+                <input
+                  id="parkingNumber"
                   type="text"
-                  name="OwnerName"
-                  value={formData.OwnerName}
+                  name="ParkingNumber"
+                  value={formData.ParkingNumber}
                   onChange={handleInputChange}
-                  placeholder="שם מלא של הבעלים"
+                  className={fieldInput(false, 'font-mono text-mono-md')}
+                  placeholder="למשל: 1, 2, 3"
                 />
-              </div>
+              </Field>
 
-              <div className={styles.formGroup}>
-                <label htmlFor="ownerPhone">טלפון בעלים</label>
-                <input
-                  id="ownerPhone"
-                  type="tel"
-                  name="OwnerPhone"
-                  value={formData.OwnerPhone}
-                  onChange={handleInputChange}
-                  placeholder="05X-XXX-XXXX"
-                />
-              </div>
-            </div>
-          )}
+              <Field label="עמדת טעינה" htmlFor="chargingStation">
+                <SearchableSelect
+                  id="chargingStation"
+                  name="ChargingStation"
+                  value={formData.ChargingStation ? 'true' : 'false'}
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                  onChange={(e) => {
+                    setFormData(prev => ({
+                      ...prev,
+                      ChargingStation: e.target.value === 'true'
+                    }));
+                  }}
+                >
+                  <option value="false">לא</option>
+                  <option value="true">כן</option>
+                </SearchableSelect>
+              </Field>
+            </Section>
 
-          {/* Tenant Information - Show only when RelationshipType is 'בעלים' */}
-          {formData.RelationshipType === 'בעלים' && (
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label htmlFor="tenantName">שם דייר</label>
-                <input
-                  id="tenantName"
-                  type="text"
-                  name="TenantName"
-                  value={formData.TenantName}
-                  onChange={handleInputChange}
-                  placeholder="שם מלא של הדייר (מתמלא אוטומטית)"
-                />
-                <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                  מתמלא אוטומטית מפרטי המשתמש כשהוא בעלים
-                </small>
-              </div>
+            {/* Permissions */}
+            <Section icon="shield_person" title="הרשאות במערכת" columns="md:grid-cols-3">
+              <Field label="מנהל" htmlFor="isManager">
+                <SearchableSelect id="isManager" name="IsManager" value={formData.IsManager} onChange={handleInputChange} className="w-full" triggerClassName="min-h-[44px]">
+                  {yesNo}
+                </SearchableSelect>
+              </Field>
+              <Field label="חבר ועד" htmlFor="isVaad">
+                <SearchableSelect id="isVaad" name="IsVaad" value={formData.IsVaad} onChange={handleInputChange} className="w-full" triggerClassName="min-h-[44px]">
+                  {yesNo}
+                </SearchableSelect>
+              </Field>
+              <Field label="דייר" htmlFor="isTenant">
+                <SearchableSelect id="isTenant" name="IsTenant" value={formData.IsTenant} onChange={handleInputChange} className="w-full" triggerClassName="min-h-[44px]">
+                  {yesNo}
+                </SearchableSelect>
+              </Field>
+            </Section>
 
-              <div className={styles.formGroup}>
-                <label htmlFor="tenantPhone">טלפון דייר</label>
-                <input
-                  id="tenantPhone"
-                  type="tel"
-                  name="TenantPhone"
-                  value={formData.TenantPhone}
-                  onChange={handleInputChange}
-                  placeholder="05X-XXX-XXXX (מתמלא אוטומטית)"
-                />
-                <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                  מתמלא אוטומטית מפרטי המשתמש כשהוא בעלים
-                </small>
-              </div>
-            </div>
-          )}
-
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="floorNumber">קומה</label>
-              <input
-                id="floorNumber"
-                type="number"
-                name="FloorNumber"
-                value={formData.FloorNumber}
-                onChange={handleInputChange}
-                min="0"
-                max="50"
-                placeholder="מספר קומה"
-              />
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="vaadMonthly">דמי ועד חודשיים (₪)</label>
-              <input
-                id="vaadMonthly"
-                type="number"
-                name="VaadMonthly"
-                value={formData.VaadMonthly}
-                onChange={handleInputChange}
-                min="0"
-                step="10"
-                placeholder="סכום בשקלים"
-              />
-            </div>
-          </div>
-
-          {/* Parking and Charging Station */}
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="parkingNumber">מספרי חניה (מופרדים בפסיק)</label>
-              <input
-                id="parkingNumber"
-                type="text"
-                name="ParkingNumber"
-                value={formData.ParkingNumber}
-                onChange={handleInputChange}
-                placeholder="למשל: 1, 2, 3"
-              />
-              <small style={{ color: '#666', fontSize: '12px', display: 'block', marginTop: '4px' }}>
-                ניתן להכניס מספר חניות מופרדות בפסיק
-              </small>
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="chargingStation">עמדת טעינה</label>
-              <select
-                id="chargingStation"
-                name="ChargingStation"
-                value={formData.ChargingStation ? 'true' : 'false'}
-                onChange={(e) => {
-                  setFormData(prev => ({
-                    ...prev,
-                    ChargingStation: e.target.value === 'true'
-                  }));
-                }}
-              >
-                <option value="false">לא</option>
-                <option value="true">כן</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Permissions Section */}
-        <div className={styles.formSection}>
-          <h3 tabIndex="0">
-            <Shield size={18} style={{ marginLeft: '8px' }} />
-            הרשאות במערכת
-          </h3>
-          
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="isManager">מנהל</label>
-              <select
-                id="isManager"
-                name="IsManager"
-                value={formData.IsManager}
-                onChange={handleInputChange}
-              >
-                <option value="לא">לא</option>
-                <option value="כן">כן</option>
-              </select>
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="isVaad">חבר ועד</label>
-              <select
-                id="isVaad"
-                name="IsVaad"
-                value={formData.IsVaad}
-                onChange={handleInputChange}
-              >
-                <option value="לא">לא</option>
-                <option value="כן">כן</option>
-              </select>
-            </div>
-          </div>
-
-          <div className={styles.formRow}>
-            <div className={styles.formGroup}>
-              <label htmlFor="isTenant">דייר</label>
-              <select
-                id="isTenant"
-                name="IsTenant"
-                value={formData.IsTenant}
-                onChange={handleInputChange}
-              >
-                <option value="לא">לא</option>
-                <option value="כן">כן</option>
-              </select>
-            </div>
-            <div className={styles.formGroup}>
-              {/* Empty div for grid layout */}
-            </div>
-          </div>
-        </div>
-
-        {/* Contact Method Summary */}
-        <div className={styles.formSection} style={{ backgroundColor: '#f8fafc', padding: '16px', marginBottom: '24px' }}>
-          <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', color: '#374151' }}>
-            סיכום נתוני דייר:
-          </h4>
-          <div style={{ fontSize: '13px', color: '#6b7280' }}>
-            {formData.Phone?.trim() && (
-              <div>📱 טלפון: {formData.Phone}</div>
-            )}
-            {formData.Email?.trim() && (
-              <div style={{ color: isEmailGenerated ? '#f59e0b' : '#059669' }}>
-                📧 דוא"ל: {formData.Email} 
-                {isEmailGenerated && <span style={{ fontWeight: 'bold' }}> (זמני)</span>}
-              </div>
-            )}
-            {!user && formData.PasswordHash && (
-              <div style={{ marginTop: '8px', fontWeight: 'bold', color: '#059669' }}>
-                🔑 סיסמה: {showPassword ? formData.PasswordHash : '••••••••'}
+            {/* Contact summary */}
+            {(formData.Phone?.trim() || formData.Email?.trim() || (!user && formData.PasswordHash)) && (
+              <div className="p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-xs">
+                <h4 className="font-label text-label-md text-light-on-surface-variant">סיכום פרטי הכניסה של הדייר</h4>
+                {formData.Phone?.trim() && (
+                  <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+                    <Icon name="call" className="text-[16px] text-light-on-surface-variant" />
+                    <span className="font-mono tabular-nums" dir="ltr">{formData.Phone}</span>
+                  </span>
+                )}
+                {formData.Email?.trim() && (
+                  <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+                    <Icon name="mail" className="text-[16px] text-light-on-surface-variant" />
+                    <span dir="ltr">{formData.Email}</span>
+                    {isEmailGenerated && <span className="px-gutter-sm py-[2px] rounded-full bg-light-tertiary-container text-light-on-tertiary-container font-label text-label-sm">זמני</span>}
+                  </span>
+                )}
+                {!user && formData.PasswordHash && (
+                  <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+                    <Icon name="key" className="text-[16px] text-light-on-surface-variant" />
+                    <span className="font-mono" dir="ltr">{showPassword ? formData.PasswordHash : '••••••••'}</span>
+                  </span>
+                )}
               </div>
             )}
           </div>
-        </div>
 
-        {/* Form Actions */}
-        <div className={styles.formActions}>
-          {/* Hide cancel button on mobile (will be rendered via portal) */}
-          {!isMobile && (
+          {/* Footer */}
+          <div className="shrink-0 px-gutter-lg lg:px-section py-gutter-md lg:py-gutter-lg border-t border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-end gap-gutter-md">
             <button
               type="button"
-              className={styles.cancelButton}
               onClick={onCancel}
               disabled={loading}
+              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low disabled:opacity-50"
             >
               ביטול
             </button>
-          )}
-          {/* Hide update button on mobile when editing (will be rendered via portal) */}
-          {!(isMobile && user) && (
             <button
               type="submit"
-              className={`${styles.saveButton} ${user ? styles.updateButton : ''}`}
               disabled={loading}
+              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <>
-                  <div className={styles.loadingSpinner} style={{ width: '16px', height: '16px' }}></div>
+                  <Spinner className="w-4 h-4 border-2 border-light-on-primary" />
                   שומר...
-                </>
-              ) : user ? (
-                <>
-                  <Check size={16} />
-                  <span className={styles.buttonTextDesktop}>עדכן דייר</span>
                 </>
               ) : (
                 <>
-                  <Save size={16} />
-                  צור דייר
+                  <Icon name={user ? 'check' : 'person_add'} />
+                  {user ? 'עדכן דייר' : 'צור דייר'}
                 </>
               )}
             </button>
-          )}
-        </div>
-      </form>
-    </div>
-    {mobileCancelButton}
-    {mobileUpdateButton}
-    </>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
   );
 };
 

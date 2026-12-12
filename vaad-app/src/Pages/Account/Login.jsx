@@ -1,8 +1,6 @@
 // Updated Login.jsx with Remember Me functionality
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import styles from './Login.module.css';
-import { Mail, Lock, User, AlertCircle, CheckCircle, RefreshCw, ArrowLeft, Loader2, CreditCard, Eye, EyeOff } from 'lucide-react';
 import { loginUser, resendVerificationCode } from '../../Fetch/fetchUser';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager'; // Updated import
@@ -10,13 +8,18 @@ import { debugStorage } from '../../utils/debugStorage'; // Debug utility
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
+import { loginTenant } from '../../Fetch/fetchTenant';
+import { tenantSession } from '../../utils/tenantSession';
+import { isValidIsraeliId } from '../../utils/israeliId';
+import { AuthBackdrop } from '../../components/auth/AuthShell';
+import BrandIcon from '../../components/ui/BrandIcon';
 
 export default function Login({
     setIsLoggedIn,
     setUserData,
     onLoginSuccess,
     setCurrentPage,
-    showBackButton = false,
+    showBackButton = true,
     onBack
 }) {
     const { language } = useLanguage();
@@ -382,6 +385,9 @@ export default function Login({
             profileImagePath: user.profileImagePath
         };
 
+        // A vaad session replaces any tenant session in this browser
+        tenantSession.clear();
+
         // Store user data with remember me preference using enhanced token manager
         enhancedTokenManager.setUserData(userData, formData.rememberMe);
         
@@ -483,237 +489,348 @@ export default function Login({
         });
     };
 
+    // ---------------- Tenant (דייר) login ----------------
+    const [mode, setMode] = useState('vaad'); // 'vaad' | 'tenant'
+    const [tenantForm, setTenantForm] = useState({ phone: '', nationalId: '' });
+    const [tenantErrors, setTenantErrors] = useState({});
+
+    const switchMode = (next) => {
+        if (next === mode || isLoading) return;
+        setMode(next);
+        setError('');
+        setSuccess('');
+        setTenantErrors({});
+        setSubscriptionExpired(false);
+        setShowResendVerification(false);
+    };
+
+    const handleTenantChange = (e) => {
+        const { name, value } = e.target;
+        const clean = name === 'nationalId'
+            ? value.replace(/\D/g, '').slice(0, 9)
+            : value.replace(/[^\d-]/g, '').slice(0, 12);
+        setTenantForm(prev => ({ ...prev, [name]: clean }));
+        if (tenantErrors[name]) setTenantErrors(prev => ({ ...prev, [name]: '' }));
+        if (error) setError('');
+    };
+
+    const handleTenantSubmit = async (e) => {
+        e.preventDefault();
+        setError('');
+        setSuccess('');
+
+        const phoneDigits = tenantForm.phone.replace(/\D/g, '');
+        const errs = {};
+        if (!/^05\d{8}$/.test(phoneDigits)) errs.phone = 'יש להזין מספר נייד תקין (10 ספרות, מתחיל ב-05)';
+        if (!isValidIsraeliId(tenantForm.nationalId)) errs.nationalId = 'מספר תעודת הזהות אינו תקין';
+        setTenantErrors(errs);
+        if (Object.keys(errs).length) return;
+
+        setIsLoading(true);
+        try {
+            const data = await loginTenant({ phone: phoneDigits, nationalId: tenantForm.nationalId });
+            // A tenant session must never sit next to a vaad session in the same browser
+            enhancedTokenManager.clearAuth();
+            tenantSession.save(data.token, data.user, formData.rememberMe);
+            setTenantForm({ phone: '', nationalId: '' });
+            navigate('/tenant', { replace: true });
+        } catch (err) {
+            setTenantForm(prev => ({ ...prev, nationalId: '' }));
+            setError(err.message === 'NETWORK_ERROR'
+                ? 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.'
+                : err.message);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const inputClass = (hasError, padLeft = 'pl-3') =>
+        `w-full pr-10 ${padLeft} py-3 rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface text-left placeholder:text-light-on-surface-variant focus:shadow-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 disabled:opacity-60 ${hasError ? 'border-light-error' : 'border-light-outline-variant'}`;
+
+    const Icon = ({ name, className = '' }) => (
+        <span className={`material-symbols-outlined text-[18px] ${className}`} aria-hidden="true">{name}</span>
+    );
+
+    const FieldIcon = ({ name }) => (
+        <Icon name={name} className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+    );
+
+    const Notice = ({ tone, icon, children }) => {
+        const tones = {
+            error: 'bg-light-error-container text-light-on-error-container border-light-error/30',
+            success: 'bg-light-surface-container text-light-primary border-light-primary/20',
+            warning: 'bg-[#FFF4E5] text-[#7A4B00] border-[#F5C26B]',
+        };
+        return (
+            <div role={tone === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 px-3 py-2.5 rounded border font-body text-body-md ${tones[tone]}`}>
+                <Icon name={icon} className="mt-0.5 shrink-0" />
+                <div className="min-w-0 flex-1">{children}</div>
+            </div>
+        );
+    };
+
+    const tabClass = (active) =>
+        `py-2 px-3 rounded font-label text-label-lg inline-flex items-center justify-center gap-1.5 transition-colors duration-150 ${active ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:text-light-on-surface'}`;
+
+    const features = [
+        { icon: 'account_balance_wallet', title: 'גבייה ושקיפות', text: 'מעקב תשלומים, יתרת קופה ודוחות בזמן אמת' },
+        { icon: 'receipt_long', title: 'קבלות אוטומטיות', text: 'הפקה ושליחה ישירה לדיירים ב-WhatsApp ובמייל' },
+        { icon: 'task_alt', title: 'משימות ותחזוקה', text: 'ניהול תקלות, ספקים ועדכונים שוטפים בבניין' },
+    ];
+
+    const brand = (light = false) => (
+        <div className="flex items-center gap-3">
+            <BrandIcon size={40} />
+            <div className="flex flex-col">
+                <span className={`font-headline text-title-lg ${light ? 'text-light-on-primary' : 'text-light-on-surface'}`}>בילדי</span>
+                <span className={`font-label text-label-md ${light ? 'text-light-inverse-on-surface' : 'text-light-on-surface-variant'}`}>ניהול ועד בית חכם</span>
+            </div>
+        </div>
+    );
+
     return (
-        <div className={styles.loginContainer} dir="rtl">
-            {/* Loading Overlay */}
-            {isLoading && (
-                <div className={styles.loadingOverlay}>
-                    <div className={styles.loadingSpinner}>
-                        <Loader2 className={styles.spinnerIcon} />
-                        <p className={styles.loadingText}>{t('connectingToSystem')}</p>
-                    </div>
+        <div className="tw min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-light-surface text-light-on-surface font-body" dir="rtl">
+            {/* Mobile hero (design: vaad_8) */}
+            <header className="lg:hidden relative overflow-hidden bg-light-inverse-surface px-5 pt-5 pb-10">
+                <div className="absolute inset-0 opacity-[0.07] pointer-events-none" style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '28px 28px' }} aria-hidden="true" />
+                <div className="relative flex items-center justify-between">
+                    {brand(true)}
+                    {showBackButton && (
+                        <button type="button" onClick={handleBackClick} disabled={isLoading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container-lowest/10 text-light-on-primary font-label text-label-md border border-white/20">
+                            <Icon name="arrow_forward" className="!text-[16px]" />
+                            דף הבית
+                        </button>
+                    )}
                 </div>
-            )}
-
-            {/* Back Button */}
-            {showBackButton && (
-                <div className={styles.backButtonContainer}>
-                    <button
-                        onClick={handleBackClick}
-                        className={styles.backToHomeButton}
-                        type="button"
-                        disabled={isLoading}
-                    >
-                        <ArrowLeft size={20} />
-                        {t('backToMain')}
-                    </button>
+                <div className="relative mt-8">
+                    <h1 className="font-display text-headline-lg text-light-on-primary">הבניין שלך, בשליטה מלאה.</h1>
+                    <p className="mt-2 text-body-md text-light-inverse-on-surface">גבייה, קבלות ותקלות במקום אחד נקי וברור.</p>
                 </div>
-            )}
+            </header>
 
-            <div className={styles.loginCardWrapper}>
-                <div className={styles.loginCard}>
-                    {/* Subscription Expired Alert */}
-                    {subscriptionExpired && (
-                        <div className={`${styles.messageContainer} ${styles.warning}`}>
-                            <CreditCard size={20} />
-                            <div className={styles.messageContent}>
-                                <p className={styles.message}>{t('trialExpiredMessageShort')}</p>
-                                <p className={styles.subMessage}>{t('choosePaymentPlan')}</p>
-                                <button
-                                    onClick={handleGoToPayment}
-                                    className={styles.paymentButton}
-                                    disabled={isLoading}
-                                >
-                                    <CreditCard size={16} />
-                                    {t('goToPayment')}
-                                </button>
-                            </div>
-                        </div>
+            {/* Sign-in panel */}
+            <main className="lg:col-span-5 min-w-0 bg-light-surface-container-lowest flex flex-col justify-between px-5 lg:px-8 py-6 lg:py-8 lg:border-l border-light-outline-variant -mt-5 lg:mt-0 rounded-t-xl lg:rounded-none relative">
+                <div className="hidden lg:flex items-center justify-between">
+                    {brand(false)}
+                    {showBackButton && (
+                        <button type="button" onClick={handleBackClick} disabled={isLoading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container text-light-primary font-label text-label-md hover:bg-light-surface-container-high">
+                            <Icon name="arrow_forward" className="!text-[16px]" />
+                            חזרה לדף הבית
+                        </button>
                     )}
+                </div>
 
-                    {error && !subscriptionExpired && (
-                        <div className={`${styles.messageContainer} ${styles.error}`}>
-                            <AlertCircle size={20} />
-                            <p className={styles.message}>{error}</p>
-                        </div>
-                    )}
-
-                    {success && (
-                        <div className={`${styles.messageContainer} ${styles.success}`}>
-                            <CheckCircle size={20} />
-                            <p className={styles.message}>{success}</p>
-                        </div>
-                    )}
-
-                    {resendSuccess && (
-                        <div className={`${styles.messageContainer} ${styles.success}`}>
-                            <CheckCircle size={20} />
-                            <p className={styles.message}>{resendSuccess}</p>
-                        </div>
-                    )}
-
-                    {showResendVerification && (
-                        <div className={styles.verificationMessage}>
-                            <div className={styles.verificationPrimary}>
-                                {t('emailVerificationRequired2')}
-                            </div>
-                            <p>{t('emailVerificationRequired')}</p>
-                            <div className={styles.verificationActions}>
-                                <button
-                                    onClick={handleResendVerification}
-                                    className={styles.resendButton}
-                                    disabled={isResending}
-                                >
-                                    <RefreshCw
-                                        size={16}
-                                        className={isResending ? styles.spinning : ''}
-                                    />
-                                    {isResending ? 'שולח...' : 'שלח קוד אימות חדש'}
-                                </button>
-                                <button
-                                    onClick={handleGoToVerification}
-                                    className={`${styles.resendButton} ${styles.secondary}`}
-                                    disabled={isResending}
-                                >
-                                    מעבר לדף אימות
-                                </button>
-                            </div>
-                            <p className={styles.verificationSecondary}>
-                                כתובת המייל: {resendEmail}
-                            </p>
-                        </div>
-                    )}
-
-                    <div className={styles.formContainer}>
-                        <div className={styles.header}>
-                            <div className={styles.logoContainer}>
-                                <User className={styles.logoIcon} />
-                            </div>
-                            <h1 className={styles.appTitle}>{t('systemLogin')}</h1>
-                            <p className={styles.appSubtitle}>{t('enterLoginDetails')}</p>
-                        </div>
-
-                        <form onSubmit={handleSubmit}>
-                            <div className={styles.formGroup}>
-                                <label htmlFor="email" className={styles.formLabel}>{t('emailLabel')}</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="email"
-                                        id="email"
-                                        name="email"
-                                        className={styles.formInput}
-                                        placeholder="name@example.com"
-                                        value={formData.email}
-                                        onChange={handleChange}
-                                        disabled={isLoading}
-                                        autoComplete="email"
-                                        required
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Mail className={styles.inputIcon} />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <div className={styles.labelRow}>
-                                    <label htmlFor="password" className={styles.formLabel}>{t('passwordLabel')}</label>
-                                    <button
-                                        type="button"
-                                        className={styles.forgotPassword}
-                                        onClick={handleForgotPasswordClick}
-                                        disabled={isLoading}
-                                    >
-                                        {t('forgotPassword')}
-                                    </button>
-                                </div>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type={showPassword ? "text" : "password"}
-                                        id="password"
-                                        name="password"
-                                        className={styles.formInput}
-                                        placeholder="********"
-                                        value={formData.password}
-                                        onChange={handleChange}
-                                        disabled={isLoading}
-                                        autoComplete="current-password"
-                                        required
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Lock className={styles.inputIcon} />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className={styles.passwordToggle}
-                                        onClick={() => setShowPassword(!showPassword)}
-                                        disabled={isLoading}
-                                        tabIndex={-1}
-                                    >
-                                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Remember Me Checkbox */}
-                            <div className={styles.formGroup}>
-                                <div className={styles.checkboxWrapper}>
-                                    <input
-                                        type="checkbox"
-                                        id="rememberMe"
-                                        name="rememberMe"
-                                        className={styles.checkbox}
-                                        checked={formData.rememberMe}
-                                        onChange={handleChange}
-                                        disabled={isLoading}
-                                    />
-                                    <label htmlFor="rememberMe" className={styles.checkboxLabel}>
-                                        {t('rememberMe')}
-                                    </label>
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                className={`${styles.loginButton} ${isLoading ? styles.loading : ''}`}
-                                disabled={isLoading}
-                            >
-                                {isLoading ? (
-                                    <div className={styles.buttonContent}>
-                                        <Loader2 className={styles.buttonSpinner} />
-                                        {t('loggingIn')}
-                                    </div>
-                                ) : (
-                                    t('loginButton')
-                                )}
-                            </button>
-                        </form>
-                    </div>
-
-                    <div className={styles.registerContainer}>
-                        <p className={styles.registerText}>
-                            אין לך חשבון? <button
-                                type="button"
-                                onClick={handleRegisterClick}
-                                className={styles.link}
-                                disabled={isLoading}
-                                style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    padding: 0,
-                                    cursor: isLoading ? 'not-allowed' : 'pointer'
-                                }}
-                            >
-                                הירשם עכשיו
-                            </button>
+                <section className="w-full max-w-md mx-auto py-4 lg:py-8 flex flex-col gap-6">
+                    <div className="flex flex-col gap-2">
+                        <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">
+                            <span className="hidden lg:inline">ברוכים הבאים לבילדי</span>
+                            <span className="lg:hidden">כניסה למערכת</span>
+                        </h2>
+                        <p className="text-body-md lg:text-body-lg text-light-on-surface-variant">
+                            {mode === 'vaad'
+                                ? 'התחברו כדי לנהל תשלומים, הוצאות ומשימות בבניין בשקיפות מלאה.'
+                                : 'דיירים מתחברים עם מספר הנייד ותעודת הזהות שנמסרו לוועד הבית.'}
                         </p>
                     </div>
+
+                    {/* Role switch */}
+                    <div role="tablist" aria-label="סוג התחברות" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-light-surface-container border border-light-outline-variant">
+                        <button type="button" role="tab" id="tab-vaad" aria-controls="login-panel" aria-selected={mode === 'vaad'} onClick={() => switchMode('vaad')} className={tabClass(mode === 'vaad')}>
+                            <Icon name="admin_panel_settings" />
+                            <span>וועד</span>
+                        </button>
+                        <button type="button" role="tab" id="tab-tenant" aria-controls="login-panel" aria-selected={mode === 'tenant'} onClick={() => switchMode('tenant')} className={tabClass(mode === 'tenant')}>
+                            <Icon name="person" />
+                            <span>דייר</span>
+                        </button>
+                    </div>
+
+                    <div id="login-panel" role="tabpanel" aria-labelledby={mode === 'vaad' ? 'tab-vaad' : 'tab-tenant'} className="flex flex-col gap-4">
+                        {subscriptionExpired && mode === 'vaad' && (
+                            <Notice tone="warning" icon="credit_card">
+                                <p className="font-label text-label-lg">{t('trialExpiredMessageShort')}</p>
+                                <p className="mt-0.5">{t('choosePaymentPlan')}</p>
+                                <button type="button" onClick={handleGoToPayment} disabled={isLoading} className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md">
+                                    <Icon name="credit_card" className="!text-[16px]" />
+                                    {t('goToPayment')}
+                                </button>
+                            </Notice>
+                        )}
+                        {error && !subscriptionExpired && <Notice tone="error" icon="error">{error}</Notice>}
+                        {success && <Notice tone="success" icon="check_circle">{success}</Notice>}
+                        {resendSuccess && <Notice tone="success" icon="check_circle">{resendSuccess}</Notice>}
+                        {showResendVerification && mode === 'vaad' && (
+                            <Notice tone="warning" icon="mark_email_unread">
+                                <p className="font-label text-label-lg">{t('emailVerificationRequired2')}</p>
+                                <p className="mt-0.5">{t('emailVerificationRequired')}</p>
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                    <button type="button" onClick={handleResendVerification} disabled={isResending} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md">
+                                        <Icon name="refresh" className={`!text-[16px] ${isResending ? 'animate-spin' : ''}`} />
+                                        {isResending ? 'שולח...' : 'שלח קוד אימות חדש'}
+                                    </button>
+                                    <button type="button" onClick={handleGoToVerification} disabled={isResending} className="inline-flex items-center px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md">
+                                        מעבר לדף אימות
+                                    </button>
+                                </div>
+                                <p className="mt-2 text-label-md" dir="auto">כתובת המייל: <span dir="ltr">{resendEmail}</span></p>
+                            </Notice>
+                        )}
+
+                        {mode === 'vaad' ? (
+                            <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="email" className="font-label text-label-lg text-light-on-surface">דואר אלקטרוני</label>
+                                    <div className="relative">
+                                        <FieldIcon name="mail" />
+                                        <input type="email" id="email" name="email" dir="ltr" className={inputClass(false)} placeholder="name@example.com" value={formData.email} onChange={handleChange} disabled={isLoading} autoComplete="email" required />
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <label htmlFor="password" className="font-label text-label-lg text-light-on-surface">סיסמה</label>
+                                        <button type="button" onClick={handleForgotPasswordClick} disabled={isLoading} className="font-label text-label-md text-light-primary hover:underline">
+                                            שכחת סיסמה?
+                                        </button>
+                                    </div>
+                                    <div className="relative">
+                                        <FieldIcon name="lock" />
+                                        <input type={showPassword ? 'text' : 'password'} id="password" name="password" dir="ltr" className={`${inputClass(false, 'pl-12')} font-mono`} placeholder="••••••••" value={formData.password} onChange={handleChange} disabled={isLoading} autoComplete="current-password" required />
+                                        <button type="button" onClick={() => setShowPassword(v => !v)} disabled={isLoading} aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'} aria-pressed={showPassword} className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary">
+                                            <Icon name={showPassword ? 'visibility_off' : 'visibility'} />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
+                                    <input type="checkbox" id="rememberMe" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#005C55]" />
+                                    <span className="text-body-md">זכור אותי במכשיר זה</span>
+                                </label>
+
+                                <button type="submit" disabled={isLoading} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait">
+                                    {isLoading ? (
+                                        <>
+                                            <Icon name="progress_activity" className="animate-spin" />
+                                            <span>{t('loggingIn')}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span>כניסה למערכת</span>
+                                            <Icon name="arrow_back" />
+                                        </>
+                                    )}
+                                </button>
+                            </form>
+                        ) : (
+                            <form onSubmit={handleTenantSubmit} className="flex flex-col gap-5" noValidate autoComplete="off">
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="tenant-phone" className="font-label text-label-lg text-light-on-surface">מספר טלפון נייד</label>
+                                    <div className="relative">
+                                        <FieldIcon name="phone_iphone" />
+                                        <input type="tel" id="tenant-phone" name="phone" dir="ltr" inputMode="tel" autoComplete="tel" className={`${inputClass(!!tenantErrors.phone)} font-mono tabular-nums`} placeholder="050-0000000" value={tenantForm.phone} onChange={handleTenantChange} disabled={isLoading} aria-invalid={!!tenantErrors.phone} aria-describedby={tenantErrors.phone ? 'tenant-phone-error' : undefined} />
+                                    </div>
+                                    {tenantErrors.phone && <p id="tenant-phone-error" className="text-label-md text-light-error">{tenantErrors.phone}</p>}
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="tenant-id" className="font-label text-label-lg text-light-on-surface">תעודת זהות</label>
+                                    <div className="relative">
+                                        <FieldIcon name="badge" />
+                                        <input type="text" id="tenant-id" name="nationalId" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={9} className={`${inputClass(!!tenantErrors.nationalId)} font-mono tabular-nums`} placeholder="012345678" value={tenantForm.nationalId} onChange={handleTenantChange} disabled={isLoading} aria-invalid={!!tenantErrors.nationalId} aria-describedby={tenantErrors.nationalId ? 'tenant-id-error' : 'tenant-id-help'} />
+                                    </div>
+                                    {tenantErrors.nationalId
+                                        ? <p id="tenant-id-error" className="text-label-md text-light-error">{tenantErrors.nationalId}</p>
+                                        : <p id="tenant-id-help" className="text-label-md text-light-on-surface-variant">נבדקת מול השרת בלבד ואינה נשמרת במכשיר.</p>}
+                                </div>
+
+                                <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
+                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#005C55]" />
+                                    <span className="text-body-md">זכור אותי במכשיר זה</span>
+                                </label>
+
+                                <button type="submit" disabled={isLoading} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait">
+                                    {isLoading ? (
+                                        <>
+                                            <Icon name="progress_activity" className="animate-spin" />
+                                            <span>מאמת פרטים...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span>כניסה לפורטל הדיירים</span>
+                                            <Icon name="arrow_back" />
+                                        </>
+                                    )}
+                                </button>
+                            </form>
+                        )}
+                    </div>
+
+                    <div className="pt-4 border-t border-light-outline-variant flex items-center justify-center gap-1.5 flex-wrap text-center">
+                        {mode === 'vaad' ? (
+                            <>
+                                <span className="text-body-md text-light-on-surface-variant">אין לך עדיין חשבון ועד?</span>
+                                <button type="button" onClick={handleRegisterClick} disabled={isLoading} className="font-label text-label-lg text-light-primary hover:underline">
+                                    הצטרפות והרשמה
+                                </button>
+                            </>
+                        ) : (
+                            <span className="text-body-md text-light-on-surface-variant">אין לך גישה? פנו לוועד הבית כדי לעדכן את הפרטים שלכם.</span>
+                        )}
+                    </div>
+                </section>
+
+                <footer className="flex items-center justify-between gap-3 text-light-on-surface-variant pt-4 border-t border-light-outline-variant text-label-md">
+                    <span>© {new Date().getFullYear()} בילדי — ניהול ועד בית</span>
+                    <span className="inline-flex items-center gap-1 text-light-primary">
+                        <Icon name="lock" className="!text-[14px]" />
+                        חיבור מאובטח
+                    </span>
+                </footer>
+            </main>
+
+            {/* Desktop showcase (design: vaad_7) */}
+            <aside className="hidden lg:flex lg:col-span-7 min-w-0 lg:sticky lg:top-0 lg:h-screen self-start relative bg-light-inverse-surface overflow-hidden flex-col justify-between p-8" aria-hidden="true">
+                <AuthBackdrop />
+                <div className="relative flex items-center justify-between">
+                    <div className="px-4 py-2 rounded-full bg-light-surface-container-lowest text-light-on-surface inline-flex items-center gap-2 border border-light-outline-variant">
+                        <Icon name="domain" className="text-light-primary" />
+                        <span className="font-label text-label-md">פלטפורמה לניהול ועדי בתים • ריבוי בניינים</span>
+                    </div>
+                    <div className="px-3 py-1 rounded-full bg-light-primary text-light-on-primary inline-flex items-center gap-1">
+                        <Icon name="verified_user" className="!text-[16px]" />
+                        <span className="font-label text-label-md">מאובטח ושקוף</span>
+                    </div>
                 </div>
 
-                <div className={styles.footer}>
-                    <p className={styles.copyright}>© 2025 ניהול ועד בית. כל הזכויות שמורות.</p>
+                <div className="relative max-w-xl flex flex-col gap-6 my-auto py-8">
+                    <h2 className="font-display text-display-lg text-light-on-primary">הבניין שלך, בשליטה מלאה.</h2>
+                    <p className="text-body-lg text-light-inverse-on-surface">
+                        מעקב גבייה בזמן אמת, הפקת קבלות אוטומטית בוואטסאפ ובמייל, וניהול הוצאות ותקלות מול הדיירים — הכל בממשק אחד נקי וברור.
+                    </p>
+                    <div className="grid grid-cols-3 gap-4 pt-2">
+                        {features.map(f => (
+                            <div key={f.title} className="p-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-1">
+                                <Icon name={f.icon} className="!text-[22px] text-light-primary" />
+                                <span className="font-headline text-title-md text-light-on-surface">{f.title}</span>
+                                <span className="text-body-md text-light-on-surface-variant">{f.text}</span>
+                            </div>
+                        ))}
+                    </div>
                 </div>
-            </div>
+
+                <div className="relative p-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+                            <Icon name="admin_panel_settings" className="!text-[20px]" />
+                        </div>
+                        <div className="flex flex-col">
+                            <span className="font-label text-label-lg text-light-on-surface">גישה מאובטחת לפי בניין ותפקיד</span>
+                            <span className="text-body-md text-light-on-surface-variant">מנהלי ועד ודיירים מתחברים ישירות לבניין שלהם</span>
+                        </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-light-surface-container text-light-primary font-label text-label-md shrink-0">הפרדת הרשאות מלאה</span>
+                </div>
+            </aside>
         </div>
     );
 }

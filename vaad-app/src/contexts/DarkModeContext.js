@@ -21,7 +21,10 @@ export const DarkModeProvider = ({ children }) => {
         }
     }, []);
 
-    // Dark mode is now handled by individual components that need it
+    // Existing screens read isDarkMode directly; Tailwind's dark: variants need the class on <html>.
+    useEffect(() => {
+        document.documentElement.classList.toggle('dark', isDarkMode);
+    }, [isDarkMode]);
 
     const toggleDarkMode = () => {
         const newDarkMode = !isDarkMode;

@@ -1,41 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import styles from './UsersManagement.module.css';
-import {
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Edit,
-  Trash,
-  UserPlus,
-  Users as UsersIcon,
-  Shield,
-  User,
-  Phone,
-  Mail,
-  Home,
-  Building,
-  Filter,
-  FileSpreadsheet,
-  ChevronDown,
-  ChevronUp,
-  ArrowUpDown,
-  Settings,
-  MapPin,
-  Loader,
-  MoreVertical,
-  UserMinus,
-  AlertTriangle,
-  X,
-  Eye,
-  EyeOff,
-  Columns,
-  RotateCcw,
-  Database,
-  Plus,
-  Check,
-  BarChart3
-} from 'lucide-react';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { Icon, Dialog, ToggleRow, Spinner, KpiCard, EmptyState, btnPrimary, btnOutline, btnDanger, iconButton, inputBase, menuItem } from '../../components/ui/kit';
 import {
   getListUsers,
   getUsersWithCustomColumns,
@@ -49,231 +15,138 @@ import { getRelatedTablesSchema } from '../../Fetch/fetchTableSchema';
 import UserForm from './UserForm';
 import ExcelUpload from './ExcelUpload';
 
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const getRoleList = (user) => {
+  const roles = [];
+  if (user.IsManager === 'כן') roles.push('מנהל');
+  if (user.IsVaad === 'כן') roles.push('חבר ועד');
+  if (user.IsTenant === 'כן') roles.push('דייר');
+  return roles;
+};
+
+const formatMoney = (value) => `₪${(parseFloat(value) || 0).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
+
+const RelationshipPill = ({ type }) => (
+  <span className={`inline-flex px-gutter-sm py-[2px] rounded-full font-label text-label-sm whitespace-nowrap ${
+    type === 'בעלים'
+      ? 'bg-light-surface-container text-light-secondary'
+      : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant'
+  }`}>
+    {type === 'בעלים' ? 'בעלים' : type || 'לא צוין'}
+  </span>
+);
+
+const RolePills = ({ user }) => {
+  const roles = getRoleList(user).filter(r => r !== 'דייר');
+  if (roles.length === 0) return <span className="font-label text-label-sm text-light-on-surface-variant">דייר</span>;
+  return (
+    <span className="inline-flex flex-wrap gap-gutter-xs">
+      {roles.map(role => (
+        <span key={role} className="inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-primary font-label text-label-sm whitespace-nowrap">
+          <Icon name={role === 'מנהל' ? 'admin_panel_settings' : 'shield_person'} className="text-[14px]" />
+          {role}
+        </span>
+      ))}
+    </span>
+  );
+};
+
+// Portal-login ID status: never shows digits — the server stores only a hash.
+const IdStatus = ({ hasId, compact = false }) => (
+  <span
+    className={`inline-flex items-center gap-[2px] font-label text-label-sm whitespace-nowrap ${hasId ? 'text-light-primary' : 'text-light-on-surface-variant'}`}
+    title={hasId ? 'תעודת זהות שמורה מוצפנת — הדייר יכול להיכנס לפורטל' : 'לא הוזנה תעודת זהות — הדייר לא יוכל להיכנס לפורטל'}
+  >
+    <Icon name={hasId ? 'lock' : 'lock_open'} className="text-[14px]" />
+    {hasId ? (compact ? 'ת.ז. מוצפנת' : 'מוצפנת') : (compact ? 'ללא ת.ז.' : 'לא הוזנה')}
+  </span>
+);
+
+const DetailRow = ({ icon, label, value, mono = false, dir }) => (
+  <div className="flex items-center justify-between gap-gutter-md py-gutter-sm border-b border-light-outline-variant last:border-b-0">
+    <span className="flex items-center gap-gutter-sm text-light-on-surface-variant font-label text-label-md">
+      <Icon name={icon} className="text-[16px]" />
+      {label}
+    </span>
+    <span className={`text-light-on-surface text-left ${mono ? 'font-mono text-mono-md tabular-nums' : 'font-label text-label-lg'}`} dir={dir}>{value}</span>
+  </div>
+);
+
+const DetailSection = ({ title, children }) => (
+  <section className="flex flex-col">
+    <h4 className="font-label text-label-md text-light-on-surface-variant mb-gutter-xs">{title}</h4>
+    <div className="px-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest">{children}</div>
+  </section>
+);
+
 // User Details Modal Component
-const UserDetailsModal = ({ isOpen, onClose, user }) => {
+const UserDetailsModal = ({ isOpen, onClose, user, onEdit }) => {
   if (!isOpen || !user) return null;
 
-  const getRoleDisplay = (user) => {
-    const roles = [];
-    if (user.IsManager === "כן") roles.push('מנהל');
-    if (user.IsVaad === "כן") roles.push('חבר ועד');
-    if (user.IsTenant === "כן") roles.push('דייר');
-    return roles.length > 0 ? roles.join(', ') : 'לא מוגדר';
-  };
-
-  const getRoleBadgeClass = (user) => {
-    if (user.IsManager === "כן") return styles.roleAdmin;
-    if (user.IsVaad === "כן") return styles.roleCommittee;
-    if (user.IsTenant === "כן") return styles.roleResident;
-    return styles.roleDefault;
-  };
+  const roles = getRoleList(user);
 
   return (
-    <div className={styles.userModalContent}>
-      {/* Header with gradient background */}
-      <div className={styles.userModalHeader}>
-        <div className={styles.userHeaderInfo}>
-          <div className={styles.userAvatar}>
-            <User size={32} />
-          </div>
-          <div className={styles.userHeaderText}>
-            <h2 className={styles.userName}>{user.FullName}</h2>
-            <span className={`${styles.userRole} ${getRoleBadgeClass(user)}`}>
-              {getRoleDisplay(user)}
-            </span>
-          </div>
-        </div>
-        <button
-          onClick={onClose}
-          className={styles.userModalCloseButton}
-          aria-label="סגור"
-        >
-          ×
-        </button>
-      </div>
-        
-        {/* Content sections */}
-        <div className={styles.userModalBody}>
-          {/* Contact Information */}
-          <div className={styles.detailSection}>
-            <h3 className={styles.sectionTitle}>
-              <Mail size={20} />
-              פרטי התקשרות
-            </h3>
-            <div className={styles.sectionContent}>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <Mail size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>דוא"ל</span>
-                  <span className={styles.detailValue}>{user.Email || 'לא צוין'}</span>
-                </div>
-              </div>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <Phone size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>טלפון</span>
-                  <span className={styles.detailValue}>{user.Phone || 'לא צוין'}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Apartment Information */}
-          <div className={styles.detailSection}>
-            <h3 className={styles.sectionTitle}>
-              <Home size={20} />
-              פרטי הדירה
-            </h3>
-            <div className={styles.sectionContent}>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <Home size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>מספר דירה</span>
-                  <span className={styles.detailValue}>{user.ApartmentNumber || 'לא צוין'}</span>
-                </div>
-              </div>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <Building size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>קומה</span>
-                  <span className={styles.detailValue}>{user.FloorNumber || 'לא צוין'}</span>
-                </div>
-              </div>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <UsersIcon size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>סוג קשר</span>
-                  <span className={styles.detailValue}>{user.RelationshipType || 'לא צוין'}</span>
-                </div>
-              </div>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <MapPin size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>סכום חודשי</span>
-                  <span className={styles.detailValueHighlight}>₪{user.VaadMonthly || 0}</span>
-                </div>
-              </div>
-              {user.ParkingNumber && (
-                <div className={styles.detailRow}>
-                  <div className={styles.detailIcon}>
-                    <MapPin size={16} />
-                  </div>
-                  <div className={styles.detailInfo}>
-                    <span className={styles.detailLabel}>חניות</span>
-                    <span className={styles.detailValue}>{user.ParkingNumber}</span>
-                  </div>
-                </div>
-              )}
-              {user.ChargingStation !== undefined && user.ChargingStation !== null && (
-                <div className={styles.detailRow}>
-                  <div className={styles.detailIcon}>
-                    <MapPin size={16} />
-                  </div>
-                  <div className={styles.detailInfo}>
-                    <span className={styles.detailLabel}>עמדת טעינה</span>
-                    <span className={styles.detailValue}>{user.ChargingStation ? 'כן' : 'לא'}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Owner Information - Only for tenants */}
-          {user.RelationshipType === 'שוכר' && (user.OwnerName || user.OwnerPhone) && (
-            <div className={styles.detailSection}>
-              <h3 className={styles.sectionTitle}>
-                <Shield size={20} />
-                פרטי בעלים
-              </h3>
-              <div className={styles.sectionContent}>
-                {user.OwnerName && (
-                  <div className={styles.detailRow}>
-                    <div className={styles.detailIcon}>
-                      <User size={16} />
-                    </div>
-                    <div className={styles.detailInfo}>
-                      <span className={styles.detailLabel}>שם בעלים</span>
-                      <span className={styles.detailValue}>{user.OwnerName}</span>
-                    </div>
-                  </div>
-                )}
-                {user.OwnerPhone && (
-                  <div className={styles.detailRow}>
-                    <div className={styles.detailIcon}>
-                      <Phone size={16} />
-                    </div>
-                    <div className={styles.detailInfo}>
-                      <span className={styles.detailLabel}>טלפון בעלים</span>
-                      <span className={styles.detailValue}>{user.OwnerPhone}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+    <Dialog
+      title={user.FullName || 'פרטי דייר'}
+      subtitle={`דירה ${user.ApartmentNumber || '-'} · ${roles.length ? roles.join(', ') : 'לא מוגדר'}`}
+      icon="person"
+      onClose={onClose}
+      size="sm:max-w-lg"
+      footer={(
+        <>
+          <button type="button" onClick={onClose} className={btnOutline}>סגור</button>
+          {onEdit && (
+            <button type="button" onClick={() => { onClose(); onEdit(user); }} className={btnPrimary}>
+              <Icon name="edit" />
+              עריכת דייר
+            </button>
           )}
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-gutter-lg">
+        <DetailSection title="פרטי התקשרות">
+          <DetailRow icon="call" label="טלפון" value={user.Phone || 'לא צוין'} mono dir="ltr" />
+          <DetailRow icon="mail" label='דוא"ל' value={user.Email || 'לא צוין'} dir="ltr" />
+          <DetailRow icon="badge" label="ת.ז. לכניסה לפורטל" value={<IdStatus hasId={user.HasNationalId} />} />
+        </DetailSection>
 
-          {/* System Information */}
-          <div className={styles.detailSection}>
-            <h3 className={styles.sectionTitle}>
-              <Settings size={20} />
-              מידע מערכת
-            </h3>
-            <div className={styles.sectionContent}>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <User size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>מזהה משתמש</span>
-                  <span className={styles.detailValueMuted}>{user.UserID || 'לא צוין'}</span>
-                </div>
-              </div>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <Home size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>מזהה דירה</span>
-                  <span className={styles.detailValueMuted}>{user.ApartmentID || 'לא צוין'}</span>
-                </div>
-              </div>
-              <div className={styles.detailRow}>
-                <div className={styles.detailIcon}>
-                  <MapPin size={16} />
-                </div>
-                <div className={styles.detailInfo}>
-                  <span className={styles.detailLabel}>עיר</span>
-                  <span className={styles.detailValue}>{user.City || 'לא צוין'}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        {/* Footer */}
-        <div className={styles.userModalFooter}>
-          <button
-            onClick={onClose}
-            className={styles.userCloseButton}
-          >
-            <Settings size={16} />
-            סגור
-          </button>
-        </div>
+        <DetailSection title="פרטי הדירה">
+          <DetailRow icon="door_front" label="מספר דירה" value={user.ApartmentNumber || 'לא צוין'} mono />
+          <DetailRow icon="stairs" label="קומה" value={user.FloorNumber || 'לא צוין'} mono />
+          <DetailRow icon="key" label="סוג קשר" value={<RelationshipPill type={user.RelationshipType} />} />
+          <DetailRow icon="payments" label="דמי ועד חודשיים" value={formatMoney(user.VaadMonthly)} mono dir="ltr" />
+          {user.ParkingNumber && <DetailRow icon="local_parking" label="חניות" value={user.ParkingNumber} mono />}
+          {user.ChargingStation !== undefined && user.ChargingStation !== null && (
+            <DetailRow icon="ev_station" label="עמדת טעינה" value={user.ChargingStation ? 'כן' : 'לא'} />
+          )}
+        </DetailSection>
+
+        {user.RelationshipType === 'שוכר' && (user.OwnerName || user.OwnerPhone) && (
+          <DetailSection title="פרטי בעלים">
+            {user.OwnerName && <DetailRow icon="person" label="שם בעלים" value={user.OwnerName} />}
+            {user.OwnerPhone && <DetailRow icon="call" label="טלפון בעלים" value={user.OwnerPhone} mono dir="ltr" />}
+          </DetailSection>
+        )}
+
+        <DetailSection title="מידע מערכת">
+          <DetailRow icon="tag" label="מזהה משתמש" value={user.UserID || 'לא צוין'} mono />
+          <DetailRow icon="home" label="מזהה דירה" value={user.ApartmentID || 'לא צוין'} mono />
+          <DetailRow icon="location_city" label="עיר" value={user.City || 'לא צוין'} />
+        </DetailSection>
       </div>
+    </Dialog>
   );
+};
+
+const SEVERITY_STYLE = {
+  low: { icon: 'check_circle', box: 'border-light-outline-variant hover:bg-light-surface-container-low', iconColor: 'text-light-primary' },
+  medium: { icon: 'info', box: 'border-light-outline-variant hover:bg-light-surface-container-low', iconColor: 'text-light-tertiary' },
+  high: { icon: 'warning', box: 'border-light-error/40 hover:bg-light-error-container/40', iconColor: 'text-light-error' },
+  critical: { icon: 'delete_forever', box: 'border-light-error hover:bg-light-error-container/60', iconColor: 'text-light-error' }
 };
 
 // Enhanced Smart Deletion Modal
@@ -305,7 +178,7 @@ const SmartDeletionModal = ({ isOpen, onClose, user, buildingId, apartmentId, on
 
   const handleActionSelect = (action) => {
     setSelectedAction(action);
-    
+
     // Show confirmation for high-severity actions
     if (action.severity === 'critical' || action.severity === 'high') {
       setShowConfirmation(true);
@@ -318,7 +191,7 @@ const SmartDeletionModal = ({ isOpen, onClose, user, buildingId, apartmentId, on
   const executeAction = async (action) => {
     try {
       setLoading(true);
-      
+
       const result = await executeUserDeletionAction(
         action.action,
         user.UserID,
@@ -328,7 +201,7 @@ const SmartDeletionModal = ({ isOpen, onClose, user, buildingId, apartmentId, on
 
       onSuccess?.(result, action);
       onClose?.();
-      
+
     } catch (error) {
       console.error('Error executing deletion action:', error);
       alert('שגיאה בביצוע הפעולה: ' + error.message);
@@ -338,135 +211,114 @@ const SmartDeletionModal = ({ isOpen, onClose, user, buildingId, apartmentId, on
     }
   };
 
-  const getSeverityColor = (severity) => {
-    switch (severity) {
-      case 'low': return styles.severityLow || 'text-green-600 bg-green-50 border-green-200';
-      case 'medium': return styles.severityMedium || 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      case 'high': return styles.severityHigh || 'text-orange-600 bg-orange-50 border-orange-200';
-      case 'critical': return styles.severityCritical || 'text-red-600 bg-red-50 border-red-200';
-      default: return styles.severityDefault || 'text-gray-600 bg-gray-50 border-gray-200';
-    }
-  };
-
-  const getSeverityIcon = (severity) => {
-    switch (severity) {
-      case 'low': return '✓';
-      case 'medium': return '⚠';
-      case 'high': return '⚠';
-      case 'critical': return '🗑';
-      default: return 'ℹ';
-    }
-  };
-
   if (!isOpen) return null;
 
-  return (
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
-        {!showConfirmation ? (
+  if (showConfirmation) {
+    const critical = selectedAction?.severity === 'critical';
+    return (
+      <Dialog
+        title="אישור פעולה"
+        icon="warning"
+        iconTone="error"
+        onClose={onClose}
+        closeDisabled={loading}
+        footer={(
           <>
-            {/* Main deletion options dialog */}
-            <div className={styles.modalHeader}>
-              <h3>הסרת משתמש: {user?.FullName}</h3>
-              <p>בחר את סוג ההסרה המתאים:</p>
-            </div>
-
-            {loading && deletionOptions.length === 0 ? (
-              <div className={styles.loadingContainer}>
-                <Loader size={24} className={styles.loadingSpinner} />
-                <p>טוען אפשרויות...</p>
-              </div>
-            ) : (
-              <div className={styles.optionsContainer}>
-                {deletionOptions.map((option, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleActionSelect(option)}
-                    disabled={option.disabled || loading}
-                    className={`${styles.optionButton} ${getSeverityColor(option.severity)} ${
-                      option.disabled ? styles.disabled : ''
-                    }`}
-                  >
-                    <div className={styles.optionContent}>
-                      <span className={styles.severityIcon}>
-                        {getSeverityIcon(option.severity)}
-                      </span>
-                      <div className={styles.optionText}>
-                        <div className={styles.optionLabel}>{option.label}</div>
-                        <div className={styles.optionDescription}>{option.description}</div>
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className={styles.modalActions}>
-              <button
-                onClick={onClose}
-                className={styles.cancelButton}
-                disabled={loading}
-              >
-                ביטול
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            {/* Confirmation dialog */}
-            <div className={styles.modalHeader}>
-              <h3 className={styles.confirmationTitle}>
-                <AlertTriangle size={24} />
-                אישור פעולה
-              </h3>
-              <p>האם אתה בטוח שברצונך לבצע: <strong>{selectedAction?.label}</strong>?</p>
-              <p className={styles.confirmationDescription}>{selectedAction?.description}</p>
-              
-              {selectedAction?.severity === 'critical' && (
-                <div className={styles.confirmationInput}>
-                  <label>הקלד "מחק" לאישור:</label>
-                  <input
-                    type="text"
-                    value={confirmText}
-                    onChange={(e) => setConfirmText(e.target.value)}
-                    placeholder="מחק"
-                    className={styles.confirmationTextInput}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className={styles.modalActions}>
-              <button
-                onClick={() => {
-                  setShowConfirmation(false);
-                  setConfirmText('');
-                }}
-                className={styles.cancelButton}
-                disabled={loading}
-              >
-                ביטול
-              </button>
-              <button
-                onClick={() => executeAction(selectedAction)}
-                disabled={
-                  loading || 
-                  (selectedAction?.severity === 'critical' && confirmText !== 'מחק')
-                }
-                className={styles.confirmButton}
-              >
-                {loading ? 'מבצע...' : 'אישור'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowConfirmation(false);
+                setConfirmText('');
+              }}
+              className={btnOutline}
+              disabled={loading}
+            >
+              ביטול
+            </button>
+            <button
+              type="button"
+              onClick={() => executeAction(selectedAction)}
+              disabled={loading || (critical && confirmText !== 'מחק')}
+              className={btnDanger}
+            >
+              {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-error" /> : <Icon name="check" />}
+              {loading ? 'מבצע...' : 'אישור'}
+            </button>
           </>
         )}
-      </div>
-    </div>
+      >
+        <div className="flex flex-col gap-gutter-md">
+          <p className="font-body text-body-lg text-light-on-surface">
+            האם אתה בטוח שברצונך לבצע: <strong>{selectedAction?.label}</strong>?
+          </p>
+          {selectedAction?.description && (
+            <p className="font-body text-body-md text-light-on-surface-variant">{selectedAction.description}</p>
+          )}
+          {critical && (
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="confirm-delete-text" className="font-label text-label-lg text-light-on-surface">הקלד "מחק" לאישור:</label>
+              <input
+                id="confirm-delete-text"
+                type="text"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder="מחק"
+                className={inputBase}
+              />
+            </div>
+          )}
+        </div>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog
+      title={`הסרת משתמש: ${user?.FullName || ''}`}
+      subtitle="בחר את סוג ההסרה המתאים"
+      icon="person_remove"
+      iconTone="error"
+      onClose={onClose}
+      closeDisabled={loading}
+      size="sm:max-w-lg"
+      footer={(
+        <button type="button" onClick={onClose} className={btnOutline} disabled={loading}>ביטול</button>
+      )}
+    >
+      {loading && deletionOptions.length === 0 ? (
+        <div role="status" className="flex flex-col items-center gap-gutter-sm py-gutter-xl text-light-on-surface-variant">
+          <Spinner />
+          <p className="font-label text-label-lg">טוען אפשרויות...</p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-gutter-sm">
+          {deletionOptions.map((option, index) => {
+            const tone = SEVERITY_STYLE[option.severity] || SEVERITY_STYLE.medium;
+            return (
+              <button
+                key={index}
+                type="button"
+                onClick={() => handleActionSelect(option)}
+                disabled={option.disabled || loading}
+                className={`w-full text-right p-gutter-md rounded-md border bg-light-surface-container-lowest flex items-start gap-gutter-sm transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed ${tone.box}`}
+              >
+                <Icon name={tone.icon} className={`text-[20px] mt-[2px] ${tone.iconColor}`} />
+                <span className="flex flex-col gap-[2px] min-w-0">
+                  <span className="font-label text-label-lg text-light-on-surface">{option.label}</span>
+                  {option.description && <span className="font-body text-body-md text-light-on-surface-variant">{option.description}</span>}
+                </span>
+              </button>
+            );
+          })}
+          {deletionOptions.length === 0 && <EmptyState icon="info" text="אין אפשרויות הסרה זמינות" />}
+        </div>
+      )}
+    </Dialog>
   );
 };
 
-// Action Menu Modal Component (replaces dropdown)
-const ActionMenu = ({ user, buildingId, apartmentId, onEdit, onDelete, loading }) => {
+// Row actions: edit + "more" sheet (remove from apartment / remove management / removal options)
+const ActionMenu = ({ user, buildingId, apartmentId, onEdit, onDelete, loading, compact = false }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   // Quick actions for common operations
@@ -490,39 +342,22 @@ const ActionMenu = ({ user, buildingId, apartmentId, onEdit, onDelete, loading }
     }
   };
 
-  const isManager = user.IsManager === "כן";
+  const isManager = user.IsManager === 'כן';
   const actions = [
-    {
-      label: '✏️ ערוך',
-      onClick: () => onEdit(user),
-      disabled: loading
-    }
+    { label: 'עריכת דייר', icon: 'edit', onClick: () => onEdit(user), disabled: loading }
   ];
 
   // Add context-specific quick actions
   if (apartmentId) {
-    actions.push({
-      label: '👤 הסר מדירה',
-      onClick: handleQuickRemoveFromApartment,
-      disabled: loading
-    });
+    actions.push({ label: 'הסר מהדירה', icon: 'person_remove', onClick: handleQuickRemoveFromApartment, disabled: loading });
   }
 
   if (isManager) {
-    actions.push({
-      label: '🛡️ הסר ניהול',
-      onClick: handleQuickRemoveManagerRole,
-      disabled: loading
-    });
+    actions.push({ label: 'הסר הרשאות ניהול', icon: 'remove_moderator', onClick: handleQuickRemoveManagerRole, disabled: loading });
   }
 
   // Add smart deletion option
-  actions.push({
-    label: '🗑️ אפשרויות הסרה',
-    onClick: () => onDelete(user),
-    disabled: loading,
-    isDanger: true
-  });
+  actions.push({ label: 'אפשרויות הסרה', icon: 'delete', onClick: () => onDelete(user), disabled: loading, isDanger: true });
 
   const handleActionClick = (action) => {
     if (!action.disabled) {
@@ -533,153 +368,77 @@ const ActionMenu = ({ user, buildingId, apartmentId, onEdit, onDelete, loading }
 
   return (
     <>
-      <button
-        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={() => setIsOpen(true)}
-        disabled={loading}
-        aria-label="פתח תפריט פעולות"
-      >
-        <span>⋯</span>
-      </button>
+      <div className="flex items-center gap-gutter-xs">
+        {!compact && (
+          <button type="button" className={iconButton} onClick={() => onEdit(user)} disabled={loading} aria-label="ערוך דייר" title="עריכה">
+            <Icon name="edit" />
+          </button>
+        )}
+        <button type="button" className={iconButton} onClick={() => setIsOpen(true)} disabled={loading} aria-label="פתח תפריט פעולות" title="פעולות נוספות">
+          <Icon name="more_vert" />
+        </button>
+      </div>
 
-      {isOpen && createPortal(
-        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.actionMenuHeader}>
-              <h3>פעולות</h3>
+      {isOpen && (
+        <Dialog title={user.FullName || 'פעולות'} subtitle={`דירה ${user.ApartmentNumber || '-'}`} icon="manage_accounts" onClose={() => setIsOpen(false)}>
+          <div className="flex flex-col gap-gutter-xs">
+            {actions.map((action, index) => (
               <button
-                className={styles.closeButton}
-                onClick={() => setIsOpen(false)}
-                aria-label="סגור"
+                key={index}
+                type="button"
+                onClick={() => handleActionClick(action)}
+                disabled={action.disabled}
+                className={`${menuItem} py-gutter-md ${action.isDanger ? '!text-light-error hover:!bg-light-error-container' : ''}`}
               >
-                ✕
+                <Icon name={action.icon} className={action.isDanger ? 'text-light-error' : 'text-light-primary'} />
+                {action.label}
               </button>
-            </div>
-            <div className={styles.actionMenuContent}>
-              {actions.map((action, index) => (
-                <button
-                  key={index}
-                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                  onClick={() => handleActionClick(action)}
-                  disabled={action.disabled}
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
-        </div>,
-        document.body
+        </Dialog>
       )}
     </>
   );
 };
 
-// Enhanced UserCard Component for Mobile View - Modern Profile Card Design
-const UserCard = ({ user, buildingId, onEdit, onDelete, getRoleDisplay, getRoleColor }) => {
-  const [showMenu, setShowMenu] = useState(false);
-
-  // Generate initials from name for avatar
-  const getInitials = (name) => {
-    if (!name) return 'U';
-    const parts = name.trim().split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
-  };
-
-  // Get background color based on role
-  const getAvatarColor = (user) => {
-    if (user.IsManager === "כן") return '#A78BFA'; // Purple
-    if (user.IsVaad === "כן") return '#FCD34D'; // Yellow
-    if (user.IsTenant === "כן") return '#86EFAC'; // Green
-    return '#86EFAC'; // Green default
-  };
-
-  // Get role text based on permissions
-  const getUserRole = (user) => {
-    const roles = [];
-    if (user.IsManager === "כן") roles.push('מנהל');
-    if (user.IsVaad === "כן") roles.push('חבר ועד');
-    if (user.IsTenant === "כן" && roles.length === 0) roles.push('דייר');
-    return roles.join(', ') || 'דייר';
-  };
-
-  const handleMenuToggle = () => {
-    setShowMenu(!showMenu);
-  };
-
-  const handleEdit = () => {
-    setShowMenu(false);
-    onEdit(user);
-  };
-
-  const handleDelete = () => {
-    setShowMenu(false);
-    onDelete(user);
-  };
-
-  return (
-    <div className={styles.profileCard}>
-      {/* Menu Button - Top Right */}
-      <div className={styles.menuContainer}>
-        <button
-          className={styles.menuBtn}
-          onClick={handleMenuToggle}
-          aria-label="תפריט פעולות"
-        >
-          <MoreVertical size={20} />
-        </button>
-
-        {showMenu && (
-          <>
-            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
-            <div className={styles.menuDropdown}>
-              <button className={styles.menuItem} onClick={handleEdit}>
-                <Edit size={16} />
-                <span>ערוך</span>
-              </button>
-              <button className={`${styles.menuItem} ${styles.menuItemDanger}`} onClick={handleDelete}>
-                <Trash size={16} />
-                <span>מחק</span>
-              </button>
-            </div>
-          </>
-        )}
+// Mobile resident card (vaad_15)
+const UserCard = ({ user, buildingId, onOpen, onEdit, onDelete }) => (
+  <article className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-stretch">
+    <button
+      type="button"
+      onClick={() => onOpen(user)}
+      className="flex-1 min-w-0 text-right p-gutter-md flex flex-col gap-gutter-xs active:bg-light-surface-container-low rounded-r-md"
+      aria-label={`פרטי ${user.FullName || 'דייר'}`}
+    >
+      <div className="flex items-center justify-between gap-gutter-sm w-full">
+        <span className="font-label text-label-lg text-light-on-surface truncate">
+          דירה {user.ApartmentNumber || '-'} • {user.FullName}
+        </span>
+        <span className="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0" dir="ltr">{formatMoney(user.VaadMonthly)}</span>
       </div>
-
-      {/* Avatar Section */}
-      <div
-        className={styles.profileAvatar}
-        style={{ backgroundColor: getAvatarColor(user) }}
-      >
-        <span className={styles.avatarInitials}>{getInitials(user.FullName)}</span>
+      <div className="flex items-center justify-between gap-gutter-sm w-full text-light-on-surface-variant">
+        <span className="font-mono text-label-sm tabular-nums" dir="ltr">{user.Phone || '-'}</span>
+        <span className="flex items-center gap-gutter-xs font-label text-label-sm">
+          {user.RelationshipType || 'לא צוין'}
+          <span aria-hidden="true">•</span>
+          <IdStatus hasId={user.HasNationalId} compact />
+        </span>
       </div>
-
-      {/* User Info Section */}
-      <div className={styles.profileInfo}>
-        <h2 className={styles.profileName}>{user.FullName}</h2>
-        <p className={styles.profileUsername}>{user.RelationshipType || 'לא צוין'}</p>
-        <p className={styles.profileRole}>דירה {user.ApartmentNumber || '-'}</p>
-        <p className={styles.profilePhone} dir="ltr">{user.Phone || '054-0000000'}</p>
-      </div>
-
-      {/* Stats Section */}
-      <div className={styles.profileStats}>
-        <div className={styles.statItem}>
-          <div className={styles.statLabel}>דירה</div>
-          <div className={styles.statValue}>{user.ApartmentNumber || '-'}</div>
-        </div>
-        <div className={styles.statDivider}></div>
-        <div className={styles.statItem}>
-          <div className={styles.statLabel}>דמי ועד</div>
-          <div className={styles.statValue}>₪{user.VaadMonthly || 0}</div>
-        </div>
-      </div>
+      {(user.IsManager === 'כן' || user.IsVaad === 'כן') && <RolePills user={user} />}
+    </button>
+    <div className="flex items-center px-gutter-sm border-r border-light-outline-variant">
+      <ActionMenu
+        user={user}
+        buildingId={buildingId}
+        apartmentId={user.ApartmentID}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        loading={false}
+        compact
+      />
     </div>
-  );
-};
+  </article>
+);
 
 // Related Tables Modal Component
 const RelatedTablesModal = ({ isOpen, onClose, onAddColumn, customColumns = [] }) => {
@@ -726,104 +485,91 @@ const RelatedTablesModal = ({ isOpen, onClose, onAddColumn, customColumns = [] }
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={`${styles.modalContent} ${styles.relatedTablesModal}`} onClick={e => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
-          <h3>
-            <Database size={20} />
-            הוסף עמודות מטבלאות קשורות
-          </h3>
-          <p>בחר עמודות מטבלאות שקשורות למשתמשים</p>
-          <button
-            onClick={onClose}
-            className={styles.userModalCloseButton}
-            aria-label="סגור"
-          >
-            <X size={20} />
-          </button>
+  return (
+    <Dialog
+      title="הוסף עמודות מטבלאות קשורות"
+      subtitle="בחר עמודות מטבלאות שקשורות למשתמשים"
+      icon="database"
+      onClose={onClose}
+      size="sm:max-w-xl"
+      footer={<button type="button" onClick={onClose} className={btnPrimary}>סגור</button>}
+    >
+      {loading ? (
+        <div role="status" className="flex flex-col items-center gap-gutter-sm py-gutter-xl text-light-on-surface-variant">
+          <Spinner />
+          <p className="font-label text-label-lg">טוען טבלאות...</p>
         </div>
+      ) : error ? (
+        <EmptyState icon="error" text={error}>
+          <button type="button" onClick={loadRelatedTables} className={btnOutline}>
+            <Icon name="refresh" />
+            נסה שנית
+          </button>
+        </EmptyState>
+      ) : relatedTables.length === 0 ? (
+        <EmptyState icon="database" text="לא נמצאו טבלאות קשורות" />
+      ) : (
+        <div className="flex flex-col gap-gutter-sm">
+          {relatedTables.map((table, index) => {
+            const isExpanded = expandedTable === index;
+            return (
+              <div key={index} className="rounded-md border border-light-outline-variant overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleTable(index)}
+                  aria-expanded={isExpanded}
+                  className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm text-right bg-light-surface-container-low hover:bg-light-surface-container"
+                >
+                  <Icon name="table" className="text-light-primary" />
+                  <span className="flex-1 font-label text-label-lg text-light-on-surface">{table.displayName}</span>
+                  <span className="px-gutter-sm py-[2px] rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">{table.relationshipType}</span>
+                  <Icon name={isExpanded ? 'expand_less' : 'expand_more'} />
+                </button>
+                {isExpanded && (
+                  <div className="divide-y divide-light-outline-variant">
+                    {(table.columns || []).map((column, colIndex) => {
+                      const columnKey = `${table.tableName.toLowerCase()}_${column.name.toLowerCase()}`;
+                      const isAdded = customColumns.some(col => col.key === columnKey);
 
-        <div className={styles.relatedTablesContent}>
-          {loading ? (
-            <div className={styles.loadingState}>
-              <Loader size={32} className={styles.spinner} />
-              <p>טוען טבלאות...</p>
-            </div>
-          ) : error ? (
-            <div className={styles.errorState}>
-              <AlertTriangle size={32} />
-              <p>{error}</p>
-              <button onClick={loadRelatedTables} className={styles.retryButton}>
-                נסה שנית
-              </button>
-            </div>
-          ) : relatedTables.length === 0 ? (
-            <div className={styles.emptyState}>
-              <Database size={32} />
-              <p>לא נמצאו טבלאות קשורות</p>
-            </div>
-          ) : (
-            <div className={styles.tablesGrid}>
-              {relatedTables.map((table, index) => {
-                const isExpanded = expandedTable === index;
-                return (
-                  <div key={index} className={styles.tableCard}>
-                    <div
-                      className={styles.tableCardHeader}
-                      onClick={() => toggleTable(index)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <Database size={18} />
-                      <h4>{table.displayName}</h4>
-                      <span className={styles.tableBadge}>{table.relationshipType}</span>
-                      {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-                    </div>
-                    {isExpanded && (
-                      <div className={styles.columnsList}>
-                        {(table.columns || []).map((column, colIndex) => {
-                          const columnKey = `${table.tableName.toLowerCase()}_${column.name.toLowerCase()}`;
-                          const isAdded = customColumns.some(col => col.key === columnKey);
-
-                          return (
-                            <div key={colIndex} className={styles.columnItem}>
-                              <div className={styles.columnInfo}>
-                                <span className={styles.columnName}>{column.displayName}</span>
-                                <span className={styles.columnType}>{column.type}</span>
-                              </div>
-                              <button
-                                onClick={() => handleAddColumn(table.tableName, column)}
-                                className={styles.addColumnButton}
-                                title={isAdded ? 'העמודה כבר נוספה' : `הוסף ${column.displayName}`}
-                                disabled={isAdded}
-                                style={{ opacity: isAdded ? 0.5 : 1, cursor: isAdded ? 'not-allowed' : 'pointer' }}
-                              >
-                                <Plus size={16} />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                      return (
+                        <div key={colIndex} className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm">
+                          <span className="flex flex-col min-w-0">
+                            <span className="font-label text-label-lg text-light-on-surface">{column.displayName}</span>
+                            <span className="font-mono text-label-sm text-light-on-surface-variant">{column.type}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddColumn(table.tableName, column)}
+                            className={iconButton}
+                            title={isAdded ? 'העמודה כבר נוספה' : `הוסף ${column.displayName}`}
+                            aria-label={isAdded ? 'העמודה כבר נוספה' : `הוסף ${column.displayName}`}
+                            disabled={isAdded}
+                          >
+                            <Icon name={isAdded ? 'check' : 'add'} />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })}
         </div>
-
-        <div className={styles.modalActions}>
-          <button
-            onClick={onClose}
-            className={styles.confirmButton}
-          >
-            סגור
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+      )}
+    </Dialog>
   );
+};
+
+const COLUMN_ICONS = {
+  name: 'person',
+  phone: 'call',
+  floor: 'stairs',
+  apartment: 'door_front',
+  relationshipType: 'key',
+  monthlyAmount: 'payments',
+  permissions: 'shield_person',
+  actions: 'more_horiz'
 };
 
 // Column Settings Modal Component
@@ -831,135 +577,92 @@ const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, re
   if (!isOpen) return null;
 
   const columnOptions = [
-    { key: 'name', label: 'שם', icon: User },
-    { key: 'phone', label: 'טלפון', icon: Phone },
-    { key: 'floor', label: 'קומה', icon: Building },
-    { key: 'apartment', label: 'דירה', icon: Home },
-    { key: 'relationshipType', label: 'סוג קשר', icon: UsersIcon },
-    { key: 'monthlyAmount', label: 'סכום חודשי', icon: MapPin },
-    { key: 'permissions', label: 'הרשאות משתמש', icon: Shield },
-    { key: 'actions', label: 'פעולות', icon: Settings }
+    { key: 'name', label: 'שם' },
+    { key: 'phone', label: 'טלפון' },
+    { key: 'floor', label: 'קומה' },
+    { key: 'apartment', label: 'דירה' },
+    { key: 'relationshipType', label: 'סוג קשר' },
+    { key: 'monthlyAmount', label: 'סכום חודשי' },
+    { key: 'permissions', label: 'הרשאות משתמש' },
+    { key: 'actions', label: 'פעולות' }
   ];
 
-  return createPortal(
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={`${styles.modalContent} ${styles.columnSettingsModal}`} onClick={e => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
-          <h3>
-            <Settings size={20} />
-            הגדרות עמודות
-          </h3>
-          <p>בחר אילו עמודות להציג בטבלה</p>
-          <button
-            onClick={onClose}
-            className={styles.userModalCloseButton}
-            aria-label="סגור"
-          >
-            <X size={20} />
+  return (
+    <Dialog
+      title="הגדרות עמודות"
+      subtitle="בחר אילו עמודות להציג בטבלה"
+      icon="view_column"
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="button" onClick={resetColumns} className={btnOutline} title="איפוס להגדרות ברירת המחדל">
+            <Icon name="restart_alt" />
+            איפוס
           </button>
-        </div>
-
-        {/* Drag and drop toggle */}
-        <div className={styles.dragToggleContainer}>
-          <label className={styles.dragToggleLabel}>
-            <input
-              type="checkbox"
-              checked={isDragEnabled}
-              onChange={toggleDragEnabled}
-              className={styles.columnCheckbox}
-            />
-            <div className={styles.dragToggleContent}>
-              <ArrowUpDown size={16} />
-              <span>{isDragEnabled ? 'מבוטל' : 'שינוי עמודות'}</span>
-              <span className={styles.dragToggleHint}>
-                {isDragEnabled ? 'מאופשר - גרור עמודות לשינוי סדר' : 'מבוטל'}
-              </span>
-            </div>
-          </label>
-        </div>
-
-        {/* Add Related Tables Button */}
-        <div className={styles.addRelatedTablesSection}>
-          <button
-            onClick={onOpenRelatedTables}
-            className={styles.addRelatedTablesButton}
-            title="הוסף עמודות מטבלאות קשורות"
-          >
-            <Database size={18} />
-            <span>הוסף עמודות מטבלאות קשורות</span>
-            <Plus size={16} />
+          <button type="button" onClick={onClose} className={btnPrimary}>
+            <Icon name="check" />
+            סגור
           </button>
-        </div>
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-gutter-md">
+        <ToggleRow
+          checked={isDragEnabled}
+          onChange={toggleDragEnabled}
+          icon="drag_indicator"
+          label="שינוי סדר עמודות"
+          hint={isDragEnabled ? 'מאופשר — גרור כותרות עמודות לשינוי הסדר' : 'כבוי'}
+        />
 
-        {/* Custom Columns Section */}
+        <button
+          type="button"
+          onClick={onOpenRelatedTables}
+          className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md border border-dashed border-light-primary/50 text-light-primary font-label text-label-lg hover:bg-light-surface-container-low"
+          title="הוסף עמודות מטבלאות קשורות"
+        >
+          <Icon name="database" />
+          <span className="flex-1 text-right">הוסף עמודות מטבלאות קשורות</span>
+          <Icon name="add" />
+        </button>
+
         {customColumns && customColumns.length > 0 && (
-          <div className={styles.customColumnsSection}>
-            <h4 className={styles.sectionTitle}>
-              <Database size={16} />
-              עמודות מותאמות אישית
-            </h4>
-            <div className={styles.customColumnsList}>
-              {customColumns.map(col => (
-                <div key={col.key} className={styles.customColumnItem}>
-                  <span className={styles.customColumnLabel}>{col.label}</span>
-                  <span className={styles.customColumnSource}>מ{col.tableName}</span>
-                  <button
-                    onClick={() => onRemoveCustomColumn(col.key)}
-                    className={styles.removeCustomColumnButton}
-                    title="הסר עמודה מותאמת אישית"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <h4 className="font-label text-label-md text-light-on-surface-variant">עמודות מותאמות אישית</h4>
+            {customColumns.map(col => (
+              <div key={col.key} className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-low">
+                <Icon name="database" className="text-light-on-surface-variant" />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span className="font-label text-label-lg text-light-on-surface">{col.label}</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">מ{col.tableName}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveCustomColumn(col.key)}
+                  className={iconButton}
+                  title="הסר עמודה מותאמת אישית"
+                  aria-label={`הסר עמודה ${col.label}`}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
-        <div className={styles.columnOptionsContainer}>
-          {columnOptions.map(({ key, label, icon: Icon }) => (
-            <div key={key} className={styles.columnOption}>
-              <label className={styles.columnLabel}>
-                <input
-                  type="checkbox"
-                  checked={visibleColumns[key]}
-                  onChange={() => toggleColumn(key)}
-                  className={styles.columnCheckbox}
-                />
-                <div className={styles.columnOptionContent}>
-                  <Icon size={16} />
-                  <span>{label}</span>
-                  {visibleColumns[key] ? (
-                    <Eye size={14} className={styles.visibilityIcon} />
-                  ) : (
-                    <EyeOff size={14} className={styles.visibilityIcon} />
-                  )}
-                </div>
-              </label>
-            </div>
+        <div className="flex flex-col gap-gutter-xs">
+          {columnOptions.map(({ key, label }) => (
+            <ToggleRow
+              key={key}
+              checked={!!visibleColumns[key]}
+              onChange={() => toggleColumn(key)}
+              icon={COLUMN_ICONS[key]}
+              label={label}
+            />
           ))}
         </div>
-
-        <div className={styles.modalActions}>
-          <button
-            onClick={resetColumns}
-            className={styles.resetButton}
-            title="איפוס להגדרות ברירת המחדל"
-          >
-            <RotateCcw size={16} />
-            איפוס
-          </button>
-          <button
-            onClick={onClose}
-            className={styles.confirmButton}
-          >
-            <Settings size={16} />
-            סגור
-          </button>
-        </div>
       </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 };
 
@@ -969,61 +672,59 @@ const SummaryModal = ({ isOpen, columnLabel, data, onClose }) => {
 
   const totalOccurrences = data.reduce((sum, item) => sum + item.count, 0);
 
-  return createPortal(
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={styles.summaryModalContent} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
-          <BarChart3 size={24} />
-          <h3>סיכום למופעים - {columnLabel}</h3>
-          <button onClick={onClose} className={styles.closeButton}>
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className={styles.summaryStats}>
-          <div className={styles.summaryStat}>
-            <span className={styles.summaryStatLabel}>סה"כ רשומות:</span>
-            <span className={styles.summaryStatValue}>{totalOccurrences}</span>
+  return (
+    <Dialog
+      title={`סיכום מופעים — ${columnLabel}`}
+      icon="bar_chart"
+      onClose={onClose}
+      size="sm:max-w-lg"
+      footer={<button type="button" onClick={onClose} className={btnPrimary}>סגור</button>}
+    >
+      <div className="flex flex-col gap-gutter-md">
+        <div className="grid grid-cols-2 gap-gutter-sm">
+          <div className="p-gutter-md rounded-md bg-light-surface-container-low flex flex-col gap-[2px]">
+            <span className="font-label text-label-sm text-light-on-surface-variant">סה"כ רשומות</span>
+            <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{totalOccurrences}</span>
           </div>
-          <div className={styles.summaryStat}>
-            <span className={styles.summaryStatLabel}>ערכים ייחודיים:</span>
-            <span className={styles.summaryStatValue}>{data.length}</span>
+          <div className="p-gutter-md rounded-md bg-light-surface-container-low flex flex-col gap-[2px]">
+            <span className="font-label text-label-sm text-light-on-surface-variant">ערכים ייחודיים</span>
+            <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{data.length}</span>
           </div>
         </div>
 
-        <div className={styles.summaryTableContainer}>
-          <table className={styles.summaryTable}>
-            <thead>
+        <div className="rounded-md border border-light-outline-variant overflow-hidden">
+          <table className="w-full text-right border-collapse">
+            <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
               <tr>
-                <th>#</th>
-                <th>ערך</th>
-                <th>מופעים</th>
-                <th>אחוז</th>
+                {['#', 'ערך', 'מופעים', 'אחוז'].map(h => (
+                  <th key={h} className="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant">{h}</th>
+                ))}
               </tr>
             </thead>
-            <tbody>
-              {data.map((item, index) => (
-                <tr key={index}>
-                  <td>{index + 1}</td>
-                  <td className={styles.summaryValue}>{item.value}</td>
-                  <td className={styles.summaryCount}>{item.count}</td>
-                  <td className={styles.summaryPercentage}>
-                    {((item.count / totalOccurrences) * 100).toFixed(1)}%
-                  </td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-light-outline-variant">
+              {data.map((item, index) => {
+                const pct = totalOccurrences ? (item.count / totalOccurrences) * 100 : 0;
+                return (
+                  <tr key={index}>
+                    <td className="px-gutter-md py-gutter-sm font-mono text-label-md text-light-on-surface-variant tabular-nums">{index + 1}</td>
+                    <td className="px-gutter-md py-gutter-sm font-label text-label-lg text-light-on-surface">{item.value}</td>
+                    <td className="px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface tabular-nums">{item.count}</td>
+                    <td className="px-gutter-md py-gutter-sm">
+                      <div className="flex items-center gap-gutter-sm">
+                        <span className="h-1.5 w-16 rounded-full bg-light-surface-container overflow-hidden">
+                          <span className="block h-full bg-light-primary" style={{ width: `${pct}%` }} />
+                        </span>
+                        <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{pct.toFixed(1)}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-
-        <div className={styles.modalActions}>
-          <button onClick={onClose} className={styles.confirmButton}>
-            סגור
-          </button>
-        </div>
       </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 };
 
@@ -1035,131 +736,83 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, 
   const currentSortIndex = sortLevels.findIndex(s => s.column === sortKey);
   const isCurrentColumn = currentSortIndex !== -1;
   const currentDirection = isCurrentColumn ? sortLevels[currentSortIndex].direction : null;
+  const left = Math.max(8, Math.min(position.x, window.innerWidth - 264));
+
+  const option = ({ active, icon, label, onClick, badge }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right transition-colors duration-state-change ${
+        active ? 'bg-light-surface-container text-light-primary' : 'text-light-on-surface hover:bg-light-surface-container-low'
+      }`}
+    >
+      <Icon name={icon} />
+      <span className="flex-1">{label}</span>
+      {badge}
+      {active && !badge && <Icon name="check" className="text-light-primary" />}
+    </button>
+  );
+
+  const divider = <div className="my-gutter-xs border-t border-light-outline-variant" />;
 
   return createPortal(
     <>
-      {/* Backdrop */}
+      <div className="fixed inset-0 z-[999]" onClick={onClose} />
       <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 999
-        }}
-        onClick={onClose}
-      />
-      {/* Menu */}
-      <div
-        className={styles.sortMenu}
-        style={{
-          position: 'fixed',
-          top: `${position.y}px`,
-          left: `${position.x}px`,
-          zIndex: 1000
-        }}
+        className="tw fixed z-[1000] w-64 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg font-body"
+        dir="rtl"
+        style={{ top: `${position.y + 4}px`, left: `${left}px` }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className={styles.sortMenuHeader}>
-          <ArrowUpDown size={16} />
-          <span>מיון: {columnLabel}</span>
-          <button onClick={onClose} className={styles.sortMenuClose}>
-            <X size={16} />
+        <div className="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs mb-gutter-xs border-b border-light-outline-variant">
+          <span className="font-label text-label-md text-light-on-surface-variant">מיון: {columnLabel}</span>
+          <button type="button" onClick={onClose} aria-label="סגור" className="w-7 h-7 rounded text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+            <Icon name="close" className="text-[16px]" />
           </button>
         </div>
-        <div className={styles.sortMenuOptions}>
-          <button
-            onClick={() => onSort('asc', false)}
-            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'asc' && currentSortIndex === 0 ? styles.activeSortOption : ''}`}
-          >
-            <ChevronUp size={16} />
-            מיון עולה (א-ת)
-            {isCurrentColumn && currentDirection === 'asc' && currentSortIndex === 0 && <span className={styles.checkMark}>✓</span>}
-          </button>
-          <button
-            onClick={() => onSort('desc', false)}
-            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'desc' && currentSortIndex === 0 ? styles.activeSortOption : ''}`}
-          >
-            <ChevronDown size={16} />
-            מיון יורד (ת-א)
-            {isCurrentColumn && currentDirection === 'desc' && currentSortIndex === 0 && <span className={styles.checkMark}>✓</span>}
-          </button>
-
-          <div className={styles.sortMenuDivider}></div>
-
-          <button
-            onClick={() => onAddSecondarySort('asc')}
-            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0 ? styles.activeSortOption : ''}`}
-          >
-            <ChevronUp size={16} />
-            <span className={styles.secondarySortLabel}>הוסף מיון משני עולה</span>
-            {isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0 && <span className={styles.sortBadge}>{currentSortIndex + 1}</span>}
-          </button>
-          <button
-            onClick={() => onAddSecondarySort('desc')}
-            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0 ? styles.activeSortOption : ''}`}
-          >
-            <ChevronDown size={16} />
-            <span className={styles.secondarySortLabel}>הוסף מיון משני יורד</span>
-            {isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0 && <span className={styles.sortBadge}>{currentSortIndex + 1}</span>}
-          </button>
-
-          {sortLevels.length > 0 && (
-            <>
-              <div className={styles.sortMenuDivider}></div>
-              <button
-                onClick={onClearSort}
-                className={styles.sortMenuOption}
-              >
-                <X size={16} />
-                נקה את כל המיונים
-              </button>
-            </>
-          )}
-
-          <div className={styles.sortMenuDivider}></div>
-          <button
-            onClick={() => {
-              onShowSummary();
-              onClose();
-            }}
-            className={styles.sortMenuOption}
-          >
-            <BarChart3 size={16} />
-            סיכום למופעים
-          </button>
-
-          {isNumericColumn && columnSum !== null && (
-            <>
-              <div className={styles.sortMenuDivider}></div>
-              <div className={styles.columnSumDisplay}>
-                <span className={styles.sumLabel}>סה"כ:</span>
-                <span className={styles.sumValue}>
-                  {sortKey === 'monthlyAmount' ? `₪${columnSum.toLocaleString()}` : columnSum.toLocaleString()}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
+        {option({ active: isCurrentColumn && currentDirection === 'asc' && currentSortIndex === 0, icon: 'arrow_upward', label: 'מיון עולה (א-ת)', onClick: () => onSort('asc', false) })}
+        {option({ active: isCurrentColumn && currentDirection === 'desc' && currentSortIndex === 0, icon: 'arrow_downward', label: 'מיון יורד (ת-א)', onClick: () => onSort('desc', false) })}
+        {divider}
+        {option({
+          active: isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0,
+          icon: 'arrow_upward',
+          label: 'הוסף מיון משני עולה',
+          onClick: () => onAddSecondarySort('asc'),
+          badge: isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0
+            ? <span className="w-5 h-5 rounded-full bg-light-primary text-light-on-primary font-mono text-[11px] inline-flex items-center justify-center">{currentSortIndex + 1}</span>
+            : null
+        })}
+        {option({
+          active: isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0,
+          icon: 'arrow_downward',
+          label: 'הוסף מיון משני יורד',
+          onClick: () => onAddSecondarySort('desc'),
+          badge: isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0
+            ? <span className="w-5 h-5 rounded-full bg-light-primary text-light-on-primary font-mono text-[11px] inline-flex items-center justify-center">{currentSortIndex + 1}</span>
+            : null
+        })}
+        {sortLevels.length > 0 && (
+          <>
+            {divider}
+            {option({ active: false, icon: 'clear_all', label: 'נקה את כל המיונים', onClick: onClearSort })}
+          </>
+        )}
+        {divider}
+        {option({ active: false, icon: 'bar_chart', label: 'סיכום מופעים', onClick: () => { onShowSummary(); onClose(); } })}
+        {isNumericColumn && columnSum !== null && (
+          <>
+            {divider}
+            <div className="flex items-center justify-between px-gutter-md py-gutter-sm">
+              <span className="font-label text-label-md text-light-on-surface-variant">סה"כ:</span>
+              <span className="font-mono text-mono-md text-light-on-surface tabular-nums" dir="ltr">
+                {sortKey === 'monthlyAmount' ? `₪${columnSum.toLocaleString()}` : columnSum.toLocaleString()}
+              </span>
+            </div>
+          </>
+        )}
       </div>
     </>,
     document.body
-  );
-};
-
-// Enhanced Stats Card Component
-const StatCard = ({ icon: Icon, title, value, color = "primary" }) => {
-  return (
-    <div className={styles.statCard}>
-      <div className={styles.statIcon} style={{ color: `var(--${color}-color)` }}>
-        <Icon size={24} />
-      </div>
-      <div>
-        <h3>{title}</h3>
-        <p className={styles.statValue}>{value}</p>
-      </div>
-    </div>
   );
 };
 
@@ -1168,11 +821,11 @@ const Users = () => {
   const [filteredResidents, setFilteredResidents] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedApartment, setSelectedApartment] = useState('');
+  const [relationFilter, setRelationFilter] = useState('all'); // all | owners | renters
   const [currentPage, setCurrentPage] = useState(1);
   const [residentsPerPage, setResidentsPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showFileUpload, setShowFileUpload] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -1832,29 +1485,21 @@ const Users = () => {
 
   // Get sort icon for column header
   const getSortIcon = (column) => {
-    // Find if this column is in the sort levels
     const sortIndex = sortLevels.findIndex(s => s.column === column);
 
     if (sortIndex === -1) {
-      return <ArrowUpDown size={14} className={styles.sortIcon} />;
+      return <Icon name="unfold_more" className="text-[16px] opacity-0 group-hover:opacity-100 transition-opacity" />;
     }
 
     const { direction } = sortLevels[sortIndex];
-    const icon = direction === 'asc'
-      ? <ChevronUp size={14} className={styles.sortIconActive} />
-      : <ChevronDown size={14} className={styles.sortIconActive} />;
-
-    // Show sort level badge if it's a secondary sort
-    if (sortIndex > 0) {
-      return (
-        <span className={styles.sortWithBadge}>
-          {icon}
-          <span className={styles.sortLevelBadge}>{sortIndex + 1}</span>
-        </span>
-      );
-    }
-
-    return icon;
+    return (
+      <span className="inline-flex items-center">
+        <Icon name={direction === 'asc' ? 'arrow_upward' : 'arrow_downward'} className="text-[16px]" />
+        {sortIndex > 0 && (
+          <span className="w-4 h-4 rounded-full bg-light-primary text-light-on-primary font-mono text-[10px] inline-flex items-center justify-center">{sortIndex + 1}</span>
+        )}
+      </span>
+    );
   };
 
   // Load users data
@@ -1884,27 +1529,26 @@ const Users = () => {
     }
   }, [customColumns.length]);
 
-  // Improved outside click handler for UsersManagement
+  // Close the actions dropdown when clicking outside of it
+  const actionGroupRef = useRef(null);
   useEffect(() => {
+    if (!showDropdown) return undefined;
+
     const handleClickOutside = (event) => {
-      const actionButtonGroup = document.querySelector(`.${styles.actionButtonGroup}`);
-      if (actionButtonGroup && !actionButtonGroup.contains(event.target)) {
+      if (actionGroupRef.current && !actionGroupRef.current.contains(event.target)) {
         setShowDropdown(false);
       }
     };
 
-    if (showDropdown) {
-      setTimeout(() => {
-        document.addEventListener('click', handleClickOutside);
-        document.addEventListener('touch', handleClickOutside);
-      }, 100);
-    }
+    const timer = setTimeout(() => {
+      document.addEventListener('click', handleClickOutside);
+    }, 100);
 
     return () => {
+      clearTimeout(timer);
       document.removeEventListener('click', handleClickOutside);
-      document.removeEventListener('touch', handleClickOutside);
     };
-  }, [showDropdown, styles.actionButtonGroup]);
+  }, [showDropdown]);
 
   const loadUsers = async () => {
     try {
@@ -1943,6 +1587,7 @@ const Users = () => {
           OwnerPhone: user.ownerPhone || user.OwnerPhone || '',
           TenantName: user.tenantName || user.TenantName || '',
           TenantPhone: user.tenantPhone || user.TenantPhone || '',
+          HasNationalId: Boolean(user.hasNationalId ?? user.HasNationalId),
           ApartmentNumber: user.apartmentNumber || user.ApartmentNumber || 'לא צוין',
           FloorNumber: user.floorNumber || user.FloorNumber || 'לא צוין',
           VaadMonthly: user.vaadMonthly || user.VaadMonthly || 0,
@@ -2014,6 +1659,12 @@ const Users = () => {
     // Always filter to show only tenants by default
     filtered = filtered.filter(r => r.IsTenant === 'כן' || r.IsTenant === true);
 
+    if (relationFilter === 'owners') {
+      filtered = filtered.filter(resident => resident.RelationshipType === 'בעלים');
+    } else if (relationFilter === 'renters') {
+      filtered = filtered.filter(resident => resident.RelationshipType !== 'בעלים');
+    }
+
     if (selectedApartment) {
       filtered = filtered.filter(resident =>
         String(resident.ApartmentNumber) === selectedApartment
@@ -2043,12 +1694,13 @@ const Users = () => {
 
     setFilteredResidents(filtered);
     setCurrentPage(1);
-  }, [searchTerm, selectedApartment, residents, sortLevels]);
+  }, [searchTerm, selectedApartment, relationFilter, residents, sortLevels]);
 
   // Clear filters function
   const clearFilters = () => {
     setSearchTerm('');
     setSelectedApartment('');
+    setRelationFilter('all');
     const defaultSort = [{ column: 'apartment', direction: 'asc' }];
     setSortLevels(defaultSort);
     localStorage.setItem('usersTable_sortLevels', JSON.stringify(defaultSort));
@@ -2309,14 +1961,6 @@ const Users = () => {
     }
   };
 
-  const getRoleDisplay = (user) => {
-    const roles = [];
-    if (user.IsManager === "כן") roles.push('מנהל');
-    if (user.IsVaad === "כן") roles.push('חבר ועד');
-    if (user.IsTenant === "כן") roles.push('דייר');
-
-    return roles.length > 0 ? roles.join(', ') : 'לא מוגדר';
-  };
 
   const handleDropdownToggle = (e) => {
     e.preventDefault();
@@ -2324,427 +1968,445 @@ const Users = () => {
     setShowDropdown(!showDropdown);
   };
 
-  const getRoleColor = (user) => {
-    if (user.IsManager) return styles.roleAdmin;
-    if (user.IsVaad) return styles.roleCommittee;
-    if (user.IsTenant) return styles.roleResident;
-    return styles.roleResident;
-  };
-
   // Show UserForm if form is active
-  if (showForm) {
-    return (
-      <UserForm
-        user={editingUser}
-        onSave={handleUserSaved}
-        onCancel={() => setShowForm(false)}
-      />
-    );
-  }
+  const userForm = showForm && (
+    <UserForm
+      user={editingUser}
+      onSave={handleUserSaved}
+      onCancel={() => setShowForm(false)}
+    />
+  );
+
+  const relationCounts = {
+    all: tenantsOnly.length,
+    owners: tenantsOnly.filter(r => r.RelationshipType === 'בעלים').length,
+    renters: tenantsOnly.filter(r => r.RelationshipType !== 'בעלים').length
+  };
+  const withNationalId = tenantsOnly.filter(r => r.HasNationalId).length;
+  const hasActiveFilters = !!(searchTerm || selectedApartment || relationFilter !== 'all');
+  const sortChanged = sortLevels.length > 1 || sortLevels[0]?.column !== 'apartment';
+  const visibleColumnKeys = columnOrder.filter(key => visibleColumns[key] && columnDefinitions[key]);
+  const emptyText = hasActiveFilters ? 'לא נמצאו דיירים התואמים לחיפוש' : 'אין דיירים עדיין';
+  const closeVaadModal = () => !vaadMonthlyModal.isProcessing && setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false });
+
+  const FILTERS = [
+    { key: 'all', label: 'הכל', count: relationCounts.all },
+    { key: 'owners', label: 'בעלים', count: relationCounts.owners },
+    { key: 'renters', label: 'שוכרים', count: relationCounts.renters }
+  ];
 
   return (
-    <>
-      <div className={styles.usersManagement}>
-        <div className={styles.header}>
-          <div>
-            <h1>ניהול דיירים</h1>
-          </div>
-          <div className={styles.stats}>
-            <StatCard
-              icon={UsersIcon}
-              title="סה״כ דיירים"
-              value={totalResidents}
-              color="primary"
-            />
-            <StatCard
-              icon={Shield}
-              title="חברי ועד"
-              value={totalCommitteeMembers}
-              color="secondary"
-            />
-            <StatCard
-              icon={Settings}
-              title="מנהלים"
-              value={totalAdmins}
-              color="danger"
-            />
-          </div>
+    <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
+      {/* Title & primary action */}
+      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">ניהול דיירים</h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">רשימת דירות, פרטי קשר ודמי ועד. תעודות הזהות נשמרות מוצפנות בלבד.</p>
         </div>
-
-      <div className={styles.actions}>
-        <div className={styles.filtersContainer}>
-          {isDragEnabled && (
-            <button
-              onClick={toggleDragEnabled}
-              className={styles.confirmDragButton}
-              title="אישור שינויים"
-            >
-              <Check size={18} />
-              <span>שמור</span>
-            </button>
-          )}
-
-          <div className={styles.searchBar}>
-            <input
-              type="text"
-              placeholder="חיפוש דיירים..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              aria-label="חיפוש דיירים"
-            />
-            <Search size={20} className={styles.searchIcon} />
-          </div>
-
-          <div className={styles.apartmentFilter}>
-            <input
-              type="text"
-              value={selectedApartment}
-              onChange={(e) => setSelectedApartment(e.target.value)}
-              className={styles.apartmentInput}
-              placeholder="הזן מספר דירה"
-              aria-label="חיפוש מספר דירה"
-            />
-            <Home size={18} className={styles.filterIcon} />
-          </div>
-
-          {(searchTerm || selectedApartment || sortLevels.length > 1 || sortLevels[0]?.column !== 'apartment') && (
-            <button
-              className={styles.clearFiltersButton}
-              onClick={clearFilters}
-              title="נקה מסננים"
-              aria-label="נקה כל המסננים"
-            >
-              <Filter size={18} />
-              נקה
-            </button>
-          )}
-        </div>
-
-        <div className={styles.buttonsGroup}>
-          <button
-            className={styles.columnSettingsButton}
-            onClick={() => setShowColumnSettings(true)}
-            title="הגדרות עמודות"
-            aria-label="הגדרות עמודות"
-          >
-            <Settings size={18} />
-            עמודות
+        <div ref={actionGroupRef} className="relative flex items-stretch">
+          <button type="button" className={`${btnPrimary} rounded-l-none`} onClick={handleAddUser} aria-label="הוסף דייר חדש">
+            <Icon name="person_add" />
+            <span>הוסף דייר חדש</span>
           </button>
-          
-          <div className={styles.actionButtonGroup}>
-            <button
-              className={styles.addButton}
-              onClick={handleAddUser}
-              aria-label="הוסף דייר חדש"
-            >
-              <UserPlus size={20} />
-              הוסף דייר חדש
-            </button>
+          <button
+            type="button"
+            className="inline-flex items-center justify-center px-gutter-sm min-h-[40px] rounded rounded-r-none border-r border-light-on-primary/25 bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60"
+            onClick={handleDropdownToggle}
+            onTouchEnd={handleDropdownToggle}
+            title="אפשרויות נוספות"
+            aria-label="אפשרויות נוספות"
+            aria-haspopup="menu"
+            aria-expanded={showDropdown}
+            disabled={isExporting}
+          >
+            {isExporting
+              ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" />
+              : <Icon name="expand_more" className={`transition-transform duration-state-change ${showDropdown ? 'rotate-180' : ''}`} />}
+          </button>
 
-            <button
-              className={styles.dropdownToggle}
-              onClick={handleDropdownToggle}
-              onTouchEnd={handleDropdownToggle}
-              title="אפשרויות נוספות"
-              aria-label="אפשרויות נוספות"
-              aria-expanded={showDropdown}
-              type="button"
-              disabled={isExporting}
-            >
-              {isExporting ? (
-                <Loader size={16} className={styles.loadingIcon} />
-              ) : (
-                <ChevronDown
-                  size={16}
-                  style={{
-                  transform: showDropdown ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.3s ease'
+          {showDropdown && (
+            <div role="menu" className="absolute left-0 top-full mt-gutter-xs z-[60] w-64 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg">
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  exportToExcel(false);
+                  setShowDropdown(false);
                 }}
-              />
-              )}
-            </button>
-
-            {showDropdown && (
-              <div className={styles.dropdownSecond} role="menu">
-                <button
-                  className={styles.dropdownItem}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    exportToExcel(false);
-                    setShowDropdown(false);
-                  }}
-                  disabled={isExporting || currentResidents.length === 0}
-                  role="menuitem"
-                  type="button"
-                >
-                  <FileSpreadsheet size={16} />
-                  ייצא עמוד נוכחי לאקסל
-                </button>
-                
-                <button
-                  className={styles.dropdownItem}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    exportToExcel(true);
-                    setShowDropdown(false);
-                  }}
-                  disabled={isExporting || filteredResidents.length === 0}
-                  role="menuitem"
-                  type="button"
-                >
-                  <FileSpreadsheet size={16} />
-                  ייצא את כל הנתונים לאקסל
-                </button>
-                
-                <div className={styles.dropdownDivider}></div>
-                
-                <button
-                  className={styles.dropdownItem}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleExcelUpload();
-                  }}
-                  role="menuitem"
-                  type="button"
-                >
-                  <FileSpreadsheet size={16} />
-                  העלאה מקובץ Excel/CSV
-                </button>
-
-                <div className={styles.dropdownDivider}></div>
-
-                <button
-                  className={styles.dropdownItem}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setVaadMonthlyModal({ isOpen: true, amount: '', isProcessing: false });
-                    setShowDropdown(false);
-                  }}
-                  role="menuitem"
-                  type="button"
-                >
-                  <BarChart3 size={16} />
-                  שינוי סכום ועד בית
-                </button>
-              </div>
-            )}
-          </div>
+                disabled={isExporting || currentResidents.length === 0}
+              >
+                <Icon name="table_view" className="text-light-primary" />
+                <span className="flex-1">ייצוא העמוד הנוכחי</span>
+                <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{currentResidents.length}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  exportToExcel(true);
+                  setShowDropdown(false);
+                }}
+                disabled={isExporting || filteredResidents.length === 0}
+              >
+                <Icon name="download" className="text-light-primary" />
+                <span className="flex-1">ייצוא כל הנתונים</span>
+                <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{filteredResidents.length}</span>
+              </button>
+              <div className="my-gutter-xs border-t border-light-outline-variant" />
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleExcelUpload();
+                }}
+              >
+                <Icon name="upload_file" className="text-light-primary" />
+                העלאה מקובץ Excel/CSV
+              </button>
+              <div className="my-gutter-xs border-t border-light-outline-variant" />
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setVaadMonthlyModal({ isOpen: true, amount: '', isProcessing: false });
+                  setShowDropdown(false);
+                }}
+              >
+                <Icon name="price_change" className="text-light-primary" />
+                שינוי סכום ועד בית
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {loading ? (
-        <div className={styles.loadingContainer} role="status" aria-live="polite">
-          <div className={styles.loadingSpinner} aria-hidden="true"></div>
-          <p>טוען משתמשים...</p>
+      {/* KPI cards — desktop */}
+      <section aria-label="סיכום דיירים" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
+        <KpiCard label="סה״כ דיירים" value={totalResidents} icon="groups" />
+        <KpiCard label="חברי ועד ומנהלים" value={totalCommitteeMembers} icon="shield_person" tone="primary" sub={`${totalAdmins} מנהלים`} />
+        <KpiCard
+          label="ת.ז. מוגדרת לכניסה לפורטל"
+          value={`${withNationalId}/${totalResidents}`}
+          icon="lock"
+          tone={withNationalId < totalResidents ? 'neutral' : 'primary'}
+          sub={withNationalId < totalResidents ? `${totalResidents - withNationalId} דיירים ללא גישה לפורטל` : 'לכל הדיירים יש גישה'}
+        />
+      </section>
+
+      {/* Summary strip — mobile */}
+      <section aria-label="סיכום דיירים" className="grid md:hidden grid-cols-3 gap-gutter-sm">
+        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs min-w-0">
+          <span className="font-label text-label-sm text-light-on-surface-variant">דיירים</span>
+          <span className="font-headline text-title-lg text-light-on-surface tabular-nums">{totalResidents}</span>
         </div>
-      ) : (
-        <>
-          {/* Desktop Table View */}
-          <div className={styles.tableContainer}>
-            <table className={styles.usersTable} role="table">
-              <thead>
-                <tr role="row">
-                  {columnOrder.map(columnKey => {
-                    if (!visibleColumns[columnKey]) return null;
+        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs min-w-0">
+          <span className="font-label text-label-sm text-light-on-surface-variant">ועד ומנהלים</span>
+          <span className="font-headline text-title-lg text-light-primary tabular-nums">{totalCommitteeMembers}</span>
+        </div>
+        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs min-w-0">
+          <span className="font-label text-label-sm text-light-on-surface-variant">עם ת.ז.</span>
+          <span className="font-headline text-title-lg text-light-on-surface tabular-nums" dir="ltr">{withNationalId}/{totalResidents}</span>
+        </div>
+      </section>
 
-                    const column = columnDefinitions[columnKey];
-                    const isSortable = column.sortable;
-                    const isDragging = draggedColumn === columnKey;
-
-                    return (
-                      <th
-                        key={columnKey}
-                        className={`${isSortable ? styles.sortableHeader : ''} ${isDragging ? styles.dragging : ''}`}
-                        onClick={isSortable ? (e) => handleColumnHeaderClick(e, columnKey, isSortable) : undefined}
-                        title={
-                          isSortable && isDragEnabled
-                            ? `לחץ לאפשרויות מיון. גרור להזזת עמודה`
-                            : isSortable
-                            ? `לחץ לאפשרויות מיון`
-                            : isDragEnabled
-                            ? 'גרור להזזת עמודה'
-                            : ''
-                        }
-                        role="columnheader"
-                        aria-sort={
-                          isSortable && sortLevels[0]?.column === column.sortKey
-                            ? (sortLevels[0]?.direction === 'asc' ? 'ascending' : 'descending')
-                            : 'none'
-                        }
-                        tabIndex="0"
-                        draggable={isDragEnabled}
-                        onDragStart={isDragEnabled ? (e) => handleDragStart(e, columnKey) : undefined}
-                        onDragOver={isDragEnabled ? handleDragOver : undefined}
-                        onDragEnter={isDragEnabled ? (e) => handleDragEnter(e, columnKey) : undefined}
-                        onDragEnd={isDragEnabled ? handleDragEnd : undefined}
-                        onDrop={isDragEnabled ? handleDrop : undefined}
-                        style={{ cursor: isDragging ? 'grabbing' : (isDragEnabled ? 'grab' : (isSortable ? 'pointer' : 'default')) }}
-                      >
-                        {column.label} {isSortable && getSortIcon(column.sortKey)}
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {currentResidents.length > 0 ? (
-                  currentResidents.map((user, index) => {
-                    const renderCell = (columnKey) => {
-                      switch (columnKey) {
-                        case 'name':
-                          return <td key={columnKey} className={styles.userName}>{user.FullName}</td>;
-                        case 'phone':
-                          return <td key={columnKey}>{user.Phone}</td>;
-                        case 'floor':
-                          return <td key={columnKey}>{user.FloorNumber || 'לא צוין'}</td>;
-                        case 'apartment':
-                          return <td key={columnKey}>{user.ApartmentNumber || 'לא צוין'}</td>;
-                        case 'relationshipType':
-                          return <td key={columnKey}>{user.RelationshipType || 'לא צוין'}</td>;
-                        case 'monthlyAmount':
-                          return <td key={columnKey}>₪{user.VaadMonthly || 0}</td>;
-                        case 'permissions':
-                          return (
-                            <td key={columnKey}>
-                              <span className={`${styles.roleBadge} ${getRoleColor(user)}`}>
-                                {getRoleDisplay(user)}
-                              </span>
-                            </td>
-                          );
-                        case 'actions':
-                          return (
-                            <td key={columnKey} className={styles.actionsCell} onClick={(e) => e.stopPropagation()}>
-                              <ActionMenu
-                                user={user}
-                                buildingId={getBuildingId()}
-                                apartmentId={user.ApartmentID}
-                                onEdit={handleEditUser}
-                                onDelete={handleDeleteUser}
-                                loading={loading}
-                              />
-                            </td>
-                          );
-                        default:
-                          // Check if it's a custom column
-                          const columnDef = columnDefinitions[columnKey];
-                          if (columnDef && columnDef.isCustom) {
-                            // Get the value from the user object using the column key
-                            const value = user[columnKey] ?? user[columnDef.key] ?? 'לא זמין';
-
-                            // Format the value based on type
-                            let displayValue = value;
-                            if (value === null || value === undefined || value === '') {
-                              displayValue = 'לא זמין';
-                            } else if (typeof value === 'boolean') {
-                              displayValue = value ? 'כן' : 'לא';
-                            } else if (columnDef.type === 'int' || columnDef.type === 'number') {
-                              displayValue = value.toString();
-                            }
-
-                            return (
-                              <td key={columnKey} className={styles.customColumn} title={`${columnDef.label} מ${columnDef.tableName}`}>
-                                {displayValue}
-                              </td>
-                            );
-                          }
-                          return null;
-                      }
-                    };
-
-                    return (
-                      <tr
-                        key={`${user.UserID}-${user.Email}-${index}`}
-                        role="row"
-                        onClick={() => handleRowClick(user)}
-                        className={styles.clickableRow}
-                        title="לחץ לצפייה בפרטים"
-                      >
-                        {columnOrder.map(columnKey =>
-                          visibleColumns[columnKey] ? renderCell(columnKey) : null
-                        )}
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={Object.values(visibleColumns).filter(Boolean).length} className={styles.noResults}>
-                      {searchTerm || selectedApartment ? 'לא נמצאו משתמשים התואמים לחיפוש' : 'אין משתמשים'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+      {/* Residents list */}
+      <section
+        aria-label="טבלת דיירים"
+        className="flex flex-col gap-gutter-md md:gap-0 md:bg-light-surface-container-lowest md:border md:border-light-outline-variant md:rounded-md md:overflow-hidden"
+      >
+        {/* Toolbar */}
+        <div className="md:p-gutter-lg md:border-b md:border-light-outline-variant flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-sm md:gap-gutter-md">
+          <div className="flex items-center gap-gutter-sm flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 lg:max-w-sm">
+              <Icon name="search" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="חיפוש לפי שם, טלפון או דוא״ל..."
+                aria-label="חיפוש דיירים"
+                className={`${inputBase} pr-10`}
+              />
+            </div>
+            <div className="relative w-28 md:w-32 shrink-0">
+              <Icon name="door_front" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={selectedApartment}
+                onChange={(e) => setSelectedApartment(e.target.value)}
+                placeholder="דירה"
+                aria-label="חיפוש מספר דירה"
+                className={`${inputBase} pr-10 font-mono`}
+              />
+            </div>
           </div>
 
-          {/* Mobile Cards View */}
-          <div className={styles.mobileCardsContainer}>
-            <div className={styles.cardsGrid} role="grid">
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-gutter-sm">
+            <div className="flex items-center gap-gutter-xs" role="group" aria-label="סינון לפי סוג קשר">
+              {FILTERS.map(f => {
+                const active = relationFilter === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setRelationFilter(f.key)}
+                    aria-pressed={active}
+                    className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors duration-state-change ${
+                      active ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container'
+                    }`}
+                  >
+                    {f.label} <span className="tabular-nums">({f.count})</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="hidden md:flex items-center gap-gutter-sm">
+              {(hasActiveFilters || sortChanged) && (
+                <button type="button" onClick={clearFilters} className={`${btnOutline} text-light-on-surface-variant`} title="נקה מסננים" aria-label="נקה כל המסננים">
+                  <Icon name="filter_alt_off" />
+                  <span className="font-label text-label-md">נקה</span>
+                </button>
+              )}
+              {isDragEnabled && (
+                <button type="button" onClick={toggleDragEnabled} className={btnPrimary} title="אישור שינויים">
+                  <Icon name="check" />
+                  שמור סדר עמודות
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowColumnSettings(true)}
+                className={`${btnOutline} text-light-on-surface-variant`}
+                title="הגדרות עמודות"
+                aria-label="הגדרות עמודות"
+              >
+                <Icon name="view_column" />
+                <span className="font-label text-label-md">עמודות</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <div role="status" aria-live="polite" className="flex flex-col items-center justify-center gap-gutter-md py-section text-light-on-surface-variant">
+            <Spinner />
+            <p className="font-label text-label-lg">טוען דיירים...</p>
+          </div>
+        ) : (
+          <>
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-right border-collapse">
+                <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    {visibleColumnKeys.map(columnKey => {
+                      const column = columnDefinitions[columnKey];
+                      const isSortable = column.sortable;
+                      const isDragging = draggedColumn === columnKey;
+                      const isSorted = isSortable && sortLevels.some(s => s.column === column.sortKey);
+
+                      return (
+                        <th
+                          key={columnKey}
+                          scope="col"
+                          className={`group px-gutter-lg py-gutter-md font-label text-label-md whitespace-nowrap select-none ${
+                            isSorted ? 'text-light-primary' : 'text-light-on-surface-variant'
+                          } ${isSortable ? 'cursor-pointer hover:text-light-on-surface' : ''} ${isDragEnabled ? 'cursor-grab bg-light-surface-container' : ''} ${isDragging ? 'opacity-50' : ''}`}
+                          onClick={isSortable ? (e) => handleColumnHeaderClick(e, columnKey, isSortable) : undefined}
+                          onKeyDown={isSortable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleColumnHeaderClick(e, columnKey, isSortable); } } : undefined}
+                          title={
+                            isSortable && isDragEnabled
+                              ? 'לחץ לאפשרויות מיון. גרור להזזת עמודה'
+                              : isSortable
+                              ? 'לחץ לאפשרויות מיון'
+                              : isDragEnabled
+                              ? 'גרור להזזת עמודה'
+                              : ''
+                          }
+                          aria-sort={
+                            isSortable && sortLevels[0]?.column === column.sortKey
+                              ? (sortLevels[0]?.direction === 'asc' ? 'ascending' : 'descending')
+                              : undefined
+                          }
+                          tabIndex={isSortable ? 0 : undefined}
+                          draggable={isDragEnabled}
+                          onDragStart={isDragEnabled ? (e) => handleDragStart(e, columnKey) : undefined}
+                          onDragOver={isDragEnabled ? handleDragOver : undefined}
+                          onDragEnter={isDragEnabled ? (e) => handleDragEnter(e, columnKey) : undefined}
+                          onDragEnd={isDragEnabled ? handleDragEnd : undefined}
+                          onDrop={isDragEnabled ? handleDrop : undefined}
+                        >
+                          <span className="inline-flex items-center gap-[2px]">
+                            {isDragEnabled && <Icon name="drag_indicator" className="text-[16px]" />}
+                            {column.label}
+                            {isSortable && getSortIcon(column.sortKey)}
+                          </span>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-light-outline-variant">
+                  {currentResidents.length > 0 ? (
+                    currentResidents.map((user, index) => {
+                      const cell = 'px-gutter-lg py-gutter-md';
+                      const renderCell = (columnKey) => {
+                        switch (columnKey) {
+                          case 'name':
+                            return (
+                              <td key={columnKey} className={cell}>
+                                <div className="flex flex-col gap-[2px]">
+                                  <span className="font-label text-label-lg text-light-on-surface">{user.FullName}</span>
+                                  <IdStatus hasId={user.HasNationalId} compact />
+                                </div>
+                              </td>
+                            );
+                          case 'phone':
+                            return <td key={columnKey} className={`${cell} font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap`} dir="ltr">{user.Phone || '-'}</td>;
+                          case 'floor':
+                            return <td key={columnKey} className={`${cell} font-mono text-mono-md text-light-on-surface-variant tabular-nums`}>{user.FloorNumber || 'לא צוין'}</td>;
+                          case 'apartment':
+                            return <td key={columnKey} className={`${cell} font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap`}>דירה {user.ApartmentNumber || '-'}</td>;
+                          case 'relationshipType':
+                            return <td key={columnKey} className={cell}><RelationshipPill type={user.RelationshipType} /></td>;
+                          case 'monthlyAmount':
+                            return <td key={columnKey} className={`${cell} font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap`} dir="ltr">{formatMoney(user.VaadMonthly)}</td>;
+                          case 'permissions':
+                            return <td key={columnKey} className={cell}><RolePills user={user} /></td>;
+                          case 'actions':
+                            return (
+                              <td key={columnKey} className={cell} onClick={(e) => e.stopPropagation()}>
+                                <ActionMenu
+                                  user={user}
+                                  buildingId={getBuildingId()}
+                                  apartmentId={user.ApartmentID}
+                                  onEdit={handleEditUser}
+                                  onDelete={handleDeleteUser}
+                                  loading={loading}
+                                />
+                              </td>
+                            );
+                          default: {
+                            // Custom column from a related table
+                            const columnDef = columnDefinitions[columnKey];
+                            if (columnDef && columnDef.isCustom) {
+                              const value = user[columnKey] ?? user[columnDef.key] ?? 'לא זמין';
+
+                              let displayValue = value;
+                              if (value === null || value === undefined || value === '') {
+                                displayValue = 'לא זמין';
+                              } else if (typeof value === 'boolean') {
+                                displayValue = value ? 'כן' : 'לא';
+                              } else if (columnDef.type === 'int' || columnDef.type === 'number') {
+                                displayValue = value.toString();
+                              }
+
+                              return (
+                                <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface-variant`} title={`${columnDef.label} מ${columnDef.tableName}`}>
+                                  {displayValue}
+                                </td>
+                              );
+                            }
+                            return null;
+                          }
+                        }
+                      };
+
+                      return (
+                        <tr
+                          key={`${user.UserID}-${user.Email}-${index}`}
+                          onClick={() => handleRowClick(user)}
+                          className="cursor-pointer hover:bg-light-surface-container-low/50 transition-colors duration-state-change"
+                          title="לחץ לצפייה בפרטים"
+                        >
+                          {visibleColumnKeys.map(columnKey => renderCell(columnKey))}
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={Math.max(visibleColumnKeys.length, 1)} className="px-gutter-lg">
+                        <EmptyState icon={hasActiveFilters ? 'search_off' : 'group'} text={emptyText} />
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile cards */}
+            <div className="md:hidden flex flex-col gap-gutter-sm">
               {currentResidents.length > 0 ? (
                 currentResidents.map((user, index) => (
                   <UserCard
                     key={`${user.UserID}-${user.Email}-${index}`}
                     user={user}
                     buildingId={getBuildingId()}
+                    onOpen={handleRowClick}
                     onEdit={handleEditUser}
                     onDelete={handleDeleteUser}
-                    getRoleDisplay={getRoleDisplay}
-                    getRoleColor={getRoleColor}
                   />
                 ))
               ) : (
-                <div className={styles.emptyState}>
-                  {searchTerm || selectedApartment ? 'לא נמצאו משתמשים התואמים לחיפוש' : 'אין משתמשים'}
+                <div className="rounded-md border border-dashed border-light-outline-variant">
+                  <EmptyState icon={hasActiveFilters ? 'search_off' : 'group'} text={emptyText} />
                 </div>
               )}
             </div>
-          </div>
 
-          {filteredResidents.length > 0 && (
-            <div className={styles.pagination} role="navigation" aria-label="ניווט בין עמודים">
-              <div className={styles.paginationControls}>
-                <button
-                  onClick={() => paginate(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className={styles.paginationButton}
-                  aria-label="עמוד קודם"
-                >
-                  <ChevronRight size={20} />
-                </button>
-                <span className={styles.pageInfo} aria-live="polite">
-                  עמוד {currentPage} מתוך {totalPages}
+            {/* Pagination */}
+            {filteredResidents.length > 0 && (
+              <nav aria-label="ניווט בין עמודים" className="md:px-gutter-lg md:py-gutter-md md:border-t md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+                <span className="font-label text-label-md text-light-on-surface-variant tabular-nums" aria-live="polite">
+                  מציג {indexOfFirstResident + 1}–{Math.min(indexOfLastResident, filteredResidents.length)} מתוך {filteredResidents.length} דיירים
                 </span>
-                <button
-                  onClick={() => paginate(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className={styles.paginationButton}
-                  aria-label="עמוד הבא"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-              </div>
-              <div className={styles.resultsPerPage}>
-                <label htmlFor="results-per-page">תוצאות בעמוד:</label>
-                <select
-                  id="results-per-page"
-                  value={residentsPerPage}
-                  onChange={(e) => {
-                    setResidentsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={20}>20</option>
-                </select>
-              </div>
-              <div className={styles.totalInfo} aria-live="polite">
-                מציג {indexOfFirstResident + 1}-{Math.min(indexOfLastResident, filteredResidents.length)} מתוך {filteredResidents.length} משתמשים
-              </div>
-            </div>
-          )}
-        </>
-      )}
+                <div className="flex items-center gap-gutter-md">
+                  <div className="flex items-center gap-gutter-xs">
+                    <label htmlFor="results-per-page" className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">בעמוד:</label>
+                    <SearchableSelect
+                      id="results-per-page"
+                      value={residentsPerPage}
+                      onChange={(e) => {
+                        setResidentsPerPage(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                      mono
+                      className="w-[84px]"
+                    >
+                      <option value={5}>5</option>
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={20}>20</option>
+                    </SearchableSelect>
+                  </div>
+                  <div className="flex items-center gap-gutter-xs">
+                    <button type="button" onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1} className={iconButton} aria-label="עמוד קודם">
+                      <Icon name="chevron_right" />
+                    </button>
+                    <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">
+                      {currentPage} / {totalPages}
+                    </span>
+                    <button type="button" onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages} className={iconButton} aria-label="עמוד הבא">
+                      <Icon name="chevron_left" />
+                    </button>
+                  </div>
+                </div>
+              </nav>
+            )}
+          </>
+        )}
+      </section>
+
+      {userForm}
 
       {/* File Upload Modal */}
       {showFileUpload && (
@@ -2760,6 +2422,7 @@ const Users = () => {
         isOpen={userDetailsModal.isOpen}
         onClose={() => setUserDetailsModal({ isOpen: false, user: null })}
         user={userDetailsModal.user}
+        onEdit={handleEditUser}
       />
 
       {/* Smart Deletion Modal */}
@@ -2821,238 +2484,56 @@ const Users = () => {
 
       {/* VaadMonthly Adjustment Modal */}
       {vaadMonthlyModal.isOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 10000
-          }}
-          onClick={() => !vaadMonthlyModal.isProcessing && setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false })}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: 'white',
-              borderRadius: '12px',
-              maxWidth: '420px',
-              width: '90%',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.3)',
-              overflow: 'hidden'
-            }}
-          >
-            {/* Header */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '1.25rem 1.5rem',
-              borderBottom: '1px solid #e5e7eb',
-              backgroundColor: '#f9fafb'
-            }}>
-              <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, color: '#1f2937' }}>
-                שינוי סכום ועד בית
-              </h3>
+        <Dialog
+          title="שינוי סכום ועד בית"
+          subtitle={`הוספה או הפחתה מדמי הוועד החודשיים של ${tenantsOnly.length} דיירים`}
+          icon="price_change"
+          onClose={closeVaadModal}
+          closeDisabled={vaadMonthlyModal.isProcessing}
+          footer={(
+            <>
               <button
-                onClick={() => !vaadMonthlyModal.isProcessing && setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false })}
-                disabled={vaadMonthlyModal.isProcessing}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '0.25rem',
-                  borderRadius: '4px',
-                  color: '#6b7280'
-                }}
-              >
-                <X size={22} />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div style={{ padding: '1.5rem' }}>
-              <p style={{
-                marginTop: 0,
-                marginBottom: '1.5rem',
-                color: '#4b5563',
-                fontSize: '0.95rem',
-                lineHeight: 1.5,
-                textAlign: 'center'
-              }}>
-                הזן סכום להוספה או הסרה מסכום הועד החודשי של כל <strong>{tenantsOnly.length}</strong> המשתמשים בבניין
-              </p>
-
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label
-                  htmlFor="vaadAmountInput"
-                  style={{
-                    display: 'block',
-                    marginBottom: '0.5rem',
-                    fontWeight: 500,
-                    color: '#374151',
-                    fontSize: '0.9rem'
-                  }}
-                >
-                  סכום (₪)
-                </label>
-                <input
-                  id="vaadAmountInput"
-                  type="number"
-                  min="0"
-                  step="10"
-                  placeholder="הזן סכום"
-                  value={vaadMonthlyModal.amount}
-                  onChange={(e) => setVaadMonthlyModal(prev => ({ ...prev, amount: e.target.value }))}
-                  disabled={vaadMonthlyModal.isProcessing}
-                  style={{
-                    width: '100%',
-                    padding: '0.875rem 1rem',
-                    fontSize: '1.1rem',
-                    border: '2px solid #e5e7eb',
-                    borderRadius: '8px',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                    textAlign: 'center',
-                    fontWeight: 500
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div style={{
-              display: 'flex',
-              gap: '0.75rem',
-              justifyContent: 'center',
-              padding: '1.25rem 1.5rem',
-              borderTop: '1px solid #e5e7eb',
-              backgroundColor: '#f9fafb'
-            }}>
-              <button
-                onClick={() => handleVaadMonthlyAdjustment('add')}
-                disabled={vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount}
-                style={{
-                  backgroundColor: '#10b981',
-                  color: 'white',
-                  padding: '0.75rem 1.5rem',
-                  border: 'none',
-                  borderRadius: '8px',
-                  cursor: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 'not-allowed' : 'pointer',
-                  opacity: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 0.5 : 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  fontWeight: 600,
-                  fontSize: '0.95rem',
-                  transition: 'all 0.2s'
-                }}
-              >
-                {vaadMonthlyModal.isProcessing ? <Loader size={18} /> : <Plus size={18} />}
-                הוסף לסכום
-              </button>
-              <button
+                type="button"
                 onClick={() => handleVaadMonthlyAdjustment('subtract')}
                 disabled={vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount}
-                style={{
-                  backgroundColor: '#ef4444',
-                  color: 'white',
-                  padding: '0.75rem 1.5rem',
-                  border: 'none',
-                  borderRadius: '8px',
-                  cursor: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 'not-allowed' : 'pointer',
-                  opacity: vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount ? 0.5 : 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  fontWeight: 600,
-                  fontSize: '0.95rem',
-                  transition: 'all 0.2s'
-                }}
+                className={`${btnOutline} !text-light-error`}
               >
-                {vaadMonthlyModal.isProcessing ? <Loader size={18} /> : <Trash size={18} />}
-                הסר מהסכום
+                {vaadMonthlyModal.isProcessing ? <Spinner className="w-4 h-4 border-2 border-light-error" /> : <Icon name="remove" />}
+                הפחת מהסכום
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => handleVaadMonthlyAdjustment('add')}
+                disabled={vaadMonthlyModal.isProcessing || !vaadMonthlyModal.amount}
+                className={btnPrimary}
+              >
+                {vaadMonthlyModal.isProcessing ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="add" />}
+                הוסף לסכום
+              </button>
+            </>
+          )}
+        >
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="vaadAmountInput" className="font-label text-label-lg text-light-on-surface">סכום (₪)</label>
+            <input
+              id="vaadAmountInput"
+              type="number"
+              min="0"
+              step="10"
+              dir="ltr"
+              inputMode="decimal"
+              placeholder="0"
+              value={vaadMonthlyModal.amount}
+              onChange={(e) => setVaadMonthlyModal(prev => ({ ...prev, amount: e.target.value }))}
+              disabled={vaadMonthlyModal.isProcessing}
+              className={`${inputBase} min-h-[48px] text-center font-mono text-title-lg tabular-nums`}
+              autoFocus
+            />
+            <p className="font-label text-label-md text-light-on-surface-variant">השינוי חל על כל הדיירים בבניין.</p>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
-
-    {/* Mobile Search Button - Rendered outside main container */}
-    {!showMobileSearch && createPortal(
-      <button
-        className={styles.mobileSearchButton}
-        onClick={() => setShowMobileSearch(true)}
-        aria-label="פתח חיפוש"
-      >
-        <Search size={22} />
-        {(searchTerm || selectedApartment) && (
-          <span className={styles.searchIndicatorDot}></span>
-        )}
-      </button>,
-      document.body
-    )}
-
-    {/* Mobile Search Modal */}
-    {showMobileSearch && createPortal(
-      <div className={styles.mobileSearchModal}>
-        <div className={styles.mobileSearchHeader}>
-          <h3>חיפוש וסינון</h3>
-          <button
-            className={styles.mobileSearchClose}
-            onClick={() => setShowMobileSearch(false)}
-            aria-label="סגור"
-          >
-            <X size={24} />
-          </button>
-        </div>
-        <div className={styles.mobileSearchContent}>
-          <div className={styles.mobileSearchField}>
-            <Search size={20} className={styles.mobileSearchIcon} />
-            <input
-              type="text"
-              placeholder="חיפוש לפי שם..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <div className={styles.mobileSearchField}>
-            <Home size={20} className={styles.mobileSearchIcon} />
-            <input
-              type="text"
-              placeholder="חיפוש לפי דירה..."
-              value={selectedApartment}
-              onChange={(e) => setSelectedApartment(e.target.value)}
-            />
-          </div>
-          {(searchTerm || selectedApartment) && (
-            <button
-              className={styles.mobileSearchClear}
-              onClick={() => {
-                setSearchTerm('');
-                setSelectedApartment('');
-              }}
-            >
-              נקה הכל
-            </button>
-          )}
-          <button
-            className={styles.mobileSearchApply}
-            onClick={() => setShowMobileSearch(false)}
-          >
-            החל
-          </button>
-        </div>
-      </div>,
-      document.body
-    )}
-    </>
   );
 };
 

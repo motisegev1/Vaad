@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './VaadsMessages.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import {
   Search,
   ChevronLeft,
@@ -591,18 +592,19 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
 
           <div className={styles.formGroup}>
             <label htmlFor="status">סטטוס</label>
-            <select
+            <SearchableSelect
               id="status"
               name="status"
               value={formData.status}
               onChange={handleChange}
-              className={errors.status ? styles.error : ''}
+              invalid={!!errors.status}
+              triggerClassName="min-h-[44px]"
             >
               <option value="פעיל">פעיל</option>
               <option value="טיפול">בטיפול</option>
               <option value="סגור">סגור</option>
               <option value="דחוי">דחוי</option>
-            </select>
+            </SearchableSelect>
             {errors.status && (
               <span className={styles.fieldError}>{errors.status}</span>
             )}
@@ -1605,17 +1607,19 @@ const VaadsMessages = () => {
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className={styles.filterSelect}
+            aria-label="סינון לפי סטטוס"
+            className="min-w-[150px]"
+            triggerClassName="min-h-[44px]"
           >
             <option value="">כל הסטטוסים</option>
             <option value="פעיל">פעיל</option>
             <option value="טיפול">בטיפול</option>
             <option value="סגור">סגור</option>
             <option value="דחוי">דחוי</option>
-          </select>
+          </SearchableSelect>
 
           {(searchTerm || statusFilter) && (
             <button
@@ -1853,18 +1857,21 @@ const VaadsMessages = () => {
 
               <div className={styles.resultsPerPage}>
                 <span>תוצאות בעמוד:</span>
-                <select
+                <SearchableSelect
                   value={messagesPerPage}
                   onChange={(e) => {
                     setMessagesPerPage(Number(e.target.value));
                     setCurrentPage(1);
                   }}
+                  aria-label="הודעות בעמוד"
+                  mono
+                  className="w-[80px]"
                 >
                   <option value={5}>5</option>
                   <option value={10}>10</option>
                   <option value={15}>15</option>
                   <option value={20}>20</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           )}

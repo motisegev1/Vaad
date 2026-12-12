@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { Upload, FileSpreadsheet, X, Download, DollarSign, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
 import { createPaymentsFromExcel, validateExcelPaymentsData, getUsersForExcelUpload } from '../../Fetch/fetchPayment';
 import styles from './PaymentExcelUpload.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import * as XLSX from 'xlsx';
 
 const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
@@ -747,17 +748,19 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
 
               <div className={styles.headerRowSelector}>
                 <label>שורת כותרות (מתחילה מ-1):</label>
-                <select
+                <SearchableSelect
                   value={headerRowIndex + 1}
                   onChange={(e) => handleHeaderRowChange(parseInt(e.target.value) - 1)}
-                  className={styles.columnSelect}
+                  aria-label="שורת כותרות"
+                  className="w-[140px]"
+                  searchPlaceholder="חיפוש שורה..."
                 >
                   {rawData.map((_, index) => (
                     <option key={index} value={index + 1}>
                       שורה {index + 1}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Preview of selected header row and data */}
@@ -833,100 +836,107 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
               <div className={styles.mappingGrid}>
                 <div className={styles.mappingRow}>
                   <label>שם דייר (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.tenantName}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, tenantName: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="שם דייר"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>מספר דירה (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.apartmentNumber}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, apartmentNumber: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="מספר דירה"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label className={styles.required}>סוג תשלום (חובה):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.paymentType}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, paymentType: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="סוג תשלום"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label className={styles.required}>סכום (חובה):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.amount}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, amount: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="סכום"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>תאריך תשלום (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.paymentDate}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, paymentDate: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="תאריך תשלום"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>אמצעי תשלום (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.paymentMethod}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, paymentMethod: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="אמצעי תשלום"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className={styles.mappingRow}>
                   <label>תיאור (אופציונלי):</label>
-                  <select
+                  <SearchableSelect
                     value={columnMapping.description}
                     onChange={(e) => setColumnMapping(prev => ({ ...prev, description: e.target.value }))}
-                    className={styles.columnSelect}
+                    aria-label="תיאור"
+                    searchPlaceholder="חיפוש עמודה..."
                   >
                     <option value="">בחר עמודה</option>
                     {headers.map((header, index) => (
                       <option key={index} value={header}>{header || `עמודה ${index + 1}`}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
               </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import './ExternalTaskPage.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const ExternalTaskPage = () => {
   const { taskId, encryptedBuildingId } = useParams();
@@ -302,17 +303,18 @@ const ExternalTaskPage = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="status">סטטוס משימה:</label>
-                <select
+                <SearchableSelect
                   id="status"
                   name="status"
                   value={formData.status}
                   onChange={handleInputChange}
                   disabled={updating}
+                  triggerClassName="min-h-[48px]"
                 >
                   <option value="פתוח">פתוח</option>
                   <option value="בטיפול">בטיפול</option>
                   <option value="הושלם">הושלם</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="form-group">

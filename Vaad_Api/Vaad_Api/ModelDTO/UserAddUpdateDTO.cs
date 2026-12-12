@@ -1,4 +1,4 @@
-﻿
+
 using System.ComponentModel.DataAnnotations;
 
 namespace Vaad_Api.ModelDTO
@@ -42,6 +42,15 @@ namespace Vaad_Api.ModelDTO
         // Parking and Charging Station
         public string? ParkingNumber { get; set; }
         public bool? ChargingStation { get; set; }
+
+        // National ID (תעודת זהות) – write-only input. Hashed server-side and never stored,
+        // logged or returned as plain text. Null/empty = leave unchanged.
+        public string? NationalId { get; set; }
+
+        // true = remove the stored national ID hash
+        public bool? ClearNationalId { get; set; }
+
+        public override string ToString() => $"UserAddUpdateDTO(UserID={UserID}, BuildingId={BuildingId})";
 
     }
 }

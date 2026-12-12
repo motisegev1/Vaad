@@ -7,6 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Vaad_Api.Services;
 using VaadReact.Server.Data;
 
@@ -72,10 +74,27 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Services (keeping your existing services)
 builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
 builder.Services.AddHostedService<SubscriptionBackgroundService>();
-builder.Services.AddHostedService<BackupBackgroundService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPhoneNumberService, PhoneNumberService>();
+builder.Services.AddSingleton<INationalIdService, NationalIdService>();
+builder.Services.AddScoped<ITenantAccountService, TenantAccountService>();
+builder.Services.AddMemoryCache();
+
+// Rate limit for tenant login (phone + national ID): per client IP
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(TenantAuth.LoginRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0
+            }));
+});
 
 // Add custom logging service
 builder.Services.AddScoped<ILoggerService, LoggerService>();
@@ -110,6 +129,22 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 return Task.CompletedTask;
             }
         };
+    })
+    // Tenant portal tokens: same issuer/key, different audience. Not accepted by the default scheme.
+    .AddJwtBearer(TenantAuth.Scheme, options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = TenantAuth.Audience(builder.Configuration),
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"])),
+            ClockSkew = TimeSpan.Zero
+        };
     });
 
 // Authorization (keeping your existing config)
@@ -123,6 +158,14 @@ builder.Services.AddAuthorization(options =>
     // ✅ Vaad only
     options.AddPolicy("VaadOnly", policy =>
         policy.RequireClaim("isVaad", "כן"));
+
+    // ✅ Tenant portal only (token from api/auth/tenant-login)
+    options.AddPolicy(TenantAuth.Policy, policy =>
+    {
+        policy.AddAuthenticationSchemes(TenantAuth.Scheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(TenantAuth.PortalClaim, TenantAuth.PortalValue);
+    });
 });
 
 // ✅ UPDATED: Simplified CORS Configuration
@@ -138,7 +181,8 @@ builder.Services.AddCors(options =>
             "https://bildiapp.com",
             "http://bildiapp.com",
             "https://www.bildiapp.com",
-            "http://www.bildiapp.com"
+            "http://www.bildiapp.com",
+            "https://new.bildiapp.com"
         )
         .AllowAnyMethod()
         .AllowAnyHeader()
@@ -191,6 +235,7 @@ var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "http://bildiapp.com",
     "https://www.bildiapp.com",
     "http://www.bildiapp.com",
+    "https://new.bildiapp.com",
     "https://localhost:3000",
     "http://localhost:3000",
     "https://localhost:5000",
@@ -226,6 +271,7 @@ app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {

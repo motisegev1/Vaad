@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Mail, Send, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 // Function to get the API base URL
 const getApiBaseUrl = () => {
@@ -9,8 +10,8 @@ const getApiBaseUrl = () => {
     return 'https://localhost:7204';
   }
   
-  // Production - use your actual API subdomain
-  return 'https://api.bildiapp.com';
+  // Production - the API address the build was made for (.env.production), as everywhere else
+  return process.env.REACT_APP_API_URL || 'https://api.bildiapp.com';
 };
 
 
@@ -331,18 +332,19 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
 
         <div style={styles.inputGroup}>
           <label style={styles.label}>תקופת תוקף הקישור</label>
-          <select
+          <SearchableSelect
             value={expirationDays}
             onChange={(e) => setExpirationDays(parseInt(e.target.value))}
-            style={styles.select}
             disabled={isLoading}
+            aria-label="תקופת תוקף הקישור"
+            triggerClassName="min-h-[50px]"
           >
             <option value={1}>יום אחד</option>
             <option value={7}>שבוע</option>
             <option value={30}>חודש (ברירת מחדל)</option>
             <option value={90}>3 חודשים</option>
             <option value={365}>שנה</option>
-          </select>
+          </SearchableSelect>
         </div>
 
         {/* Status Messages */}

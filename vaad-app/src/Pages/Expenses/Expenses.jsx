@@ -1,222 +1,92 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import styles from './Expenses.module.css';
 import './InvoiceScanner.css'; // Import scanner styles
 import InvoiceScanner from './InvoiceScanner'; // Import the scanner component
 import ExpenseExcelUpload from './ExpenseExcelUpload'; // Import the Excel upload component
-import ExpensesModal from './ExpensesModal'; // Import the modal component (for column settings, filters)
-import ExpenseForm from './ExpenseForm'; // Import the new expense form component
-import RecurringExpensesPopup from './RecurringExpensesPopup';
-import { useRecurringExpenses } from '../../hooks/useRecurringExpenses';
-import {
-  Calculator,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Edit,
-  Trash,
-  Plus,
-  DollarSign,
-  FileText,
-  TrendingUp,
-  Filter,
-  Camera,
-  Upload,
-  ChevronDown,
-  ChevronUp,
-  FileSpreadsheet, // Added for Excel upload button
-  CreditCard ,
-   Calendar,// Added for payment method icon
-   MoreVertical,
-   Settings,
-   Eye,
-   EyeOff,
-   Columns,
-   RotateCcw,
-   RotateCw,
-   X,
-   ArrowUpDown,
-   Check
-} from 'lucide-react';
+import ExpenseForm from './ExpenseForm'; // Add / edit expense dialog
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { Icon, Dialog, ToggleRow, btnPrimary, btnOutline, iconButton } from '../../components/ui/kit';
 import { addExpenses, updateExpenses, deleteExpenses, getExpenses } from '../../Fetch/fetchExpenses';
 import { deleteImage, getImage } from '../../Fetch/fetchUploadImage';
 
-// Action Menu Modal Component (replaces dropdown)
-const ActionMenu = ({ expense, onEdit, onDelete, onViewInvoice, loading }) => {
-  const [isOpen, setIsOpen] = useState(false);
+// ---------------------------------------------------------------------------
+// UI helpers
+// ---------------------------------------------------------------------------
 
-  const actions = [];
-
-  // Add view invoice action if invoice exists
-  if (expense.invoiceImage || expense.receiptImageURL) {
-    actions.push({
-      label: '📄 הצג חשבונית',
-      onClick: () => onViewInvoice(expense.invoiceImage || expense.receiptImageURL),
-      disabled: loading
-    });
-  }
-
-  actions.push({
-    label: '✏️ ערוך',
-    onClick: () => onEdit(expense.expenseID),
-    disabled: loading
-  });
-
-  // Add delete action
-  actions.push({
-    label: '🗑️ מחק',
-    onClick: () => onDelete(expense.expenseID),
-    disabled: loading,
-    isDanger: true
-  });
-
-  const handleActionClick = (action) => {
-    if (!action.disabled) {
-      action.onClick();
-      setIsOpen(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={() => setIsOpen(true)}
-        disabled={loading}
-        aria-label="פתח תפריט פעולות"
-      >
-        <span>⋯</span>
-      </button>
-
-      {isOpen && createPortal(
-        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.actionMenuHeader}>
-              <h3>פעולות</h3>
-              <button
-                className={styles.closeButton}
-                onClick={() => setIsOpen(false)}
-                aria-label="סגור"
-              >
-                ✕
-              </button>
-            </div>
-            <div className={styles.actionMenuContent}>
-              {actions.map((action, index) => (
-                <button
-                  key={index}
-                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                  onClick={() => handleActionClick(action)}
-                  disabled={action.disabled}
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-    </>
-  );
+const COLUMN_CONFIG = {
+  date: { label: 'תאריך', sortable: true, icon: 'calendar_today' },
+  description: { label: 'תיאור', sortable: true, icon: 'notes' },
+  category: { label: 'קטגוריה', sortable: true, icon: 'sell' },
+  expenseType: { label: 'סוג הוצאה', sortable: true, icon: 'swap_vert' },
+  paymentMethod: { label: 'אמצעי תשלום', sortable: true, icon: 'credit_card' },
+  vendor: { label: 'ספק', sortable: true, icon: 'storefront' },
+  amount: { label: 'סכום (₪)', sortable: true, icon: 'payments' },
+  invoice: { label: 'חשבונית', sortable: false, icon: 'receipt_long' },
+  actions: { label: 'פעולות', sortable: false, icon: 'more_horiz' }
 };
+
+const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+
+const formatAmount = (value) =>
+  `₪${(parseFloat(value) || 0).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
+
+const formatDate = (value) => (value ? new Date(value).toLocaleDateString('he-IL') : '-');
+
+// yyyy-mm-dd in local time (toISOString would shift to UTC and lose a day in Israel)
+const toDateInputValue = (value) => {
+  if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const hasInvoiceFile = (expense) => !!(expense.invoiceImage || expense.receiptImageURL);
 
 // Column Settings Modal Component
 const ColumnSettingsModal = ({ isOpen, onClose, visibleColumns, toggleColumn, resetColumns, isDragEnabled, toggleDragEnabled }) => {
   if (!isOpen) return null;
 
-  const columnOptions = [
-    { key: 'date', label: 'תאריך', icon: Calendar },
-    { key: 'description', label: 'תיאור', icon: FileText },
-    { key: 'category', label: 'קטגוריה', icon: DollarSign },
-    { key: 'expenseType', label: 'סוג הוצאה', icon: TrendingUp },
-    { key: 'paymentMethod', label: 'אמצעי תשלום', icon: CreditCard },
-    { key: 'vendor', label: 'ספק', icon: Calculator },
-    { key: 'amount', label: 'סכום', icon: DollarSign },
-    { key: 'invoice', label: 'חשבונית', icon: FileText },
-    { key: 'actions', label: 'פעולות', icon: Settings }
-  ];
-
-  return createPortal(
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={`${styles.modalContent} ${styles.columnSettingsModal}`} onClick={e => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
-          <h3>
-            <Settings size={20} />
-            הגדרות עמודות
-          </h3>
-          <p>בחר אילו עמודות להציג בטבלה</p>
-          <button
-            onClick={onClose}
-            className={styles.userModalCloseButton}
-            aria-label="סגור"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className={styles.dragToggleContainer}>
-          <label className={styles.dragToggleLabel}>
-            <input
-              type="checkbox"
-              checked={isDragEnabled}
-              onChange={toggleDragEnabled}
-              className={styles.columnCheckbox}
-            />
-            <div className={styles.dragToggleContent}>
-              <ArrowUpDown size={16} />
-              <span>{isDragEnabled ? 'מבוטל' : 'שינוי עמודות'}</span>
-              <span className={styles.dragToggleHint}>
-                {isDragEnabled ? 'מאופשר - גרור עמודות לשינוי סדר' : 'מבוטל'}
-              </span>
-            </div>
-          </label>
-        </div>
-
-        <div className={styles.columnOptionsContainer}>
-          {columnOptions.map(({ key, label, icon: Icon }) => (
-            <div key={key} className={styles.columnOption}>
-              <label className={styles.columnLabel}>
-                <input
-                  type="checkbox"
-                  checked={visibleColumns[key]}
-                  onChange={() => toggleColumn(key)}
-                  className={styles.columnCheckbox}
-                />
-                <div className={styles.columnOptionContent}>
-                  <Icon size={16} />
-                  <span>{label}</span>
-                  {visibleColumns[key] ? (
-                    <Eye size={14} className={styles.visibilityIcon} />
-                  ) : (
-                    <EyeOff size={14} className={styles.visibilityIcon} />
-                  )}
-                </div>
-              </label>
-            </div>
-          ))}
-        </div>
-
-        <div className={styles.modalActions}>
-          <button
-            onClick={resetColumns}
-            className={styles.resetButton}
-            title="איפוס להגדרות ברירת המחדל"
-          >
-            <RotateCcw size={16} />
+  return (
+    <Dialog
+      title="הגדרות עמודות"
+      subtitle="בחר אילו עמודות להציג בטבלה"
+      icon="view_column"
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="button" onClick={resetColumns} className={btnOutline} title="איפוס להגדרות ברירת המחדל">
+            <Icon name="restart_alt" />
             איפוס
           </button>
-          <button
-            onClick={onClose}
-            className={styles.confirmButton}
-          >
-            <Settings size={16} />
+          <button type="button" onClick={onClose} className={btnPrimary}>
+            <Icon name="check" />
             סגור
           </button>
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-gutter-md">
+        <ToggleRow
+          checked={isDragEnabled}
+          onChange={toggleDragEnabled}
+          icon="drag_indicator"
+          label="שינוי סדר עמודות"
+          hint={isDragEnabled ? 'מאופשר — גרור כותרות עמודות לשינוי הסדר' : 'כבוי'}
+        />
+        <div className="flex flex-col gap-gutter-xs">
+          {Object.entries(COLUMN_CONFIG).map(([key, { label, icon }]) => (
+            <ToggleRow
+              key={key}
+              checked={!!visibleColumns[key]}
+              onChange={() => toggleColumn(key)}
+              icon={icon}
+              label={label}
+            />
+          ))}
         </div>
       </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 };
 
@@ -226,143 +96,120 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, position, onClose, onSort, c
 
   const isCurrentColumn = currentSort.field === columnKey;
   const currentDirection = isCurrentColumn ? currentSort.order : null;
+  const left = Math.max(8, Math.min(position.x, window.innerWidth - 248));
+
+  const option = (direction, icon, label) => {
+    const active = isCurrentColumn && currentDirection === direction;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onSort(columnKey, direction);
+          onClose();
+        }}
+        className={`w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right transition-colors duration-state-change ${
+          active ? 'bg-light-surface-container text-light-primary' : 'text-light-on-surface hover:bg-light-surface-container-low'
+        }`}
+      >
+        <Icon name={icon} />
+        <span className="flex-1">{label}</span>
+        {active && <Icon name="check" className="text-light-primary" />}
+      </button>
+    );
+  };
 
   return createPortal(
     <>
-      {/* Backdrop */}
+      <div className="fixed inset-0 z-[999]" onClick={onClose} />
       <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 999
-        }}
-        onClick={onClose}
-      />
-      {/* Menu */}
-      <div
-        className={styles.sortMenu}
-        style={{
-          position: 'fixed',
-          top: `${position.y}px`,
-          left: `${position.x}px`,
-          zIndex: 1000
-        }}
+        className="tw fixed z-[1000] w-60 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg font-body"
+        dir="rtl"
+        style={{ top: `${position.y + 4}px`, left: `${left}px` }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className={styles.sortMenuHeader}>
-          <ArrowUpDown size={16} />
-          <span>מיון: {columnLabel}</span>
-          <button onClick={onClose} className={styles.sortMenuClose}>
-            <X size={16} />
+        <div className="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs mb-gutter-xs border-b border-light-outline-variant">
+          <span className="font-label text-label-md text-light-on-surface-variant">מיון: {columnLabel}</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="סגור"
+            className="w-7 h-7 rounded text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center"
+          >
+            <Icon name="close" className="text-[16px]" />
           </button>
         </div>
-        <div className={styles.sortMenuOptions}>
-          <button
-            onClick={() => {
-              onSort(columnKey, 'asc');
-              onClose();
-            }}
-            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'asc' ? styles.activeSortOption : ''}`}
-          >
-            <ChevronUp size={16} />
-            מיון עולה (א-ת)
-            {isCurrentColumn && currentDirection === 'asc' && <span className={styles.checkMark}>✓</span>}
-          </button>
-          <button
-            onClick={() => {
-              onSort(columnKey, 'desc');
-              onClose();
-            }}
-            className={`${styles.sortMenuOption} ${isCurrentColumn && currentDirection === 'desc' ? styles.activeSortOption : ''}`}
-          >
-            <ChevronDown size={16} />
-            מיון יורד (ת-א)
-            {isCurrentColumn && currentDirection === 'desc' && <span className={styles.checkMark}>✓</span>}
-          </button>
-        </div>
+        {option('asc', 'arrow_upward', 'מיון עולה (א-ת)')}
+        {option('desc', 'arrow_downward', 'מיון יורד (ת-א)')}
       </div>
     </>,
     document.body
   );
 };
 
-// Mobile ExpenseCard Component
+// Mobile expense card (vaad_4) with an action sheet
 const MobileExpenseCard = ({ expense, onEdit, onDelete, onViewInvoice }) => {
   const [showMenu, setShowMenu] = useState(false);
+  const meta = [expense.category || 'ללא קטגוריה', expense.paymentMethod].filter(Boolean).join(' • ');
 
-  const handleEdit = () => {
+  const run = (fn) => () => {
     setShowMenu(false);
-    onEdit(expense);
-  };
-
-  const handleDelete = () => {
-    setShowMenu(false);
-    onDelete(expense);
-  };
-
-  const handleViewInvoice = () => {
-    setShowMenu(false);
-    onViewInvoice(expense.invoiceImage || expense.receiptImageURL);
+    fn();
   };
 
   return (
-    <div className={styles.mobileExpenseCard}>
-      {/* Menu Button - Top Right */}
-      <div className={styles.menuContainer}>
-        <button className={styles.menuBtn} onClick={() => setShowMenu(!showMenu)}>
-          <MoreVertical size={20} />
-        </button>
-        {showMenu && (
-          <>
-            <div className={styles.menuOverlay} onClick={() => setShowMenu(false)} />
-            <div className={styles.menuDropdown}>
-              <button className={styles.menuItem} onClick={handleEdit}>
-                <Edit size={16} />
-                <span>ערוך</span>
-              </button>
-              {(expense.invoiceImage || expense.receiptImageURL) && (
-                <button className={styles.menuItem} onClick={handleViewInvoice}>
-                  <FileText size={16} />
-                  <span>חשבונית</span>
-                </button>
-              )}
-              <button className={`${styles.menuItem} ${styles.menuItemDanger}`} onClick={handleDelete}>
-                <Trash size={16} />
-                <span>מחק</span>
-              </button>
-            </div>
-          </>
+    <article className="relative rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
+      <button
+        type="button"
+        onClick={() => setShowMenu(true)}
+        className="w-full text-right p-gutter-md flex flex-col gap-gutter-xs active:bg-light-surface-container-low"
+        aria-label={`פעולות עבור ${expense.description || 'הוצאה'}`}
+      >
+        <div className="flex items-start justify-between gap-gutter-sm w-full">
+          <span className="font-label text-label-lg text-light-on-surface min-w-0 break-words">{expense.description}</span>
+          <span className="font-mono text-mono-md text-light-error tabular-nums shrink-0" dir="ltr">{formatAmount(expense.amount)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-gutter-sm w-full text-light-on-surface-variant">
+          <span className="font-body text-label-md truncate">{meta}</span>
+          <span className="font-mono text-label-sm tabular-nums shrink-0" dir="ltr">{formatDate(expense.date)}</span>
+        </div>
+        {(expense.vendor || hasInvoiceFile(expense)) && (
+          <div className="flex items-center gap-gutter-sm w-full text-light-on-surface-variant">
+            {expense.vendor && <span className="font-body text-label-md truncate">{expense.vendor}</span>}
+            {hasInvoiceFile(expense) && (
+              <span className="inline-flex items-center gap-[2px] font-label text-label-sm text-light-primary shrink-0">
+                <Icon name="attach_file" className="text-[14px]" />
+                חשבונית
+              </span>
+            )}
+          </div>
         )}
-      </div>
+      </button>
 
-      {/* Avatar - Top Left with Receipt icon */}
-      <div className={styles.expenseAvatar}>
-        <FileText size={36} className={styles.avatarIcon} />
-      </div>
-
-      {/* Expense Info */}
-      <div className={styles.expenseInfo}>
-        <h2 className={styles.expenseName}>{expense.description}</h2>
-        <p className={styles.expenseCategory}>{expense.category || 'ללא קטגוריה'}</p>
-        <p className={styles.expenseVendor}>{expense.vendor || '-'}</p>
-      </div>
-
-      {/* Stats */}
-      <div className={styles.expenseStats}>
-        <div className={styles.statItem}>
-          <div className={styles.statLabel}>סכום</div>
-          <div className={styles.statValue}>{parseFloat(expense.amount || 0).toLocaleString()} ₪</div>
-        </div>
-        <div className={styles.statDivider}></div>
-        <div className={styles.statItem}>
-          <div className={styles.statLabel}>תאריך</div>
-          <div className={styles.statValue}>{expense.date ? new Date(expense.date).toLocaleDateString('he-IL') : '-'}</div>
-        </div>
-      </div>
-    </div>
+      {showMenu && (
+        <Dialog title={expense.description || 'הוצאה'} subtitle={`${formatAmount(expense.amount)} · ${formatDate(expense.date)}`} onClose={() => setShowMenu(false)}>
+          <div className="flex flex-col gap-gutter-xs">
+            <button type="button" onClick={run(onEdit)} className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-md rounded-md text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low">
+              <Icon name="edit" className="text-light-primary" />
+              עריכת הוצאה
+            </button>
+            {hasInvoiceFile(expense) && (
+              <button
+                type="button"
+                onClick={run(() => onViewInvoice(expense.invoiceImage || expense.receiptImageURL))}
+                className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-md rounded-md text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low"
+              >
+                <Icon name="receipt_long" className="text-light-primary" />
+                הצג חשבונית
+              </button>
+            )}
+            <button type="button" onClick={run(onDelete)} className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-md rounded-md text-right font-label text-label-lg text-light-error hover:bg-light-error-container">
+              <Icon name="delete" />
+              מחיקה
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </article>
   );
 };
 
@@ -422,7 +269,6 @@ const Expenses = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [activeTab, setActiveTab] = useState('all');
-  const [showMobileSearch, setShowMobileSearch] = useState(false); // Mobile search modal
   const [editingExpense, setEditingExpense] = useState(null); // Changed from editingId
   const [newExpense, setNewExpense] = useState({
     date: '',
@@ -458,18 +304,6 @@ const Expenses = () => {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
-
-  // Recurring expenses hook
-  const {
-    recurringExpenses,
-    isLoading: isRecurringLoading,
-    error: recurringError,
-    showPopup: showRecurringPopup,
-    closePopup: closeRecurringPopup,
-    handleExpensesCreated: handleRecurringExpensesCreated,
-    refreshRecurringExpenses,
-    showPopupManually
-  } = useRecurringExpenses(buildingId, false); // Set to false initially since we want manual control
 
   const getAvailableYears = React.useMemo(() => {
     const years = Array.isArray(expenses)
@@ -640,97 +474,6 @@ const Expenses = () => {
     return cats;
   }, [expenses]);
 
-  // Mobile Expense Card Component
-  const ExpenseCard = ({ expense }) => (
-    <div className={styles.dataCard}>
-      <div className={styles.cardHeader}>
-        <div className={styles.cardTitle}>
-          <Calculator size={16} className={styles.cardIcon} />
-          <span>{expense.description}</span>
-        </div>
-        <span className={styles.cardAmount}>
-          {parseFloat(expense.amount || 0).toLocaleString()} ₪
-        </span>
-      </div>
-      <div className={styles.cardBody}>
-        <div className={styles.cardInfo}>
-          <FileText size={14} />
-          <span>{expense.date ? new Date(expense.date).toLocaleDateString('he-IL') : '-'}</span>
-        </div>
-        <div className={styles.cardInfo}>
-          <TrendingUp size={14} />
-          <span>{expense.category}</span>
-        </div>
-
-        {/* Expense Type */}
-        {expense.expenseType && (
-          <div className={styles.cardInfo}>
-            <DollarSign size={14} />
-            <span>סוג: {expense.expenseType}</span>
-          </div>
-        )}
-
-        {/* Payment Method */}
-        {expense.paymentMethod && (
-          <div className={styles.cardInfo}>
-            <CreditCard size={14} />
-            <span>תשלום: {expense.paymentMethod}</span>
-          </div>
-        )}
-
-        {/* Vendor */}
-        {expense.vendor && (
-          <div className={styles.cardInfo}>
-            <DollarSign size={14} />
-            <span>ספק: {expense.vendor}</span>
-          </div>
-        )}
-
-        {/* Paid To */}
-        {expense.paidTo && (
-          <div className={styles.cardInfo}>
-            <DollarSign size={14} />
-            <span>תשלום ל-: {expense.paidTo}</span>
-          </div>
-        )}
-
-        {/* Invoice Number */}
-        {expense.invoiceNumber && (
-          <div className={styles.cardInfo}>
-            <FileText size={14} />
-            <span>חשבונית: #{expense.invoiceNumber}</span>
-          </div>
-        )}
-
-        <div className={styles.cardActions}>
-          <button
-            className={styles.editButton}
-            onClick={() => handleEditMode(expense.expenseID)}
-            title="עריכה"
-          >
-            <Edit size={16} />
-          </button>
-          <button
-            className={styles.deleteButton}
-            onClick={() => handleDeleteExpense(expense.expenseID)}
-            title="מחיקה"
-          >
-            <Trash size={16} />
-          </button>
-          {(expense.invoiceImage || expense.receiptImageURL) && (
-            <button
-              className={styles.viewButton}
-              onClick={() => viewInvoiceImage(expense.invoiceImage || expense.receiptImageURL)}
-              title="הצג חשבונית"
-            >
-              <FileText size={16} />
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-
   // Mobile detection effect
   useEffect(() => {
     const checkMobile = () => {
@@ -765,90 +508,52 @@ const Expenses = () => {
   };
 
   // Close dropdown when clicking outside
+  const actionGroupRef = useRef(null);
   useEffect(() => {
+    if (!showDropdown) return undefined;
+
     const handleClickOutside = (event) => {
-      const actionButtonGroup = document.querySelector(`.${styles.actionButtonGroup}`);
-      if (actionButtonGroup && !actionButtonGroup.contains(event.target)) {
+      if (actionGroupRef.current && !actionGroupRef.current.contains(event.target)) {
         setShowDropdown(false);
       }
     };
 
-    if (showDropdown) {
-      // Add a small delay to prevent immediate closing
-      setTimeout(() => {
-        document.addEventListener('click', handleClickOutside);
-        document.addEventListener('touch', handleClickOutside);
-      }, 100);
-    }
+    // Small delay to prevent immediate closing
+    const timer = setTimeout(() => {
+      document.addEventListener('click', handleClickOutside);
+    }, 100);
 
     return () => {
+      clearTimeout(timer);
       document.removeEventListener('click', handleClickOutside);
-      document.removeEventListener('touch', handleClickOutside);
     };
-  }, [showDropdown, styles.actionButtonGroup]);
+  }, [showDropdown]);
 
-  // ESC KEY HANDLING
+  // Lock page scroll while the add / edit dialog is open (ESC is handled by ExpenseForm)
   useEffect(() => {
-    const handleEscKey = (event) => {
-      if (event.key === 'Escape') {
-        closeModal();
-      }
-    };
-
-    if (showForm || editingExpense) {
-      document.addEventListener('keydown', handleEscKey);
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
-
+    if (!(showForm || editingExpense)) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', handleEscKey);
-      document.body.style.overflow = 'unset';
+      document.body.style.overflow = previousOverflow;
     };
   }, [showForm, editingExpense]);
 
-  // MODAL KEYBOARD HANDLING
+  // MODAL KEYBOARD HANDLING (iOS: keep the focused field visible above the keyboard)
   useEffect(() => {
-    const handleIOSKeyboard = () => {
-      if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
-        const modalBody = document.querySelector(`.${styles.modalBody}`);
-        const inputs = document.querySelectorAll(`.${styles.formGroup} input, .${styles.formGroup} select`);
+    if (!(showForm || editingExpense) || !/iPad|iPhone|iPod/.test(navigator.userAgent)) return undefined;
 
-        inputs.forEach(input => {
-          input.addEventListener('focus', () => {
-            setTimeout(() => {
-              if (modalBody) {
-                input.scrollIntoView({
-                  behavior: 'smooth',
-                  block: 'center',
-                  inline: 'nearest'
-                });
-              }
-            }, 300);
-          });
-
-          input.addEventListener('blur', () => {
-            setTimeout(() => {
-              window.scrollTo(0, 0);
-            }, 300);
-          });
-        });
-      }
+    const onFocus = (event) => {
+      const target = event.target;
+      if (!target.matches || !target.matches('[data-expense-form] input, [data-expense-form] select')) return;
+      setTimeout(() => {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }, 300);
     };
 
-    if (showForm || editingExpense) {
-      handleIOSKeyboard();
-    }
-
-    return () => {
-      const inputs = document.querySelectorAll(`.${styles.formGroup} input, .${styles.formGroup} select`);
-      inputs.forEach(input => {
-        input.removeEventListener('focus', handleIOSKeyboard);
-        input.removeEventListener('blur', handleIOSKeyboard);
-      });
-    };
-  }, [showForm, editingExpense, styles.modalBody, styles.formGroup]);
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, [showForm, editingExpense]);
 
   // Get buildingId from localStorage
   useEffect(() => {
@@ -1531,7 +1236,7 @@ const Expenses = () => {
       // Core fields
       expenseID: expenseToEdit.expenseID,
       buildingID: expenseToEdit.buildingID,
-      date: expenseToEdit.date ? new Date(expenseToEdit.date).toISOString().split('T')[0] : '',
+      date: toDateInputValue(expenseToEdit.date),
       description: expenseToEdit.description || '',
       amount: expenseToEdit.amount || '',
       category: expenseToEdit.category || 'תחזוקה שוטפת',
@@ -1737,60 +1442,79 @@ const Expenses = () => {
     };
   }, [selectedInvoiceImage]);
 
-  // renderModal function removed - now using ExpenseForm component
+  const isFormOpen = showForm || !!editingExpense;
+  const activeFilterCount = [selectedMonth, selectedYear, selectedCategory].filter(Boolean).length;
+  const hasActiveSearch = !!(searchTerm || selectedCategory || selectedMonth || selectedYear);
+  const thisMonthAmount = Array.isArray(filteredExpenses)
+    ? filteredExpenses.reduce((sum, expense) => {
+      const expenseDate = new Date(expense.date);
+      const now = new Date();
+      return expenseDate.getMonth() === now.getMonth() && expenseDate.getFullYear() === now.getFullYear()
+        ? sum + (parseFloat(expense.amount) || 0)
+        : sum;
+    }, 0)
+    : 0;
+  const visibleColumnKeys = columnOrder.filter(key => visibleColumns[key] && COLUMN_CONFIG[key]);
+  const emptyText = hasActiveSearch ? 'לא נמצאו הוצאות התואמות לחיפוש' : 'אין הוצאות עדיין';
 
-  // Show ExpenseForm if form is active (similar to UserForm)
-  if (showForm || editingExpense) {
-    return (
-      <ExpenseForm
-        expense={editingExpense}
-        newExpense={newExpense}
-        isEditing={!!editingExpense}
-        categories={categories}
-        expenseTypes={expenseTypes}
-        paymentMethods={paymentMethods}
-        checks={checks}
-        setChecks={setChecks}
-        validationErrors={validationErrors}
-        setValidationErrors={setValidationErrors}
-        loading={loading}
-        error={error}
-        isUploading={isUploading}
-        fileInputRef={fileInputRef}
-        cameraInputRef={cameraInputRef}
-        onExpenseInputChange={handleExpenseInputChange}
-        onPaymentMethodChange={handlePaymentMethodChange}
-        onFileUpload={handleFileUpload}
-        onCameraCapture={handleCameraCapture}
-        onRemoveUploadedFile={removeUploadedFile}
-        onSave={editingExpense ? handleSaveEdit : handleAddExpense}
-        onCancel={closeModal}
-        formatFileSize={formatFileSize}
-        onViewInvoice={viewInvoiceImage}
-      />
-    );
-  }
+  // Add / edit expense dialog (rendered over the list)
+  const expenseForm = isFormOpen && (
+    <ExpenseForm
+      expense={editingExpense}
+      newExpense={newExpense}
+      isEditing={!!editingExpense}
+      categories={categories}
+      expenseTypes={expenseTypes}
+      paymentMethods={paymentMethods}
+      checks={checks}
+      setChecks={setChecks}
+      validationErrors={validationErrors}
+      setValidationErrors={setValidationErrors}
+      loading={loading}
+      error={error}
+      isUploading={isUploading}
+      fileInputRef={fileInputRef}
+      cameraInputRef={cameraInputRef}
+      onExpenseInputChange={handleExpenseInputChange}
+      onPaymentMethodChange={handlePaymentMethodChange}
+      onFileUpload={handleFileUpload}
+      onCameraCapture={handleCameraCapture}
+      onRemoveUploadedFile={removeUploadedFile}
+      onSave={editingExpense ? handleSaveEdit : handleAddExpense}
+      onCancel={closeModal}
+      formatFileSize={formatFileSize}
+      onViewInvoice={viewInvoiceImage}
+    />
+  );
+
+  const loadingBlock = (
+    <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section text-light-on-surface-variant">
+      <span className="w-8 h-8 rounded-full border-[3px] border-light-primary border-t-transparent animate-spin" aria-hidden="true" />
+      <p className="font-label text-label-lg">טוען הוצאות...</p>
+    </div>
+  );
 
   // Loading state
-  if (loading && !showForm && !editingExpense) {
+  if (loading && !isFormOpen) {
     return (
-      <div className={styles.expensesManager}>
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>טוען הוצאות...</p>
-        </div>
+      <div className="tw text-light-on-surface font-body" dir="rtl">
+        <div className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest">{loadingBlock}</div>
       </div>
     );
   }
 
   // Error state
-  if (error && !showForm && !editingExpense) {
+  if (error && !isFormOpen) {
     return (
-      <div className={styles.expensesManager}>
-        <div className={styles.errorContainer}>
-          <h2>שגיאה</h2>
-          <p>{error}</p>
-          <button onClick={fetchExpenses} className={styles.addButton}>
+      <div className="tw text-light-on-surface font-body" dir="rtl">
+        <div role="alert" className="flex flex-col items-center text-center gap-gutter-md py-section px-gutter-lg rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+          <div className="w-12 h-12 rounded-full bg-light-error-container text-light-on-error-container flex items-center justify-center">
+            <Icon name="error" className="text-[26px]" />
+          </div>
+          <h2 className="font-headline text-headline-md text-light-on-surface">שגיאה</h2>
+          <p className="font-body text-body-lg text-light-on-surface-variant max-w-md">{error}</p>
+          <button type="button" onClick={fetchExpenses} className={btnPrimary}>
+            <Icon name="refresh" />
             נסה שוב
           </button>
         </div>
@@ -1798,154 +1522,102 @@ const Expenses = () => {
     );
   }
 
+  const dropdownItem = 'w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed';
+
   return (
-    <div className={styles.expensesManager}>
-      <div className={styles.header}>
-        <h1>ניהול הוצאות</h1>
-        <div className={styles.stats}>
-          <div className={styles.statCard}>
-            <FileText size={24} className={styles.statIcon} />
-            <div>
-              <h3>סה"כ הוצאות</h3>
-              <p className={styles.statValue}>{totalExpenses}</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <DollarSign size={24} className={styles.statIcon} />
-            <div>
-              <h3>סכום כולל</h3>
-              <p className={styles.statValue}>{totalAmount.toLocaleString()} ₪</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <TrendingUp size={24} className={styles.statIcon} />
-            <div>
-              <h3>החודש</h3>
-              <p className={styles.statValue}>{thisMonthExpenses}</p>
-            </div>
-          </div>
+    <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
+      {/* Title & primary actions */}
+      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">ניהול הוצאות</h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">מעקב חשבוניות, ספקים והוצאות קבועות ומשתנות של הבניין</p>
         </div>
-      </div>
-
-      <div className={styles.actions}>
-        <button
-          className={styles.filterButton}
-          onClick={() => setShowFilters(true)}
-          title="סנן"
-        >
-          <Filter size={18} />
-          סנן
-          {(searchTerm || selectedMonth || selectedYear) && (
-            <span className={styles.activeFilterBadge}></span>
-          )}
-        </button>
-
-
-        <div className={styles.actionButtons}>
-          {isDragEnabled && (
-            <button
-              onClick={toggleDragEnabled}
-              className={styles.confirmDragButton}
-              title="אישור שינויים"
-            >
-              <Check size={18} />
-              <span>שמור</span>
-            </button>
-          )}
-
+        <div className="flex items-center gap-gutter-sm">
           <button
-            className={styles.columnSettingsButton}
-            onClick={() => setShowColumnSettings(true)}
-            title="הגדרות עמודות"
-            aria-label="הגדרות עמודות"
+            type="button"
+            className={btnOutline}
+            onClick={() => exportToExcel(true)}
+            disabled={isExporting || filteredExpenses.length === 0}
+            title={`ייצוא ${filteredExpenses.length} הוצאות לאקסל`}
           >
-            <Settings size={18} />
-            עמודות
+            <Icon name={isExporting ? 'hourglass_top' : 'download'} />
+            <span>{isExporting ? 'מייצא...' : 'ייצוא'}</span>
           </button>
 
-          <div className={styles.actionButtonGroup}>
-            <button className={styles.addButton} onClick={handleAddExpenseClick}>
-              <Plus size={20} />
-              הוסף הוצאה
+          <div ref={actionGroupRef} className="relative flex items-stretch">
+            <button type="button" className={`${btnPrimary} rounded-l-none`} onClick={handleAddExpenseClick}>
+              <Icon name="add" />
+              <span>הוסף הוצאה</span>
             </button>
-
             <button
-              className={styles.dropdownToggle}
+              type="button"
+              className="inline-flex items-center justify-center px-gutter-sm min-h-[40px] rounded rounded-r-none border-r border-light-on-primary/25 bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change"
               onClick={handleDropdownToggle}
-              onTouchEnd={handleDropdownToggle} // Add touch support
+              onTouchEnd={handleDropdownToggle}
               title="אפשרויות נוספות"
-              type="button" // Explicitly set button type
+              aria-label="אפשרויות נוספות"
+              aria-haspopup="menu"
+              aria-expanded={showDropdown}
             >
-              <ChevronDown
-                size={16}
-                style={{
-                  transform: showDropdown ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.3s ease'
-                }}
-              />
+              <Icon name="expand_more" className={`transition-transform duration-state-change ${showDropdown ? 'rotate-180' : ''}`} />
             </button>
 
             {showDropdown && (
-              <div className={styles.actionDropdownMenu}>
+              <div role="menu" className="absolute left-0 top-full mt-gutter-xs z-[60] w-64 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg">
                 <button
-                  className={styles.actionDropdownItem}
+                  type="button"
+                  role="menuitem"
+                  className={dropdownItem}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleScannerClick();
                   }}
-                  type="button"
                 >
-                  <Camera size={16} />
+                  <Icon name="document_scanner" className="text-light-primary" />
                   סריקת חשבונית
                 </button>
                 <button
-                  className={styles.actionDropdownItem}
+                  type="button"
+                  role="menuitem"
+                  className={dropdownItem}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleExcelUploadClick();
                   }}
-                  type="button"
                 >
-                  <FileSpreadsheet size={16} />
+                  <Icon name="upload_file" className="text-light-primary" />
                   העלאה מקובץ Excel/CSV
                 </button>
+                <div className="my-gutter-xs border-t border-light-outline-variant" />
                 <button
-                  className={styles.actionDropdownItem}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    showPopupManually();
-                    setShowDropdown(false);
-                  }}
                   type="button"
-                >
-                  <RotateCw size={16} />
-                  הוצאות קבועות
-                </button>
-                <button
-                  className={styles.actionDropdownItem}
+                  role="menuitem"
+                  className={dropdownItem}
                   onClick={(e) => {
                     e.stopPropagation();
                     exportToExcel(false);
                     setShowDropdown(false);
                   }}
                   disabled={isExporting || currentExpenses.length === 0}
-                  type="button"
                 >
-                  <FileSpreadsheet size={16} />
-                  ייצא עמוד נוכחי ({currentExpenses.length})
+                  <Icon name="table_view" className="text-light-primary" />
+                  <span className="flex-1">ייצוא העמוד הנוכחי</span>
+                  <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{currentExpenses.length}</span>
                 </button>
                 <button
-                  className={styles.actionDropdownItem}
+                  type="button"
+                  role="menuitem"
+                  className={dropdownItem}
                   onClick={(e) => {
                     e.stopPropagation();
                     exportToExcel(true);
                     setShowDropdown(false);
                   }}
                   disabled={isExporting || filteredExpenses.length === 0}
-                  type="button"
                 >
-                  <FileSpreadsheet size={16} />
-                  ייצא כל הנתונים ({filteredExpenses.length})
+                  <Icon name="download" className="text-light-primary" />
+                  <span className="flex-1">ייצוא כל הנתונים</span>
+                  <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{filteredExpenses.length}</span>
                 </button>
               </div>
             )}
@@ -1953,144 +1625,279 @@ const Expenses = () => {
         </div>
       </div>
 
+      {/* KPI cards — desktop */}
+      <section aria-label="סיכום הוצאות" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
+        <div className="p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md">
+          <div className="min-w-0 flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">סה״כ הוצאות</span>
+            <span className="font-headline text-headline-lg text-light-on-surface tabular-nums">{totalExpenses.toLocaleString('he-IL')}</span>
+          </div>
+          <div className="w-11 h-11 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+            <Icon name="receipt_long" className="text-[22px]" />
+          </div>
+        </div>
+        <div className="p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md">
+          <div className="min-w-0 flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">סכום כולל</span>
+            <span className="font-headline text-headline-lg text-light-error tabular-nums truncate" dir="ltr">{formatAmount(totalAmount)}</span>
+          </div>
+          <div className="w-11 h-11 rounded-md bg-light-error-container text-light-on-error-container flex items-center justify-center shrink-0">
+            <Icon name="account_balance_wallet" className="text-[22px]" />
+          </div>
+        </div>
+        <div className="p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md">
+          <div className="min-w-0 flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">הוצאות החודש</span>
+            <span className="font-headline text-headline-lg text-light-primary tabular-nums">{thisMonthExpenses}</span>
+            <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums" dir="ltr">{formatAmount(thisMonthAmount)}</span>
+          </div>
+          <div className="w-11 h-11 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+            <Icon name="calendar_month" className="text-[22px]" />
+          </div>
+        </div>
+      </section>
+
+      {/* KPI strip — mobile */}
+      <section aria-label="סיכום הוצאות" className="grid md:hidden grid-cols-2 gap-gutter-sm">
+        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs min-w-0">
+          <span className="font-label text-label-sm text-light-on-surface-variant">סכום כולל</span>
+          <span className="font-headline text-title-lg text-light-error tabular-nums truncate" dir="ltr">{formatAmount(totalAmount)}</span>
+        </div>
+        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs min-w-0">
+          <span className="font-label text-label-sm text-light-on-surface-variant">הוצאות (החודש)</span>
+          <span className="font-headline text-title-lg text-light-primary tabular-nums">{totalExpenses} ({thisMonthExpenses})</span>
+        </div>
+      </section>
+
       {/* Invoice Scanner */}
       {showScanner && (
         <InvoiceScanner onScanComplete={handleScanComplete} />
       )}
 
-      {loading ? (
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>טוען הוצאות...</p>
-        </div>
-      ) : (
-        <>
-          {/* Desktop Table View */}
-          <div className={styles.tableContainer}>
-            <table className={styles.expensesTable}>
-              <thead>
-                <tr>
-                  {columnOrder.map(columnKey => {
-                    if (!visibleColumns[columnKey]) return null;
-
-                    const columnConfig = {
-                      date: { label: 'תאריך', sortable: true },
-                      description: { label: 'תיאור', sortable: true },
-                      category: { label: 'קטגוריה', sortable: true },
-                      expenseType: { label: 'סוג הוצאה', sortable: true },
-                      paymentMethod: { label: 'אמצעי תשלום', sortable: true },
-                      vendor: { label: 'ספק', sortable: true },
-                      amount: { label: 'סכום (₪)', sortable: true },
-                      invoice: { label: 'חשבונית', sortable: false },
-                      actions: { label: 'פעולות', sortable: false }
-                    };
-
-                    const config = columnConfig[columnKey];
-                    if (!config) return null;
-
-                    return (
-                      <th
-                        key={columnKey}
-                        onClick={config.sortable ? (e) => handleColumnHeaderClick(e, columnKey, config.label, config.sortable) : undefined}
-                        className={config.sortable ? `${styles.sortableHeader} ${sortField === columnKey ? styles.activeSort : ''}` : ''}
-                        style={config.sortable && !isDragEnabled ? { cursor: 'pointer', userSelect: 'none' } : {}}
-                        draggable={isDragEnabled}
-                        onDragStart={(e) => handleDragStart(e, columnKey)}
-                        onDragOver={handleDragOver}
-                        onDrop={(e) => handleDrop(e, columnKey)}
-                      >
-                        {config.label}
-                        {config.sortable && sortField === columnKey && (
-                          <span className={styles.sortIndicator}>
-                            {sortOrder.includes('desc') ? ' ↓' : ' ↑'}
-                          </span>
-                        )}
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {currentExpenses.length > 0 ? (
-                  currentExpenses.map(expense => (
-                    <tr key={expense.expenseID || expense.id}>
-                      {columnOrder.map(columnKey => {
-                        if (!visibleColumns[columnKey]) return null;
-
-                        switch (columnKey) {
-                          case 'date':
-                            return <td key={columnKey}>{expense.date ? new Date(expense.date).toLocaleDateString('he-IL') : '-'}</td>;
-                          case 'description':
-                            return <td key={columnKey} className={styles.description}>{expense.description}</td>;
-                          case 'category':
-                            return <td key={columnKey}>{expense.category}</td>;
-                          case 'expenseType':
-                            return <td key={columnKey}>{expense.expenseType || '-'}</td>;
-                          case 'paymentMethod':
-                            return <td key={columnKey}>{expense.paymentMethod || '-'}</td>;
-                          case 'vendor':
-                            return <td key={columnKey}>{expense.vendor || '-'}</td>;
-                          case 'amount':
-                            return <td key={columnKey} className={styles.amount}>{parseFloat(expense.amount || 0).toLocaleString()} ₪</td>;
-                          case 'invoice':
-                            return (
-                              <td key={columnKey}>
-                                {expense.invoiceNumber && (
-                                  <span style={{ fontSize: '12px', display: 'block' }}>
-                                    #{expense.invoiceNumber}
-                                  </span>
-                                )}
-                                {expense.invoiceImage ? (
-                                  <button
-                                    className={styles.invoiceButton}
-                                    onClick={() => viewInvoiceImage(expense.invoiceImage)}
-                                    title="הצג חשבונית"
-                                  >
-                                    <FileText size={16} />
-                                  </button>
-                                ) : expense.receiptImageURL ? (
-                                  <button
-                                    className={styles.invoiceButton}
-                                    onClick={() => viewInvoiceImage(expense.receiptImageURL)}
-                                    title="הצג קובץ מהשרת"
-                                  >
-                                    <FileText size={16} />
-                                  </button>
-                                ) : '-'}
-                              </td>
-                            );
-                          case 'actions':
-                            return (
-                              <td key={columnKey} className={styles.actionsCell}>
-                                <ActionMenu
-                                  expense={expense}
-                                  onEdit={handleEditMode}
-                                  onDelete={handleDeleteExpense}
-                                  onViewInvoice={viewInvoiceImage}
-                                  loading={loading}
-                                />
-                              </td>
-                            );
-                          default:
-                            return null;
-                        }
-                      })}
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={Object.values(visibleColumns).filter(Boolean).length} className={styles.noResults}>
-                      {searchTerm || selectedCategory ? 'לא נמצאו הוצאות התואמות לחיפוש' : 'אין הוצאות'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+      {/* Expenses list */}
+      <section
+        aria-label="רשימת הוצאות"
+        className="flex flex-col gap-gutter-md md:gap-0 md:bg-light-surface-container-lowest md:border md:border-light-outline-variant md:rounded-md md:overflow-hidden"
+      >
+        {/* Toolbar */}
+        <div className="md:p-gutter-lg md:border-b md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm md:gap-gutter-md">
+          <div className="flex items-center gap-gutter-sm flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 md:min-w-[240px] md:max-w-sm">
+              <Icon name="search" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="חיפוש תיאור, ספק או חשבונית..."
+                aria-label="חיפוש הוצאות"
+                className="w-full min-h-[40px] pr-10 pl-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFilters(true)}
+              className={`${btnOutline} relative bg-light-surface-container-low shrink-0`}
+              title="סינון לפי קטגוריה ותאריך"
+              aria-label="סינון לפי קטגוריה ותאריך"
+            >
+              <Icon name="filter_list" />
+              <span className="hidden md:inline font-label text-label-md">סנן לפי קטגוריה ותאריך</span>
+              {activeFilterCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-light-primary text-light-on-primary font-mono text-[11px] leading-[18px] text-center tabular-nums">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* Mobile Cards View */}
-          <div className={styles.mobileCardsContainer}>
-            <div className={styles.cardsGrid}>
+          <div className="hidden md:flex items-center gap-gutter-sm">
+            {isDragEnabled && (
+              <button type="button" onClick={toggleDragEnabled} className={btnPrimary} title="אישור שינויים">
+                <Icon name="check" />
+                שמור סדר עמודות
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowColumnSettings(true)}
+              className={`${btnOutline} text-light-on-surface-variant`}
+              title="הגדרות עמודות"
+              aria-label="הגדרות עמודות"
+            >
+              <Icon name="view_column" />
+              <span className="font-label text-label-md">עמודות</span>
+            </button>
+          </div>
+        </div>
+
+        {hasActiveSearch && (
+          <div className="md:px-gutter-lg md:pt-gutter-md flex flex-wrap items-center gap-gutter-xs">
+            {selectedCategory && (
+              <button type="button" onClick={() => setSelectedCategory('')} className="inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high">
+                {selectedCategory}
+                <Icon name="close" className="text-[14px]" />
+              </button>
+            )}
+            {selectedMonth && (
+              <button type="button" onClick={() => setSelectedMonth('')} className="inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high">
+                {MONTHS[parseInt(selectedMonth, 10) - 1]}
+                <Icon name="close" className="text-[14px]" />
+              </button>
+            )}
+            {selectedYear && (
+              <button type="button" onClick={() => setSelectedYear('')} className="inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm tabular-nums hover:bg-light-surface-container-high">
+                {selectedYear}
+                <Icon name="close" className="text-[14px]" />
+              </button>
+            )}
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              {filteredExpenses.length} תוצאות
+            </span>
+            <button type="button" onClick={clearFilters} className="font-label text-label-md text-light-primary hover:underline">
+              נקה הכל
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          loadingBlock
+        ) : (
+          <>
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-right border-collapse">
+                <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    {visibleColumnKeys.map(columnKey => {
+                      const config = COLUMN_CONFIG[columnKey];
+                      const sortable = config.sortable && !isDragEnabled;
+                      const isSorted = config.sortable && sortField === columnKey;
+                      return (
+                        <th
+                          key={columnKey}
+                          scope="col"
+                          onClick={config.sortable ? (e) => handleColumnHeaderClick(e, columnKey, config.label, config.sortable) : undefined}
+                          draggable={isDragEnabled}
+                          onDragStart={(e) => handleDragStart(e, columnKey)}
+                          onDragOver={handleDragOver}
+                          onDrop={(e) => handleDrop(e, columnKey)}
+                          aria-sort={isSorted ? (sortOrder.includes('desc') ? 'descending' : 'ascending') : undefined}
+                          className={`group px-gutter-lg py-gutter-md font-label text-label-md whitespace-nowrap select-none ${
+                            isSorted ? 'text-light-primary' : 'text-light-on-surface-variant'
+                          } ${sortable ? 'cursor-pointer hover:text-light-on-surface' : ''} ${isDragEnabled ? 'cursor-move bg-light-surface-container' : ''}`}
+                        >
+                          <span className="inline-flex items-center gap-[2px]">
+                            {isDragEnabled && <Icon name="drag_indicator" className="text-[16px] text-light-on-surface-variant" />}
+                            {config.label}
+                            {isSorted ? (
+                              <Icon name={sortOrder.includes('desc') ? 'arrow_downward' : 'arrow_upward'} className="text-[16px]" />
+                            ) : sortable ? (
+                              <Icon name="unfold_more" className="text-[16px] opacity-0 group-hover:opacity-100 transition-opacity" />
+                            ) : null}
+                          </span>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-light-outline-variant">
+                  {currentExpenses.length > 0 ? (
+                    currentExpenses.map(expense => (
+                      <tr key={expense.expenseID || expense.id} className="hover:bg-light-surface-container-low/50 transition-colors duration-state-change">
+                        {visibleColumnKeys.map(columnKey => {
+                          const cell = 'px-gutter-lg py-gutter-md';
+                          switch (columnKey) {
+                            case 'date':
+                              return <td key={columnKey} className={`${cell} font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap`} dir="ltr">{formatDate(expense.date)}</td>;
+                            case 'description':
+                              return <td key={columnKey} className={`${cell} font-label text-label-lg text-light-on-surface min-w-[200px]`}>{expense.description}</td>;
+                            case 'category':
+                              return (
+                                <td key={columnKey} className={cell}>
+                                  {expense.category ? (
+                                    <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-secondary font-label text-label-sm whitespace-nowrap">{expense.category}</span>
+                                  ) : '-'}
+                                </td>
+                              );
+                            case 'expenseType':
+                              return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface-variant whitespace-nowrap`}>{expense.expenseType || '-'}</td>;
+                            case 'paymentMethod':
+                              return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface-variant whitespace-nowrap`}>{expense.paymentMethod || '-'}</td>;
+                            case 'vendor':
+                              return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface`}>{expense.vendor || '-'}</td>;
+                            case 'amount':
+                              return <td key={columnKey} className={`${cell} font-mono text-mono-md text-light-error tabular-nums whitespace-nowrap`} dir="ltr">{formatAmount(expense.amount)}</td>;
+                            case 'invoice':
+                              return (
+                                <td key={columnKey} className={cell}>
+                                  <div className="flex items-center gap-gutter-sm">
+                                    {expense.invoiceNumber && (
+                                      <span className="font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap" dir="ltr">#{expense.invoiceNumber}</span>
+                                    )}
+                                    {hasInvoiceFile(expense) && (
+                                      <button
+                                        type="button"
+                                        className={iconButton}
+                                        onClick={() => viewInvoiceImage(expense.invoiceImage || expense.receiptImageURL)}
+                                        title={expense.invoiceImage ? 'הצג חשבונית' : 'הצג קובץ מהשרת'}
+                                        aria-label="הצג חשבונית"
+                                      >
+                                        <Icon name="receipt_long" />
+                                      </button>
+                                    )}
+                                    {!expense.invoiceNumber && !hasInvoiceFile(expense) && <span className="text-light-on-surface-variant">-</span>}
+                                  </div>
+                                </td>
+                              );
+                            case 'actions':
+                              return (
+                                <td key={columnKey} className={cell}>
+                                  <div className="flex items-center gap-gutter-xs">
+                                    <button
+                                      type="button"
+                                      className={iconButton}
+                                      onClick={() => handleEditMode(expense.expenseID)}
+                                      disabled={loading}
+                                      title="עריכה"
+                                      aria-label="ערוך הוצאה"
+                                    >
+                                      <Icon name="edit" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`}
+                                      onClick={() => handleDeleteExpense(expense.expenseID)}
+                                      disabled={loading}
+                                      title="מחיקה"
+                                      aria-label="מחק הוצאה"
+                                    >
+                                      <Icon name="delete" />
+                                    </button>
+                                  </div>
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={Math.max(visibleColumnKeys.length, 1)} className="px-gutter-lg py-section text-center">
+                        <div className="flex flex-col items-center gap-gutter-sm text-light-on-surface-variant">
+                          <Icon name={hasActiveSearch ? 'search_off' : 'receipt_long'} className="text-[32px]" />
+                          <span className="font-label text-label-lg">{emptyText}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile cards */}
+            <div className="md:hidden flex flex-col gap-gutter-sm">
               {currentExpenses.length > 0 ? (
                 currentExpenses.map(expense => (
                   <MobileExpenseCard
@@ -2102,58 +1909,71 @@ const Expenses = () => {
                   />
                 ))
               ) : (
-                <div className={styles.emptyState}>
-                  {searchTerm || selectedCategory ? 'לא נמצאו הוצאות התואמות לחיפוש' : 'אין הוצאות'}
+                <div className="flex flex-col items-center gap-gutter-sm py-section rounded-md border border-dashed border-light-outline-variant text-light-on-surface-variant">
+                  <Icon name={hasActiveSearch ? 'search_off' : 'receipt_long'} className="text-[32px]" />
+                  <span className="font-label text-label-lg">{emptyText}</span>
                 </div>
               )}
             </div>
-          </div>
 
-          {filteredExpenses.length > 0 && (
-            <div className={styles.pagination}>
-              <div className={styles.paginationControls}>
-                <button
-                  onClick={() => paginate(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className={styles.paginationButton}
-                >
-                  <ChevronRight size={20} />
-                </button>
-                <span className={styles.pageInfo}>
-                  עמוד {currentPage} מתוך {totalPages}
+            {/* Pagination */}
+            {filteredExpenses.length > 0 && (
+              <div className="md:px-gutter-lg md:py-gutter-md md:border-t md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+                <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
+                  מציג {indexOfFirstExpense + 1}–{Math.min(indexOfLastExpense, filteredExpenses.length)} מתוך {filteredExpenses.length} הוצאות
                 </span>
-                <button
-                  onClick={() => paginate(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className={styles.paginationButton}
-                >
-                  <ChevronLeft size={20} />
-                </button>
+                <div className="flex items-center gap-gutter-md">
+                  <div className="flex items-center gap-gutter-xs">
+                    <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">בעמוד:</span>
+                    <SearchableSelect
+                      value={expensesPerPage}
+                      onChange={(e) => {
+                        setExpensesPerPage(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                      aria-label="תוצאות בעמוד"
+                      mono
+                      className="w-[84px]"
+                    >
+                      <option value={5}>5</option>
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={20}>20</option>
+                    </SearchableSelect>
+                  </div>
+                  <div className="flex items-center gap-gutter-xs">
+                    <button
+                      type="button"
+                      onClick={() => paginate(currentPage - 1)}
+                      disabled={currentPage === 1}
+                      className={iconButton}
+                      aria-label="עמוד קודם"
+                    >
+                      <Icon name="chevron_right" />
+                    </button>
+                    <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">
+                      {currentPage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => paginate(currentPage + 1)}
+                      disabled={currentPage === totalPages}
+                      className={iconButton}
+                      aria-label="עמוד הבא"
+                    >
+                      <Icon name="chevron_left" />
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div className={styles.resultsPerPage}>
-                <span>תוצאות בעמוד:</span>
-                <select
-                  value={expensesPerPage}
-                  onChange={(e) => {
-                    setExpensesPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={20}>20</option>
-                </select>
-              </div>
-              <div className={styles.totalInfo}>
-                מציג {indexOfFirstExpense + 1}-{Math.min(indexOfLastExpense, filteredExpenses.length)} מתוך {filteredExpenses.length} הוצאות
-              </div>
-            </div>
-          )}
-        </>
-      )}
+            )}
+          </>
+        )}
+      </section>
 
-      {/* Expense Excel Upload Modal - NEW */}
+      {expenseForm}
+
+      {/* Expense Excel Upload Modal */}
       {showExpenseUpload && (
         <ExpenseExcelUpload
           onClose={() => setShowExpenseUpload(false)}
@@ -2162,37 +1982,17 @@ const Expenses = () => {
         />
       )}
 
-      {/* Recurring Expenses Popup */}
-      {showRecurringPopup && (
-        <RecurringExpensesPopup
-          expenses={recurringExpenses}
-          isOpen={showRecurringPopup}
-          onClose={closeRecurringPopup}
-          onExpensesCreated={(createdExpenses) => {
-            handleRecurringExpensesCreated(createdExpenses);
-            fetchExpenses(); // Refresh the expenses list
-          }}
-          buildingId={buildingId}
-        />
-      )}
-
       {/* Invoice Image Modal */}
       {selectedInvoiceImage && (
-        <div className={styles.invoiceModalOverlay} onClick={closeInvoiceImageModal}>
-          <div className={styles.invoiceModalContent} onClick={e => e.stopPropagation()}>
-            <button className={styles.modalCloseButton} onClick={closeInvoiceImageModal}>
-              ×
-            </button>
-            <h3>תמונת חשבונית</h3>
-            <div className={styles.modalImageContainer}>
-              <img
-                src={selectedInvoiceImage}
-                alt="תמונת חשבונית"
-                className={styles.modalInvoiceImage}
-              />
-            </div>
+        <Dialog title="תמונת חשבונית" icon="receipt_long" onClose={closeInvoiceImageModal} size="sm:max-w-3xl">
+          <div className="flex items-center justify-center rounded-md bg-light-surface-container-low p-gutter-sm">
+            <img
+              src={selectedInvoiceImage}
+              alt="תמונת חשבונית"
+              className="max-w-full max-h-[70vh] object-contain rounded"
+            />
           </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Column Settings Modal */}
@@ -2207,204 +2007,93 @@ const Expenses = () => {
       />
 
       {/* Filters Modal */}
-      {showFilters && createPortal(
-        <div className={styles.modalOverlay} onClick={() => setShowFilters(false)}>
-          <div className={`${styles.modalContent} ${styles.filtersModal}`} onClick={e => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h3>
-                <Filter size={20} />
-                סינון הוצאות
-              </h3>
-              <button
-                onClick={() => setShowFilters(false)}
-                className={styles.userModalCloseButton}
-                aria-label="סגור"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className={styles.modalBody}>
-              <div className={styles.formGroup}>
-                <label>חיפוש</label>
-                <div className={styles.searchBar}>
-                  <input
-                    type="text"
-                    placeholder="חיפוש הוצאות..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
-                  <Search size={20} className={styles.searchIcon} />
-                </div>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>חודש</label>
-                <div className={styles.dateFilter}>
-                  <select
-                    value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(e.target.value)}
-                    className={styles.dateSelect}
-                  >
-                    <option value="">כל החודשים</option>
-                    <option value="1">ינואר</option>
-                    <option value="2">פברואר</option>
-                    <option value="3">מרץ</option>
-                    <option value="4">אפריל</option>
-                    <option value="5">מאי</option>
-                    <option value="6">יוני</option>
-                    <option value="7">יולי</option>
-                    <option value="8">אוגוסט</option>
-                    <option value="9">ספטמבר</option>
-                    <option value="10">אוקטובר</option>
-                    <option value="11">נובמבר</option>
-                    <option value="12">דצמבר</option>
-                  </select>
-                  <Calendar size={18} className={styles.filterIcon} />
-                </div>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>שנה</label>
-                <div className={styles.dateFilter}>
-                  <select
-                    value={selectedYear}
-                    onChange={(e) => setSelectedYear(e.target.value)}
-                    className={styles.dateSelect}
-                  >
-                    <option value="">כל השנים</option>
-                    {getAvailableYears.map(year => (
-                      <option key={year} value={year}>
-                        {year}
-                      </option>
-                    ))}
-                  </select>
-                  <Calendar size={18} className={styles.filterIcon} />
-                </div>
-              </div>
-            </div>
-
-            <div className={styles.modalActions}>
-              {(searchTerm || selectedMonth || selectedYear) && (
-                <button
-                  onClick={clearFilters}
-                  className={styles.resetButton}
-                  title="נקה מסננים"
-                >
-                  <RotateCcw size={16} />
+      {showFilters && (
+        <Dialog
+          title="סינון הוצאות"
+          subtitle="לפי קטגוריה, חודש ושנה"
+          icon="filter_list"
+          onClose={() => setShowFilters(false)}
+          footer={(
+            <>
+              {activeFilterCount > 0 && (
+                <button type="button" onClick={clearFilters} className={btnOutline} title="נקה מסננים">
+                  <Icon name="restart_alt" />
                   נקה הכל
                 </button>
               )}
-              <button
-                onClick={() => setShowFilters(false)}
-                className={styles.confirmButton}
-              >
-                <Filter size={16} />
+              <button type="button" onClick={() => setShowFilters(false)} className={btnPrimary}>
+                <Icon name="check" />
                 החל
               </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Success Animation */}
-      {showSuccessAnimation && (
-        <div className={styles.successOverlay}>
-          <div className={styles.successCircle}>
-            <svg className={styles.successCheckmark} viewBox="0 0 52 52">
-              <path className={styles.checkmarkPath} fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
-            </svg>
-          </div>
-        </div>
-      )}
-
-      {/* Mobile Search Button - Rendered outside main container */}
-      {!showMobileSearch && createPortal(
-        <button
-          className={styles.mobileSearchButton}
-          onClick={() => setShowMobileSearch(true)}
-          aria-label="פתח חיפוש"
-        >
-          <Search size={22} />
-          {(searchTerm || selectedMonth || selectedYear) && (
-            <span className={styles.searchIndicatorDot}></span>
+            </>
           )}
-        </button>,
-        document.body
+        >
+          <div className="flex flex-col gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-xs">
+              <label className="font-label text-label-lg text-light-on-surface">קטגוריה</label>
+              <SearchableSelect
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                aria-label="קטגוריה"
+                searchPlaceholder="חיפוש קטגוריה..."
+                className="w-full"
+                triggerClassName="min-h-[44px]"
+              >
+                <option value="">כל הקטגוריות</option>
+                {uniqueCategories.map(category => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </SearchableSelect>
+            </div>
+
+            <div className="grid grid-cols-2 gap-gutter-md">
+              <div className="flex flex-col gap-gutter-xs">
+                <label className="font-label text-label-lg text-light-on-surface">חודש</label>
+                <SearchableSelect
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  aria-label="חודש"
+                  searchPlaceholder="חיפוש חודש..."
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  <option value="">כל החודשים</option>
+                  {MONTHS.map((month, index) => (
+                    <option key={month} value={String(index + 1)}>{month}</option>
+                  ))}
+                </SearchableSelect>
+              </div>
+
+              <div className="flex flex-col gap-gutter-xs">
+                <label className="font-label text-label-lg text-light-on-surface">שנה</label>
+                <SearchableSelect
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  aria-label="שנה"
+                  mono
+                  searchPlaceholder="חיפוש שנה..."
+                  className="w-full"
+                  triggerClassName="min-h-[44px]"
+                >
+                  <option value="">כל השנים</option>
+                  {getAvailableYears.map(year => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              </div>
+            </div>
+          </div>
+        </Dialog>
       )}
 
-      {/* Mobile Search Modal */}
-      {showMobileSearch && createPortal(
-        <div className={styles.mobileSearchModal}>
-          <div className={styles.mobileSearchHeader}>
-            <h3>חיפוש וסינון</h3>
-            <button className={styles.mobileSearchClose} onClick={() => setShowMobileSearch(false)}>
-              <X size={24} />
-            </button>
-          </div>
-          <div className={styles.mobileSearchContent}>
-            <div className={styles.mobileSearchField}>
-              <Search size={20} className={styles.mobileSearchIcon} />
-              <input
-                type="text"
-                placeholder="חיפוש הוצאות..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-            <div className={styles.mobileSearchField}>
-              <Calendar size={20} className={styles.mobileSearchIcon} />
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className={styles.mobileSearchSelect}
-              >
-                <option value="">כל החודשים</option>
-                <option value="1">ינואר</option>
-                <option value="2">פברואר</option>
-                <option value="3">מרץ</option>
-                <option value="4">אפריל</option>
-                <option value="5">מאי</option>
-                <option value="6">יוני</option>
-                <option value="7">יולי</option>
-                <option value="8">אוגוסט</option>
-                <option value="9">ספטמבר</option>
-                <option value="10">אוקטובר</option>
-                <option value="11">נובמבר</option>
-                <option value="12">דצמבר</option>
-              </select>
-            </div>
-            <div className={styles.mobileSearchField}>
-              <Calendar size={20} className={styles.mobileSearchIcon} />
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-                className={styles.mobileSearchSelect}
-              >
-                <option value="">כל השנים</option>
-                {getAvailableYears.map(year => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={styles.mobileSearchActions}>
-              {(searchTerm || selectedMonth || selectedYear) && (
-                <button
-                  className={styles.mobileSearchClear}
-                  onClick={clearFilters}
-                >
-                  <RotateCcw size={16} />
-                  נקה הכל
-                </button>
-              )}
-              <button className={styles.mobileSearchApply} onClick={() => setShowMobileSearch(false)}>
-                <Filter size={16} />
-                החל
-              </button>
-            </div>
+      {/* Success toast */}
+      {showSuccessAnimation && createPortal(
+        <div className="tw fixed top-gutter-lg inset-x-0 z-[1100] flex justify-center pointer-events-none" dir="rtl">
+          <div role="status" className="flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface font-label text-label-lg shadow-lg">
+            <Icon name="check_circle" className="text-light-inverse-primary" />
+            נשמר בהצלחה
           </div>
         </div>,
         document.body

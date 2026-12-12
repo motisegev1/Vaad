@@ -3,6 +3,7 @@ import { ArrowLeft, Save, User as UserIcon, Building, Lock, Edit3 } from 'lucide
 import { updateUserProfile, getCurrentProfile } from '../../Fetch/fetchUser';
 
 import styles from './User.module.css';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const User = ({ onBack, userData, setUserData }) => {
   const [formData, setFormData] = useState({
@@ -290,17 +291,17 @@ const User = ({ onBack, userData, setUserData }) => {
             <div className={styles.formRow}>
               <div className={styles.formGroup}>
                 <label htmlFor="IsVaad">שוכר?</label>
-                <select
+                <SearchableSelect
                   id="IsVaad"
                   value={formData.IsTenant}
                   onChange={handleInputChange}
-                  className={errors.IsTenant ? styles.error : ''}
-                  dir="rtl"
+                  invalid={!!errors.IsTenant}
+                  triggerClassName="min-h-[44px]"
                 >
                   <option value="">בחר</option>
                   <option value="yes">כן</option>
                   <option value="no">לא</option>
-                </select>
+                </SearchableSelect>
                 {errors.Phone && <span className={styles.fieldError}>{errors.Phone}</span>}
               </div>
               <div className={styles.formGroup}>
@@ -310,17 +311,17 @@ const User = ({ onBack, userData, setUserData }) => {
             <div className={styles.formRow}>
               <div className={styles.formGroup}>
                 <label htmlFor="IsVaad">וועד?</label>
-                <select
+                <SearchableSelect
                   id="IsVaad"
                   value={formData.IsVaad}
                   onChange={handleInputChange}
-                  className={errors.IsVaad ? styles.error : ''}
-                  dir="rtl"
+                  invalid={!!errors.IsVaad}
+                  triggerClassName="min-h-[44px]"
                 >
                   <option value="">בחר</option>
                   <option value="yes">כן</option>
                   <option value="no">לא</option>
-                </select>
+                </SearchableSelect>
                 {errors.Phone && <span className={styles.fieldError}>{errors.Phone}</span>}
               </div>
               <div className={styles.formGroup}>

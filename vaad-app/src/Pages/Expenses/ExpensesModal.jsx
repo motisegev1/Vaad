@@ -2,6 +2,8 @@ import React, { useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './ExpensesModal.module.css';
 import { Plus, X, Upload, Camera, Trash, Eye, Check } from 'lucide-react';
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const ExpensesModal = ({
   isOpen,
@@ -77,14 +79,15 @@ const ExpensesModal = ({
             {/* Date Field */}
             <div className={styles.formGroup}>
               <label>תאריך: *</label>
-              <input
-                type="date"
+              <DatePicker
                 name="date"
                 value={currentExpense.date || ''}
                 onChange={onExpenseInputChange}
                 disabled={currentExpense.paymentMethod === "צ'ק"}
                 required
-                className={validationErrors.date ? styles.invalid : ''}
+                invalid={!!validationErrors.date}
+                aria-label="תאריך"
+                inputClassName="min-h-[44px]"
               />
               {validationErrors.date && (
                 <div className={styles.validationError}>
@@ -134,38 +137,46 @@ const ExpensesModal = ({
             {/* Category Field */}
             <div className={styles.formGroup}>
               <label>קטגוריה:</label>
-              <select
+              <SearchableSelect
                 name="category"
                 value={currentExpense.category || 'תחזוקה שוטפת'}
                 onChange={onExpenseInputChange}
+                aria-label="קטגוריה"
+                searchPlaceholder="חיפוש קטגוריה..."
+                triggerClassName="min-h-[44px]"
               >
                 {categories.map(category => (
                   <option key={category} value={category}>{category}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Expense Type Field */}
             <div className={styles.formGroup}>
               <label>סוג הוצאה:</label>
-              <select
+              <SearchableSelect
                 name="expenseType"
                 value={currentExpense.expenseType || 'משתנה'}
                 onChange={onExpenseInputChange}
+                aria-label="סוג הוצאה"
+                triggerClassName="min-h-[44px]"
               >
                 {expenseTypes.map(type => (
                   <option key={type} value={type}>{type}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Payment Method Field */}
             <div className={styles.formGroup}>
               <label>אמצעי תשלום:</label>
-              <select
+              <SearchableSelect
                 name="paymentMethod"
                 value={currentExpense.paymentMethod || 'מזומן'}
                 onChange={onPaymentMethodChange}
+                aria-label="אמצעי תשלום"
+                searchPlaceholder="חיפוש אמצעי תשלום..."
+                triggerClassName="min-h-[44px]"
               >
                 {paymentMethods.map(method => (
                   <option
@@ -176,7 +187,7 @@ const ExpensesModal = ({
                     {method === "צ'ק" && !currentExpense.date ? "צ'ק (נדרש תאריך)" : method}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Check Payment Fields */}
@@ -251,9 +262,10 @@ const ExpensesModal = ({
 
                       <div className={styles.formGroup}>
                         <label>תאריך פירעון: *</label>
-                        <input
-                          type="date"
+                        <DatePicker
                           value={check.checkMaturityDate}
+                          aria-label="תאריך פירעון"
+                          inputClassName="min-h-[44px]"
                           onChange={(e) => {
                             const newChecks = [...checks];
                             newChecks[index].checkMaturityDate = e.target.value;
@@ -273,7 +285,7 @@ const ExpensesModal = ({
                             }
                           }}
                           required
-                          className={validationErrors.checks?.[`check_${index}`]?.checkMaturityDate ? styles.invalid : ''}
+                          invalid={!!validationErrors.checks?.[`check_${index}`]?.checkMaturityDate}
                         />
                         {validationErrors.checks?.[`check_${index}`]?.checkMaturityDate && (
                           <div className={styles.validationError}>

@@ -4,6 +4,8 @@ import styles from './TaskManagement.module.css';
 import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTasks';
 import { getAllSuppliers } from '../../Fetch/fetchSupplier';
 import { Edit, Trash, MoreVertical, ExternalLink, Link, Mail } from 'lucide-react'; // Add these imports
+import DatePicker from '../../components/ui/DatePicker';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import { generateExternalTaskLink, copyToClipboard, shareTaskViaWhatsApp, shareTaskViaEmail, getTaskShareText } from './ExternalLinkUtils'; // Import external link utilities
 
 export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
@@ -978,38 +980,43 @@ ${externalUrl}
 
               <div className={styles.formGroup}>
                 <label>סטטוס:</label>
-                <select
+                <SearchableSelect
                   name="Status"
                   value={editingTask ? editingTask.Status || "" : newTask.Status}
                   onChange={handleTaskInputChange}
+                  aria-label="סטטוס"
+                  triggerClassName="min-h-[44px]"
                 >
                   <option value="פתוח">פתוח</option>
                   <option value="בטיפול">בטיפול</option>
                   <option value="הושלם">הושלם</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className={styles.formGroup}>
                 <label>עדיפות:</label>
-                <select
+                <SearchableSelect
                   name="Priority"
                   value={editingTask ? editingTask.Priority || "" : newTask.Priority}
                   onChange={handleTaskInputChange}
+                  aria-label="עדיפות"
+                  triggerClassName="min-h-[44px]"
                 >
                   <option value="נמוך">נמוך</option>
                   <option value="בינוני">בינוני</option>
                   <option value="גבוה">גבוה</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className={styles.formGroup}>
                 <label>תאריך יעד:</label>
-                <input
-                  type="date"
+                <DatePicker
                   name="Date"
                   value={editingTask ? editingTask.Date || "" : newTask.Date}
                   onChange={handleTaskInputChange}
                   required
+                  aria-label="תאריך יעד"
+                  inputClassName="min-h-[44px]"
                 />
               </div>
 
@@ -1226,29 +1233,33 @@ ${externalUrl}
           </div>
 
           <div className={styles.filterGroup}>
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={styles.filterSelect}
+              aria-label="סינון לפי סטטוס"
+              className="w-full"
+              triggerClassName="min-h-[44px]"
             >
               <option value="">כל הסטטוסים</option>
               <option value="פתוח">פתוח</option>
               <option value="בטיפול">בטיפול</option>
               <option value="הושלם">הושלם</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className={styles.filterGroup}>
-            <select
+            <SearchableSelect
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
-              className={styles.filterSelect}
+              aria-label="סינון לפי עדיפות"
+              className="w-full"
+              triggerClassName="min-h-[44px]"
             >
               <option value="">כל העדיפויות</option>
               <option value="גבוה">גבוה</option>
               <option value="בינוני">בינוני</option>
               <option value="נמוך">נמוך</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {(searchTerm || statusFilter || priorityFilter) && (
@@ -1278,9 +1289,11 @@ ${externalUrl}
       {isMobile && (
         <div className={styles.mobileSortContainer}>
           <label>מיון לפי:</label>
-          <select
+          <SearchableSelect
+            value={sortConfig.key || ''}
             onChange={(e) => requestSort(e.target.value)}
-            className={styles.sortSelect}
+            aria-label="מיון לפי"
+            className="flex-1"
           >
             <option value="">בחר מיון</option>
             <option value="TasksID">מספר משימה</option>
@@ -1289,7 +1302,7 @@ ${externalUrl}
             <option value="Priority">עדיפות</option>
             <option value="Date">תאריך יעד</option>
             <option value="TaskUser">אחראי</option>
-          </select>
+          </SearchableSelect>
         </div>
       )}
 
@@ -1330,18 +1343,21 @@ ${externalUrl}
 
           <div className={styles.resultsPerPage}>
             <span>משימות בעמוד:</span>
-            <select
+            <SearchableSelect
               value={itemsPerPage}
               onChange={(e) => {
                 setItemsPerPage(Number(e.target.value));
                 setCurrentPage(1);
               }}
               disabled={loading}
+              aria-label="משימות בעמוד"
+              mono
+              className="w-[80px]"
             >
               <option value={5}>5</option>
               <option value={10}>10</option>
               <option value={20}>20</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className={styles.totalInfo}>
