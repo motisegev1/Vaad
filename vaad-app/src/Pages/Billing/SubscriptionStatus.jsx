@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Clock, AlertCircle, CheckCircle, CreditCard, Calendar } from 'lucide-react';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import styles from './SubscriptionStatus.module.css';
+import { SpinnerBlock } from '../../components/ui/Spinner';
 
 const SubscriptionStatus = ({ buildingId, onPaymentNeeded }) => {
     const [subscription, setSubscription] = useState(null);
@@ -65,7 +66,7 @@ const SubscriptionStatus = ({ buildingId, onPaymentNeeded }) => {
     if (loading) {
         return (
             <div className={styles.subscriptionCard}>
-                <div className={styles.loading}>טוען נתוני מנוי...</div>
+                <SpinnerBlock label="טוען נתוני מנוי..." />
             </div>
         );
     }

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Camera } from 'lucide-react';
+import { SpinnerBlock } from '../../components/ui/Spinner';
 
 const InvoiceScanner = ({ onScanComplete }) => {
   const [image, setImage] = useState(null);
@@ -224,9 +225,8 @@ const InvoiceScanner = ({ onScanComplete }) => {
           <img src={image} alt="תמונת חשבונית" className="invoice-preview" />
           
           {isProcessing && (
-            <div className="processing-overlay">
-              <div className="spinner"></div>
-              <p>מעבד חשבונית...</p>
+            <div className="processing-overlay" aria-busy="true">
+              <SpinnerBlock label="סורק חשבונית..." className="" />
             </div>
           )}
         </div>

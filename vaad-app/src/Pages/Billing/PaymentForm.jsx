@@ -1,8 +1,9 @@
 // Components/Billing/PaymentForm.jsx - Updated with Full Name and Email Fields
 import React, { useState, useEffect } from 'react';
-import { CreditCard, Lock, CheckCircle, AlertCircle, Loader2, Copy, Building, User, Mail } from 'lucide-react';
+import { CreditCard, Lock, CheckCircle, AlertCircle, Copy, Building, User, Mail } from 'lucide-react';
 import { sendBankTransferNotification } from '../../Fetch/fetchSendEmailNotification';
 import styles from './PaymentForm.module.css';
+import Spinner from '../../components/ui/Spinner';
 
 // Subscription pricing function
 const getSubscriptionPrice = (numApartments) => {
@@ -642,10 +643,11 @@ const PaymentForm = ({ subscription, onPaymentSuccess, onCancel, userProfile, bu
                             !(paymentData.fullName && paymentData.fullName.trim()) ||
                             !(paymentData.email && paymentData.email.trim())
                         }
+                        aria-busy={isProcessing || undefined}
                     >
                         {isProcessing ? (
                             <>
-                                <Loader2 className={styles.spinner} />
+                                <Spinner size="sm" tone="onPrimary" decorative />
                                 מעבד בקשה...
                             </>
                         ) : (

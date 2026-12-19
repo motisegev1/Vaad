@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, X, User } from 'lucide-react';
 import styles from './DeletionConfirmationModal.module.css';
+import Spinner from '../../components/ui/Spinner';
 
 const DeletionConfirmationModal = ({ 
   isOpen, 
@@ -156,12 +157,13 @@ const DeletionConfirmationModal = ({
           <button
             onClick={handleConfirm}
             disabled={isLoading || selectedAction === 'cancel'}
-            className={styles.confirmButton}
+            aria-busy={isLoading || undefined}
+            className={`${styles.confirmButton} [&[aria-busy=true]:disabled]:cursor-wait`}
             type="button"
           >
             {isLoading ? (
               <>
-                <div className={styles.loadingSpinner}></div>
+                <Spinner size="sm" tone="onPrimary" decorative />
                 מבצע...
               </>
             ) : (

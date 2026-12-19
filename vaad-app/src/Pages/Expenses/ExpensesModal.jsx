@@ -4,6 +4,7 @@ import styles from './ExpensesModal.module.css';
 import { Plus, X, Upload, Camera, Trash, Eye, Check } from 'lucide-react';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
 
 const ExpensesModal = ({
   isOpen,
@@ -430,8 +431,8 @@ const ExpensesModal = ({
               </div>
 
               {isUploading && (
-                <div className={styles.uploadStatus}>
-                  <span className={styles.spinner}>⏳</span>
+                <div className={styles.uploadStatus} role="status">
+                  <Spinner size="sm" decorative />
                   מעלה קובץ לשרת...
                 </div>
               )}
@@ -497,9 +498,16 @@ const ExpensesModal = ({
             className={`${styles.saveButton} ${isEditing ? styles.updateButton : ''}`}
             onClick={onSave}
             disabled={loading}
+            aria-busy={loading || undefined}
+            style={loading ? { cursor: 'wait' } : undefined}
             type="button"
           >
-            {loading ? 'שומר...' : isEditing ? (
+            {loading ? (
+              <>
+                <Spinner size="sm" tone="onPrimary" decorative />
+                {isEditing ? 'שומר שינויים...' : 'מוסיף הוצאה...'}
+              </>
+            ) : isEditing ? (
               <>
                 <Check size={20} />
                 <span className={styles.buttonTextDesktop}>עדכן הוצאה</span>

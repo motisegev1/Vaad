@@ -5,6 +5,8 @@ import { getCurrentProfile, updateUserProfile, getUserBuildings, updateUserBuild
 import { uploadProfilePicture, deleteProfilePicture, getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager';
 import styles from './Profile.module.css';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const Profile = ({ userData }) => {
     const [isEditing, setIsEditing] = useState(false);
@@ -15,6 +17,7 @@ const Profile = ({ userData }) => {
 
     // Profile picture upload states
     const [isUploadingProfilePic, setIsUploadingProfilePic] = useState(false);
+    const [isRemovingProfilePic, setIsRemovingProfilePic] = useState(false);
     const [profilePicturePreview, setProfilePicturePreview] = useState(null);
 
     const [profileData, setProfileData] = useState({
@@ -285,12 +288,15 @@ const Profile = ({ userData }) => {
 
     const removeProfilePicture = async () => {
         if (formData.profileImagePath) {
+            setIsRemovingProfilePic(true);
             try {
                 const userData = enhancedTokenManager.getUserData();
                 const userId = userData?.userId || profileData.userID;
 
                 await deleteProfilePicture(formData.profileImagePath, userId);
             } catch (error) {
+            } finally {
+                setIsRemovingProfilePic(false);
             }
         }
 
@@ -681,9 +687,7 @@ const handleSave = async () => {
     if (isLoading) {
         return (
             <div className={styles.container}>
-                <div className={styles.loading}>
-                    <p>טוען פרטי פרופיל...</p>
-                </div>
+                <SkeletonLoader label="טוען פרטי פרופיל..." rows={6} />
             </div>
         );
     }
@@ -766,7 +770,7 @@ const handleSave = async () => {
                                         type="button"
                                         onClick={() => profilePicFileRef.current?.click()}
                                         className={styles.uploadButton}
-                                        disabled={isUploadingProfilePic}
+                                        disabled={isUploadingProfilePic || isRemovingProfilePic}
                                     >
                                         <Upload size={16} />
                                         בחר תמונה
@@ -776,7 +780,7 @@ const handleSave = async () => {
                                         type="button"
                                         onClick={() => profilePicCameraRef.current?.click()}
                                         className={styles.cameraButton}
-                                        disabled={isUploadingProfilePic}
+                                        disabled={isUploadingProfilePic || isRemovingProfilePic}
                                     >
                                         <Camera size={16} />
                                         צלם תמונה
@@ -787,17 +791,18 @@ const handleSave = async () => {
                                             type="button"
                                             onClick={removeProfilePicture}
                                             className={styles.removeButton}
-                                            disabled={isUploadingProfilePic}
+                                            disabled={isUploadingProfilePic || isRemovingProfilePic}
+                                            aria-busy={isRemovingProfilePic || undefined}
                                         >
-                                            <Trash size={16} />
-                                            הסר תמונה
+                                            {isRemovingProfilePic ? <Spinner size="sm" tone="onError" decorative /> : <Trash size={16} />}
+                                            {isRemovingProfilePic ? 'מוחק...' : 'הסר תמונה'}
                                         </button>
                                     )}
                                 </div>
 
                                 {isUploadingProfilePic && (
-                                    <div className={styles.uploadStatus}>
-                                        <span className={styles.spinner}>⏳</span>
+                                    <div className={styles.uploadStatus} role="status">
+                                        <Spinner size="sm" decorative />
                                         מעלה תמונת פרופיל...
                                     </div>
                                 )}
@@ -945,9 +950,10 @@ const handleSave = async () => {
                             className={styles.saveButton}
                             onClick={handleSave}
                             disabled={isSaving}
+                            aria-busy={isSaving || undefined}
                         >
-                            <Save size={16} />
-                            {isSaving ? 'שומר...' : 'שמור שינויים'}
+                            {isSaving ? <Spinner size="sm" tone="onPrimary" decorative /> : <Save size={16} />}
+                            {isSaving ? 'שומר שינויים...' : 'שמור שינויים'}
                         </button>
                         <button
                             className={styles.cancelButton}

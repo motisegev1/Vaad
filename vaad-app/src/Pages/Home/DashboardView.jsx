@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import InstallBanner from '../../pwa/InstallBanner';
+import SkeletonLoader, { SkeletonBar } from '../../components/ui/SkeletonLoader';
 
 /*
  * Visual layer of the building dashboard (2026 redesign, Stitch screens vaad_1 / vaad_2).
@@ -36,7 +37,43 @@ const primaryBtn =
 const smallActionBtn =
   'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:text-dark-primary dark:border-dark-outline-variant';
 
+// First load (no data yet): outline of the executive summary, the 4 KPI cards and the debtors table.
+function DashboardSkeleton() {
+  return (
+    <>
+      <div className={`${card} p-gutter-lg lg:p-gutter-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg`} aria-hidden="true">
+        <div className="flex flex-col gap-gutter-sm">
+          <SkeletonBar className="h-7 w-44 rounded-sm" />
+          <SkeletonBar className="h-3.5 w-64 max-w-full rounded-sm" />
+        </div>
+        <div className="flex flex-wrap items-center gap-gutter-lg">
+          <div className="flex flex-col gap-gutter-xs">
+            <SkeletonBar className="h-3 w-24 rounded-sm" />
+            <SkeletonBar className="h-9 w-36 rounded-sm" />
+          </div>
+          <SkeletonBar className="h-10 w-32 rounded" />
+          <SkeletonBar className="h-10 w-32 rounded" />
+        </div>
+      </div>
+      <SkeletonLoader label="טוען נתוני דשבורד..." kpis={4} variant="table" columns={5} rows={5} />
+    </>
+  );
+}
+
 const isOverdue = (apt) => apt.monthsUnpaidCount >= 2;
+const TOP_DEBTORS = 5; // rows shown in the dashboard; the full list is in the payments screen
+
+// Empty state for the tasks/events rail: centred in whatever height the card stretches to
+function EmptyRail({ icon, children }) {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center gap-gutter-sm py-6 text-center">
+      <span className="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center dark:bg-dark-surface-container-low dark:text-dark-on-surface-variant">
+        <Icon name={icon} className="text-[20px]" />
+      </span>
+      <p className={`font-body text-body-md ${muted}`}>{children}</p>
+    </div>
+  );
+}
 const debtOf = (apt) => apt.totalDebt || apt.monthsUnpaidCount * (apt.vaadMonthly || 0);
 
 function DebtStatus({ apartment }) {
@@ -98,10 +135,10 @@ function WhatsAppMenu({ whatsapp, disabled }) {
           className={`${card} absolute left-0 top-full mt-1 z-40 w-56 shadow-lg py-gutter-xs`}
         >
           <button type="button" role="menuitem" onClick={whatsapp.onSendSummary} className={`w-full text-right px-gutter-md py-gutter-sm font-body text-body-md ${strong} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>
-            ללא מספרי טלפון
+            דוח כתמונה (ללא טלפונים)
           </button>
           <button type="button" role="menuitem" onClick={whatsapp.onSendWithPhones} className={`w-full text-right px-gutter-md py-gutter-sm font-body text-body-md ${strong} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>
-            כולל מספרי טלפון
+            טקסט כולל מספרי טלפון
           </button>
         </div>
       )}
@@ -111,6 +148,7 @@ function WhatsAppMenu({ whatsapp, disabled }) {
 
 export default function DashboardView({
   isLoading,
+  isInitialLoading, // first load, nothing to show yet -> skeleton
   activeSince, // Date | null
   subtitleParts = [], // e.g. [bankName, 'חשבון ועד פעיל', '81 יחידות דיור רשומות']
   bankBalance, // number | null
@@ -133,12 +171,17 @@ export default function DashboardView({
   const totalDebt = unpaidApartments.reduce((sum, apt) => sum + debtOf(apt), 0);
 
   const sortedDebtors = useMemo(
-    () => [...unpaidApartments].sort((a, b) => b.monthsUnpaidCount - a.monthsUnpaidCount || debtOf(b) - debtOf(a)),
+    () => [...unpaidApartments].sort((a, b) => debtOf(b) - debtOf(a) || b.monthsUnpaidCount - a.monthsUnpaidCount),
     [unpaidApartments]
   );
-  const visibleDebtors = sortedDebtors.filter((apt) =>
+  const filteredDebtors = sortedDebtors.filter((apt) =>
     filter === 'all' ? true : filter === 'overdue' ? isOverdue(apt) : !isOverdue(apt)
   );
+  // The dashboard shows the top debtors only; the full list lives in the payments screen.
+  const visibleDebtors = filteredDebtors.slice(0, TOP_DEBTORS);
+  const mobileDebtors = sortedDebtors.slice(0, TOP_DEBTORS);
+  const hiddenDebtors = filteredDebtors.length > TOP_DEBTORS;
+  const hiddenMobileDebtors = sortedDebtors.length > TOP_DEBTORS;
 
   const upcomingTasks = useMemo(() => {
     const open = tasks.filter((t) => (t.status || t.Status) !== 'הושלם');
@@ -151,6 +194,18 @@ export default function DashboardView({
     return [...events].sort((a, b) => time(a) - time(b)).slice(0, 3);
   }, [events, parseDate]);
 
+  const showAllLink = (more, count) => (more ? (
+    <button type="button" onClick={actions.onOpenDebtors || actions.onOpenPayments} className="inline-flex items-center gap-gutter-xs text-light-primary font-label text-label-lg hover:underline dark:text-dark-primary">
+      <span>הצג את כל <span className="tabular-nums">{count}</span> הדיירים החייבים</span>
+      <Icon name="arrow_back" className="text-[18px]" />
+    </button>
+  ) : (
+    <button type="button" onClick={actions.onOpenPayments} className="inline-flex items-center gap-gutter-xs text-light-primary font-label text-label-lg hover:underline dark:text-dark-primary">
+      <span>לניהול תשלומים מלא</span>
+      <Icon name="chevron_left" className="text-[18px]" />
+    </button>
+  ));
+
   const filterButton = (key, label, count) => (
     <button
       key={key}
@@ -159,7 +214,7 @@ export default function DashboardView({
       aria-pressed={filter === key}
       className={`px-gutter-md py-gutter-xs rounded font-label text-label-md whitespace-nowrap focus-visible:ring-2 focus-visible:ring-light-primary ${
         filter === key
-          ? 'bg-light-surface-container text-light-primary dark:bg-dark-surface-container dark:text-dark-primary'
+          ? 'bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary'
           : `${muted} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`
       }`}
     >
@@ -182,9 +237,14 @@ export default function DashboardView({
   const firstPhone = (apt) => apt.users.find((u) => u.phone)?.phone;
 
   return (
-    <div dir="rtl" className={`tw w-full max-w-7xl mx-auto flex flex-col gap-gutter-xl lg:gap-section font-body ${strong} transition-opacity ${isLoading ? 'opacity-60' : ''}`} aria-busy={isLoading}>
+    <div dir="rtl" className={`tw w-full max-w-7xl mx-auto flex flex-col gap-gutter-xl lg:gap-section font-body ${strong} transition-opacity ${isLoading && !isInitialLoading ? 'opacity-60' : ''}`} aria-busy={isLoading}>
       {/* Mobile only: "add Vaad AI to the home screen" */}
       <InstallBanner />
+
+      {isInitialLoading ? (
+        <DashboardSkeleton />
+      ) : (
+      <>
 
       {/* Executive summary */}
       <section aria-label="תקציר מנהלים" className={`${card} p-gutter-lg lg:p-gutter-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg lg:gap-gutter-xl`}>
@@ -274,7 +334,7 @@ export default function DashboardView({
       </section>
 
       {/* Debtors (8 cols) + tasks/events rail (4 cols) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-stretch">
         <div className={`${card} lg:col-span-8 flex flex-col`}>
           <div className="p-gutter-lg lg:p-gutter-xl border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between gap-gutter-md">
@@ -342,9 +402,9 @@ export default function DashboardView({
                 </table>
               </div>
 
-              {/* Mobile cards: the 3 most urgent */}
+              {/* Mobile cards: the top debtors */}
               <div className="sm:hidden flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-                {sortedDebtors.slice(0, 3).map((apt) => (
+                {mobileDebtors.map((apt) => (
                   <article key={apt.id} onClick={() => actions.onApartmentClick(apt)} className="p-gutter-lg flex items-center justify-between gap-gutter-md">
                     <div className="flex flex-col gap-gutter-xs min-w-0">
                       <span className="font-label text-label-lg truncate">{names(apt)}</span>
@@ -363,22 +423,21 @@ export default function DashboardView({
             </>
           )}
 
-          <footer className="px-gutter-lg lg:px-gutter-xl py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+          <footer className="mt-auto px-gutter-lg lg:px-gutter-xl py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
             <span className={`font-body text-body-md ${muted}`}>
               <span className="hidden sm:inline">
-                מציג <span className="tabular-nums">{visibleDebtors.length}</span> מתוך <span className="tabular-nums">{unpaidApartments.length}</span> דירות חייבות
+                מציג <span className="tabular-nums">{visibleDebtors.length}</span> מתוך <span className="tabular-nums">{filteredDebtors.length}</span> דירות חייבות
               </span>
             </span>
-            <button type="button" onClick={actions.onOpenPayments} className="inline-flex items-center gap-gutter-xs text-light-primary font-label text-label-lg hover:underline dark:text-dark-primary">
-              <span>לניהול תשלומים מלא</span>
-              <Icon name="chevron_left" className="text-[18px]" />
-            </button>
+            {/* Desktop follows the active filter; mobile has no filters and always lists everyone */}
+            <span className="hidden sm:inline-flex">{showAllLink(hiddenDebtors, filteredDebtors.length)}</span>
+            <span className="sm:hidden inline-flex">{showAllLink(hiddenMobileDebtors, sortedDebtors.length)}</span>
           </footer>
         </div>
 
-        <aside className="lg:col-span-4 flex flex-col gap-gutter-xl">
+        <aside className="lg:col-span-4 flex flex-col gap-gutter-xl h-full">
           {/* Upcoming tasks */}
-          <article className={`${card} p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg`}>
+          <article className={`${card} flex-1 p-gutter-lg lg:p-gutter-xl flex flex-col justify-between gap-gutter-lg`}>
             <header className="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
               <div className="flex items-center gap-gutter-sm">
                 <Icon name="checklist" className="text-light-primary dark:text-dark-primary" />
@@ -387,9 +446,9 @@ export default function DashboardView({
               <button type="button" onClick={actions.onOpenTasks} className={linkBtn}>כל המשימות</button>
             </header>
             {upcomingTasks.length === 0 ? (
-              <p className={`font-body text-body-md ${muted}`}>אין משימות פתוחות</p>
+              <EmptyRail icon="task_alt">אין משימות פתוחות</EmptyRail>
             ) : (
-              <ul className="flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <ul className="flex-1 flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
                 {upcomingTasks.map((task) => {
                   const badge = taskBadge(task);
                   const due = parseDate(task.date || task.Date);
@@ -411,7 +470,7 @@ export default function DashboardView({
               </ul>
             )}
             <footer className="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-end">
-              <button type="button" onClick={actions.onNewTask} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-light-surface-container-low text-light-primary rounded font-label text-label-lg hover:bg-light-surface-container dark:bg-dark-surface-container-low dark:text-dark-primary">
+              <button type="button" onClick={actions.onNewTask} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-light-primary-soft text-light-on-primary-soft rounded font-label text-label-lg hover:bg-light-surface-container dark:bg-dark-surface-container-low dark:text-dark-primary">
                 <Icon name="add" className="text-[18px]" />
                 <span>הוסף משימה חדשה</span>
               </button>
@@ -419,7 +478,7 @@ export default function DashboardView({
           </article>
 
           {/* Upcoming events (desktop only in the mobile design) */}
-          <article className={`${card} hidden sm:flex p-gutter-lg lg:p-gutter-xl flex-col gap-gutter-lg`}>
+          <article className={`${card} hidden sm:flex flex-1 p-gutter-lg lg:p-gutter-xl flex-col justify-between gap-gutter-lg`}>
             <header className="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
               <div className="flex items-center gap-gutter-sm">
                 <Icon name="event" className="text-light-secondary dark:text-dark-secondary" />
@@ -428,9 +487,9 @@ export default function DashboardView({
               <button type="button" onClick={actions.onOpenEvents} className={linkBtn}>לוח שנה</button>
             </header>
             {upcomingEvents.length === 0 ? (
-              <p className={`font-body text-body-md ${muted}`}>אין אירועים קרובים</p>
+              <EmptyRail icon="event_available">אין אירועים קרובים</EmptyRail>
             ) : (
-              <ul className="flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <ul className="flex-1 flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
                 {upcomingEvents.map((event) => (
                   <li key={event.id} className="py-gutter-md first:pt-0 last:pb-0">
                     <button type="button" onClick={() => actions.onEventClick(event)} className="w-full text-right flex items-center justify-between gap-gutter-md">
@@ -449,6 +508,8 @@ export default function DashboardView({
           </article>
         </aside>
       </section>
+      </>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Upload, FileSpreadsheet, X, Download, Users, AlertCircle, CheckCircle, XCircle, Loader } from 'lucide-react';
+import { Upload, FileSpreadsheet, X, Download, Users, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
+import Spinner from '../../components/ui/Spinner';
 import { createUsersFromExcel, validateExcelUsersData } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import styles from './ExcelUpload.module.css';
@@ -901,9 +902,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
         {currentStep === 4 && (
           <div className={styles.content}>
             <div className={styles.processing}>
-              <div className={styles.loadingSpinner}>
-                <Loader className={styles.spinnerIcon} size={48} />
-              </div>
+              <Spinner label="יוצר משתמשים..." className="mb-gutter-xl" />
               <div className={styles.progressSection}>
                 <h3>יוצר משתמשים...</h3>
                 <div className={styles.progressBar}>

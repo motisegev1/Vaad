@@ -6,6 +6,7 @@ import { registerUser } from '../../Fetch/fetchUser';
 import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress';
 import EmailVerification from './EmailVerification'; // Import the verification component
 import _ from 'lodash'; // Make sure lodash is installed
+import Spinner from '../../components/ui/Spinner';
 
 export default function Registry({ 
     setIsLoggedIn, 
@@ -568,7 +569,7 @@ export default function Registry({
 
                 <PasswordRules password={formData.password} />
 
-                <AuthPrimaryButton icon="person_add" loading={isLoading} loadingText="יוצר חשבון..." disabled={isLoading}>
+                <AuthPrimaryButton icon="person_add" loading={isLoading} loadingText="נרשם..." disabled={isLoading}>
                     הרשם
                 </AuthPrimaryButton>
 
@@ -599,7 +600,7 @@ function Suggestions({ innerRef, items, loading, onPick, addLabel, onAdd, onClos
             <ul className="max-h-56 overflow-y-auto py-gutter-xs" role="listbox">
                 {loading ? (
                     <li className="px-gutter-md py-gutter-sm flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
-                        <AuthIcon name="progress_activity" className="animate-spin" />
+                        <Spinner size="sm" decorative />
                         מחפש...
                     </li>
                 ) : items?.length > 0 ? (

@@ -1,6 +1,6 @@
 /* ExcelUpload.module.css */
 :root {
-  --primary-color: #005C55;
+  --primary-color: #059669;
   --primary-dark: #3a5a8c;
   --primary-light: #6b8bc7;
   --secondary-color: #54b689;
@@ -178,13 +178,13 @@
 /* Beautiful pulse animation for buttons */
 @keyframes pulse {
   0% {
-    box-shadow: 0 4px 15px rgba(0, 92, 85, 0.4);
+    box-shadow: 0 4px 15px rgba(5, 150, 105, 0.4);
   }
   50% {
-    box-shadow: 0 6px 20px rgba(0, 92, 85, 0.6);
+    box-shadow: 0 6px 20px rgba(5, 150, 105, 0.6);
   }
   100% {
-    box-shadow: 0 4px 15px rgba(0, 92, 85, 0.4);
+    box-shadow: 0 4px 15px rgba(5, 150, 105, 0.4);
   }
 }
 
@@ -670,7 +670,7 @@
   align-items: center;
   gap: 10px;
   padding: 14px 28px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border: none;
   border-radius: 12px;
@@ -679,7 +679,7 @@
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 
-    0 4px 15px rgba(0, 92, 85, 0.4),
+    0 4px 15px rgba(5, 150, 105, 0.4),
     0 2px 4px rgba(0, 0, 0, 0.1);
   position: relative;
   overflow: hidden;
@@ -704,9 +704,9 @@
 .processButton:hover:not(:disabled) {
   transform: translateY(-2px) scale(1.02);
   box-shadow: 
-    0 8px 25px rgba(0, 92, 85, 0.6),
+    0 8px 25px rgba(5, 150, 105, 0.6),
     0 4px 8px rgba(0, 0, 0, 0.15);
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
 }
 
 .processButton:hover:not(:disabled)::before {
@@ -819,7 +819,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border: none;
   border-radius: 12px;
@@ -829,7 +829,7 @@
   font-size: 14px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 
-    0 4px 15px rgba(0, 92, 85, 0.4),
+    0 4px 15px rgba(5, 150, 105, 0.4),
     0 2px 4px rgba(0, 0, 0, 0.1);
   white-space: nowrap;
   position: relative;
@@ -857,9 +857,9 @@
 .excelUploadButton:hover {
   transform: translateY(-2px) scale(1.02);
   box-shadow: 
-    0 8px 25px rgba(0, 92, 85, 0.6),
+    0 8px 25px rgba(5, 150, 105, 0.6),
     0 4px 8px rgba(0, 0, 0, 0.15);
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
 }
 
 .excelUploadButton:hover::before {
@@ -869,7 +869,7 @@
 .excelUploadButton:active {
   transform: translateY(-1px) scale(1.01);
   box-shadow: 
-    0 6px 20px rgba(0, 92, 85, 0.5),
+    0 6px 20px rgba(5, 150, 105, 0.5),
     0 3px 6px rgba(0, 0, 0, 0.12);
 }
 

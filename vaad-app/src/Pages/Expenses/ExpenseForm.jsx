@@ -1,8 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { Icon } from '../../components/ui/kit';
+import { Icon, Spinner } from '../../components/ui/kit';
 
 const inputClass = (invalid, extra = '') =>
   `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ${
@@ -55,7 +55,9 @@ const ExpenseForm = ({
   onSave,
   onCancel,
   formatFileSize,
-  onViewInvoice
+  onViewInvoice,
+  onDelete,
+  deleting = false
 }) => {
   // Handle ESC key (ignored while a select / date popover is open — it closes itself first)
   useEffect(() => {
@@ -71,6 +73,16 @@ const ExpenseForm = ({
       document.removeEventListener('keydown', handleEscKey);
     };
   }, [onCancel]);
+
+  const [removingFile, setRemovingFile] = useState(false);
+  const handleRemoveUploadedFile = async () => {
+    setRemovingFile(true);
+    try {
+      await onRemoveUploadedFile();
+    } finally {
+      setRemovingFile(false);
+    }
+  };
 
   const currentExpense = isEditing ? expense : newExpense;
   const isCheck = currentExpense.paymentMethod === "צ'ק";
@@ -135,7 +147,7 @@ const ExpenseForm = ({
         {/* Header */}
         <header className="px-gutter-lg lg:px-section py-gutter-lg lg:py-gutter-xl border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
           <div className="flex items-center gap-gutter-md min-w-0">
-            <div className="w-10 h-10 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-md bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center shrink-0">
               <Icon name={isEditing ? 'edit_note' : 'receipt_long'} className="text-[22px]" />
             </div>
             <div className="flex flex-col min-w-0">
@@ -432,7 +444,7 @@ const ExpenseForm = ({
 
                 {isUploading && (
                   <div role="status" className="flex items-center gap-gutter-sm font-label text-label-lg text-light-primary">
-                    <span className="w-4 h-4 rounded-full border-2 border-light-primary border-t-transparent animate-spin" aria-hidden="true" />
+                    <Spinner size="sm" decorative />
                     מעלה קובץ לשרת...
                   </div>
                 )}
@@ -448,12 +460,14 @@ const ExpenseForm = ({
                     </div>
                     <button
                       type="button"
-                      onClick={onRemoveUploadedFile}
-                      title="הסר קובץ"
-                      aria-label="הסר קובץ"
-                      className="w-8 h-8 shrink-0 rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container inline-flex items-center justify-center"
+                      onClick={handleRemoveUploadedFile}
+                      disabled={removingFile}
+                      aria-busy={removingFile || undefined}
+                      title={removingFile ? 'מסיר קובץ...' : 'הסר קובץ'}
+                      aria-label={removingFile ? 'מסיר קובץ...' : 'הסר קובץ'}
+                      className="w-8 h-8 shrink-0 rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container inline-flex items-center justify-center disabled:cursor-wait"
                     >
-                      <Icon name="delete" />
+                      {removingFile ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
                     </button>
                   </div>
                 )}
@@ -463,7 +477,7 @@ const ExpenseForm = ({
                     type="button"
                     onClick={() => onViewInvoice && onViewInvoice(currentExpense.receiptImageURL)}
                     title="לחץ לצפייה בקובץ"
-                    className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md hover:bg-light-surface-container-high"
+                    className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md hover:bg-light-surface-container-high"
                   >
                     <Icon name="visibility" />
                     קובץ קיים — צפייה
@@ -486,6 +500,19 @@ const ExpenseForm = ({
 
           {/* Footer */}
           <div className="shrink-0 px-gutter-lg lg:px-section py-gutter-md lg:py-gutter-lg border-t border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-end gap-gutter-md">
+            {isEditing && onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                disabled={loading || deleting}
+                aria-busy={deleting || undefined}
+                title="מחיקת הוצאה"
+                className="me-auto shrink-0 px-gutter-md py-gutter-sm min-h-[44px] rounded border border-light-error/40 text-light-error font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-error-container disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {deleting ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
+                <span className="hidden sm:inline">{deleting ? 'מוחק...' : 'מחיקה'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onCancel}
@@ -497,12 +524,13 @@ const ExpenseForm = ({
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
+              aria-busy={loading || undefined}
+              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90"
             >
               {loading ? (
                 <>
-                  <span className="w-4 h-4 rounded-full border-2 border-light-on-primary border-t-transparent animate-spin" aria-hidden="true" />
-                  שומר...
+                  <Spinner size="sm" tone="onPrimary" decorative />
+                  {isEditing ? 'שומר שינויים...' : 'מוסיף הוצאה...'}
                 </>
               ) : (
                 <>

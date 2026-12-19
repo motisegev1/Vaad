@@ -3,7 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTasks';
 import { getAllSuppliers, commonServiceTypes } from '../../Fetch/fetchSupplier';
 import { uploadImage, deleteImage, getImage, validateFile, formatFileSize } from '../../Fetch/fetchUploadImage';
-import { Icon, Dialog, KpiCard, EmptyState, Spinner, btnPrimary, btnOutline, iconButton, inputBase, menuItem } from '../../components/ui/kit';
+import { Icon, Dialog, Spinner, SpinnerBlock, SkeletonLoader, Button, btnOutline, iconButton, inputBase } from '../../components/ui/kit';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useConfirm } from '../../components/ui/TablePage';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 
@@ -108,11 +109,10 @@ ${externalUrl}
   window.location.href = emailUrl;
 };
 
-const STATUS_ORDER = ['פתוח', 'בטיפול', 'הושלם'];
 const STATUS_META = {
   'פתוח': { column: 'ממתינות לטיפול', icon: 'radio_button_unchecked', iconColor: 'text-light-on-surface-variant', badge: 'bg-light-surface-container text-light-on-surface-variant' },
   'בטיפול': { column: 'בטיפול', icon: 'pending', iconColor: 'text-light-tertiary', badge: 'bg-light-tertiary-container text-light-on-tertiary-container' },
-  'הושלם': { column: 'הושלמו', icon: 'task_alt', iconColor: 'text-light-primary', badge: 'bg-light-surface-container text-light-primary' }
+  'הושלם': { column: 'הושלמו', icon: 'task_alt', iconColor: 'text-light-primary', badge: 'bg-light-primary-soft text-light-on-primary-soft' }
 };
 
 // yyyy-mm-dd in local time (toISOString would shift the date back a day in Israel)
@@ -150,10 +150,8 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   });
   const [suggestedVendors, setSuggestedVendors] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [itemsPerPage, setItemsPerPage] = useState(5);
-  const [currentPage, setCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'ascending' });
-  const [viewMode, setViewMode] = useState('board');
+  const [isExporting, setIsExporting] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [showAllVendors, setShowAllVendors] = useState(false);
@@ -162,8 +160,14 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   // Image upload states
   const [isUploading, setIsUploading] = useState(false);
   const [selectedTaskImage, setSelectedTaskImage] = useState(null);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [fileAction, setFileAction] = useState(null); // 'remove' | 'removeExisting' while the request runs
+  const [taskAction, setTaskAction] = useState(null); // { id, label } of the task whose share / link / delete request runs
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+  const [confirm, confirmDialog] = useConfirm();
+  const confirmOpenRef = useRef(false);
+  confirmOpenRef.current = !!confirmDialog;
 
   // CONSOLIDATED INITIALIZATION
   useEffect(() => {
@@ -289,7 +293,6 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
     }
 
     setFilteredTasks(results);
-    setCurrentPage(1);
   }, [tasks, searchTerm, statusFilter, priorityFilter]);
 
   // Keep focused fields visible above the iOS keyboard
@@ -309,7 +312,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   useEffect(() => {
     const handleEscKey = (event) => {
       if (event.key === 'Escape') {
-        if (document.querySelector('[data-ui-popover]')) return;
+        if (document.querySelector('[data-ui-popover]') || confirmOpenRef.current) return;
         closeModal();
       }
     };
@@ -451,7 +454,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   // WHATSAPP SHARE WITH EXTERNAL LINK
   const handleWhatsAppShare = async (task) => {
     try {
-      setLoading(true);
+      setTaskAction({ id: task.TasksID || task.tasksID, label: 'מכין הודעת WhatsApp...' });
       
       const taskDescription = task.Description || task.description || 'משימה';
       const taskStatus = task.Status || task.status || 'לא ידוע';
@@ -525,14 +528,14 @@ ${externalUrl}
     } catch (error) {
       alert('שגיאה בשיתוף ב-WhatsApp: ' + error.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
   // Generate and copy external task link
   const handleGenerateExternalLink = async (task) => {
     try {
-      setLoading(true);
+      setTaskAction({ id: task.TasksID || task.tasksID, label: 'יוצר קישור...' });
       const buildingId = task.BuildingID || task.buildingID || activeBuildingId;
       const taskId = task.TasksID || task.tasksID;
 
@@ -548,14 +551,14 @@ ${externalUrl}
     } catch (error) {
       alert('שגיאה ביצירת הקישור החיצוני: ' + error.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
   // Share task via email with external link
   const handleEmailShare = async (task) => {
     try {
-      setLoading(true);
+      setTaskAction({ id: task.TasksID || task.tasksID, label: 'מכין אימייל...' });
       const buildingId = task.BuildingID || task.buildingID || activeBuildingId;
       const taskId = task.TasksID || task.tasksID;
 
@@ -564,7 +567,7 @@ ${externalUrl}
     } catch (error) {
       alert('שגיאה בשיתוף באימייל: ' + error.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
@@ -710,12 +713,17 @@ ${externalUrl}
 
   // Delete task
   const handleDeleteTask = async (taskId) => {
-    if (!window.confirm("האם אתה בטוח שברצונך למחוק את המשימה?")) {
+    const confirmed = await confirm({
+      title: 'מחיקת משימה',
+      message: 'המשימה והקבצים המצורפים אליה יימחקו לצמיתות.',
+      confirmLabel: 'מחיקת משימה'
+    });
+    if (!confirmed) {
       return;
     }
 
     try {
-      setLoading(true);
+      setTaskAction({ id: taskId, label: 'מוחק...' });
       setError("");
 
       // Find the task to get its image path before deletion
@@ -739,6 +747,7 @@ ${externalUrl}
       const response = await deleteTask({ TasksID: taskId });
       if (response.success) {
         await loadTasks(activeBuildingId);
+        closeModal();
         alert("המשימה והקבצים הקשורים נמחקו בהצלחה");
       } else {
         setError("שגיאה במחיקת המשימה: " + (response.message || "שגיאה לא ידועה"));
@@ -746,7 +755,7 @@ ${externalUrl}
     } catch (err) {
       setError("שגיאה במחיקת המשימה: " + err.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
@@ -795,14 +804,10 @@ ${externalUrl}
     });
   };
 
-  // Pagination calculations
-  const totalPages = Math.ceil(filteredTasks.length / itemsPerPage);
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentItems = filteredTasks.slice(indexOfFirstItem, indexOfLastItem);
-
-  // Change page
-  const paginate = (pageNumber) => setCurrentPage(pageNumber);
+  // Pagination (resets to page 1 when search / filters / sort change)
+  const pager = usePagination(filteredTasks, { resetKeys: [searchTerm, statusFilter, priorityFilter, sortConfig.key, sortConfig.direction] });
+  // Mobile (below md): cards load 50 at a time on scroll instead of paging
+  const lazy = useLazyList(filteredTasks, { resetKeys: [searchTerm, statusFilter, priorityFilter, sortConfig.key, sortConfig.direction] });
 
   // File upload handlers
   const handleFileUpload = async (event) => {
@@ -924,6 +929,7 @@ ${externalUrl}
     const currentTask = editingTask || newTask;
     if (!currentTask.uploadedFile) return;
 
+    setFileAction('remove');
     try {
       // Delete from server
       await deleteImage(currentTask.uploadedFile.path, activeBuildingId);
@@ -947,6 +953,8 @@ ${externalUrl}
     } catch (error) {
       console.error('Error removing file:', error);
       alert('שגיאה בהסרת הקובץ: ' + error.message);
+    } finally {
+      setFileAction(null);
     }
   };
 
@@ -959,6 +967,7 @@ ${externalUrl}
       return;
     }
 
+    setImageLoading(true);
     try {
       // Use the same approach as expenses - fetch image and create blob URL
       const response = await getImage(imagePath);
@@ -973,6 +982,8 @@ ${externalUrl}
     } catch (error) {
       console.error('Error viewing image:', error);
       alert('שגיאה בהצגת התמונה: ' + error.message);
+    } finally {
+      setImageLoading(false);
     }
   };
 
@@ -982,9 +993,14 @@ ${externalUrl}
       return;
     }
 
-    const confirmDelete = window.confirm('האם אתה בטוח שברצונך למחוק את התמונה הקיימת?');
+    const confirmDelete = await confirm({
+      title: 'מחיקת תמונה',
+      message: 'התמונה הקיימת של המשימה תימחק לצמיתות.',
+      confirmLabel: 'מחיקת תמונה'
+    });
     if (!confirmDelete) return;
 
+    setFileAction('removeExisting');
     try {
       // Delete from server using the same deleteImage function
       await deleteImage(editingTask.TaskImageURL, activeBuildingId);
@@ -1008,6 +1024,8 @@ ${externalUrl}
     } catch (error) {
       console.error('Error removing existing image:', error);
       alert('שגיאה בהסרת התמונה הקיימת: ' + error.message);
+    } finally {
+      setFileAction(null);
     }
   };
 
@@ -1032,85 +1050,6 @@ ${externalUrl}
     return !!d && taskStatus(task) !== 'הושלם' && new Date(d) < todayStart;
   };
 
-  // Action Menu (sheet with share / edit / delete)
-  const ActionMenu = ({ task, onEdit, onDelete, onWhatsAppShare, onGenerateLink, onEmailShare, loading }) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const isCompleted = taskStatus(task) === 'הושלם';
-
-    const actions = [
-      {
-        label: 'שיתוף ב-WhatsApp',
-        icon: 'share',
-        onClick: () => onWhatsAppShare(task),
-        disabled: loading,
-        title: 'שתף ב-WhatsApp' + (isCompleted ? ' (כולל הודעה שהמשימה הושלמה)' : ' עם קישור לעדכון')
-      },
-      {
-        label: 'העתקת קישור חיצוני לעדכון',
-        icon: 'link',
-        onClick: () => onGenerateLink(task),
-        disabled: loading || isCompleted,
-        title: isCompleted ? 'המשימה הושלמה - אין צורך בקישור עדכון' : 'צור קישור חיצוני לעדכון המשימה'
-      },
-      {
-        label: 'שיתוף באימייל',
-        icon: 'mail',
-        onClick: () => onEmailShare(task),
-        disabled: loading || isCompleted,
-        title: isCompleted ? 'המשימה הושלמה - אין צורך בשיתוף' : 'שתף באימייל עם קישור לעדכון'
-      },
-      { label: 'עריכת משימה', icon: 'edit', onClick: () => onEdit(task), disabled: loading },
-      { label: 'מחיקה', icon: 'delete', onClick: () => onDelete(taskId(task)), disabled: loading, isDanger: true }
-    ];
-
-    const handleActionClick = (action) => {
-      if (!action.disabled) {
-        action.onClick();
-        setIsOpen(false);
-      }
-    };
-
-    return (
-      <>
-        <button
-          type="button"
-          className={iconButton}
-          onClick={(e) => { e.stopPropagation(); setIsOpen(true); }}
-          disabled={loading}
-          aria-label="פתח תפריט פעולות"
-          title="פעולות"
-        >
-          <Icon name="more_vert" />
-        </button>
-
-        {isOpen && (
-          <Dialog
-            title={task.Description || task.description || 'משימה'}
-            subtitle={`משימה #${taskId(task)} · ${taskStatus(task) || ''}`}
-            icon="assignment"
-            onClose={() => setIsOpen(false)}
-          >
-            <div className="flex flex-col gap-gutter-xs" onClick={(e) => e.stopPropagation()}>
-              {actions.map((action, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => handleActionClick(action)}
-                  disabled={action.disabled}
-                  title={action.title}
-                  className={`${menuItem} py-gutter-md ${action.isDanger ? '!text-light-error hover:!bg-light-error-container' : ''}`}
-                >
-                  <Icon name={action.icon} className={action.isDanger ? 'text-light-error' : 'text-light-primary'} />
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          </Dialog>
-        )}
-      </>
-    );
-  };
-
   // Statistics
   const totalTasks = tasks.length;
   const openTasks = tasks.filter(task => taskStatus(task) === 'פתוח').length;
@@ -1120,14 +1059,7 @@ ${externalUrl}
 
   const hasFilters = !!(searchTerm || statusFilter || priorityFilter);
   const emptyText = hasFilters ? 'לא נמצאו משימות התואמות לחיפוש' : 'אין משימות עדיין';
-  const actionProps = {
-    onEdit: startEditTask,
-    onDelete: handleDeleteTask,
-    onWhatsAppShare: handleWhatsAppShare,
-    onGenerateLink: handleGenerateExternalLink,
-    onEmailShare: handleEmailShare,
-    loading
-  };
+  const busyLabel = taskAction && editingTask && taskAction.id === editingTask.TasksID ? taskAction.label : '';
 
   const PriorityBadge = ({ task }) => {
     const priority = taskPriority(task);
@@ -1163,84 +1095,20 @@ ${externalUrl}
     );
   };
 
-  const TaskCard = ({ task, showStatus = false }) => {
-    const urgent = taskStatus(task) !== 'הושלם' && taskPriority(task) === 'גבוה';
-    const inProgress = taskStatus(task) === 'בטיפול';
-    return (
-      <article
-        className={`group rounded-md bg-light-surface-container-lowest border flex flex-col transition-colors duration-state-change hover:border-light-primary/50 ${
-          urgent ? 'border-light-error/40' : inProgress ? 'border-light-tertiary/40' : 'border-light-outline-variant'
-        }`}
-      >
-        <div className="p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-sm">
-          <div className="flex items-center justify-between gap-gutter-xs">
-            <span className="flex items-center gap-gutter-xs min-w-0">
-              {showStatus ? <StatusBadge status={taskStatus(task)} /> : <PriorityBadge task={task} />}
-              {showStatus && taskPriority(task) === 'גבוה' && <PriorityBadge task={task} />}
-            </span>
-            <DueDate task={task} />
-          </div>
-          <button
-            type="button"
-            onClick={() => startEditTask(task)}
-            className="text-right font-headline text-title-md text-light-on-surface hover:text-light-primary break-words"
-          >
-            {task.Description || task.description}
-          </button>
-          <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/60">
-            <span className="flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant min-w-0">
-              <Icon name="person" className="text-[14px]" />
-              <span className="truncate">{task.TaskUser || task.taskUser || 'ללא אחראי'}</span>
-            </span>
-            <span className="flex items-center gap-gutter-xs shrink-0">
-              {(task.TaskImageURL || task.taskImageURL) && (
-                <Icon name="attach_file" className="text-[16px] text-light-on-surface-variant" />
-              )}
-              <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">#{taskId(task)}</span>
-              <ActionMenu task={task} {...actionProps} />
-            </span>
-          </div>
-        </div>
-      </article>
-    );
+  // Category: the service type of the best-matching supplier (tasks have no category field)
+  const categoryOf = (task) => {
+    const best = findRelevantVendors(task.Description || task.description || '')[0];
+    return best?.matchedServices?.[0] || '';
   };
 
-  // Board (desktop): one column per status
-  const renderBoard = () => (
-    <section aria-label="לוח משימות" className="hidden lg:grid grid-cols-3 gap-gutter-lg items-start">
-      {STATUS_ORDER.map(status => {
-        const meta = STATUS_META[status];
-        const items = filteredTasks.filter(task => taskStatus(task) === status);
-        return (
-          <div key={status} className="bg-light-surface-container-low/60 border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between pb-gutter-sm border-b border-light-outline-variant">
-              <span className="flex items-center gap-gutter-xs font-headline text-title-md text-light-on-surface">
-                <Icon name={meta.icon} className={meta.iconColor} />
-                {meta.column}
-              </span>
-              <span className="px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums">{items.length}</span>
-            </div>
-            {items.length > 0 ? (
-              items.map((task, index) => <TaskCard key={taskId(task) || `task-${index}`} task={task} />)
-            ) : (
-              <p className="py-gutter-lg text-center font-label text-label-md text-light-on-surface-variant">
-                {hasFilters ? 'אין משימות תואמות' : 'אין משימות'}
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </section>
-  );
-
-  const sortHeader = (key, label) => {
+  const sortHeader = (key, label, extra = '') => {
     const active = sortConfig.key === key;
     return (
       <th
         scope="col"
         onClick={() => requestSort(key)}
         aria-sort={active ? (sortConfig.direction === 'ascending' ? 'ascending' : 'descending') : undefined}
-        className={`group px-gutter-lg py-gutter-md font-label text-label-md whitespace-nowrap cursor-pointer select-none ${active ? 'text-light-primary' : 'text-light-on-surface-variant hover:text-light-on-surface'}`}
+        className={`${table.th} group cursor-pointer select-none ${active ? '!text-light-primary' : 'hover:text-light-on-surface'} ${extra}`}
       >
         <span className="inline-flex items-center gap-[2px]">
           {label}
@@ -1253,104 +1121,109 @@ ${externalUrl}
     );
   };
 
-  // List view: table on desktop, cards on mobile
-  const renderList = () => (
-    <section className={`${viewMode === 'board' ? 'lg:hidden' : ''} flex flex-col gap-gutter-md md:gap-0 md:bg-light-surface-container-lowest md:border md:border-light-outline-variant md:rounded-md md:overflow-hidden`}>
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-right border-collapse">
-          <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
-            <tr>
-              {sortHeader('TasksID', 'מספר')}
-              {sortHeader('Description', 'תיאור')}
-              {sortHeader('Status', 'סטטוס')}
-              {sortHeader('Priority', 'עדיפות')}
-              {sortHeader('Date', 'תאריך יעד')}
-              {sortHeader('TaskUser', 'אחראי')}
-              <th scope="col" className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">פעולות</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-light-outline-variant">
-            {currentItems.length > 0 ? (
-              currentItems.map((task, index) => (
-                <tr key={taskId(task) || `task-${index}`} className="hover:bg-light-surface-container-low/50 transition-colors duration-state-change">
-                  <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface-variant tabular-nums">#{taskId(task)}</td>
-                  <td className="px-gutter-lg py-gutter-md min-w-[220px]">
-                    <button type="button" onClick={() => startEditTask(task)} className="text-right font-label text-label-lg text-light-on-surface hover:text-light-primary">
-                      {task.Description || task.description}
-                    </button>
-                  </td>
-                  <td className="px-gutter-lg py-gutter-md"><StatusBadge status={taskStatus(task)} /></td>
-                  <td className="px-gutter-lg py-gutter-md"><PriorityBadge task={task} /></td>
-                  <td className="px-gutter-lg py-gutter-md whitespace-nowrap"><DueDate task={task} /></td>
-                  <td className="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface">{task.TaskUser || task.taskUser}</td>
-                  <td className="px-gutter-lg py-gutter-md">
-                    <div className="flex items-center gap-gutter-xs">
-                      <button type="button" className={iconButton} onClick={() => startEditTask(task)} disabled={loading} aria-label="ערוך משימה" title="עריכה">
-                        <Icon name="edit" />
-                      </button>
-                      <ActionMenu task={task} {...actionProps} />
-                    </div>
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="7" className="px-gutter-lg">
-                  <EmptyState icon={hasFilters ? 'search_off' : 'assignment'} text={emptyText} />
+  // Full table: row click opens the edit dialog (edit, share and delete live there)
+  const renderTable = () => (
+    <table className={`${table.table} min-w-[760px] hidden md:table`}>
+      <thead className={table.thead}>
+        <tr>
+          {sortHeader('Date', 'תאריך יעד', 'w-32')}
+          {sortHeader('Description', 'משימה ותיאור')}
+          {sortHeader('Status', 'סטטוס', 'w-32')}
+          <th scope="col" className={`${table.th} w-40`}>קטגוריה</th>
+          {sortHeader('TaskUser', 'אחראי/ספק', 'w-48')}
+        </tr>
+      </thead>
+      <tbody className={table.tbody}>
+        {pager.pageItems.length > 0 ? (
+          pager.pageItems.map((task, index) => {
+            const category = categoryOf(task);
+            const hasFile = !!(task.TaskImageURL || task.taskImageURL);
+            return (
+              <tr
+                key={taskId(task) || `task-${index}`}
+                {...clickableRow(() => startEditTask(task), `פתח משימה #${taskId(task)}`)}
+                className={table.tr}
+              >
+                <td className={`${table.td} whitespace-nowrap`}><DueDate task={task} /></td>
+                <td className={`${table.td} min-w-[260px]`}>
+                  <div className="flex flex-col gap-[2px] min-w-0">
+                    <span className="font-label text-label-lg text-light-on-surface break-words">{task.Description || task.description}</span>
+                    <span className="flex flex-wrap items-center gap-gutter-xs font-mono text-label-sm text-light-on-surface-variant tabular-nums">
+                      #{taskId(task)}
+                      {taskPriority(task) === 'גבוה' && taskStatus(task) !== 'הושלם' && <PriorityBadge task={task} />}
+                      {hasFile && <Icon name="attach_file" className="text-[14px]" />}
+                    </span>
+                  </div>
+                </td>
+                <td className={table.td}><StatusBadge status={taskStatus(task)} /></td>
+                <td className={`${table.td} text-light-on-surface-variant`}>
+                  {category ? (
+                    <span className="inline-flex items-center px-gutter-sm py-[2px] rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm whitespace-nowrap">{category}</span>
+                  ) : 'כללי'}
+                </td>
+                <td className={`${table.td} text-light-on-surface`}>
+                  <span className="inline-flex items-center gap-gutter-xs min-w-0">
+                    <Icon name="person" className="text-[16px] text-light-on-surface-variant" />
+                    <span className="truncate">{task.TaskUser || task.taskUser || 'ללא אחראי'}</span>
+                  </span>
                 </td>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="md:hidden flex flex-col gap-gutter-sm">
-        {currentItems.length > 0 ? (
-          currentItems.map((task, index) => <TaskCard key={taskId(task) || `task-${index}`} task={task} showStatus />)
+            );
+          })
         ) : (
-          <div className="rounded-md border border-dashed border-light-outline-variant">
-            <EmptyState icon={hasFilters ? 'search_off' : 'assignment'} text={emptyText} />
-          </div>
+          <TableEmptyRow colSpan={5}>{emptyText}</TableEmptyRow>
         )}
-      </div>
+      </tbody>
+    </table>
+  );
 
-      {filteredTasks.length > 0 && (
-        <nav aria-label="ניווט בין עמודים" className="md:px-gutter-lg md:py-gutter-md md:border-t md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
-          <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
-            מציג {indexOfFirstItem + 1}–{Math.min(indexOfLastItem, filteredTasks.length)} מתוך {filteredTasks.length} משימות
-          </span>
-          <div className="flex items-center gap-gutter-md">
-            <div className="flex items-center gap-gutter-xs">
-              <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">בעמוד:</span>
-              <SearchableSelect
-                value={itemsPerPage}
-                onChange={(e) => {
-                  setItemsPerPage(Number(e.target.value));
-                  setCurrentPage(1);
-                }}
-                disabled={loading}
-                aria-label="משימות בעמוד"
-                mono
-                className="w-[80px]"
+  // Mobile cards (below md): same fields as a table row, the whole card opens the edit dialog.
+  // Loaded 50 at a time as the user scrolls (no pagination footer on mobile).
+  const renderMobileCards = () => (
+    <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
+      {lazy.visibleItems.length > 0 ? (
+        <>
+          {lazy.visibleItems.map((task, index) => {
+            const category = categoryOf(task);
+            const hasFile = !!(task.TaskImageURL || task.taskImageURL);
+            return (
+              <article
+                key={taskId(task) || `task-${index}`}
+                {...clickableRow(() => startEditTask(task), `פתח משימה #${taskId(task)}`)}
+                className="flex flex-col gap-gutter-sm p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 transition-colors"
               >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-              </SearchableSelect>
-            </div>
-            <div className="flex items-center gap-gutter-xs">
-              <button type="button" onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1 || loading} className={iconButton} aria-label="עמוד קודם">
-                <Icon name="chevron_right" />
-              </button>
-              <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">{currentPage} / {totalPages}</span>
-              <button type="button" onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages || loading} className={iconButton} aria-label="עמוד הבא">
-                <Icon name="chevron_left" />
-              </button>
-            </div>
-          </div>
-        </nav>
+                <div className="flex items-start justify-between gap-gutter-sm">
+                  <div className="flex flex-col gap-[2px] min-w-0">
+                    <span className="font-label text-label-lg text-light-on-surface break-words">{task.Description || task.description}</span>
+                    <span className="flex flex-wrap items-center gap-gutter-xs font-mono text-label-sm text-light-on-surface-variant tabular-nums">
+                      #{taskId(task)}
+                      {taskPriority(task) === 'גבוה' && taskStatus(task) !== 'הושלם' && <PriorityBadge task={task} />}
+                      {hasFile && <Icon name="attach_file" className="text-[14px]" />}
+                    </span>
+                  </div>
+                  <span className="shrink-0"><StatusBadge status={taskStatus(task)} /></span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant text-body-md">
+                  <span className="inline-flex items-center gap-gutter-xs min-w-0 text-light-on-surface">
+                    <Icon name="person" className="text-[16px] text-light-on-surface-variant" />
+                    <span className="truncate">{task.TaskUser || task.taskUser || 'ללא אחראי'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-gutter-sm">
+                    {category && (
+                      <span className="inline-flex items-center px-gutter-sm py-[2px] rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm whitespace-nowrap text-light-on-surface-variant">{category}</span>
+                    )}
+                    <span className="whitespace-nowrap"><DueDate task={task} /></span>
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+          <LazyListFooter {...lazy} />
+        </>
+      ) : (
+        <p className={table.empty}>{emptyText}</p>
       )}
-    </section>
+    </div>
   );
 
   // Add / edit task dialog
@@ -1359,6 +1232,10 @@ ${externalUrl}
     const current = editingTask || newTask;
     const uploaded = current.uploadedFile;
     const fieldLabel = 'font-label text-label-lg text-light-on-surface';
+    // Share actions use the saved task (not unsaved form edits)
+    const savedTask = editingTask ? (tasks.find(t => taskId(t) === editingTask.TasksID) || editingTask) : null;
+    const savedCompleted = savedTask ? taskStatus(savedTask) === 'הושלם' : false;
+    const actionsDisabled = loading || !!taskAction;
 
     return (
       <Dialog
@@ -1371,11 +1248,30 @@ ${externalUrl}
         bodyClassName="p-gutter-lg lg:p-gutter-xl"
         footer={(
           <>
+            {editingTask && (
+              <Button
+                variant="outline"
+                icon="delete"
+                iconClassName="text-light-error"
+                className="flex-1 sm:flex-none sm:me-auto !text-light-error hover:!bg-light-error-container"
+                onClick={() => handleDeleteTask(editingTask.TasksID)}
+                disabled={loading || (!!taskAction && taskAction.label !== 'מוחק...')}
+                loading={!!taskAction && taskAction.label === 'מוחק...'}
+                loadingText="מוחק..."
+              >
+                מחיקת משימה
+              </Button>
+            )}
             <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={closeModal} disabled={loading}>ביטול</button>
-            <button type="button" className={`${btnPrimary} flex-1 sm:flex-none`} onClick={editingTask ? handleUpdateTask : handleAddTask} disabled={loading}>
-              {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
-              {loading ? 'שומר...' : (editingTask ? 'עדכן משימה' : 'הוסף משימה')}
-            </button>
+            <Button
+              className="flex-1 sm:flex-none"
+              onClick={editingTask ? handleUpdateTask : handleAddTask}
+              loading={loading}
+              loadingText={editingTask ? 'שומר שינויים...' : 'יוצר משימה...'}
+              icon="check"
+            >
+              {editingTask ? 'עדכן משימה' : 'הוסף משימה'}
+            </Button>
           </>
         )}
       >
@@ -1461,6 +1357,54 @@ ${externalUrl}
             </div>
           </div>
 
+          {/* Share / external update link (moved here from the row action menu) */}
+          {editingTask && (
+            <div className="flex flex-col gap-gutter-sm">
+              <span className="flex items-center gap-gutter-xs font-title text-title-md text-light-on-surface">
+                <Icon name="share" className="text-light-primary" />
+                שיתוף ושליחה לספק
+              </span>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <button
+                  type="button"
+                  className={btnOutline}
+                  onClick={() => handleWhatsAppShare(savedTask)}
+                  disabled={actionsDisabled}
+                  title={'שתף ב-WhatsApp' + (savedCompleted ? ' (כולל הודעה שהמשימה הושלמה)' : ' עם קישור לעדכון')}
+                >
+                  <Icon name="share" className="text-light-primary" />
+                  שיתוף ב-WhatsApp
+                </button>
+                <button
+                  type="button"
+                  className={btnOutline}
+                  onClick={() => handleGenerateExternalLink(savedTask)}
+                  disabled={actionsDisabled || savedCompleted}
+                  title={savedCompleted ? 'המשימה הושלמה - אין צורך בקישור עדכון' : 'צור קישור חיצוני לעדכון המשימה'}
+                >
+                  <Icon name="link" className="text-light-primary" />
+                  העתקת קישור חיצוני לעדכון
+                </button>
+                <button
+                  type="button"
+                  className={btnOutline}
+                  onClick={() => handleEmailShare(savedTask)}
+                  disabled={actionsDisabled || savedCompleted}
+                  title={savedCompleted ? 'המשימה הושלמה - אין צורך בשיתוף' : 'שתף באימייל עם קישור לעדכון'}
+                >
+                  <Icon name="mail" className="text-light-primary" />
+                  שיתוף באימייל
+                </button>
+              </div>
+              {busyLabel && busyLabel !== 'מוחק...' && (
+                <div role="status" className="flex items-center gap-gutter-sm font-label text-label-md text-light-primary">
+                  <Spinner size="sm" decorative />
+                  {busyLabel}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Image upload */}
           <div className="flex flex-col gap-gutter-sm">
             <span className={fieldLabel}>תמונה או קובץ מצורף</span>
@@ -1481,7 +1425,7 @@ ${externalUrl}
 
               {isUploading && (
                 <div role="status" className="flex items-center gap-gutter-sm font-label text-label-lg text-light-primary">
-                  <Spinner className="w-4 h-4 border-2 border-light-primary" />
+                  <Spinner size="sm" decorative />
                   מעלה קובץ לשרת...
                 </div>
               )}
@@ -1494,8 +1438,10 @@ ${externalUrl}
                     <span className="font-mono text-label-sm text-light-on-surface-variant shrink-0" dir="ltr">{formatFileSize(uploaded.size)}</span>
                   </div>
                   <div className="flex items-center gap-gutter-xs">
-                    <button type="button" onClick={viewTaskImage} className={iconButton} title="צפה בקובץ" aria-label="צפה בקובץ"><Icon name="visibility" /></button>
-                    <button type="button" onClick={removeUploadedFile} className={`${iconButton} hover:!text-light-error`} title="הסר קובץ" aria-label="הסר קובץ"><Icon name="delete" /></button>
+                    <button type="button" onClick={viewTaskImage} disabled={imageLoading} className={iconButton} title="צפה בקובץ" aria-label="צפה בקובץ"><Icon name="visibility" /></button>
+                    <button type="button" onClick={removeUploadedFile} disabled={!!fileAction} aria-busy={fileAction === 'remove' || undefined} className={`${iconButton} hover:!text-light-error`} title={fileAction === 'remove' ? 'מסיר קובץ...' : 'הסר קובץ'} aria-label={fileAction === 'remove' ? 'מסיר קובץ...' : 'הסר קובץ'}>
+                      {fileAction === 'remove' ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
+                    </button>
                   </div>
                 </div>
               )}
@@ -1507,8 +1453,10 @@ ${externalUrl}
                     <span className="font-label text-label-lg text-light-on-surface">תמונה קיימת</span>
                   </div>
                   <div className="flex items-center gap-gutter-xs">
-                    <button type="button" onClick={viewTaskImage} className={iconButton} title="צפה בתמונה" aria-label="צפה בתמונה"><Icon name="visibility" /></button>
-                    <button type="button" onClick={removeExistingImage} className={`${iconButton} hover:!text-light-error`} title="מחק תמונה קיימת" aria-label="מחק תמונה קיימת"><Icon name="delete" /></button>
+                    <button type="button" onClick={viewTaskImage} disabled={imageLoading} className={iconButton} title="צפה בתמונה" aria-label="צפה בתמונה"><Icon name="visibility" /></button>
+                    <button type="button" onClick={removeExistingImage} disabled={!!fileAction} aria-busy={fileAction === 'removeExisting' || undefined} className={`${iconButton} hover:!text-light-error`} title={fileAction === 'removeExisting' ? 'מוחק תמונה...' : 'מחק תמונה קיימת'} aria-label={fileAction === 'removeExisting' ? 'מוחק תמונה...' : 'מחק תמונה קיימת'}>
+                      {fileAction === 'removeExisting' ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
+                    </button>
                   </div>
                 </div>
               )}
@@ -1610,174 +1558,139 @@ ${externalUrl}
     );
   };
 
+  const isListLoading = loading && !showNewTaskForm && !editingTask;
+
+  // Export the filtered (and sorted) tasks to Excel
+  const exportToExcel = async () => {
+    if (!filteredTasks.length) {
+      alert('אין משימות לייצוא');
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const XLSX = await import('xlsx');
+      const rows = filteredTasks.map(task => ({
+        'מספר משימה': taskId(task),
+        'תאריך יעד': formatDate(taskDate(task)),
+        'תיאור': task.Description || task.description || '',
+        'סטטוס': taskStatus(task) || '',
+        'עדיפות': taskPriority(task) || '',
+        'קטגוריה': categoryOf(task) || 'כללי',
+        'אחראי/ספק': task.TaskUser || task.taskUser || ''
+      }));
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 50 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 20 }];
+      ws['!dir'] = 'rtl';
+      XLSX.utils.book_append_sheet(wb, ws, 'משימות');
+      XLSX.writeFile(wb, `משימות_${new Date().toLocaleDateString('he-IL').replace(/\//g, '-')}.xlsx`);
+    } catch (err) {
+      alert('שגיאה בייצוא לאקסל: ' + err.message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const STATUS_PILLS = [
     { value: '', label: 'הכל', count: totalTasks },
-    { value: 'פתוח', label: 'פתוחות', count: openTasks },
+    { value: 'פתוח', label: 'פתוח', count: openTasks },
     { value: 'בטיפול', label: 'בטיפול', count: inProgressTasks },
-    { value: 'הושלם', label: 'הושלמו', count: completedTasks }
+    { value: 'הושלם', label: 'הושלם', count: completedTasks }
   ];
 
+  const footerSummary = isListLoading
+    ? undefined
+    : `${openTasks + inProgressTasks} פתוחות · ${urgentTasks} דחופות/באיחור`;
+
   return (
-    <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
-      {/* Title & primary action */}
-      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">משימות ותחזוקה</h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">ניהול משימות ועד הבית, מעקב אחראים וספקים מומלצים</p>
-        </div>
-        <button
-          type="button"
-          className={btnPrimary}
-          onClick={() => {
-            setShowNewTaskForm(true);
-            setSuggestedVendors([]);
-          }}
-          disabled={loading}
-        >
-          <Icon name="add_task" />
-          הוסף משימה
-        </button>
-      </div>
-
-      {/* KPI cards */}
-      <section aria-label="סיכום משימות" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
-        <KpiCard label="משימות פתוחות" value={openTasks + inProgressTasks} icon="assignment" sub={`${openTasks} ממתינות · ${inProgressTasks} בטיפול`} />
-        <KpiCard label="דחופות / באיחור" value={urgentTasks} icon="priority_high" tone={urgentTasks > 0 ? 'error' : 'neutral'} />
-        <KpiCard label="הושלמו" value={completedTasks} icon="task_alt" tone="primary" sub={`מתוך ${totalTasks} משימות`} />
-      </section>
-      <section aria-label="סיכום משימות" className="grid md:hidden grid-cols-2 gap-gutter-sm">
-        <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">
-          <span className="font-label text-label-sm text-light-on-surface-variant">משימות פתוחות</span>
-          <span className="font-headline text-headline-md text-light-on-surface tabular-nums">{openTasks + inProgressTasks}</span>
-        </div>
-        <div className={`p-gutter-md rounded-md bg-light-surface-container-lowest border flex flex-col gap-gutter-xs ${urgentTasks > 0 ? 'border-light-error/40' : 'border-light-outline-variant'}`}>
-          <span className="font-label text-label-sm text-light-on-surface-variant">דחופות / באיחור</span>
-          <span className={`font-headline text-headline-md tabular-nums ${urgentTasks > 0 ? 'text-light-error' : 'text-light-on-surface'}`}>{urgentTasks}</span>
-        </div>
-      </section>
-
-      {error && !showNewTaskForm && !editingTask && (
-        <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
-          <Icon name="error" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm flex-1 min-w-0">
-          <div className="relative flex-1 min-w-0 lg:max-w-sm">
-            <Icon name="search" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              placeholder="חיפוש לפי תיאור, אחראי או מספר..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              aria-label="חיפוש משימות"
-              className={`${inputBase} pr-10`}
+    <>
+      <TablePage>
+        <TableToolbar
+          title="משימות ותחזוקה"
+          count={isListLoading ? undefined : totalTasks}
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי תיאור, אחראי או מספר...' }}
+          filters={
+            <SegmentedPills
+              ariaLabel="סינון לפי סטטוס"
+              options={STATUS_PILLS}
+              value={statusFilter}
+              onChange={setStatusFilter}
             />
-          </div>
+          }
+          actions={
+            <>
+              <Button variant="outline" icon="download" iconClassName="text-light-primary" onClick={exportToExcel} loading={isExporting} loadingText="מייצא..." disabled={isListLoading}>
+                ייצא לאקסל
+              </Button>
+              <Button
+                icon="add_task"
+                onClick={() => {
+                  setShowNewTaskForm(true);
+                  setSuggestedVendors([]);
+                }}
+                disabled={loading}
+              >
+                משימה חדשה
+              </Button>
+            </>
+          }
+        >
           <SearchableSelect
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
             aria-label="סינון לפי עדיפות"
             className="w-36 shrink-0"
-            triggerClassName="min-h-[40px]"
+            triggerClassName="min-h-[40px] !rounded-full"
           >
             <option value="">כל העדיפויות</option>
             <option value="גבוה">גבוה</option>
             <option value="בינוני">בינוני</option>
             <option value="נמוך">נמוך</option>
           </SearchableSelect>
-        </div>
-
-        <div className="flex items-center justify-between lg:justify-end gap-gutter-sm">
-          <div className={`flex items-center gap-gutter-xs overflow-x-auto pb-1 lg:pb-0 ${viewMode === 'board' ? 'lg:hidden' : ''}`} role="group" aria-label="סינון לפי סטטוס">
-            {STATUS_PILLS.map(pill => {
-              const active = statusFilter === pill.value;
-              return (
-                <button
-                  key={pill.label}
-                  type="button"
-                  onClick={() => setStatusFilter(pill.value)}
-                  aria-pressed={active}
-                  className={`shrink-0 px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors duration-state-change ${
-                    active ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low'
-                  }`}
-                >
-                  {pill.label} <span className="tabular-nums">({pill.count})</span>
-                </button>
-              );
-            })}
-          </div>
           {hasFilters && (
-            <button type="button" onClick={clearFilters} className={`${btnOutline} shrink-0 text-light-on-surface-variant`} title="נקה מסננים">
+            <button type="button" onClick={clearFilters} className="inline-flex items-center gap-[2px] h-8 px-2 rounded-full font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low" title="נקה מסננים">
               <Icon name="filter_alt_off" />
-              <span className="hidden sm:inline font-label text-label-md">נקה</span>
+              נקה
             </button>
           )}
-          <div className="hidden lg:inline-flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant" role="group" aria-label="תצוגה">
-            {[['board', 'view_kanban', 'לוח'], ['list', 'view_list', 'רשימה']].map(([mode, icon, label]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                aria-pressed={viewMode === mode}
-                className={`inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded font-label text-label-md transition-colors duration-state-change ${
-                  viewMode === mode ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:text-light-on-surface'
-                }`}
-              >
-                <Icon name={icon} />
-                {label}
-              </button>
-            ))}
+        </TableToolbar>
+
+        {error && !showNewTaskForm && !editingTask && (
+          <div role="alert" className="shrink-0 p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
+            <Icon name="error" />
+            <span>{error}</span>
           </div>
-        </div>
-      </div>
+        )}
 
-      {/* Mobile sort */}
-      <div className="flex md:hidden items-center gap-gutter-sm">
-        <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">מיון לפי:</span>
-        <SearchableSelect
-          value={sortConfig.key || ''}
-          onChange={(e) => requestSort(e.target.value)}
-          aria-label="מיון לפי"
-          className="flex-1"
-        >
-          <option value="">בחר מיון</option>
-          <option value="TasksID">מספר משימה</option>
-          <option value="Description">תיאור</option>
-          <option value="Status">סטטוס</option>
-          <option value="Priority">עדיפות</option>
-          <option value="Date">תאריך יעד</option>
-          <option value="TaskUser">אחראי</option>
-        </SearchableSelect>
-      </div>
-
-      {/* Tasks */}
-      {loading && !showNewTaskForm && !editingTask ? (
-        <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant">
-          <Spinner />
-          <p className="font-label text-label-lg">טוען משימות...</p>
-        </div>
-      ) : (
-        <>
-          {viewMode === 'board' && renderBoard()}
-          {renderList()}
-        </>
-      )}
+        <TableCard footer={<PaginationFooter {...pager} unit="משימות" summary={footerSummary} desktopOnly />}>
+          {isListLoading ? (
+            <SkeletonLoader label="טוען משימות..." variant="table" columns={5} rows={8} />
+          ) : (
+            <>
+              {renderTable()}
+              {renderMobileCards()}
+            </>
+          )}
+        </TableCard>
+      </TablePage>
 
       {/* Modal */}
       {renderModal()}
 
       {/* Task Image Modal */}
-      {selectedTaskImage && (
-        <Dialog title="תמונת משימה" icon="image" onClose={() => setSelectedTaskImage(null)} size="sm:max-w-3xl">
-          <div className="flex items-center justify-center rounded-md bg-light-surface-container-low p-gutter-sm">
-            <img src={selectedTaskImage} alt="תמונת משימה" className="max-w-full max-h-[70vh] object-contain rounded" />
-          </div>
+      {(selectedTaskImage || imageLoading) && (
+        <Dialog title="תמונת משימה" icon="image" onClose={() => setSelectedTaskImage(null)} closeDisabled={imageLoading} size="sm:max-w-3xl">
+          {imageLoading ? (
+            <SpinnerBlock label="טוען תמונה..." />
+          ) : (
+            <div className="flex items-center justify-center rounded-md bg-light-surface-container-low p-gutter-sm">
+              <img src={selectedTaskImage} alt="תמונת משימה" className="max-w-full max-h-[70vh] object-contain rounded" />
+            </div>
+          )}
         </Dialog>
       )}
-    </div>
+
+      {confirmDialog}
+    </>
   );
 }

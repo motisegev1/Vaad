@@ -19,7 +19,7 @@ html, body {
 }
 
 :root {
-  --primary-color: #005C55;
+  --primary-color: #059669;
   --primary-dark: #3a5a8c;
   --primary-light: #6b8bc7;
   --secondary-color: #54b689;
@@ -53,7 +53,7 @@ html, body {
 
 body {
   direction: rtl;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: var(--text-color);
   line-height: 1.6;
   min-height: 100vh;
@@ -1474,7 +1474,7 @@ body {
   justify-content: center;
   width: 80px;
   height: 80px;
-  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1), rgba(0, 92, 85, 0.1));
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.1), rgba(5, 150, 105, 0.1));
   border: 2px solid rgba(74, 109, 167, 0.3);
   border-radius: 12px;
   cursor: pointer;
@@ -1484,7 +1484,7 @@ body {
 }
 
 .filePreviewIcon:hover {
-  background: linear-gradient(135deg, rgba(74, 109, 167, 0.2), rgba(0, 92, 85, 0.2));
+  background: linear-gradient(135deg, rgba(74, 109, 167, 0.2), rgba(5, 150, 105, 0.2));
   border-color: rgba(74, 109, 167, 0.5);
   transform: scale(1.05);
   box-shadow: 0 4px 12px rgba(74, 109, 167, 0.3);
@@ -1495,13 +1495,13 @@ body {
 }
 
 .filePreviewIcon svg {
-  color: #005C55;
+  color: #059669;
   stroke-width: 2;
 }
 
 .filePreviewIcon span {
   font-size: 11px;
-  color: #005C55;
+  color: #059669;
   font-weight: 600;
   text-align: center;
 }
@@ -1818,7 +1818,7 @@ body {
 
   /* Mobile layout improvements */
   body {
-    background: linear-gradient(#005C55, #005C55);
+    background: linear-gradient(#059669, #059669);
     padding: 10px;
   }
 
@@ -4817,7 +4817,7 @@ th[draggable="true"]:active {
   width: 56px !important;
   height: 56px !important;
   border-radius: 50% !important;
-  background: linear-gradient(#005C55, #005C55) !important;
+  background: linear-gradient(#059669, #059669) !important;
   color: white !important;
   border: none !important;
   box-shadow: 0 4px 16px rgba(74, 109, 167, 0.4) !important;
@@ -4939,7 +4939,7 @@ th[draggable="true"]:active {
 .mobileSearchField input:focus,
 .mobileSearchSelect:focus {
   outline: none;
-  border-color: #005C55;
+  border-color: #059669;
   box-shadow: 0 0 0 4px rgba(74, 109, 167, 0.1);
 }
 
@@ -4975,7 +4975,7 @@ th[draggable="true"]:active {
 }
 
 .mobileSearchTab.active {
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border-color: transparent;
 }
@@ -5000,7 +5000,7 @@ th[draggable="true"]:active {
 
 .mobileSearchApply {
   padding: 16px 24px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   border: none;
   border-radius: 16px;
   font-size: 16px;

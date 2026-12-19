@@ -6,6 +6,7 @@ import PaymentForm from './PaymentForm';
 import PaymentHistory from './PaymentHistory';
 import { checkBuildingAccess } from '../../Fetch/fetchSubscription';
 import styles from './BillingDashboard.module.css';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const BillingDashboard = ({ buildingId, userRole }) => {
     const [activeTab, setActiveTab] = useState('status');
@@ -50,10 +51,13 @@ const BillingDashboard = ({ buildingId, userRole }) => {
     if (isLoading) {
         return (
             <div className={styles.billingDashboard} dir="rtl">
-                <div className={styles.loading}>
-                    <div className={styles.loadingSpinner}></div>
-                    <p>טוען נתוני חיוב...</p>
+                <div className={styles.dashboardHeader}>
+                    <h1 className={styles.dashboardTitle}>
+                        <CreditCard className={styles.titleIcon} />
+                        ניהול חיוב ומנויים
+                    </h1>
                 </div>
+                <SkeletonLoader label="טוען נתוני חיוב..." summary rows={3} />
             </div>
         );
     }

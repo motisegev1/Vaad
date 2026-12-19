@@ -1,6 +1,6 @@
 // Shared layout pieces for the EV consumption create/edit pages (Tailwind, RTL).
 import React from 'react';
-import { Icon, btnOutline, btnPrimary, Spinner, inputBase } from '../../components/ui/kit';
+import { Icon, Button, btnOutline, inputBase } from '../../components/ui/kit';
 
 export const evInput = `${inputBase} min-h-[44px]`;
 export const evNumberInput = `${inputBase} min-h-[44px] font-mono tabular-nums`;
@@ -10,7 +10,7 @@ export const EvFormShell = ({ title, subtitle, icon, onBack, error, children }) 
   <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body max-w-5xl" dir="rtl">
     <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
       <div className="flex items-center gap-gutter-md">
-        <div className="w-11 h-11 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+        <div className="w-11 h-11 rounded-md bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center shrink-0">
           <Icon name={icon} className="text-[22px]" />
         </div>
         <div className="flex flex-col gap-gutter-xs">
@@ -93,12 +93,11 @@ export const EvBalance = ({ needPay, paid }) => {
   );
 };
 
-export const EvActions = ({ loading, submitLabel, onCancel }) => (
+export const EvActions = ({ loading, submitLabel, loadingText = 'שומר...', onCancel }) => (
   <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
     <button type="button" className={btnOutline} onClick={onCancel} disabled={loading}>ביטול</button>
-    <button type="submit" className={btnPrimary} disabled={loading}>
-      {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
-      {loading ? 'שומר...' : submitLabel}
-    </button>
+    <Button type="submit" icon="check" loading={loading} loadingText={loadingText}>
+      {submitLabel}
+    </Button>
   </div>
 );

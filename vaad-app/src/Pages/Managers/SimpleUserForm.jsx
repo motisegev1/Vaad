@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Icon, Dialog, Spinner, btnPrimary, btnOutline, inputBase } from '../../components/ui/kit';
+import { Icon, Dialog, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { addUserManager } from '../../Fetch/fetchUser';
 
 const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
@@ -177,10 +177,9 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
       footer={(
         <>
           <button type="button" onClick={onCancel} className={`${btnOutline} flex-1 sm:flex-none`} disabled={loading}>ביטול</button>
-          <button type="submit" form="simple-user-form" className={`${btnPrimary} flex-1 sm:flex-none`} disabled={loading}>
-            {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
-            {loading ? 'שומר...' : 'הוסף משתמש'}
-          </button>
+          <Button type="submit" form="simple-user-form" className="flex-1 sm:flex-none" icon="check" loading={loading} loadingText="מוסיף משתמש...">
+            הוסף משתמש
+          </Button>
         </>
       )}
     >

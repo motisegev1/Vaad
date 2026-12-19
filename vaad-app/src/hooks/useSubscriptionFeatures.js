@@ -150,7 +150,7 @@ const FeatureUpgradeMessage = ({ feature }) => {
       <button
         onClick={() => window.location.href = '/subscription-payment'}
         style={{
-          backgroundColor: '#8b5cf6',
+          backgroundColor: '#047857',
           color: 'white',
           padding: '12px 24px',
           border: 'none',
@@ -160,8 +160,8 @@ const FeatureUpgradeMessage = ({ feature }) => {
           cursor: 'pointer',
           transition: 'all 0.3s ease'
         }}
-        onMouseOver={(e) => e.target.style.backgroundColor = '#7c3aed'}
-        onMouseOut={(e) => e.target.style.backgroundColor = '#8b5cf6'}
+        onMouseOver={(e) => e.target.style.backgroundColor = '#059669'}
+        onMouseOut={(e) => e.target.style.backgroundColor = '#047857'}
       >
         שדרג את החבילה שלך
       </button>

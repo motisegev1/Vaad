@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Clock, CreditCard, X, RefreshCw } from 'lucide-react';
 import { useSubscription } from '../../hooks/useSubscription';
 import styles from './SubscriptionAlert.module.css';
+import Spinner from '../../components/ui/Spinner';
 
 /**
  * SubscriptionAlert Component
@@ -122,6 +123,14 @@ export const SubscriptionAlert = ({
                             שגיאה: {error}
                         </div>
                     )}
+
+                    {/* Loading indicator when there is no refresh button to show it */}
+                    {isLoading && !showActions && variant !== 'banner' && (
+                        <div className="flex items-center gap-2" role="status">
+                            <Spinner size="sm" decorative />
+                            <span>בודק סטטוס מנוי...</span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Actions */}
@@ -139,12 +148,10 @@ export const SubscriptionAlert = ({
                             onClick={handleRefresh}
                             className={`${styles.actionButton} ${styles.secondary}`}
                             disabled={isLoading}
+                            aria-busy={isLoading || undefined}
                             title="רענן סטטוס מנוי"
                         >
-                            <RefreshCw 
-                                size={16} 
-                                className={isLoading ? styles.spinning : ''} 
-                            />
+                            {isLoading ? <Spinner size="sm" decorative /> : <RefreshCw size={16} />}
                         </button>
                     </div>
                 )}
@@ -160,13 +167,6 @@ export const SubscriptionAlert = ({
                     </button>
                 )}
             </div>
-
-            {/* Loading Indicator */}
-            {isLoading && variant !== 'banner' && (
-                <div className={styles.loadingIndicator}>
-                    <div className={styles.loadingBar}></div>
-                </div>
-            )}
         </div>
     );
 };

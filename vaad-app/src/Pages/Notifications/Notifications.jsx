@@ -1,9 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ChevronLeft, ChevronRight, Filter, X, Edit, Trash2, Plus, RefreshCw, Calendar, User, AlertTriangle, CheckSquare, DollarSign } from 'lucide-react';
+import { Calendar, User, AlertTriangle, CheckSquare, DollarSign } from 'lucide-react';
 import styles from './Notifications.module.css';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { Dialog, Button } from '../../components/ui/kit';
+import {
+  TablePage,
+  TableToolbar,
+  SegmentedPills,
+  TableCard,
+  table,
+  clickableRow,
+  TableEmptyRow,
+  usePagination,
+  PaginationFooter,
+  useConfirm
+} from '../../components/ui/TablePage';
 
 // Import fetch functions
 import { getTasks } from '../../Fetch/fetchTasks';
@@ -53,12 +67,11 @@ const PaymentDetails = ({ details, type }) => {
   );
 };
 
-// NotificationCard Component for Mobile View
-const NotificationCard = ({ notification, onEdit, onDelete, onTaskDoubleClick, getPriorityClass, getTypeIcon }) => (
-  <div 
-    className={`${styles.dataCard} ${notification.type === 'משימה' && notification.isFromDatabase ? styles.taskCard : ''}`}
-    onDoubleClick={() => onTaskDoubleClick(notification)}
-    title={notification.type === 'משימה' && notification.isFromDatabase ? 'לחץ פעמיים לעריכת המשימה' : ''}
+// NotificationCard Component for Mobile View (the whole card opens the notification)
+const NotificationCard = ({ notification, onOpen, getPriorityClass, getTypeIcon }) => (
+  <div
+    {...clickableRow(onOpen, `פתח התראה ${notification.title}`)}
+    className={`${styles.dataCard} cursor-pointer`}
   >
     <div className={styles.cardHeader}>
       <div className={styles.cardTitle}>
@@ -86,24 +99,6 @@ const NotificationCard = ({ notification, onEdit, onDelete, onTaskDoubleClick, g
           </div>
         </div>
       )}
-      <div className={styles.cardActions}>
-        <button
-          className={styles.editButton}
-          onClick={() => onEdit(notification)}
-          disabled={notification.isFromDatabase}
-          title={notification.isFromDatabase ? 'לא ניתן לערוך התראות אוטומטיות' : 'עריכה'}
-        >
-          <Edit size={16} />
-        </button>
-        <button
-          className={styles.deleteButton}
-          onClick={() => onDelete(notification.id)}
-          disabled={notification.isFromDatabase}
-          title={notification.isFromDatabase ? 'לא ניתן למחוק התראות אוטומטיות' : 'מחיקה'}
-        >
-          <Trash2 size={16} />
-        </button>
-      </div>
     </div>
   </div>
 );
@@ -120,9 +115,7 @@ const Notifications = () => {
   // Tab state
   const [activeTab, setActiveTab] = useState('all');
 
-  // Pagination and filtering state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  // Filtering state
   const [searchTerm, setSearchTerm] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('הכל');
   
@@ -136,6 +129,9 @@ const Notifications = () => {
     priority: 'בינונית',
     type: 'כללי'
   });
+  // Automatic (system) notification shown read-only
+  const [viewingNotification, setViewingNotification] = useState(null);
+  const [confirmDelete, confirmDeleteDialog] = useConfirm();
 
   // Statistics
   const totalNotifications = allNotifications.length;
@@ -379,34 +375,10 @@ const Notifications = () => {
     }
     
     setFilteredNotifications(filteredByTab);
-    setCurrentPage(1);
   }, [activeTab, searchTerm, priorityFilter, allNotifications]);
 
-  // Calculate pagination
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentItems = filteredNotifications.slice(indexOfFirstItem, indexOfLastItem);
-  const totalPages = Math.ceil(filteredNotifications.length / itemsPerPage);
-
-  // Handle pagination
-  const handlePageChange = (newPage) => {
-    if (newPage > 0 && newPage <= totalPages) {
-      setCurrentPage(newPage);
-    }
-  };
-
-  const handleItemsPerPageChange = (e) => {
-    setItemsPerPage(Number(e.target.value));
-    setCurrentPage(1);
-  };
-
-  const handleSearchChange = (e) => {
-    setSearchTerm(e.target.value);
-  };
-
-  const handlePriorityFilterChange = (e) => {
-    setPriorityFilter(e.target.value);
-  };
+  // Pagination (back to page 1 when the tab / search / priority change)
+  const pager = usePagination(filteredNotifications, { initialPageSize: 25, resetKeys: [activeTab, searchTerm, priorityFilter] });
 
   // Priority styling
   const getPriorityClass = (priority) => {
@@ -427,8 +399,8 @@ const Notifications = () => {
     }
   };
 
-  // Handle double-click on task notifications
-  const handleTaskDoubleClick = (notification) => {
+  // Open the related task in task management (from the automatic-notification dialog)
+  const handleOpenTask = (notification) => {
     if (notification.type === 'משימה' && notification.isFromDatabase && notification.sourceData) {
       // Navigate to TaskManagement with the task data for editing
       navigate('/app/tasks', { 
@@ -440,10 +412,13 @@ const Notifications = () => {
     }
   };
 
-  // Tab change handler
-  const handleTabChange = (tabId) => {
-    setActiveTab(tabId);
-    setCurrentPage(1);
+  // Row click: manual notifications open the edit dialog, automatic ones a read-only details dialog
+  const handleOpenNotification = (notification) => {
+    if (notification.isFromDatabase) {
+      setViewingNotification(notification);
+    } else {
+      handleEditNotification(notification);
+    }
   };
 
   // Manual notification management
@@ -475,7 +450,7 @@ const Notifications = () => {
     setIsModalOpen(true);
   };
 
-  const handleDeleteNotification = (id) => {
+  const handleDeleteNotification = async (id) => {
     const notification = allNotifications.find(n => n.id === id);
     
     if (notification?.isFromDatabase) {
@@ -483,13 +458,19 @@ const Notifications = () => {
       return;
     }
     
-    if (window.confirm('האם אתה בטוח שברצונך למחוק התראה זו?')) {
+    const confirmed = await confirmDelete({
+      title: 'מחיקת התראה',
+      message: 'האם אתה בטוח שברצונך למחוק התראה זו?',
+      confirmLabel: 'מחיקה'
+    });
+    if (confirmed) {
       const updatedNotifications = allNotifications.filter(item => item.id !== id);
       setAllNotifications(updatedNotifications);
       
       // Update localStorage for manual notifications
       const manualNotifications = updatedNotifications.filter(n => !n.isFromDatabase);
       localStorage.setItem('manualNotifications', JSON.stringify(manualNotifications));
+      setIsModalOpen(false);
     }
   };
   
@@ -539,9 +520,6 @@ const Notifications = () => {
     setIsModalOpen(false);
   };
 
-  useEffect(() => {
-  },[currentItems])
-
   // Modal escape key handler
   useEffect(() => {
     const handleEscape = (e) => {
@@ -561,17 +539,6 @@ const Notifications = () => {
     };
   }, [isModalOpen]);
 
-  if (isLoading) {
-    return (
-      <div className={styles.notificationsManagement}>
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>טוען התראות...</p>
-        </div>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className={styles.notificationsManagement}>
@@ -586,341 +553,268 @@ const Notifications = () => {
     );
   }
 
+  const emptyText = activeTab === 'all' ? 'לא נמצאו התראות' :
+    activeTab === 'משימה' ? 'אין משימות פתוחות' :
+    activeTab === 'תשלום' ? '🎉 כל הדיירים שילמו בזמן!' :
+    'אין התראות כלליות';
+
   return (
-    <div className={styles.notificationsManagement}>
-      <div className={styles.header}>
-        <h1>ניהול התראות</h1>
-        <div className={styles.stats}>
-          <div className={styles.statCard}>
-            <AlertTriangle size={24} className={styles.statIcon} />
-            <div>
-              <h3>סה"כ התראות</h3>
-              <p className={styles.statValue}>{totalNotifications}</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <CheckSquare size={24} className={styles.statIcon} />
-            <div>
-              <h3>משימות פתוחות</h3>
-              <p className={styles.statValue}>{totalTasks}</p>
-            </div>
-          </div>
-          <div className={styles.statCard}>
-            <DollarSign size={24} className={styles.statIcon} />
-            <div>
-              <h3>חובות תשלום</h3>
-              <p className={styles.statValue}>{totalPayments}</p>
-            </div>
-          </div>
-        </div>
-      </div>
+    <>
+      <TablePage>
+        <TableToolbar
+          title="התראות"
+          count={isLoading ? undefined : totalNotifications}
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש התראות...' }}
+          filters={
+            <>
+              <SegmentedPills
+                ariaLabel="סינון לפי סוג"
+                value={activeTab}
+                onChange={setActiveTab}
+                options={[
+                  { value: 'all', label: 'הכל', count: totalNotifications },
+                  { value: 'משימה', label: 'משימות פתוחות', count: totalTasks },
+                  { value: 'תשלום', label: 'חובות תשלום', count: totalPayments },
+                  { value: 'כללי', label: 'כלליות', count: totalGeneral }
+                ]}
+              />
+              <SegmentedPills
+                ariaLabel="סינון לפי עדיפות"
+                value={priorityFilter}
+                onChange={setPriorityFilter}
+                options={[
+                  { value: 'הכל', label: 'כל העדיפויות' },
+                  { value: 'גבוהה', label: 'גבוהה' },
+                  { value: 'בינונית', label: 'בינונית' },
+                  { value: 'נמוכה', label: 'נמוכה' }
+                ]}
+              />
+            </>
+          }
+          actions={
+            <>
+              <Button variant="outline" icon="refresh" onClick={loadNotificationsData} disabled={isLoading}>
+                רענן נתונים
+              </Button>
+              <Button icon="add" onClick={handleAddNotification}>
+                הוסף התראה
+              </Button>
+            </>
+          }
+        />
 
-      {/* Tab Navigation */}
-      <div className={styles.tabs}>
-        <button
-          className={`${styles.tab} ${activeTab === 'all' ? styles.active : ''}`}
-          onClick={() => handleTabChange('all')}
-        >
-          <Filter size={18} />
-          כל ההתראות ({totalNotifications})
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'משימה' ? styles.active : ''}`}
-          onClick={() => handleTabChange('משימה')}
-        >
-          <CheckSquare size={18} />
-          משימות פתוחות ({totalTasks})
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'תשלום' ? styles.active : ''}`}
-          onClick={() => handleTabChange('תשלום')}
-        >
-          <DollarSign size={18} />
-          חובות תשלום ({totalPayments})
-        </button>
-        <button
-          className={`${styles.tab} ${activeTab === 'כללי' ? styles.active : ''}`}
-          onClick={() => handleTabChange('כללי')}
-        >
-          <User size={18} />
-          התראות כלליות ({totalGeneral})
-        </button>
-      </div>
+        <TableCard footer={<PaginationFooter {...pager} unit="התראות" />}>
+          {isLoading ? (
+            <SkeletonLoader label="טוען התראות..." variant="table" columns={5} rows={8} bare />
+          ) : (
+            <>
+              {/* Desktop Table View */}
+              <div className="hidden md:block">
+                <table className={table.table}>
+                  <thead className={table.thead}>
+                    <tr>
+                      <th className={table.th}>סוג</th>
+                      <th className={table.th}>כותרת</th>
+                      <th className={table.th}>פרטים</th>
+                      <th className={table.th}>תאריך</th>
+                      <th className={table.th}>עדיפות</th>
+                    </tr>
+                  </thead>
+                  <tbody className={table.tbody}>
+                    {pager.pageItems.length > 0 ? (
+                      pager.pageItems.map(item => (
+                        <tr
+                          key={item.id}
+                          {...clickableRow(() => handleOpenNotification(item), `פתח התראה ${item.title}`)}
+                          className={table.tr}
+                        >
+                          <td className={`${table.td} whitespace-nowrap`}>
+                            <div className="flex items-center gap-gutter-xs">
+                              {getTypeIcon(item.type)}
+                              <span>{item.type}</span>
+                            </div>
+                          </td>
+                          <td className={`${table.td} font-semibold`}>{item.title}</td>
+                          <td className={table.td}>
+                            <PaymentDetails details={item.details} type={item.type} />
+                          </td>
+                          <td className={`${table.td} whitespace-nowrap tabular-nums`}>{item.date}</td>
+                          <td className={table.td}>
+                            <span className={`${styles.priorityBadge} ${getPriorityClass(item.priority)}`}>
+                              {item.priority}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <TableEmptyRow colSpan={5}>{emptyText}</TableEmptyRow>
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-      <div className={styles.actions}>
-        <div className={styles.filtersContainer}>
-          <div className={styles.searchBar}>
+              {/* Mobile Cards View */}
+              <div className="md:hidden p-gutter-md">
+                <div className={styles.cardsGrid}>
+                  {pager.pageItems.length > 0 ? (
+                    pager.pageItems.map(item => (
+                      <NotificationCard
+                        key={item.id}
+                        notification={item}
+                        onOpen={() => handleOpenNotification(item)}
+                        getPriorityClass={getPriorityClass}
+                        getTypeIcon={getTypeIcon}
+                      />
+                    ))
+                  ) : (
+                    <div className={table.empty}>{emptyText}</div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </TableCard>
+      </TablePage>
+
+      {/* Automatic notification (task / payment): read-only details */}
+      {viewingNotification && (
+        <Dialog
+          title={viewingNotification.title}
+          subtitle={`${viewingNotification.type} • ${viewingNotification.date}`}
+          icon={viewingNotification.type === 'משימה' ? 'task_alt' : viewingNotification.type === 'תשלום' ? 'payments' : 'notifications'}
+          onClose={() => setViewingNotification(null)}
+          size="sm:max-w-lg"
+          footer={
+            <div className="w-full flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
+              <Button variant="outline" className="w-full sm:w-auto" onClick={() => setViewingNotification(null)}>
+                סגירה
+              </Button>
+              {viewingNotification.type === 'משימה' && viewingNotification.sourceData && (
+                <Button icon="edit" className="w-full sm:w-auto" onClick={() => handleOpenTask(viewingNotification)}>
+                  עריכת המשימה
+                </Button>
+              )}
+            </div>
+          }
+        >
+          <div className="flex flex-col gap-gutter-md">
+            <div className="flex items-center gap-gutter-sm">
+              <span className="font-label text-label-md text-light-on-surface-variant">עדיפות</span>
+              <span className={`${styles.priorityBadge} ${getPriorityClass(viewingNotification.priority)}`}>
+                {viewingNotification.priority}
+              </span>
+            </div>
+            <div className="text-body-md">
+              <PaymentDetails details={viewingNotification.details} type={viewingNotification.type} />
+            </div>
+            <p className="text-label-md text-light-on-surface-variant">
+              התראה אוטומטית מהמערכת: לא ניתן לערוך או למחוק אותה.
+            </p>
+          </div>
+        </Dialog>
+      )}
+
+      {/* Add/Edit Modal (manual notifications) */}
+      {isModalOpen && (
+        <Dialog
+          title={isNewNotification ? 'הוספת התראה חדשה' : 'עריכת התראה'}
+          icon={isNewNotification ? 'add_alert' : 'edit_notifications'}
+          onClose={() => setIsModalOpen(false)}
+          footer={
+            <div className="w-full flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-gutter-sm">
+              {!isNewNotification && editingNotification ? (
+                <Button
+                  variant="danger"
+                  icon="delete"
+                  className="w-full sm:w-auto"
+                  onClick={() => handleDeleteNotification(editingNotification.id)}
+                >
+                  מחיקה
+                </Button>
+              ) : <span className="hidden sm:block" />}
+              <div className="flex flex-col-reverse sm:flex-row gap-gutter-sm">
+                <Button variant="outline" className="w-full sm:w-auto" onClick={() => setIsModalOpen(false)}>
+                  ביטול
+                </Button>
+                <Button icon="check" className="w-full sm:w-auto" onClick={handleSaveNotification}>
+                  {isNewNotification ? 'הוספה' : 'שמירה'}
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          <div className={styles.formGroup}>
+            <label htmlFor="title">כותרת *</label>
             <input
               type="text"
-              placeholder="חיפוש התראות..."
-              value={searchTerm}
-              onChange={handleSearchChange}
+              id="title"
+              name="title"
+              value={formValues.title}
+              onChange={handleFormChange}
+              placeholder="הזן כותרת להתראה"
+              autoFocus
+              required
             />
-            <Search size={20} className={styles.searchIcon} />
           </div>
-          
-          <div className={styles.priorityFilter}>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="date">תאריך *</label>
+            <DatePicker
+              id="date"
+              name="date"
+              inputClassName="min-h-[44px]"
+              value={formValues.date.split('/').reverse().join('-')}
+              onChange={(e) => {
+                const dateValue = e.target.value;
+                if (dateValue) {
+                  const [year, month, day] = dateValue.split('-');
+                  const formattedDate = `${day}/${month}/${year}`;
+                  handleFormChange({
+                    target: { name: 'date', value: formattedDate }
+                  });
+                } else {
+                  handleFormChange(e);
+                }
+              }}
+              required
+            />
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="type">סוג התראה</label>
             <SearchableSelect
-              value={priorityFilter}
-              onChange={handlePriorityFilterChange}
-              aria-label="סינון לפי עדיפות"
-              className="w-full"
+              id="type"
+              name="type"
+              value={formValues.type}
+              onChange={handleFormChange}
               triggerClassName="min-h-[44px]"
             >
-              <option value="הכל">כל העדיפויות</option>
+              <option value="כללי">כללי</option>
+              <option value="אחזקה">אחזקה</option>
+              <option value="אסיפה">אסיפה</option>
+              <option value="הודעה">הודעה</option>
+            </SearchableSelect>
+          </div>
+
+          <div className={styles.formGroup}>
+            <label htmlFor="priority">עדיפות</label>
+            <SearchableSelect
+              id="priority"
+              name="priority"
+              value={formValues.priority}
+              onChange={handleFormChange}
+              triggerClassName="min-h-[44px]"
+            >
               <option value="גבוהה">גבוהה</option>
               <option value="בינונית">בינונית</option>
               <option value="נמוכה">נמוכה</option>
             </SearchableSelect>
           </div>
-        </div>
-        
-        <div className={styles.actionButtons}>
-          <button className={styles.refreshButton} onClick={loadNotificationsData}>
-            <RefreshCw size={20} />
-            רענן נתונים
-          </button>
-          
-          <button className={styles.addButton} onClick={handleAddNotification}>
-            <Plus size={20} />
-            הוסף התראה חדשה
-          </button>
-        </div>
-      </div>
-      
-      {/* Desktop Table View */}
-      <div className={styles.tableContainer}>
-        <table className={styles.notificationsTable}>
-          <thead>
-            <tr>
-              <th>סוג</th>
-              <th>כותרת</th>
-              <th>פרטים</th>
-              <th>תאריך</th>
-              <th>עדיפות</th>
-           
-            </tr>
-          </thead>
-          <tbody>
-            {currentItems.length > 0 ? (
-              currentItems.map(item => (
-                <tr 
-                  key={item.id}
-                  className={`${item.type === 'משימה' && item.isFromDatabase ? styles.taskRow : ''}`}
-                  onDoubleClick={() => handleTaskDoubleClick(item)}
-                  title={item.type === 'משימה' && item.isFromDatabase ? 'לחץ פעמיים לעריכת המשימה' : ''}
-                >
-                  <td>
-                    <div className={styles.typeCell}>
-                      {getTypeIcon(item.type)}
-                      <span>{item.type}</span>
-                    </div>
-                  </td>
-                  <td className={styles.titleCell}>{item.title}</td>
-                  <td className={styles.detailsCell}>
-                    <PaymentDetails details={item.details} type={item.type} />
-                  </td>
-                  <td>{item.date}</td>
-                  <td>
-                    <span className={`${styles.priorityBadge} ${getPriorityClass(item.priority)}`}>
-                      {item.priority}
-                    </span>
-                  </td>
-                 
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="6" className={styles.noResults}>
-                  {activeTab === 'all' ? 'לא נמצאו התראות' : 
-                   activeTab === 'משימה' ? 'אין משימות פתוחות' :
-                   activeTab === 'תשלום' ? '🎉 כל הדיירים שילמו בזמן!' :
-                   'אין התראות כלליות'}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile Cards View */}
-      <div className={styles.mobileCardsContainer}>
-        <div className={styles.cardsGrid}>
-          {currentItems.length > 0 ? (
-            currentItems.map(item => (
-              <NotificationCard
-                key={item.id}
-                notification={item}
-                onEdit={handleEditNotification}
-                onDelete={handleDeleteNotification}
-                onTaskDoubleClick={handleTaskDoubleClick}
-                getPriorityClass={getPriorityClass}
-                getTypeIcon={getTypeIcon}
-              />
-            ))
-          ) : (
-            <div className={styles.emptyState}>
-              {activeTab === 'all' ? 'לא נמצאו התראות' : 
-               activeTab === 'משימה' ? 'אין משימות פתוחות' :
-               activeTab === 'תשלום' ? '🎉 כל הדיירים שילמו בזמן!' :
-               'אין התראות כלליות'}
-            </div>
-          )}
-        </div>
-      </div>
-      
-      {filteredNotifications.length > 0 && (
-        <div className={styles.pagination}>
-          <div className={styles.paginationControls}>
-            <button 
-              onClick={() => handlePageChange(currentPage - 1)}
-              disabled={currentPage === 1}
-              className={styles.paginationButton}
-            >
-              <ChevronRight size={20} />
-            </button>
-            <span className={styles.pageInfo}>
-              עמוד {currentPage} מתוך {totalPages}
-            </span>
-            <button 
-              onClick={() => handlePageChange(currentPage + 1)}
-              disabled={currentPage === totalPages || totalPages === 0}
-              className={styles.paginationButton}
-            >
-              <ChevronLeft size={20} />
-            </button>
-          </div>
-          <div className={styles.resultsPerPage}>
-            <span>התראות בעמוד:</span>
-            <SearchableSelect
-              value={itemsPerPage}
-              onChange={handleItemsPerPageChange}
-              aria-label="התראות בעמוד"
-              mono
-              className="w-[80px]"
-            >
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={15}>15</option>
-              <option value={20}>20</option>
-            </SearchableSelect>
-          </div>
-          <div className={styles.totalInfo}>
-            מציג {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredNotifications.length)} מתוך {filteredNotifications.length} התראות
-          </div>
-        </div>
+        </Dialog>
       )}
-      
-      {/* Add/Edit Modal */}
-      {isModalOpen && (
-        <div 
-          className={styles.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setIsModalOpen(false);
-            }
-          }}
-        >
-          <div className={styles.modalContainer}>
-            <div className={styles.modalHeader}>
-              <h2>{isNewNotification ? 'הוספת התראה חדשה' : 'עריכת התראה'}</h2>
-              <button 
-                className={styles.closeButton} 
-                onClick={() => setIsModalOpen(false)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-            
-            <div className={styles.modalBody}>
-              <div className={styles.formGroup}>
-                <label htmlFor="title">כותרת *</label>
-                <input
-                  type="text"
-                  id="title"
-                  name="title"
-                  value={formValues.title}
-                  onChange={handleFormChange}
-                  placeholder="הזן כותרת להתראה"
-                  autoFocus
-                  required
-                />
-              </div>
-              
-              <div className={styles.formGroup}>
-                <label htmlFor="date">תאריך *</label>
-                <DatePicker
-                  id="date"
-                  name="date"
-                  inputClassName="min-h-[44px]"
-                  value={formValues.date.split('/').reverse().join('-')}
-                  onChange={(e) => {
-                    const dateValue = e.target.value;
-                    if (dateValue) {
-                      const [year, month, day] = dateValue.split('-');
-                      const formattedDate = `${day}/${month}/${year}`;
-                      handleFormChange({
-                        target: { name: 'date', value: formattedDate }
-                      });
-                    } else {
-                      handleFormChange(e);
-                    }
-                  }}
-                  required
-                />
-              </div>
 
-              <div className={styles.formGroup}>
-                <label htmlFor="type">סוג התראה</label>
-                <SearchableSelect
-                  id="type"
-                  name="type"
-                  value={formValues.type}
-                  onChange={handleFormChange}
-                  triggerClassName="min-h-[44px]"
-                >
-                  <option value="כללי">כללי</option>
-                  <option value="אחזקה">אחזקה</option>
-                  <option value="אסיפה">אסיפה</option>
-                  <option value="הודעה">הודעה</option>
-                </SearchableSelect>
-              </div>
-              
-              <div className={styles.formGroup}>
-                <label htmlFor="priority">עדיפות</label>
-                <SearchableSelect
-                  id="priority"
-                  name="priority"
-                  value={formValues.priority}
-                  onChange={handleFormChange}
-                  triggerClassName="min-h-[44px]"
-                >
-                  <option value="גבוהה">גבוהה</option>
-                  <option value="בינונית">בינונית</option>
-                  <option value="נמוכה">נמוכה</option>
-                </SearchableSelect>
-              </div>
-            </div>
-            
-            <div className={styles.formActions}>
-               <button 
-                className={styles.saveButton} 
-                onClick={handleSaveNotification}
-              >
-                {isNewNotification ? 'הוספה' : 'שמירה'}
-              </button>
-              <button 
-                className={styles.cancelButton} 
-                onClick={() => setIsModalOpen(false)}
-              >
-                ביטול
-              </button>
-             
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      {confirmDeleteDialog}
+    </>
   );
 };
 

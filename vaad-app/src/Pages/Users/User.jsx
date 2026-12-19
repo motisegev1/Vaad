@@ -3,6 +3,7 @@ import { ArrowLeft, Save, User as UserIcon, Building, Lock, Edit3 } from 'lucide
 import { updateUserProfile, getCurrentProfile } from '../../Fetch/fetchUser';
 
 import styles from './User.module.css';
+import Spinner from '../../components/ui/Spinner';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const User = ({ onBack, userData, setUserData }) => {
@@ -463,13 +464,13 @@ const User = ({ onBack, userData, setUserData }) => {
           <button type="button" className={styles.cancelButton} onClick={onBack}>
             ביטול
           </button>
-          <button type="submit" className={styles.saveButton} disabled={loading}>
+          <button type="submit" className={`${styles.saveButton} [&[aria-busy=true]:disabled]:cursor-wait`} disabled={loading} aria-busy={loading || undefined}>
             {loading ? (
-              <span className={styles.loadingSpinner}></span>
+              <span className="w-[18px] h-[18px] inline-flex items-center justify-center shrink-0"><Spinner size="sm" tone="onPrimary" decorative /></span>
             ) : (
               <Save size={18} />
             )}
-            {loading ? 'שומר...' : 'שמור שינויים'}
+            {loading ? 'שומר שינויים...' : 'שמור שינויים'}
           </button>
         </div>
       </form>

@@ -9,7 +9,9 @@ import { isTrialBypassUser } from '../../utils/trialBypass';
 import { tenantSession } from '../../utils/tenantSession';
 import { AUTH_IMAGE, AuthBackdrop } from '../../components/auth/AuthShell';
 import BrandIcon from '../../components/ui/BrandIcon';
+import { SpinnerBlock } from '../../components/ui/Spinner';
 import InstallBanner from '../../pwa/InstallBanner';
+import ChatWidget from '../../components/landing/ChatWidget';
 
 const LandingPage = ({
   setIsLoggedIn,
@@ -239,9 +241,8 @@ const LandingPage = ({
   // Show loading state during redirect to prevent flash
   if (isRedirecting) {
     return (
-      <div className="tw min-h-screen flex flex-col items-center justify-center gap-3 bg-light-surface text-light-on-surface-variant" dir="rtl">
-        <Icon name="progress_activity" className="!text-[32px] text-light-primary animate-spin" />
-        <p className="text-body-md">מפנה לדשבורד...</p>
+      <div className="tw min-h-screen flex items-center justify-center bg-light-surface" dir="rtl">
+        <SpinnerBlock label="מפנה לדשבורד..." className="" />
       </div>
     );
   }
@@ -328,7 +329,7 @@ const LandingPage = ({
   if (currentView !== 'main') {
     const titles = { issue: 'השארת פרטים' };
     return (
-      <div className="min-h-screen bg-[#F8F9FF]" dir="rtl">
+      <div className="min-h-screen bg-[#F6F8FA]" dir="rtl">
         <SubscriptionExpiredAlert />
         <header className="tw sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
           <div className="max-w-6xl mx-auto h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
@@ -432,7 +433,7 @@ const LandingPage = ({
         {/* Hero */}
         <section className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
           <div className="lg:col-span-7 flex flex-col gap-gutter-xl">
-            <div className="inline-flex items-center gap-gutter-xs self-start px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary">
+            <div className="inline-flex items-center gap-gutter-xs self-start px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft">
               <Icon name="verified" className="!text-[16px]" />
               <span className="font-label text-label-md">מערכת ניהול מתקדמת לוועדי בתים וחברות ניהול</span>
             </div>
@@ -480,7 +481,7 @@ const LandingPage = ({
                 <span className="font-label text-label-md text-light-primary">תצוגת מערכת לדוגמה</span>
                 <span className="font-body text-body-md text-light-on-surface-variant">75 מתוך 81 דירות שילמו החודש</span>
               </div>
-              <span className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-mono text-mono-md tabular-nums" dir="ltr">93%</span>
+              <span className="px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-mono text-mono-md tabular-nums" dir="ltr">93%</span>
             </figcaption>
           </figure>
         </section>
@@ -498,7 +499,7 @@ const LandingPage = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch">
               {features.map(f => (
                 <article key={f.title} className="p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface border border-light-outline-variant flex flex-row lg:flex-col items-start gap-gutter-md">
-                  <div className="w-10 h-10 shrink-0 rounded bg-light-surface-container text-light-primary flex items-center justify-center">
+                  <div className="w-10 h-10 shrink-0 rounded bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center">
                     <Icon name={f.icon} className="!text-[20px]" />
                   </div>
                   <div className="flex flex-col gap-gutter-xs lg:gap-gutter-md">
@@ -537,13 +538,13 @@ const LandingPage = ({
 
           <div id="security" className="scroll-mt-20 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl flex flex-col gap-gutter-lg">
             <div className="flex flex-col gap-gutter-xs">
-              <span className="self-start px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">שקיפות ואבטחה</span>
+              <span className="self-start px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">שקיפות ואבטחה</span>
               <h2 className="font-headline text-headline-md text-light-on-surface">המידע של הבניין מוגן</h2>
             </div>
             <ul className="flex flex-col gap-gutter-lg">
               {securityPoints.map(p => (
                 <li key={p.title} className="flex items-start gap-gutter-md">
-                  <span className="w-10 h-10 shrink-0 rounded bg-light-surface-container text-light-primary inline-flex items-center justify-center">
+                  <span className="w-10 h-10 shrink-0 rounded bg-light-primary-soft text-light-on-primary-soft inline-flex items-center justify-center">
                     <Icon name={p.icon} className="!text-[20px]" />
                   </span>
                   <div className="flex flex-col gap-gutter-xs">
@@ -576,7 +577,7 @@ const LandingPage = ({
                   <div className="flex flex-col gap-gutter-sm">
                     <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                       <h3 className="font-headline text-title-lg text-light-on-surface">{p.name}</h3>
-                      <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">
+                      <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">
                         <Icon name="apartment" className="!text-[16px]" />
                         {p.size}
                       </span>
@@ -637,6 +638,9 @@ const LandingPage = ({
           </nav>
         </div>
       </footer>
+
+      {/* Floating FAQ / lead chat (bottom-left) */}
+      <ChatWidget />
     </div>
   );
 };

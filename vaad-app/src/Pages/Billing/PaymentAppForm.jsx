@@ -7,11 +7,11 @@ import {
     CheckCircle, 
     XCircle, 
     AlertTriangle,
-    Loader,
     Info
 } from 'lucide-react';
 import styles from './PaymentAppForm.module.css';
 import DatePicker from '../../components/ui/DatePicker';
+import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
 import { 
     getBuildingSubscription, 
     processPayment,
@@ -235,10 +235,7 @@ const PaymentAppForm = ({ buildingId, onPaymentSuccess, onCancel, userRole = "ad
     if (isLoading) {
         return (
             <div className={styles.paymentFormContainer}>
-                <div className={styles.loadingState}>
-                    <Loader className={styles.spinner} size={32} />
-                    <p>טוען נתוני בניין ומנוי...</p>
-                </div>
+                <SpinnerBlock label="טוען נתוני בניין ומנוי..." />
             </div>
         );
     }
@@ -474,10 +471,11 @@ const PaymentAppForm = ({ buildingId, onPaymentSuccess, onCancel, userRole = "ad
                         type="submit"
                         className={styles.submitButton}
                         disabled={isSubmitting || success}
+                        aria-busy={isSubmitting || undefined}
                     >
                         {isSubmitting ? (
                             <>
-                                <Loader className={styles.buttonSpinner} size={16} />
+                                <Spinner size="sm" tone="onPrimary" decorative />
                                 מעבד תשלום...
                             </>
                         ) : success ? (

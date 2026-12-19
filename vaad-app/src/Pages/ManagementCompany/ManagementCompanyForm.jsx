@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { createManagementCompany, updateManagementCompany, validateManagementCompanyData } from '../../Fetch/fetchManagementCompany';
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
-import { Icon, Dialog, ToggleRow, Spinner, btnPrimary, btnOutline, inputBase } from '../../components/ui/kit';
+import { Icon, Dialog, ToggleRow, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
 
-const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId }) => {
+// onDelete (optional, edit mode): shows a delete button in the footer; the parent handles confirmation
+const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete, deleting = false }) => {
   const [formData, setFormData] = useState({
     Name: '',
     ContactPerson: '',
@@ -165,7 +166,8 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId }) => {
   // ESC closes (unless a dropdown popover is open)
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]') || isSubmitting) return;
+      if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]') || isSubmitting || deleting) return;
+      if (document.querySelectorAll('[role="dialog"]').length > 1) return; // a confirmation is open on top
       handleCancel();
     };
     document.addEventListener('keydown', onKey);
@@ -184,15 +186,27 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId }) => {
       subtitle={company ? company.Name : 'פרטי ההתקשרות עם חברת הניהול של הבניין'}
       icon={company ? 'edit' : 'shield_person'}
       onClose={handleCancel}
-      closeDisabled={isSubmitting}
+      closeDisabled={isSubmitting || deleting}
       size="sm:max-w-2xl"
       footer={(
         <>
-          <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={handleCancel} disabled={isSubmitting}>ביטול</button>
-          <button type="submit" form="management-company-form" className={`${btnPrimary} flex-1 sm:flex-none`} disabled={isSubmitting || !formData.Name.trim()}>
-            {isSubmitting ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name="check" />}
-            {isSubmitting ? 'שומר...' : (company ? 'עדכן' : 'שמור')}
-          </button>
+          {company && onDelete && (
+            <Button variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => onDelete(company)} loading={deleting} loadingText="מוחק..." disabled={isSubmitting}>
+              מחיקה
+            </Button>
+          )}
+          <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={handleCancel} disabled={isSubmitting || deleting}>ביטול</button>
+          <Button
+            type="submit"
+            form="management-company-form"
+            className="flex-1 sm:flex-none"
+            icon="check"
+            disabled={!formData.Name.trim() || deleting}
+            loading={isSubmitting}
+            loadingText={company ? 'שומר שינויים...' : 'יוצר חברת ניהול...'}
+          >
+            {company ? 'עדכן' : 'שמור'}
+          </Button>
         </>
       )}
     >

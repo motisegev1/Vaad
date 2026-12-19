@@ -1,118 +1,40 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
-import { createEvent, editEvent, deleteEvent, listEvents } from '../../Fetch/fetchEvent';
+import { deleteEvent, listEvents } from '../../Fetch/fetchEvent';
 import EventForm from './EventForm';
 import styles from './Event.module.css';
-import SearchableSelect from '../../components/ui/SearchableSelect';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { Dialog, Button } from '../../components/ui/kit';
+import {
+    TablePage,
+    TableToolbar,
+    SegmentedPills,
+    TableCard,
+    table,
+    clickableRow,
+    TableEmptyRow,
+    usePagination,
+    PaginationFooter,
+    useConfirm
+} from '../../components/ui/TablePage';
 import { sendInvitations } from '../../Fetch/fetchSendInvitations';
 import { getEventsWithApprovalCounts, syncAllEventApprovalCounts } from '../../Fetch/fetchApprovalCounts';
 import { getUserData } from '../../utils/getUserData';
 import {
-    Search,
-    ChevronLeft,
-    ChevronRight,
-    Edit,
-    Trash,
-    Plus,
     Calendar as CalendarIcon,
     Users as UsersIcon,
-    CheckCircle,
-    Clock,
-    Filter,
-    RefreshCw,
-    Zap,
-    ChevronDown,
-    MapPin,
-    Phone,
-    Mail
+    MapPin
 } from 'lucide-react';
 
-// Action Menu Modal Component
-const ActionMenu = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations, loading }) => {
-    const [isOpen, setIsOpen] = useState(false);
+// Status pills: the three known statuses first, then any other status found in the data (e.g. מבוטל)
+const STATUS_PILL_LABELS = { 'מאושר': 'מאושרים', 'ממתין': 'ממתינים', 'הסתיים': 'הסתיימו' };
 
-    const actions = [
-        {
-            label: '📱 שתף WhatsApp',
-            onClick: () => onWhatsAppShare(event),
-            disabled: loading
-        },
-        {
-            label: '📧 שלח הזמנות',
-            onClick: () => onSendInvitations(event),
-            disabled: loading
-        },
-        {
-            label: '✏️ ערוך',
-            onClick: () => onEdit(event),
-            disabled: loading
-        },
-        {
-            label: '🗑️ מחק',
-            onClick: () => onDelete(event.id),
-            disabled: loading,
-            isDanger: true
-        }
-    ];
-
-    const handleActionClick = (action) => {
-        if (!action.disabled) {
-            action.onClick();
-            setIsOpen(false);
-        }
-    };
-
+// EventCard Component for Mobile View (the whole card opens the event dialog)
+const EventCard = ({ event, onOpen, getStatusClass }) => {
     return (
-        <>
-            <button
-                className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-                onClick={() => setIsOpen(true)}
-                disabled={loading}
-                aria-label="פתח תפריט פעולות"
-            >
-                <span>⋯</span>
-            </button>
-
-            {isOpen && createPortal(
-                <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-                    <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-                        <div className={styles.actionMenuHeader}>
-                            <h3>פעולות</h3>
-                            <button
-                                className={styles.closeButton}
-                                onClick={() => setIsOpen(false)}
-                                aria-label="סגור"
-                            >
-                                ✕
-                            </button>
-                        </div>
-                        <div className={styles.actionMenuContent}>
-                            {actions.map((action, index) => (
-                                <button
-                                    key={index}
-                                    className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                                    onClick={() => handleActionClick(action)}
-                                    disabled={action.disabled}
-                                >
-                                    {action.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </div>,
-                document.body
-            )}
-        </>
-    );
-};
-
-// EventCard Component for Mobile View
-const EventCard = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations, getStatusClass, loading }) => {
-    return (
-        <div className={styles.dataCard}>
+        <div {...clickableRow(onOpen, `פתח אירוע ${event.name}`)} className={`${styles.dataCard} cursor-pointer`}>
             <div className={styles.cardHeader}>
                 <div className={styles.cardTitle}>
                     <CalendarIcon size={16} className={styles.cardIcon} />
@@ -122,14 +44,6 @@ const EventCard = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations
                     <span className={`${styles.statusBadge} ${getStatusClass(event.status)}`}>
                         {event.status}
                     </span>
-                    <ActionMenu
-                        event={event}
-                        onEdit={onEdit}
-                        onDelete={onDelete}
-                        onWhatsAppShare={onWhatsAppShare}
-                        onSendInvitations={onSendInvitations}
-                        loading={loading}
-                    />
                 </div>
             </div>
             <div className={styles.cardBody}>
@@ -168,6 +82,81 @@ const EventCard = ({ event, onEdit, onDelete, onWhatsAppShare, onSendInvitations
     );
 };
 
+// Record dialog: event details + every per-event action (edit, WhatsApp, invitations, delete)
+const EventDialog = ({ event, onClose, onEdit, onDelete, onWhatsAppShare, onSendInvitations, busyAction, getStatusClass }) => {
+    const rowBusy = busyAction?.id === event.id ? busyAction.type : null;
+    const disabled = !!busyAction;
+    const detail = (label, value) => (
+        <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-label text-label-md text-light-on-surface-variant">{label}</span>
+            <span className="text-body-md text-light-on-surface break-words">{value || '—'}</span>
+        </div>
+    );
+
+    return (
+        <Dialog
+            title={event.name}
+            subtitle={`${event.date} • ${event.time}`}
+            icon="event"
+            onClose={onClose}
+            closeDisabled={!!rowBusy}
+            size="sm:max-w-lg"
+            footer={
+                <div className="w-full flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-gutter-sm">
+                    <Button
+                        variant="danger"
+                        icon="delete"
+                        className="w-full sm:w-auto"
+                        onClick={() => onDelete(event)}
+                        disabled={disabled}
+                        loading={rowBusy === 'delete'}
+                        loadingText="מוחק..."
+                    >
+                        מחיקה
+                    </Button>
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap gap-gutter-sm">
+                        <Button variant="outline" icon="share" className="w-full sm:w-auto" onClick={() => onWhatsAppShare(event)} disabled={disabled}>
+                            שתף WhatsApp
+                        </Button>
+                        <Button
+                            variant="outline"
+                            icon="mail"
+                            className="w-full sm:w-auto"
+                            onClick={() => onSendInvitations(event)}
+                            disabled={disabled}
+                            loading={rowBusy === 'invite'}
+                            loadingText="שולח הזמנות..."
+                        >
+                            שלח הזמנות
+                        </Button>
+                        <Button icon="edit" className="w-full sm:w-auto" onClick={() => onEdit(event)} disabled={disabled}>
+                            עריכה
+                        </Button>
+                    </div>
+                </div>
+            }
+        >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+                {detail('סטטוס', (
+                    <span className={`${styles.statusBadge} ${getStatusClass(event.status)}`}>{event.status}</span>
+                ))}
+                {detail('מקום', event.location)}
+                {detail('מאשרים', (
+                    <>
+                        {event.confirmUsersNumber}
+                        {event.actualApprovalCount !== undefined &&
+                            event.actualApprovalCount !== event.confirmUsersNumber && (
+                                <span className={styles.countMismatch}> (בפועל: {event.actualApprovalCount})</span>
+                            )}
+                    </>
+                ))}
+                {detail('נוצר על ידי', event.createdBy)}
+                <div className="sm:col-span-2">{detail('פרטי אירוע', event.value)}</div>
+            </div>
+        </Dialog>
+    );
+};
+
 const Event = () => {
     const location = useLocation();
     const { language } = useLanguage();
@@ -176,20 +165,18 @@ const Event = () => {
     const [events, setEvents] = useState([]);
     const [filteredEvents, setFilteredEvents] = useState([]);
     const [loading, setLoading] = useState(false);
+    // Running header / row action: { type: 'refresh' | 'sync' | 'delete' | 'invite', id?, label }
+    const [busyAction, setBusyAction] = useState(null);
     const [showForm, setShowForm] = useState(false);
     const [editingEvent, setEditingEvent] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [buildingId, setBuildingId] = useState('');
-    const [currentPage, setCurrentPage] = useState(1);
-    const [eventsPerPage, setEventsPerPage] = useState(10);
-    const [activeTab, setActiveTab] = useState('all');
-
-    // Statistics
-    const totalEvents = events.length;
-    const confirmedEvents = events.filter(e => e.status === 'מאושר').length;
-    const pendingEvents = events.filter(e => e.status === 'ממתין').length;
-    const completedEvents = events.filter(e => e.status === 'הסתיים').length;
+    // Event whose record dialog is open (looked up in `events`, so refreshed counts show up live)
+    const [selectedEventId, setSelectedEventId] = useState(null);
+    // Non-destructive confirmation (sync / send invitations): { title, message, confirmLabel, icon, resolve }
+    const [actionConfirm, setActionConfirm] = useState(null);
+    const [confirmDelete, confirmDeleteDialog] = useConfirm();
 
     // Handle navigation from Dashboard
     useEffect(() => {
@@ -278,18 +265,9 @@ const Event = () => {
         }
     }, [buildingId]);
 
-    // Filter events based on search term, status, and tab
+    // Filter events based on search term and status pill
     useEffect(() => {
         let filtered = events;
-
-        // Filter by tab
-        if (activeTab === 'confirmed') {
-            filtered = filtered.filter(e => e.status === 'מאושר');
-        } else if (activeTab === 'pending') {
-            filtered = filtered.filter(e => e.status === 'ממתין');
-        } else if (activeTab === 'completed') {
-            filtered = filtered.filter(e => e.status === 'הסתיים');
-        }
 
         // Filter by status
         if (statusFilter) {
@@ -307,22 +285,25 @@ const Event = () => {
         }
 
         setFilteredEvents(filtered);
-        setCurrentPage(1);
-    }, [events, searchTerm, statusFilter, activeTab]);
+    }, [events, searchTerm, statusFilter]);
 
-    // Get unique status values for filter
-    const uniqueStatuses = React.useMemo(() => {
-        const statuses = events
-            .map(e => e.status)
-            .filter((status, index, arr) => arr.indexOf(status) === index);
-        return statuses;
+    // Status pills (with counts): known statuses first, then any other status present in the data
+    const statusOptions = React.useMemo(() => {
+        const statuses = Object.keys(STATUS_PILL_LABELS);
+        events.forEach(e => {
+            if (e.status && !statuses.includes(e.status)) statuses.push(e.status);
+        });
+        return [
+            { value: '', label: 'הכל', count: events.length },
+            ...statuses.map(status => ({
+                value: status,
+                label: STATUS_PILL_LABELS[status] || status,
+                count: events.filter(e => e.status === status).length
+            }))
+        ];
     }, [events]);
 
-    // Clear filters function
-    const clearFilters = () => {
-        setSearchTerm('');
-        setStatusFilter('');
-    };
+    const pager = usePagination(filteredEvents, { initialPageSize: 25, resetKeys: [searchTerm, statusFilter] });
 
     const loadEvents = async (buildingIdToUse = buildingId) => {
         if (!buildingIdToUse) {
@@ -334,7 +315,7 @@ const Event = () => {
             const eventList = await listEvents(buildingIdToUse);
             setEvents(eventList);
         } catch (error) {
-            alert('Failed to load events');
+            alert('טעינת האירועים נכשלה');
         } finally {
             setLoading(false);
         }
@@ -343,7 +324,7 @@ const Event = () => {
     const refreshApprovalCounts = async () => {
         if (!buildingId) return;
 
-        setLoading(true);
+        setBusyAction({ type: 'refresh', label: 'מרענן מאשרים...' });
         try {
             const result = await getEventsWithApprovalCounts(parseInt(buildingId));
 
@@ -369,8 +350,15 @@ const Event = () => {
             }
         } catch (error) {
         } finally {
-            setLoading(false);
+            setBusyAction(null);
         }
+    };
+
+    // Promise-based confirmation for non-destructive actions (sync / invitations)
+    const askConfirm = (opts) => new Promise(resolve => setActionConfirm({ ...opts, resolve }));
+    const finishConfirm = (result) => {
+        actionConfirm?.resolve(result);
+        setActionConfirm(null);
     };
 
 
@@ -443,21 +431,27 @@ ${approvalLink}
     const handleSyncApprovalCounts = async () => {
         if (!buildingId) return;
 
-        if (window.confirm('Sync approval counts for all events? This will update the database.')) {
-            setLoading(true);
+        const ok = await askConfirm({
+            title: 'סנכרון מאשרים',
+            message: 'לסנכרן את מספר המאשרים של כל האירועים? הפעולה תעדכן את מסד הנתונים.',
+            confirmLabel: 'סנכרון',
+            icon: 'sync'
+        });
+        if (ok) {
+            setBusyAction({ type: 'sync', label: 'מסנכרן...' });
             try {
                 const result = await syncAllEventApprovalCounts(parseInt(buildingId));
 
                 if (result.success) {
-                    alert(`Successfully synced ${result.updatedCount} events out of ${result.totalEvents} total events.`);
+                    alert(`סונכרנו בהצלחה ${result.updatedCount} אירועים מתוך ${result.totalEvents}.`);
                     loadEvents();
                 } else {
-                    alert(`Failed to sync approval counts: ${result.message}`);
+                    alert(`סנכרון המאשרים נכשל: ${result.message}`);
                 }
             } catch (error) {
-                alert(`Failed to sync approval counts: ${error.message}`);
+                alert(`סנכרון המאשרים נכשל: ${error.message}`);
             } finally {
-                setLoading(false);
+                setBusyAction(null);
             }
         }
     };
@@ -468,6 +462,7 @@ ${approvalLink}
     };
 
     const handleEditEvent = (event) => {
+        setSelectedEventId(null);
         setEditingEvent(event);
         setShowForm(true);
     };
@@ -489,24 +484,36 @@ ${approvalLink}
         setEditingEvent(null);
     };
 
-    const handleDelete = async (eventId) => {
-        if (window.confirm('Are you sure you want to delete this event?')) {
-            setLoading(true);
+    const handleDelete = async (event) => {
+        const ok = await confirmDelete({
+            title: 'מחיקת אירוע',
+            message: `האירוע "${event.name}" יימחק לצמיתות.`,
+            confirmLabel: 'מחיקה'
+        });
+        if (ok) {
+            setBusyAction({ type: 'delete', id: event.id, label: 'מוחק...' });
             try {
-                await deleteEvent(eventId);
-                alert('Event deleted successfully!');
+                await deleteEvent(event.id);
+                setSelectedEventId(null);
+                alert('האירוע נמחק בהצלחה!');
                 loadEvents();
             } catch (error) {
-                alert('Failed to delete event');
+                alert('מחיקת האירוע נכשלה');
             } finally {
-                setLoading(false);
+                setBusyAction(null);
             }
         }
     };
 
     const handleSendInvitations = async (event) => {
-        if (window.confirm(`Are you sure you want to send invitations for "${event.name}" to all users in the building?`)) {
-            setLoading(true);
+        const ok = await askConfirm({
+            title: 'שליחת הזמנות',
+            message: `לשלוח הזמנות לאירוע "${event.name}" לכל הדיירים בבניין?`,
+            confirmLabel: 'שליחה',
+            icon: 'mail'
+        });
+        if (ok) {
+            setBusyAction({ type: 'invite', id: event.id, label: 'שולח הזמנות...' });
             try {
                 const result = await sendInvitations(
                     buildingId,
@@ -515,14 +522,14 @@ ${approvalLink}
                 );
 
                 if (result.success) {
-                    alert(`Invitations sent successfully! ${result.sentCount} out of ${result.totalCount} emails were sent.`);
+                    alert(`ההזמנות נשלחו בהצלחה! נשלחו ${result.sentCount} מתוך ${result.totalCount} מיילים.`);
                 } else {
-                    alert(`Failed to send invitations: ${result.message}`);
+                    alert(`שליחת ההזמנות נכשלה: ${result.message}`);
                 }
             } catch (error) {
-                alert(`Failed to send invitations: ${error.message}`);
+                alert(`שליחת ההזמנות נכשלה: ${error.message}`);
             } finally {
-                setLoading(false);
+                setBusyAction(null);
             }
         }
     };
@@ -536,17 +543,9 @@ ${approvalLink}
         }
     };
 
-    // Pagination logic
-    const indexOfLastEvent = currentPage * eventsPerPage;
-    const indexOfFirstEvent = indexOfLastEvent - eventsPerPage;
-    const currentEvents = filteredEvents.slice(indexOfFirstEvent, indexOfLastEvent);
-    const totalPages = Math.ceil(filteredEvents.length / eventsPerPage);
-
-    const paginate = (pageNumber) => {
-        if (pageNumber > 0 && pageNumber <= totalPages) {
-            setCurrentPage(pageNumber);
-        }
-    };
+    const isBusy = loading || !!busyAction;
+    const selectedEvent = selectedEventId !== null ? events.find(e => e.id === selectedEventId) : null;
+    const emptyText = searchTerm || statusFilter ? 'לא נמצאו אירועים התואמים לחיפוש' : 'אין אירועים';
 
 
     // Show EventForm if form is active
@@ -561,311 +560,176 @@ ${approvalLink}
     }
 
     return (
-        <div className={styles.eventsManagement}>
-            {/* Header with Stats */}
-            <div className={styles.header}>
-                <h1>ניהול אירועים</h1>
-                <div className={styles.stats}>
-                    <div className={styles.statCard}>
-                        <CalendarIcon size={24} className={styles.statIcon} />
-                        <div>
-                            <h3>סה"כ אירועים</h3>
-                            <p className={styles.statValue}>{totalEvents}</p>
-                        </div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <CheckCircle size={24} className={styles.statIcon} />
-                        <div>
-                            <h3>מאושרים</h3>
-                            <p className={styles.statValue}>{confirmedEvents}</p>
-                        </div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <Clock size={24} className={styles.statIcon} />
-                        <div>
-                            <h3>ממתינים</h3>
-                            <p className={styles.statValue}>{pendingEvents}</p>
-                        </div>
-                    </div>
-                    <div className={styles.statCard}>
-                        <CheckCircle size={24} className={styles.statIcon} />
-                        <div>
-                            <h3>הסתיימו</h3>
-                            <p className={styles.statValue}>{completedEvents}</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Tabs */}
-            <div className={styles.tabs}>
-                <button
-                    className={`${styles.tab} ${activeTab === 'all' ? styles.active : ''}`}
-                    onClick={() => setActiveTab('all')}
-                >
-                    <CalendarIcon size={18} />
-                    כל האירועים ({totalEvents})
-                </button>
-                <button
-                    className={`${styles.tab} ${activeTab === 'confirmed' ? styles.active : ''}`}
-                    onClick={() => setActiveTab('confirmed')}
-                >
-                    <CheckCircle size={18} />
-                    מאושרים ({confirmedEvents})
-                </button>
-                <button
-                    className={`${styles.tab} ${activeTab === 'pending' ? styles.active : ''}`}
-                    onClick={() => setActiveTab('pending')}
-                >
-                    <Clock size={18} />
-                    ממתינים ({pendingEvents})
-                </button>
-                <button
-                    className={`${styles.tab} ${activeTab === 'completed' ? styles.active : ''}`}
-                    onClick={() => setActiveTab('completed')}
-                >
-                    <CheckCircle size={18} />
-                    הסתיימו ({completedEvents})
-                </button>
-            </div>
-
-            {/* Actions and Filters */}
-            <div className={styles.actions}>
-                <div className={styles.filtersContainer}>
-                    <div className={styles.searchBar}>
-                        <input
-                            type="text"
-                            placeholder="חיפוש אירועים..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                        <Search size={20} className={styles.searchIcon} />
-                    </div>
-
-                    <div className={styles.statusFilter}>
-                        <SearchableSelect
+        <>
+            <TablePage>
+                <TableToolbar
+                    title="אירועים"
+                    count={loading ? undefined : events.length}
+                    search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש אירועים...' }}
+                    filters={
+                        <SegmentedPills
+                            ariaLabel="סינון לפי סטטוס"
+                            options={statusOptions}
                             value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            aria-label={t('allStatuses')}
-                            className="w-full"
-                            triggerClassName="min-h-[44px]"
-                            searchPlaceholder="חיפוש סטטוס..."
-                        >
-                            <option value="">{t('allStatuses')}</option>
-                            {uniqueStatuses.map(status => (
-                                <option key={status} value={status}>
-                                    {status}
-                                </option>
-                            ))}
-                        </SearchableSelect>
-                    </div>
+                            onChange={setStatusFilter}
+                        />
+                    }
+                    actions={
+                        <>
+                            <Button
+                                variant="outline"
+                                icon="refresh"
+                                onClick={refreshApprovalCounts}
+                                disabled={isBusy}
+                                loading={busyAction?.type === 'refresh'}
+                                loadingText={busyAction?.label}
+                                title="רענן מספר מאשרים"
+                            >
+                                רענן מאשרים
+                            </Button>
+                            <Button
+                                variant="outline"
+                                icon="sync"
+                                onClick={handleSyncApprovalCounts}
+                                disabled={isBusy}
+                                loading={busyAction?.type === 'sync'}
+                                loadingText={busyAction?.label}
+                                title="סנכרן כל האישורים"
+                            >
+                                סנכרן הכל
+                            </Button>
+                            <Button icon="add" onClick={handleAddEvent} disabled={isBusy}>
+                                הוסף אירוע
+                            </Button>
+                        </>
+                    }
+                />
 
-                    {(searchTerm || statusFilter) && (
-                        <button
-                            className={styles.clearFiltersButton}
-                            onClick={clearFilters}
-                            title="נקה מסננים"
-                        >
-                            <Filter size={18} />
-                            נקה
-                        </button>
-                    )}
-                </div>
-
-                <div className={styles.actionButtons}>
-                    <button
-                        className={`${styles.refreshButton} ${loading ? styles.disabled : ''}`}
-                        onClick={refreshApprovalCounts}
-                        disabled={loading}
-                        title="רענן מספר מאשרים"
-                    >
-                        <RefreshCw size={20} />
-                        רענן מאשרים
-                    </button>
-                    <button
-                        className={`${styles.syncButton} ${loading ? styles.disabled : ''}`}
-                        onClick={handleSyncApprovalCounts}
-                        disabled={loading}
-                        title="סנכרן כל האישורים"
-                    >
-                        <Zap size={20} />
-                        סנכרן הכל
-                    </button>
-                    <button
-                        className={`${styles.addButton} ${loading ? styles.disabled : ''}`}
-                        onClick={handleAddEvent}
-                        disabled={loading}
-                    >
-                        <Plus size={20} />
-                        הוסף אירוע חדש
-                    </button>
-                </div>
-            </div>
-
-            {loading ? (
-                <div className={styles.loadingContainer}>
-                    <div className={styles.loadingSpinner}></div>
-                    <p>טוען אירועים...</p>
-                </div>
-            ) : (
-                <>
-                    {/* Desktop Table View */}
-                    <div className={styles.tableContainer}>
-                        <table className={styles.eventsTable}>
-                            <thead>
-                                <tr>
-                                    <th>{t('eventName')}</th>
-                                    <th>{t('status')}</th>
-                                    <th>{t('dateAndTime')}</th>
-                                    <th>{t('eventLocation')}</th>
-                                    <th>{t('confirmations')}</th>
-                                    <th>{t('eventDetails')}</th>
-                                    <th>{t('createdBy')}</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {currentEvents.length > 0 ? (
-                                    currentEvents.map((event) => (
-                                        <tr key={event.id}>
-                                            <td className={styles.eventName}>{event.name}</td>
-                                            <td>
-                                                <span className={`${styles.statusBadge} ${getStatusClass(event.status)}`}>
-                                                    {event.status}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <div className={styles.dateTimeContainer}>
-                                                    <span className={styles.date}>{event.date}</span>
-                                                    <span className={styles.time}>{event.time}</span>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div className={styles.locationContainer}>
-                                                    <MapPin size={16} />
-                                                    <span>{event.location}</span>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div className={styles.participantsContainer}>
-                                                    <UsersIcon size={16} />
-                                                    <span>{event.confirmUsersNumber}</span>
-                                                    {event.actualApprovalCount !== undefined &&
-                                                        event.actualApprovalCount !== event.confirmUsersNumber && (
-                                                            <span className={styles.countMismatch}>
-                                                                (בפועל: {event.actualApprovalCount})
-                                                            </span>
-                                                        )}
-                                                </div>
-                                            </td>
-                                            <td>
-                                                {event.value && (
-                                                    <div className={styles.valueContainer}>
-                                                        <span>💰</span>
-                                                        <span>{event.value}</span>
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td>
-                                                <div className={styles.creatorContainer}>
-                                                    <span>👤</span>
-                                                    <span>{event.createdBy}</span>
-                                                </div>
-                                            </td>
-                                            <td className={styles.actionsCell}>
-                                                <ActionMenu
-                                                    event={event}
-                                                    onEdit={handleEditEvent}
-                                                    onDelete={handleDelete}
-                                                    onWhatsAppShare={handleWhatsAppShare}
-                                                    onSendInvitations={handleSendInvitations}
-                                                    loading={loading}
-                                                />
-                                            </td>
+                <TableCard footer={<PaginationFooter {...pager} unit="אירועים" />}>
+                    {loading ? (
+                        <SkeletonLoader label="טוען אירועים..." variant="table" columns={7} rows={8} bare />
+                    ) : (
+                        <>
+                            {/* Desktop Table View */}
+                            <div className="hidden md:block">
+                                <table className={table.table}>
+                                    <thead className={table.thead}>
+                                        <tr>
+                                            <th className={table.th}>{t('eventName')}</th>
+                                            <th className={table.th}>{t('status')}</th>
+                                            <th className={table.th}>{t('dateAndTime')}</th>
+                                            <th className={table.th}>{t('eventLocation')}</th>
+                                            <th className={table.th}>{t('confirmations')}</th>
+                                            <th className={table.th}>{t('eventDetails')}</th>
+                                            <th className={table.th}>{t('createdBy')}</th>
                                         </tr>
-                                    ))
-                                ) : (
-                                    <tr>
-                                        <td colSpan="8" className={styles.noResults}>
-                                            {searchTerm || statusFilter ? 'לא נמצאו אירועים התואמים לחיפוש' : 'אין אירועים'}
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                                    </thead>
+                                    <tbody className={table.tbody}>
+                                        {pager.pageItems.length > 0 ? (
+                                            pager.pageItems.map((event) => (
+                                                <tr
+                                                    key={event.id}
+                                                    {...clickableRow(() => setSelectedEventId(event.id), `פתח אירוע ${event.name}`)}
+                                                    className={table.tr}
+                                                >
+                                                    <td className={`${table.td} font-semibold`}>{event.name}</td>
+                                                    <td className={table.td}>
+                                                        <span className={`${styles.statusBadge} ${getStatusClass(event.status)}`}>
+                                                            {event.status}
+                                                        </span>
+                                                    </td>
+                                                    <td className={`${table.td} whitespace-nowrap`}>
+                                                        <div className="flex flex-col">
+                                                            <span>{event.date}</span>
+                                                            <span className="text-label-md text-light-on-surface-variant">{event.time}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className={table.td}>
+                                                        <div className="flex items-center gap-gutter-xs">
+                                                            <MapPin size={16} className="shrink-0 text-light-on-surface-variant" />
+                                                            <span>{event.location}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className={table.td}>
+                                                        <div className="flex items-center gap-gutter-xs whitespace-nowrap">
+                                                            <UsersIcon size={16} className="shrink-0 text-light-on-surface-variant" />
+                                                            <span className="tabular-nums">{event.confirmUsersNumber}</span>
+                                                            {event.actualApprovalCount !== undefined &&
+                                                                event.actualApprovalCount !== event.confirmUsersNumber && (
+                                                                    <span className={styles.countMismatch}>
+                                                                        (בפועל: {event.actualApprovalCount})
+                                                                    </span>
+                                                                )}
+                                                        </div>
+                                                    </td>
+                                                    <td className={`${table.td} max-w-[16rem] truncate`} title={event.value || undefined}>
+                                                        {event.value}
+                                                    </td>
+                                                    <td className={table.td}>{event.createdBy}</td>
+                                                </tr>
+                                            ))
+                                        ) : (
+                                            <TableEmptyRow colSpan={7}>{emptyText}</TableEmptyRow>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
 
-                    {/* Mobile Cards View */}
-                    <div className={styles.mobileCardsContainer}>
-                        <div className={styles.cardsGrid}>
-                            {currentEvents.length > 0 ? (
-                                currentEvents.map((event) => (
-                                    <EventCard
-                                        key={event.id}
-                                        event={event}
-                                        onEdit={handleEditEvent}
-                                        onDelete={handleDelete}
-                                        onWhatsAppShare={handleWhatsAppShare}
-                                        onSendInvitations={handleSendInvitations}
-                                        getStatusClass={getStatusClass}
-                                        loading={loading}
-                                    />
-                                ))
-                            ) : (
-                                <div className={styles.emptyState}>
-                                    {searchTerm || statusFilter ? 'לא נמצאו אירועים התואמים לחיפוש' : 'אין אירועים'}
+                            {/* Mobile Cards View */}
+                            <div className="md:hidden p-gutter-md">
+                                <div className={styles.cardsGrid}>
+                                    {pager.pageItems.length > 0 ? (
+                                        pager.pageItems.map((event) => (
+                                            <EventCard
+                                                key={event.id}
+                                                event={event}
+                                                onOpen={() => setSelectedEventId(event.id)}
+                                                getStatusClass={getStatusClass}
+                                            />
+                                        ))
+                                    ) : (
+                                        <div className={table.empty}>{emptyText}</div>
+                                    )}
                                 </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {filteredEvents.length > 0 && (
-                        <div className={styles.pagination}>
-                            <div className={styles.paginationControls}>
-                                <button
-                                    onClick={() => paginate(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                    className={styles.paginationButton}
-                                >
-                                    <ChevronRight size={20} />
-                                </button>
-                                <span className={styles.pageInfo}>
-                                    עמוד {currentPage} מתוך {totalPages}
-                                </span>
-                                <button
-                                    onClick={() => paginate(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
-                                    className={styles.paginationButton}
-                                >
-                                    <ChevronLeft size={20} />
-                                </button>
                             </div>
-                            <div className={styles.resultsPerPage}>
-                                <span>תוצאות בעמוד:</span>
-                                <SearchableSelect
-                                    value={eventsPerPage}
-                                    onChange={(e) => {
-                                        setEventsPerPage(Number(e.target.value));
-                                        setCurrentPage(1);
-                                    }}
-                                    aria-label="אירועים בעמוד"
-                                    mono
-                                    className="w-[80px]"
-                                >
-                                    <option value={5}>5</option>
-                                    <option value={10}>10</option>
-                                    <option value={15}>15</option>
-                                    <option value={20}>20</option>
-                                </SearchableSelect>
-                            </div>
-                            <div className={styles.totalInfo}>
-                                מציג {indexOfFirstEvent + 1}-{Math.min(indexOfLastEvent, filteredEvents.length)} מתוך {filteredEvents.length} אירועים
-                            </div>
-                        </div>
+                        </>
                     )}
-                </>
+                </TableCard>
+            </TablePage>
+
+            {selectedEvent && (
+                <EventDialog
+                    event={selectedEvent}
+                    onClose={() => setSelectedEventId(null)}
+                    onEdit={handleEditEvent}
+                    onDelete={handleDelete}
+                    onWhatsAppShare={handleWhatsAppShare}
+                    onSendInvitations={handleSendInvitations}
+                    busyAction={busyAction}
+                    getStatusClass={getStatusClass}
+                />
             )}
-        </div>
+
+            {actionConfirm && (
+                <Dialog
+                    title={actionConfirm.title}
+                    icon={actionConfirm.icon}
+                    onClose={() => finishConfirm(false)}
+                    footer={
+                        <div className="w-full flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
+                            <Button variant="outline" className="w-full sm:w-auto" onClick={() => finishConfirm(false)}>ביטול</Button>
+                            <Button icon={actionConfirm.icon} className="w-full sm:w-auto" onClick={() => finishConfirm(true)} autoFocus>
+                                {actionConfirm.confirmLabel}
+                            </Button>
+                        </div>
+                    }
+                >
+                    <p className="text-body-md text-light-on-surface-variant">{actionConfirm.message}</p>
+                </Dialog>
+            )}
+
+            {confirmDeleteDialog}
+        </>
     );
 };
 

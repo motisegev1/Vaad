@@ -2,7 +2,7 @@
 
 .addBuildingContainer {
     min-height: 100vh;
-    background: #F8F9FF;
+    background: #F6F8FA;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -22,9 +22,9 @@
     gap: 8px;
     padding: 10px 20px;
     background: #FFFFFF;
-    border: 1px solid #BDC9C6;
+    border: 1px solid #E2E8F0;
     border-radius: 8px;
-    color: #0B1C30;
+    color: #0F172A;
     font-size: 16px;
     font-weight: 500;
     cursor: pointer;
@@ -32,7 +32,7 @@
 }
 
 .backButton:hover {
-    background: #EFF4FF;
+    background: #F1F5F9;
     transform: translateX(-5px);
 }
 
@@ -73,12 +73,12 @@
     width: 80px;
     height: 80px;
     margin: 0 auto 20px;
-    background: linear-gradient(#005C55, #005C55);
+    background: linear-gradient(#059669, #059669);
     border-radius: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 10px 30px rgba(0, 92, 85, 0.4);
+    box-shadow: 0 10px 30px rgba(5, 150, 105, 0.4);
 }
 
 .logoIcon {
@@ -102,14 +102,14 @@
 
 .trialText {
     font-size: 12px;
-    color: #005C55;
+    color: #059669;
     margin: 8px 0 0 0;
     font-weight: 500;
     letter-spacing: 0.5px;
-    background: linear-gradient(135deg, rgba(0, 92, 85, 0.1) 0%, rgba(15, 118, 110, 0.1) 100%);
+    background: linear-gradient(135deg, rgba(5, 150, 105, 0.1) 0%, rgba(4, 120, 87, 0.1) 100%);
     padding: 6px 12px;
     border-radius: 15px;
-    border: 1px solid rgba(0, 92, 85, 0.2);
+    border: 1px solid rgba(5, 150, 105, 0.2);
     display: inline-block;
 }
 
@@ -188,9 +188,9 @@
 
 .formInput:focus {
     outline: none;
-    border-color: #005C55;
+    border-color: #059669;
     background: white;
-    box-shadow: 0 0 0 3px rgba(0, 92, 85, 0.1);
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
 }
 
 .formInput::placeholder {
@@ -267,7 +267,7 @@
 .dropdownLoading {
     padding: 20px;
     text-align: center;
-    color: #005C55;
+    color: #059669;
 }
 
 .dropdownAction {
@@ -284,7 +284,7 @@
 .addNewButton {
     flex: 1;
     padding: 8px 12px;
-    background: linear-gradient(#005C55, #005C55);
+    background: linear-gradient(#059669, #059669);
     color: white;
     border: none;
     border-radius: 6px;
@@ -300,7 +300,7 @@
 
 .addNewButton:hover {
     transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(0, 92, 85, 0.3);
+    box-shadow: 0 5px 15px rgba(5, 150, 105, 0.3);
 }
 
 .addNewButton span {
@@ -330,7 +330,7 @@
 .submitButton {
     width: 100%;
     padding: 15px;
-    background: linear-gradient(#005C55, #005C55);
+    background: linear-gradient(#059669, #059669);
     color: white;
     border: none;
     border-radius: 10px;
@@ -339,12 +339,12 @@
     cursor: pointer;
     transition: all 0.3s ease;
     margin-top: 30px;
-    box-shadow: 0 10px 30px rgba(0, 92, 85, 0.3);
+    box-shadow: 0 10px 30px rgba(5, 150, 105, 0.3);
 }
 
 .submitButton:hover:not(.disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 15px 40px rgba(0, 92, 85, 0.4);
+    box-shadow: 0 15px 40px rgba(5, 150, 105, 0.4);
 }
 
 .submitButton.disabled {
@@ -427,7 +427,7 @@
 
     .formInput:focus {
         background: #2d3748;
-        border-color: #005C55;
+        border-color: #059669;
     }
 
     .formInput::placeholder {

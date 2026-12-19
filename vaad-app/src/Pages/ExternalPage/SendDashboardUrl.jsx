@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Mail, Send, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
+import { Mail, Send, AlertCircle, CheckCircle } from 'lucide-react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
 
 // Function to get the API base URL
 const getApiBaseUrl = () => {
@@ -236,7 +237,7 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
     },
     buttonDisabled: {
       backgroundColor: '#9ca3af',
-      cursor: 'not-allowed'
+      cursor: 'wait'
     },
     statusMessage: {
       padding: '0.75rem',
@@ -369,10 +370,11 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
             ...(isLoading ? styles.buttonDisabled : {})
           }}
           disabled={isLoading}
+          aria-busy={isLoading || undefined}
         >
           {isLoading ? (
             <>
-              <RefreshCw size={20} style={{ animation: 'spin 1s linear infinite' }} />
+              <Spinner size="sm" tone="onPrimary" decorative />
               שולח...
             </>
           ) : (

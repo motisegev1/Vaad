@@ -5,6 +5,7 @@ import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import { getListUsers } from '../../Fetch/fetchUser';
 import styles from './PaymentStatusOverview.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const PaymentStatusOverview = ({ onClose, buildingId }) => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -395,7 +396,7 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
 
         <div className={styles.content}>
           {loading ? (
-            <div className={styles.loading}>טוען נתונים...</div>
+            <SkeletonLoader bare label="טוען נתוני תשלומים..." variant="table" columns={7} rows={6} />
           ) : apartments.length === 0 ? (
             <div className={styles.loading}>
               לא נמצאו דירות לבניין זה

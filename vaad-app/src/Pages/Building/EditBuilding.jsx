@@ -5,6 +5,8 @@ import { getBuildingById, updateBuilding } from '../../Fetch/fetchBuilding';
 import { getUserBuildings } from '../../Fetch/fetchUser';
 import styles from './EditBuilding.module.css';
 import DatePicker from '../../components/ui/DatePicker';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const EditBuilding = ({ userData }) => {
     const [isEditing, setIsEditing] = useState(false);
@@ -335,9 +337,7 @@ const EditBuilding = ({ userData }) => {
     if (isLoading) {
         return (
             <div className={styles.container}>
-                <div className={styles.loading}>
-                    <p>טוען פרטי בניין...</p>
-                </div>
+                <SkeletonLoader label="טוען פרטי בניין..." rows={6} />
             </div>
         );
     }
@@ -669,9 +669,10 @@ const EditBuilding = ({ userData }) => {
                             className={styles.saveButton}
                             onClick={handleSave}
                             disabled={isSaving}
+                            aria-busy={isSaving || undefined}
                         >
-                            <Save size={16} />
-                            {isSaving ? 'שומר...' : 'שמור שינויים'}
+                            {isSaving ? <Spinner size="sm" tone="onPrimary" decorative /> : <Save size={16} />}
+                            {isSaving ? 'שומר שינויים...' : 'שמור שינויים'}
                         </button>
                         <button
                             className={styles.cancelButton}

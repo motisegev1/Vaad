@@ -6,10 +6,14 @@ import {
     deleteAnnouncement
 } from '../../Fetch/fetchAnnouncement';
 import styles from './Announcement.module.css';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const Announcement = () => {
     const [announcements, setAnnouncements] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [deletingId, setDeletingId] = useState(null);
     const [error, setError] = useState(null);
     const [showAddForm, setShowAddForm] = useState(false);
     const [editingAnnouncement, setEditingAnnouncement] = useState(null);
@@ -71,6 +75,7 @@ const Announcement = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        setSubmitting(true);
         try {
             if (editingAnnouncement) {
                 // Update existing announcement - use UpdateAnnouncementDTO structure
@@ -110,6 +115,8 @@ const Announcement = () => {
 
         } catch (err) {
             setError(err.message || `Failed to ${editingAnnouncement ? 'update' : 'add'} announcement`);
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -134,11 +141,14 @@ const Announcement = () => {
             return;
         }
 
+        setDeletingId(announcementId);
         try {
             await deleteAnnouncement(announcementId, currentUserId);
             await fetchAnnouncements();
         } catch (err) {
             setError(err.message || 'Failed to delete announcement');
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -156,8 +166,15 @@ const Announcement = () => {
         return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     };
 
-    if (loading) {
-        return <div className={styles.loading}>Loading announcements...</div>;
+    if (loading && deletingId === null) {
+        return (
+            <div className={styles.announcementContainer}>
+                <div className={styles.header}>
+                    <h2 className={styles.title}>הודעות</h2>
+                </div>
+                <SkeletonLoader label="טוען הודעות..." rows={4} />
+            </div>
+        );
     }
 
     return (
@@ -213,8 +230,9 @@ const Announcement = () => {
                         </div>
 
                         <div className={styles.formActions}>
-                            <button type="submit" className={styles.submitButton}>
-                                {editingAnnouncement ? 'עדכון' : 'הוסף'} Announcement
+                            <button type="submit" className={`${styles.submitButton} inline-flex items-center justify-center gap-2`} disabled={submitting} aria-busy={submitting || undefined}>
+                                {submitting && <Spinner size="sm" tone="onPrimary" decorative />}
+                                {submitting ? 'שומר...' : <>{editingAnnouncement ? 'עדכון' : 'הוסף'} Announcement</>}
                             </button>
                             <button type="button" onClick={handleCancel} className={styles.cancelButton}>
                                 Cancel
@@ -254,9 +272,12 @@ const Announcement = () => {
                                                 </button>
                                                 <button
                                                     onClick={() => handleDelete(announcement)}
-                                                    className={styles.deleteButton}
+                                                    className={`${styles.deleteButton} inline-flex items-center gap-1.5`}
+                                                    disabled={deletingId !== null}
+                                                    aria-busy={deletingId === announcementId || undefined}
                                                 >
-                                                    מחיקה
+                                                    {deletingId === announcementId && <Spinner size="sm" tone="onError" decorative />}
+                                                    {deletingId === announcementId ? 'מוחק...' : 'מחיקה'}
                                                 </button>
                                             </>
                                         )}

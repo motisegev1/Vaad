@@ -6,7 +6,7 @@ import {
   getConsumptionsByBuildingId
 } from '../../Fetch/fetchElectricVehicleConsumption';
 import DatePicker from '../../components/ui/DatePicker';
-import { Spinner } from '../../components/ui/kit';
+import { SkeletonLoader } from '../../components/ui/kit';
 import { EvFormShell, EvSection, EvField, EvCalculation, EvBalance, EvActions, evInput, evNumberInput, evReadOnly } from './EvFormParts';
 
 const ElectricVehicleEdit = () => {
@@ -133,10 +133,9 @@ const ElectricVehicleEdit = () => {
 
   if (loading && !formData.parkingNumber) {
     return (
-      <div className="tw flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant" dir="rtl" role="status">
-        <Spinner />
-        <p className="font-label text-label-lg">טוען נתונים...</p>
-      </div>
+      <EvFormShell title="עריכת רשומת צריכת חשמל" icon="edit_note" onBack={handleCancel} error={error}>
+        <SkeletonLoader label="טוען פרטי רשומה..." rows={5} />
+      </EvFormShell>
     );
   }
 
@@ -214,7 +213,7 @@ const ElectricVehicleEdit = () => {
           </div>
         </EvSection>
 
-        <EvActions loading={loading} submitLabel="עדכן רשומה" onCancel={handleCancel} />
+        <EvActions loading={loading} submitLabel="עדכן רשומה" loadingText="שומר שינויים..." onCancel={handleCancel} />
       </form>
     </EvFormShell>
   );

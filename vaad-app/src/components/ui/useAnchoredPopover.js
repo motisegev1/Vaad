@@ -12,7 +12,7 @@ const VIEWPORT_MARGIN = 8;
  * Aligns to the anchor's right edge (RTL) and stays inside the viewport.
  * Closes on outside pointer-down and on Escape.
  */
-export function useAnchoredPopover(anchorRef, popoverRef, open, onClose, { matchWidth = false, minWidth = 0 } = {}) {
+export function useAnchoredPopover(anchorRef, popoverRef, open, onClose, { matchWidth = false, minWidth = 0, gap = GAP } = {}) {
   const [style, setStyle] = useState(null);
 
   const update = useCallback(() => {
@@ -25,7 +25,7 @@ export function useAnchoredPopover(anchorRef, popoverRef, open, onClose, { match
     const height = popover ? popover.offsetHeight : 0;
 
     const spaceBelow = window.innerHeight - rect.bottom;
-    const openUp = spaceBelow < height + GAP && rect.top > spaceBelow;
+    const openUp = spaceBelow < height + gap && rect.top > spaceBelow;
 
     const maxRight = window.innerWidth - width - VIEWPORT_MARGIN;
     const right = Math.max(VIEWPORT_MARGIN, Math.min(window.innerWidth - rect.right, maxRight));
@@ -35,10 +35,10 @@ export function useAnchoredPopover(anchorRef, popoverRef, open, onClose, { match
       zIndex: POPOVER_Z_INDEX,
       right,
       width: matchWidth ? width : undefined,
-      top: openUp ? undefined : rect.bottom + GAP,
-      bottom: openUp ? window.innerHeight - rect.top + GAP : undefined,
+      top: openUp ? undefined : rect.bottom + gap,
+      bottom: openUp ? window.innerHeight - rect.top + gap : undefined,
     });
-  }, [anchorRef, popoverRef, matchWidth, minWidth]);
+  }, [anchorRef, popoverRef, matchWidth, minWidth, gap]);
 
   useLayoutEffect(() => {
     if (!open) {

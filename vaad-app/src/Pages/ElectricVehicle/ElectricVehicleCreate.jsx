@@ -4,6 +4,8 @@ import { createConsumption, getConsumptionsByBuildingId } from '../../Fetch/fetc
 import { getListUsers } from '../../Fetch/fetchUser';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
+import { tenantOption } from '../../utils/tenantOption';
 import { EvFormShell, EvSection, EvField, EvCalculation, EvBalance, EvActions, evInput, evNumberInput, evReadOnly } from './EvFormParts';
 
 // Today as yyyy-mm-dd in local time (toISOString gives yesterday's date before 03:00 in Israel)
@@ -242,7 +244,7 @@ const ElectricVehicleCreate = () => {
         <EvSection icon="person" title="פרטים כלליים">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
             <div className="md:col-span-2">
-              <EvField label="בחר דייר" required hint={isLoadingUsers ? 'טוען דיירים...' : (users.length === 0 ? 'אין דיירים עם עמדת טעינה' : 'מוצגים רק דיירים עם עמדת טעינה')}>
+              <EvField label="בחר דייר" required hint={isLoadingUsers ? <span className="inline-flex items-center gap-gutter-xs" role="status"><Spinner size="sm" decorative />טוען דיירים...</span> : (users.length === 0 ? 'אין דיירים עם עמדת טעינה' : 'מוצגים רק דיירים עם עמדת טעינה')}>
                 <SearchableSelect
                   value={selectedTenant ? String(selectedTenant.userID || selectedTenant.userId || selectedTenant.id) : ''}
                   onChange={(e) => {
@@ -250,17 +252,20 @@ const ElectricVehicleCreate = () => {
                     if (tenant) handleTenantSelection(tenant);
                   }}
                   aria-label="בחר דייר"
-                  searchPlaceholder="חפש דייר לפי שם או דירה..."
+                  searchPlaceholder="חיפוש לפי שם, דירה או קומה..."
                   disabled={isLoadingUsers}
                   className="w-full"
                   triggerClassName="min-h-[44px]"
                 >
                   <option value="">בחר דייר...</option>
-                  {sortedUsers.map(user => (
-                    <option key={user.userID || user.userId || user.id} value={String(user.userID || user.userId || user.id)}>
-                      {`${user.fullName} - דירה ${user.apartmentNumber}`}
-                    </option>
-                  ))}
+                  {sortedUsers.map(user => {
+                    const opt = tenantOption(user, user.userID || user.userId || user.id);
+                    return (
+                      <option key={opt.value} value={opt.value} data-description={opt.description} data-keywords={opt.keywords} data-selected-label={opt.selectedLabel}>
+                        {opt.label}
+                      </option>
+                    );
+                  })}
                 </SearchableSelect>
               </EvField>
             </div>
@@ -325,7 +330,7 @@ const ElectricVehicleCreate = () => {
           </div>
         </EvSection>
 
-        <EvActions loading={loading} submitLabel="שמור רשומה" onCancel={handleCancel} />
+        <EvActions loading={loading} submitLabel="שמור רשומה" loadingText="שומר רשומה..." onCancel={handleCancel} />
       </form>
     </EvFormShell>
   );

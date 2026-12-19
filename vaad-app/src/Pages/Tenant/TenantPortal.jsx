@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import BrandIcon from '../../components/ui/BrandIcon';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 import InstallBanner from '../../pwa/InstallBanner';
 import { HEBREW_MONTHS } from '../../components/ui/DatePicker';
 import { tenantSession } from '../../utils/tenantSession';
@@ -245,8 +247,8 @@ function NewCallForm({ tenantLabel, onCreated }) {
         </div>
       )}
 
-      <button type="submit" disabled={submitting} className="w-full py-3 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container disabled:opacity-70">
-        {submitting ? <><Icon name="progress_activity" className="animate-spin" />שולח...</> : <><Icon name="send" />שליחת הקריאה לוועד</>}
+      <button type="submit" disabled={submitting} aria-busy={submitting || undefined} className="w-full py-3 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container disabled:opacity-70 [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
+        {submitting ? <><Spinner size="sm" tone="onPrimary" decorative />שולח...</> : <><Icon name="send" />שליחת הקריאה לוועד</>}
       </button>
     </form>
   );
@@ -310,6 +312,14 @@ export default function TenantPortal() {
     const t = setTimeout(() => setToast(''), 4000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // KPI value + footer placeholders (same shimmer as the shared SkeletonLoader)
+  const kpiSkeleton = (
+    <div className="flex flex-col gap-2" aria-hidden="true">
+      <div className={`${skeletonBar} h-9 w-32 rounded-sm`} />
+      <div className={`${skeletonBar} h-3 w-40 rounded-sm`} />
+    </div>
+  );
 
   const counts = useMemo(() => ({
     all: calls.length,
@@ -442,10 +452,10 @@ export default function TenantPortal() {
         )}
 
         {/* KPIs */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-4" aria-busy={loadingSummary}>
-          <KpiCard title="יתרה לתשלום" icon="pending_actions" iconClass={balance?.amount > 0 ? 'bg-light-error-container text-light-error' : 'bg-light-surface-container text-light-primary'}
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-4" aria-busy={loadingSummary || loadingCalls || undefined}>
+          <KpiCard title="יתרה לתשלום" icon="pending_actions" iconClass={balance?.amount > 0 ? 'bg-light-error-container text-light-error' : 'bg-light-primary-soft text-light-on-primary-soft'}
             footer={loadingSummary ? '' : missingList.length ? (missingList.length > 4 ? `${missingList.slice(0, 3).join(', ')} ועוד ${missingList.length - 3}` : missingList.join(', ')) : 'אין חודשים פתוחים'}>
-            {loadingSummary ? <div className="h-9 w-32 rounded bg-light-surface-container animate-pulse" /> : (
+            {loadingSummary ? kpiSkeleton : (
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <Money value={balance?.amount} className={`font-display text-headline-lg ${balance?.amount > 0 ? 'text-light-error' : 'text-light-primary'}`} />
                 {balance?.months?.length > 0 && <span className="px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">{balance.months.length} חודשים חסרים</span>}
@@ -453,24 +463,26 @@ export default function TenantPortal() {
             )}
           </KpiCard>
 
-          <KpiCard title={`שולם השנה (${summary?.paidThisYear?.year ?? new Date().getFullYear()})`} icon="task_alt" iconClass="bg-light-surface-container text-light-primary"
+          <KpiCard title={`שולם השנה (${summary?.paidThisYear?.year ?? new Date().getFullYear()})`} icon="task_alt" iconClass="bg-light-primary-soft text-light-on-primary-soft"
             footer={loadingSummary ? '' : summary?.paidThisYear?.lastPaymentDate ? `תשלום אחרון התקבל ב-${formatDate(summary.paidThisYear.lastPaymentDate, false)}` : 'טרם התקבלו תשלומים'}>
-            {loadingSummary ? <div className="h-9 w-32 rounded bg-light-surface-container animate-pulse" /> : (
+            {loadingSummary ? kpiSkeleton : (
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <Money value={summary?.paidThisYear?.amount} className="font-display text-headline-lg" />
-                <span className="px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-primary font-label text-label-sm tabular-nums">
+                <span className="px-2.5 py-0.5 rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-sm tabular-nums">
                   {summary?.paidThisYear?.monthsPaid ?? 0} / {summary?.paidThisYear?.monthsDue ?? 0} חודשים
                 </span>
               </div>
             )}
           </KpiCard>
 
-          <KpiCard title="קריאות שירות פעילות" icon="support_agent" iconClass="bg-light-surface-container text-light-primary"
-            footer={`סה״כ ${counts.all} קריאות בהיסטוריה`}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-headline-lg tabular-nums">{counts.open}</span>
-              {counts.open > 0 && <span className="px-2.5 py-0.5 rounded-full bg-[#FFF4E5] text-[#7A4B00] font-label text-label-sm">בטיפול הוועד</span>}
-            </div>
+          <KpiCard title="קריאות שירות פעילות" icon="support_agent" iconClass="bg-light-primary-soft text-light-on-primary-soft"
+            footer={loadingCalls ? '' : `סה״כ ${counts.all} קריאות בהיסטוריה`}>
+            {loadingCalls ? kpiSkeleton : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-headline-lg tabular-nums">{counts.open}</span>
+                {counts.open > 0 && <span className="px-2.5 py-0.5 rounded-full bg-[#FFF4E5] text-[#7A4B00] font-label text-label-sm">בטיפול הוועד</span>}
+              </div>
+            )}
           </KpiCard>
         </section>
 
@@ -513,8 +525,14 @@ export default function TenantPortal() {
             </div>
 
             {loadingSummary ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                {Array.from({ length: 12 }, (_, i) => <div key={i} className="h-24 rounded-md bg-light-surface-container animate-pulse" />)}
+              <div role="status" aria-busy="true" aria-label="טוען נתוני תשלומים" className="flex flex-col gap-3">
+                <div className="flex items-center gap-2.5 font-title text-label-lg text-light-on-surface">
+                  <Spinner size="sm" decorative />
+                  טוען נתוני תשלומים...
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {Array.from({ length: 12 }, (_, i) => <div key={i} className={`${skeletonBar} h-24 rounded-md`} aria-hidden="true" />)}
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -552,7 +570,7 @@ export default function TenantPortal() {
             </div>
 
             {toast && (
-              <div role="status" className="flex items-center gap-2 px-3 py-2 rounded border border-light-primary/20 bg-light-surface-container text-light-primary text-body-md">
+              <div role="status" className="flex items-center gap-2 px-3 py-2 rounded border border-light-primary/20 bg-light-primary-soft text-light-on-primary-soft text-body-md">
                 <Icon name="check_circle" />{toast}
               </div>
             )}
@@ -571,7 +589,7 @@ export default function TenantPortal() {
                     <button type="button" onClick={loadCalls} className="font-label underline">נסו שוב</button>
                   </div>
                 ) : loadingCalls ? (
-                  <div className="flex flex-col gap-3">{[0, 1].map(i => <div key={i} className="h-28 rounded-md bg-light-surface-container animate-pulse" />)}</div>
+                  <SkeletonLoader label="טוען קריאות שירות..." rows={3} bare />
                 ) : visibleCalls.length === 0 ? (
                   <div className="flex flex-col items-center gap-2 py-8 text-center text-light-on-surface-variant">
                     <Icon name="inbox" className="!text-[32px]" />

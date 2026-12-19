@@ -1,10 +1,11 @@
 // Pages/Payments/SubscriptionPayment.jsx - Fixed back button for logged-in users
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CreditCard, AlertCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, CreditCard, AlertCircle } from 'lucide-react';
 import PaymentForm from '../../Pages/Billing/PaymentForm';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import styles from './SubscriptionPayment.module.css';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const SubscriptionPayment = () => {
     const [subscription, setSubscription] = useState(null);
@@ -184,9 +185,8 @@ const SubscriptionPayment = () => {
     if (loading) {
         return (
             <div className={styles.subscriptionPaymentPage} dir="rtl">
-                <div className={styles.loadingContainer}>
-                    <Loader2 className={styles.spinner} />
-                    <p>טוען נתוני מנוי...</p>
+                <div className={styles.paymentContainer}>
+                    <SkeletonLoader label="טוען נתוני מנוי..." summary rows={4} />
                 </div>
             </div>
         );

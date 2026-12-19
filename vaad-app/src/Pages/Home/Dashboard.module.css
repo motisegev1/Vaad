@@ -390,14 +390,14 @@
 
 .statIconPurple {
   background: linear-gradient(135deg, #f3e8ff, #e9d5ff);
-  --card-color: #8b5cf6;
-  --card-color-light: #a78bfa;
+  --card-color: #047857;
+  --card-color-light: #6EE7B7;
 }
 
 .iconBlue { color: #2563eb; }
 .iconGreen { color: #059669; }
 .iconRed { color: #dc2626; }
-.iconPurple { color: #7c3aed; }
+.iconPurple { color: #059669; }
 
 /* ========================================
    LAYOUT GRIDS - FIXED FOR BETTER RESPONSIVENESS
@@ -2244,7 +2244,7 @@
 }
 
 .dropdownItem:last-child:hover svg {
-  color: #8b5cf6;
+  color: #047857;
 }
 
 /* ========================================

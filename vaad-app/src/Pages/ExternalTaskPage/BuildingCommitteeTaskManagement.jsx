@@ -6,6 +6,9 @@ import { getAllSuppliers } from '../../Fetch/fetchSupplier';
 import { Edit, Trash, MoreVertical, ExternalLink, Link, Mail } from 'lucide-react'; // Add these imports
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import { CompactPager } from '../../components/ui/TablePage';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 import { generateExternalTaskLink, copyToClipboard, shareTaskViaWhatsApp, shareTaskViaEmail, getTaskShareText } from './ExternalLinkUtils'; // Import external link utilities
 
 export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
@@ -20,6 +23,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   const [showNewTaskForm, setShowNewTaskForm] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [taskAction, setTaskAction] = useState(null); // { id, label } of the task whose share / link / delete request runs
   const [error, setError] = useState("");
   const [activeBuildingId, setActiveBuildingId] = useState(buildingId);
   const [newTask, setNewTask] = useState({
@@ -379,7 +383,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   // Send WhatsApp message with task details and external link
   const handleWhatsAppShare = async (task) => {
     try {
-      setLoading(true);
+      setTaskAction({ id: task.TasksID || task.tasksID, label: 'מכין הודעת WhatsApp...' });
       
       const taskDescription = task.Description || task.description || 'משימה';
       const taskStatus = task.Status || task.status || 'לא ידוע';
@@ -454,14 +458,14 @@ ${externalUrl}
     } catch (error) {
       alert('שגיאה בשיתוף ב-WhatsApp: ' + error.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
   // Generate and copy external task link
   const handleGenerateExternalLink = async (task) => {
     try {
-      setLoading(true);
+      setTaskAction({ id: task.TasksID || task.tasksID, label: 'יוצר קישור...' });
       const buildingId = task.BuildingID || task.buildingID || activeBuildingId;
       const taskId = task.TasksID || task.tasksID;
 
@@ -478,14 +482,14 @@ ${externalUrl}
     } catch (error) {
       alert('שגיאה ביצירת הקישור החיצוני: ' + error.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
   // Share task via email with external link
   const handleEmailShare = async (task) => {
     try {
-      setLoading(true);
+      setTaskAction({ id: task.TasksID || task.tasksID, label: 'מכין אימייל...' });
       const buildingId = task.BuildingID || task.buildingID || activeBuildingId;
       const taskId = task.TasksID || task.tasksID;
 
@@ -494,7 +498,7 @@ ${externalUrl}
     } catch (error) {
       alert('שגיאה בשיתוף באימייל: ' + error.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
@@ -628,7 +632,7 @@ ${externalUrl}
     }
 
     try {
-      setLoading(true);
+      setTaskAction({ id: taskId, label: 'מוחק...' });
       setError("");
       const response = await deleteTask({ TasksID: taskId });
       if (response.success) {
@@ -640,7 +644,7 @@ ${externalUrl}
     } catch (err) {
       setError("שגיאה במחיקת המשימה: " + err.message);
     } finally {
-      setLoading(false);
+      setTaskAction(null);
     }
   };
 
@@ -745,6 +749,8 @@ ${externalUrl}
     }, []);
 
     const isCompleted = (task.Status || task.status) === 'הושלם';
+    const busyLabel = taskAction && taskAction.id === (task.TasksID || task.tasksID) ? taskAction.label : null;
+    const loading = isBusy;
 
     const actions = [
       {
@@ -786,8 +792,11 @@ ${externalUrl}
           className={`${styles.dropdownTrigger} ${loading ? styles.disabled : ''}`}
           onClick={() => setIsOpen(!isOpen)}
           disabled={loading}
+          aria-busy={!!busyLabel || undefined}
+          aria-label={busyLabel || 'פעולות'}
+          title={busyLabel || undefined}
         >
-          <MoreVertical size={16} />
+          {busyLabel ? <Spinner size="sm" decorative /> : <MoreVertical size={16} />}
         </button>
         {isOpen && (
           <div className={styles.dropdownMenu}>
@@ -812,6 +821,10 @@ ${externalUrl}
       </div>
     );
   };
+
+  const isBusy = loading || !!taskAction;
+  const isListLoading = loading && !showNewTaskForm && !editingTask;
+  const statSkeleton = <span className={`${skeletonBar} inline-block align-middle h-7 w-10 rounded-sm`} aria-hidden="true" />;
 
   // Statistics
   const totalTasks = tasks.length;
@@ -1162,9 +1175,12 @@ ${externalUrl}
               className={styles.saveButton}
               onClick={editingTask ? handleUpdateTask : handleAddTask}
               disabled={loading}
+              aria-busy={loading || undefined}
+              style={loading ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'wait' } : undefined}
               type="button"
             >
-              {loading ? "שומר..." : (editingTask ? "עדכן משימה" : "הוסף משימה")}
+              {loading && <Spinner size="sm" tone="onPrimary" decorative />}
+              {loading ? (editingTask ? "שומר שינויים..." : "יוצר משימה...") : (editingTask ? "עדכן משימה" : "הוסף משימה")}
             </button>
 
             <button
@@ -1190,25 +1206,25 @@ ${externalUrl}
           <div className={styles.statCard}>
             <div>
               <h3>סה"כ משימות</h3>
-              <p className={styles.statValue}>{totalTasks}</p>
+              <p className={styles.statValue}>{isListLoading ? statSkeleton : totalTasks}</p>
             </div>
           </div>
           <div className={styles.statCard}>
             <div>
               <h3>משימות פתוחות</h3>
-              <p className={styles.statValue}>{openTasks}</p>
+              <p className={styles.statValue}>{isListLoading ? statSkeleton : openTasks}</p>
             </div>
           </div>
           <div className={styles.statCard}>
             <div>
               <h3>בטיפול</h3>
-              <p className={styles.statValue}>{inProgressTasks}</p>
+              <p className={styles.statValue}>{isListLoading ? statSkeleton : inProgressTasks}</p>
             </div>
           </div>
           <div className={styles.statCard}>
             <div>
               <h3>הושלמו</h3>
-              <p className={styles.statValue}>{completedTasks}</p>
+              <p className={styles.statValue}>{isListLoading ? statSkeleton : completedTasks}</p>
             </div>
           </div>
         </div>
@@ -1307,11 +1323,8 @@ ${externalUrl}
       )}
 
       {/* Tasks Display */}
-      {loading ? (
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>טוען משימות...</p>
-        </div>
+      {isListLoading ? (
+        <SkeletonLoader label="טוען משימות..." variant={isMobile ? 'list' : 'table'} columns={7} rows={itemsPerPage} />
       ) : (
         <>
           {isMobile ? renderMobileCards() : renderDesktopTable()}
@@ -1322,23 +1335,7 @@ ${externalUrl}
       {filteredTasks.length > 0 && (
         <div className={styles.pagination}>
           <div className={styles.paginationControls}>
-            <button
-              onClick={() => paginate(currentPage - 1)}
-              disabled={currentPage === 1 || loading}
-              className={styles.paginationButton}
-            >
-              הקודם
-            </button>
-            <span className={styles.pageInfo}>
-              עמוד {currentPage} מתוך {totalPages}
-            </span>
-            <button
-              onClick={() => paginate(currentPage + 1)}
-              disabled={currentPage === totalPages || loading}
-              className={styles.paginationButton}
-            >
-              הבא
-            </button>
+            <CompactPager page={currentPage} totalPages={totalPages} pageSize={itemsPerPage} total={filteredTasks.length} onPageChange={paginate} disabled={loading} />
           </div>
 
           <div className={styles.resultsPerPage}>

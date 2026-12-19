@@ -1,7 +1,7 @@
 /* Pages/Payments/SubscriptionPayment.module.css */
 .subscriptionPaymentPage {
     min-height: 100vh;
-    background: #F8F9FF;
+    background: #F6F8FA;
     padding: 20px;
     display: flex;
     align-items: center;
@@ -27,7 +27,7 @@
     background: #FFFFFF;
     border-radius: 16px;
     padding: 16px 24px;
-    border: 1px solid #BDC9C6;
+    border: 1px solid #E2E8F0;
 }
 
 .backButton {
@@ -36,8 +36,8 @@
     gap: 8px;
     padding: 8px 16px;
     background: #FFFFFF;
-    color: #0B1C30;
-    border: 1px solid #BDC9C6;
+    color: #0F172A;
+    border: 1px solid #E2E8F0;
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.3s ease;
@@ -49,7 +49,7 @@
 }
 
 .backButton:hover {
-    background: #EFF4FF;
+    background: #F1F5F9;
     transform: translateY(-1px);
     box-shadow: none;
 }
@@ -63,7 +63,7 @@
     align-items: center;
     gap: 12px;
     margin: 0;
-    color: #0B1C30;
+    color: #0F172A;
     font-size: 28px;
     font-weight: 600;
     flex: 1;
@@ -83,7 +83,7 @@
     padding: 20px;
     margin-bottom: 24px;
     text-align: center;
-    color: #0B1C30;
+    color: #0F172A;
 }
 
 .reasonBanner h3 {
@@ -115,15 +115,15 @@
     background: #FFFFFF;
     border-radius: 16px;
     padding: 40px;
-    border: 1px solid #BDC9C6;
-    color: #0B1C30;
+    border: 1px solid #E2E8F0;
+    color: #0F172A;
 }
 
 .spinner {
     width: 40px;
     height: 40px;
-    border: 4px solid #D3E4FE;
-    border-top: 4px solid #005C55;
+    border: 4px solid #CBD5E1;
+    border-top: 4px solid #059669;
     border-radius: 50%;
     animation: spin 1s linear infinite;
     margin-bottom: 16px;

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager';
 import { getBuildingServiceCalls, replyToServiceCall, setServiceCallStatus } from '../../Fetch/fetchServiceCalls';
 import { SERVICE_CALL_CATEGORIES, formatDate, isOpenStatus } from '../Tenant/serviceCallLabels';
@@ -15,7 +17,7 @@ const Icon = ({ name, className = '' }) => (
 const STATUS = {
   Open: { label: 'פתוחה', className: 'bg-light-error-container text-light-on-error-container' },
   InProgress: { label: 'בטיפול', className: 'bg-light-tertiary-container text-light-on-tertiary-container' },
-  Resolved: { label: 'טופלה', className: 'bg-light-surface-container text-light-primary' },
+  Resolved: { label: 'טופלה', className: 'bg-light-primary-soft text-light-on-primary-soft' },
   Closed: { label: 'סגורה', className: 'bg-light-surface-container-high text-light-on-surface-variant' },
 };
 const STATUS_OPTIONS = [
@@ -65,7 +67,7 @@ function Kpi({ label, value, icon, tone }) {
   const tones = {
     error: { text: 'text-light-error', chip: 'bg-light-error-container text-light-on-error-container' },
     tertiary: { text: 'text-light-tertiary', chip: 'bg-light-tertiary-container text-light-on-tertiary-container' },
-    primary: { text: 'text-light-primary', chip: 'bg-light-surface-container text-light-primary' },
+    primary: { text: 'text-light-primary', chip: 'bg-light-primary-soft text-light-on-primary-soft' },
   }[tone];
   return (
     <div className="p-gutter-md lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md">
@@ -174,9 +176,9 @@ function ReplyForm({ call, onUpdated, compact = false }) {
             <SearchableSelect size="sm" aria-label="סטטוס הקריאה" value={status} onValueChange={setStatus} options={STATUS_OPTIONS} />
           </div>
         )}
-        <button type="submit" disabled={busy} className={`rounded bg-light-primary text-light-on-primary font-label inline-flex items-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-70 ${compact ? 'px-gutter-md py-gutter-xs text-label-md' : 'px-gutter-xl py-gutter-sm text-label-lg'}`}>
-          <Icon name={busy ? 'progress_activity' : 'send'} className={busy ? 'animate-spin' : ''} />
-          <span>{compact ? 'שלח מענה' : text.trim() ? 'שלח מענה ועדכן סטטוס' : 'עדכן סטטוס'}</span>
+        <button type="submit" disabled={busy} aria-busy={busy || undefined} className={`rounded bg-light-primary text-light-on-primary font-label inline-flex items-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-70 [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90 ${compact ? 'px-gutter-md py-gutter-xs text-label-md' : 'px-gutter-xl py-gutter-sm text-label-lg'}`}>
+          {busy ? <Spinner size="sm" tone="onPrimary" decorative /> : <Icon name="send" />}
+          <span>{busy ? (text.trim() ? 'שולח מענה...' : 'מעדכן סטטוס...') : compact ? 'שלח מענה' : text.trim() ? 'שלח מענה ועדכן סטטוס' : 'עדכן סטטוס'}</span>
         </button>
       </div>
     </form>
@@ -367,6 +369,8 @@ export default function ServiceCalls() {
   const selected = visible.find(c => c.id === selectedId) || null;
   const detailCall = selected || visible[0] || null;
 
+  const kpiSkeleton = <span className={`${skeletonBar} inline-block align-middle h-8 w-12 rounded-sm`} aria-hidden="true" />;
+
   const updateCall = (updated) => setCalls(prev => prev.map(c => c.id === updated.id ? updated : c));
 
   const pill = (active) => `px-gutter-md py-gutter-xs rounded-full font-label text-label-md shrink-0 transition-colors duration-state-change ${active ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container'}`;
@@ -379,17 +383,17 @@ export default function ServiceCalls() {
           <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">קריאות שירות מדיירים</h1>
           <p className="font-body text-body-md text-light-on-surface-variant">צפייה בכל פניות הדיירים ומענה ישיר המתעדכן בפורטל הדייר</p>
         </div>
-        <button type="button" onClick={load} disabled={loading} className="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low">
-          <Icon name="refresh" className={loading ? 'animate-spin' : ''} />
-          רענון
+        <button type="button" onClick={load} disabled={loading} aria-busy={loading || undefined} className="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low disabled:cursor-wait">
+          {loading ? <Spinner size="sm" decorative /> : <Icon name="refresh" />}
+          {loading ? 'מרענן...' : 'רענון'}
         </button>
       </div>
 
-      {/* KPIs */}
-      <section aria-label="סיכום קריאות שירות" className="grid grid-cols-2 md:grid-cols-3 gap-gutter-sm lg:gap-gutter-lg items-stretch">
-        <Kpi label="קריאות פתוחות" value={kpis.open} icon="inbox" tone="error" />
-        <Kpi label="בטיפול ספק / ועד" value={kpis.progress} icon="engineering" tone="tertiary" />
-        <div className="hidden md:block"><Kpi label="טופלו החודש" value={kpis.closedThisMonth} icon="task_alt" tone="primary" /></div>
+      {/* KPIs (values shimmer while the calls load) */}
+      <section aria-label="סיכום קריאות שירות" aria-busy={loading || undefined} className="grid grid-cols-2 md:grid-cols-3 gap-gutter-sm lg:gap-gutter-lg items-stretch">
+        <Kpi label="קריאות פתוחות" value={loading ? kpiSkeleton : kpis.open} icon="inbox" tone="error" />
+        <Kpi label="בטיפול ספק / ועד" value={loading ? kpiSkeleton : kpis.progress} icon="engineering" tone="tertiary" />
+        <div className="hidden md:block"><Kpi label="טופלו החודש" value={loading ? kpiSkeleton : kpis.closedThisMonth} icon="task_alt" tone="primary" /></div>
       </section>
 
       {/* Filters & search */}
@@ -419,10 +423,7 @@ export default function ServiceCalls() {
           <button type="button" onClick={load} className="font-label underline">נסו שוב</button>
         </div>
       ) : loading ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
-          <div className="lg:col-span-5 flex flex-col gap-gutter-sm">{[0, 1, 2].map(i => <div key={i} className="h-24 rounded-md bg-light-surface-container animate-pulse" />)}</div>
-          <div className="hidden lg:block lg:col-span-7 h-96 rounded-md bg-light-surface-container animate-pulse" />
-        </div>
+        <SkeletonLoader label="טוען קריאות שירות..." rows={5} />
       ) : !buildingId ? (
         <p className="font-body text-body-md text-light-on-surface-variant">לא נבחר בניין.</p>
       ) : visible.length === 0 ? (

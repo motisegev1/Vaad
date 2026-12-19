@@ -7,7 +7,7 @@
 }
 
 :root {
-  --primary-color: #005C55;
+  --primary-color: #059669;
   --primary-dark: #3a5a8c;
   --primary-light: #6b8bc7;
   --secondary-color: #54b689;
@@ -326,7 +326,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+  background: linear-gradient(135deg, #059669 0%, #065F46 100%);
   color: white;
   border: none;
   border-radius: var(--border-radius);

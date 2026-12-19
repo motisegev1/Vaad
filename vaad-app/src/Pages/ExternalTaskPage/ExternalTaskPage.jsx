@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import './ExternalTaskPage.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
 
 const ExternalTaskPage = () => {
   const { taskId, encryptedBuildingId } = useParams();
@@ -182,10 +183,7 @@ const ExternalTaskPage = () => {
   if (loading) {
     return (
       <div className="external-task-page">
-        <div className="loading-container">
-          <div className="loading-spinner"></div>
-          <p>טוען פרטי משימה...</p>
-        </div>
+        <SpinnerBlock label="טוען פרטי משימה..." className="min-h-[60vh]" />
       </div>
     );
   }
@@ -352,11 +350,13 @@ const ExternalTaskPage = () => {
                 type="submit"
                 className="submit-button"
                 disabled={updating}
+                aria-busy={updating || undefined}
+                style={updating ? { cursor: 'wait' } : undefined}
               >
                 {updating ? (
                   <>
-                    <div className="button-spinner"></div>
-                    מעדכן...
+                    <Spinner size="sm" tone="onPrimary" decorative />
+                    מעדכן משימה...
                   </>
                 ) : (
                   <>

@@ -8,7 +8,7 @@
  *
  * Bump VERSION to drop every cache from an older version.
  */
-const VERSION = 'bildi-v2';
+const VERSION = 'bildi-v3';
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const SHELL_FILES = ['/', '/index.html', '/manifest.json', '/logo192.png', '/logo512.png'];
@@ -112,12 +112,12 @@ function offlinePage() {
 <title>בילדי - אין חיבור</title>
 <style>
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-         font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #F8F9FF; color: #0B1C30; }
+         font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #F6F8FA; color: #0F172A; }
   main { max-width: 360px; margin: 24px; padding: 32px; text-align: center; background: #fff;
-         border: 1px solid #BDC9C6; border-radius: 12px; }
+         border: 1px solid #E2E8F0; border-radius: 12px; }
   h1 { font-size: 20px; margin: 0 0 8px; }
-  p { margin: 0 0 20px; color: #3E4947; }
-  button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 8px; background: #005C55;
+  p { margin: 0 0 20px; color: #475569; }
+  button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 8px; background: #059669;
            color: #fff; font-size: 16px; cursor: pointer; }
 </style>
 </head>

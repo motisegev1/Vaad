@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import styles from './PersonalInformation.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import { CompactPager } from '../../components/ui/TablePage';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 import {
   addPersonalInformation,
   updatePersonalInformation,
@@ -24,6 +27,7 @@ export default function PersonalInformation({ buildingId = 1 }) {
   const [showNewForm, setShowNewForm] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [activeBuildingId, setActiveBuildingId] = useState(buildingId);
   const [currentUserId, setCurrentUserId] = useState(null);
@@ -499,6 +503,7 @@ export default function PersonalInformation({ buildingId = 1 }) {
 
     try {
       setLoading(true);
+      setSaving(true);
       setError("");
 
       const personalInfoToAdd = {
@@ -519,6 +524,7 @@ export default function PersonalInformation({ buildingId = 1 }) {
       setError("שגיאה בהוספת המידע האישי: " + err.message);
     } finally {
       setLoading(false);
+      setSaving(false);
     }
   };
 
@@ -532,6 +538,7 @@ export default function PersonalInformation({ buildingId = 1 }) {
 
     try {
       setLoading(true);
+      setSaving(true);
       setError("");
 
       const response = await updatePersonalInformation(editingItem);
@@ -546,6 +553,7 @@ export default function PersonalInformation({ buildingId = 1 }) {
       setError("שגיאה בעדכון המידע האישי: " + err.message);
     } finally {
       setLoading(false);
+      setSaving(false);
     }
   };
 
@@ -895,9 +903,11 @@ export default function PersonalInformation({ buildingId = 1 }) {
               className={styles.saveButton}
               onClick={editingItem ? handleUpdatePersonalInfo : handleAddPersonalInfo}
               disabled={loading}
+              aria-busy={saving || undefined}
               type="button"
             >
-              {loading ? "שומר..." : (editingItem ? "עדכן מידע" : "הוסף מידע")}
+              {saving && <Spinner size="sm" tone="onPrimary" decorative />}
+              {saving ? "שומר שינויים..." : (editingItem ? "עדכן מידע" : "הוסף מידע")}
             </button>
 
             <button
@@ -990,11 +1000,8 @@ export default function PersonalInformation({ buildingId = 1 }) {
       )}
 
       {/* Personal Information Display */}
-      {loading ? (
-        <div className={styles.loadingContainer}>
-          <div className={styles.loadingSpinner}></div>
-          <p>טוען מידע אישי...</p>
-        </div>
+      {loading && !saving ? (
+        <SkeletonLoader label="טוען מידע אישי..." variant="cards" rows={6} />
       ) : (
         renderPersonalInfoCards()
       )}
@@ -1003,23 +1010,7 @@ export default function PersonalInformation({ buildingId = 1 }) {
       {filteredPersonalInfo.length > 0 && (
         <div className={styles.pagination}>
           <div className={styles.paginationControls}>
-            <button
-              onClick={() => paginate(currentPage - 1)}
-              disabled={currentPage === 1 || loading}
-              className={styles.paginationButton}
-            >
-              הקודם
-            </button>
-            <span className={styles.pageInfo}>
-              עמוד {currentPage} מתוך {totalPages}
-            </span>
-            <button
-              onClick={() => paginate(currentPage + 1)}
-              disabled={currentPage === totalPages || loading}
-              className={styles.paginationButton}
-            >
-              הבא
-            </button>
+            <CompactPager page={currentPage} totalPages={totalPages} pageSize={itemsPerPage} total={filteredPersonalInfo.length} onPageChange={paginate} disabled={loading} />
           </div>
 
           <div className={styles.resultsPerPage}>

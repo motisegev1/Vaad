@@ -57,6 +57,14 @@ import ExtDashboard from './Pages/ExternalPage/ExtDashboard';
 import ExternalTaskPage from './Pages/ExternalTaskPage/ExternalTaskPage';
 import PersonalInformation from './Pages/PersonalInformation/PersonalInformation';
 import AddBuilding from './Pages/Building/AddBuilding';
+import Spinner, { SpinnerBlock } from './components/ui/Spinner';
+
+// Full-screen bootstrap loader (session check, lazy route chunks outside the app shell).
+const FullScreenLoader = () => (
+  <div dir="rtl" className="min-h-screen w-full flex items-center justify-center bg-light-background dark:bg-dark-background">
+    <Spinner />
+  </div>
+);
 
 // Development-only preview of the shared UI components (dropped from production builds).
 const TenantPortal = React.lazy(() => import('./Pages/Tenant/TenantPortal'));
@@ -639,7 +647,7 @@ function AppContent() {
   // Protected Route component
   const ProtectedRoute = ({ children }) => {
     if (isLoading) {
-      return <div className="loading-screen">טוען...</div>;
+      return <FullScreenLoader />;
     }
     return isAuthenticated() ? children : <Navigate to="/" replace />;
   };
@@ -647,7 +655,7 @@ function AppContent() {
   // Admin Route component - requires both authentication and admin privileges
   const AdminRoute = ({ children, useLayout = false }) => {
     if (isLoading) {
-      return <div className="loading-screen">טוען...</div>;
+      return <FullScreenLoader />;
     }
 
     if (!isAuthenticated()) {
@@ -690,17 +698,7 @@ function AppContent() {
   };
 
   if (isLoading) {
-    return (
-      <div className="loading-screen" style={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        height: '100vh',
-        fontSize: '18px'
-      }}>
-        טוען...
-      </div>
-    );
+    return <FullScreenLoader />;
   }
 
   return (
@@ -750,7 +748,7 @@ function AppContent() {
           <Route
             path="/tenant/*"
             element={
-              <React.Suspense fallback={<div className="loading-screen">טוען...</div>}>
+              <React.Suspense fallback={<FullScreenLoader />}>
                 <TenantPortal />
               </React.Suspense>
             }
@@ -828,7 +826,7 @@ function AppContent() {
             <Route
               path="service-calls"
               element={
-                <React.Suspense fallback={<div className="loading-screen">טוען...</div>}>
+                <React.Suspense fallback={<SpinnerBlock label="טוען קריאות שירות..." />}>
                   <ServiceCalls />
                 </React.Suspense>
               }

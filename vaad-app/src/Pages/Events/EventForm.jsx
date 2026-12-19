@@ -4,6 +4,7 @@ import { createEvent, editEvent } from '../../Fetch/fetchEvent';
 import styles from './EventForm.module.css';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
 
 const EventForm = ({ event, onSave, onCancel }) => {
     const [formData, setFormData] = useState({
@@ -470,13 +471,13 @@ const EventForm = ({ event, onSave, onCancel }) => {
 
                 {/* Form Actions */}
                 <div className={styles.formActions}>
-                     <button type="submit" className={styles.saveButton} disabled={loading}>
+                     <button type="submit" className={styles.saveButton} disabled={loading} aria-busy={loading || undefined} style={loading ? { cursor: 'wait' } : undefined}>
                         {loading ? (
-                            <span className={styles.loadingSpinner}></span>
+                            <Spinner size="sm" tone="onPrimary" decorative />
                         ) : (
                             <Save size={18} />
                         )}
-                        {loading ? 'שומר...' : (event ? 'עדכן אירוע' : 'צור אירוע')}
+                        {loading ? (event ? 'שומר שינויים...' : 'יוצר אירוע...') : (event ? 'עדכן אירוע' : 'צור אירוע')}
                     </button>
                     <button type="button" className={styles.cancelButton} onClick={onCancel}>
                         ביטול

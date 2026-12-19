@@ -12,20 +12,20 @@ import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsers } from '../../Fetch/fetchUser';
 
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { Icon, KpiCard, EmptyState, Spinner } from '../../components/ui/kit';
+import { Icon, KpiCard, EmptyState, SkeletonLoader } from '../../components/ui/kit';
 
 // Chart colours (design tokens)
 const CHART = {
-    revenue: '#005C55',     // primary
+    revenue: '#059669',     // primary
     expenses: '#7F4025',    // tertiary
     net: '#515F74',         // secondary
-    fixed: '#0F766E',       // primary-container
+    fixed: '#047857',       // primary-container
     variable: '#9C573A',    // tertiary-container
-    completed: '#005C55',
+    completed: '#059669',
     inProgress: '#9C573A',
-    pending: '#BDC9C6',
+    pending: '#E2E8F0',
     grid: '#E1E8EF',
-    axis: '#3E4947'
+    axis: '#475569'
 };
 
 const Reports = ({ onNavigateBack }) => {
@@ -41,7 +41,7 @@ const Reports = ({ onNavigateBack }) => {
     // State for UI
     const [activeReport, setActiveReport] = useState('revenue'); // revenue, expenses, tasks
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [dateRange, setDateRange] = useState('year'); // year, 6months, 3months
 
     // Load data on component mount
@@ -439,7 +439,7 @@ const Reports = ({ onNavigateBack }) => {
     const moneyYAxis = <YAxis orientation="right" tick={axisTick} tickLine={false} axisLine={false} width={56} tickFormatter={formatCompact} />;
     const countYAxis = <YAxis orientation="right" tick={axisTick} tickLine={false} axisLine={false} width={32} allowDecimals={false} />;
     const tooltipProps = {
-        labelStyle: { direction: 'rtl', fontWeight: 600, color: '#0B1C30' },
+        labelStyle: { direction: 'rtl', fontWeight: 600, color: '#0F172A' },
         contentStyle: {
             direction: 'rtl',
             background: '#FFFFFF',
@@ -448,7 +448,7 @@ const Reports = ({ onNavigateBack }) => {
             fontFamily: 'Assistant, sans-serif',
             fontSize: 13
         },
-        cursor: { fill: 'rgba(0, 92, 85, 0.06)' }
+        cursor: { fill: 'rgba(5, 150, 105, 0.06)' }
     };
     const legendProps = {
         iconType: 'square',
@@ -645,7 +645,7 @@ const Reports = ({ onNavigateBack }) => {
                     <div className="p-gutter-lg border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
                         <h3 className="font-headline text-title-lg text-light-on-surface">הוצאות קבועות לפי ספק</h3>
                         {fixedExpensesBySupplier.length > 0 && (
-                            <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md tabular-nums">
+                            <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md tabular-nums">
                                 {fixedExpensesBySupplier.length} ספקים
                             </span>
                         )}
@@ -808,6 +808,7 @@ const Reports = ({ onNavigateBack }) => {
             </div>
 
             {/* Year KPIs */}
+            {!isLoading && (<>
             <section aria-label="סיכום שנתי" className="hidden md:grid grid-cols-3 gap-gutter-lg items-stretch">
                 <KpiCard label={`סה"כ הכנסות (${selectedYear})`} value={formatMoney(revenueStats.total)} icon="trending_up" tone="primary" valueDir="ltr" sub={`ממוצע חודשי ${formatMoney(revenueStats.average)}`} />
                 <KpiCard label={`סה"כ הוצאות (${selectedYear})`} value={formatMoney(expensesStats.total)} icon="receipt_long" valueDir="ltr" sub={`ממוצע חודשי ${formatMoney(expensesStats.average)}`} />
@@ -825,6 +826,7 @@ const Reports = ({ onNavigateBack }) => {
                     </div>
                 ))}
             </section>
+            </>)}
 
             {/* Report tabs */}
             <div role="tablist" aria-label="סוג דוח" className="flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant overflow-x-auto self-stretch md:self-start">
@@ -850,10 +852,7 @@ const Reports = ({ onNavigateBack }) => {
 
             {/* Loading State */}
             {isLoading && (
-                <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant">
-                    <Spinner />
-                    <p className="font-label text-label-lg">טוען נתוני דוחות...</p>
-                </div>
+                <SkeletonLoader label="טוען דוח..." kpis={4} variant="table" columns={4} rows={6} />
             )}
 
             {/* Report Content */}

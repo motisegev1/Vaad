@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Calendar, Clock, CheckCircle, DollarSign, BarChart2, Users, AlertTriangle, Mail, RefreshCw, X, CreditCard, MessageSquare, Smartphone } from "lucide-react";
+import { Calendar, Clock, Users, AlertTriangle, Mail, X, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, QrCode } from "lucide-react";
 import { listEvents } from '../../Fetch/fetchEvent';
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsersExternalDashboard } from '../../Fetch/fetchUser';
@@ -9,83 +9,8 @@ import { getMessages } from '../../Fetch/fetchMessage';
 import { getBuildingDataExternal } from './SendDashboardUrl';
 import { fetchBuildings } from '../../Fetch/fetchBuilding';
 import { getLatestBankExternal } from '../../Fetch/fetchBank';
-
-// Auto-scroll hook for tables with continuous scrolling - OPTIMIZED
-const useAutoScroll = (contentLength, itemsVisible = 6, scrollSpeed = 100) => {
-  const [scrollPosition, setScrollPosition] = useState(0);
-  const containerRef = useRef(null);
-  const [isScrolling, setIsScrolling] = useState(false);
-  const intervalRef = useRef(null);
-  const pauseTimeoutRef = useRef(null);
-  const isPausedRef = useRef(false);
-
-  useEffect(() => {
-    // Cleanup function to clear all timers
-    const cleanup = () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      if (pauseTimeoutRef.current) {
-        clearTimeout(pauseTimeoutRef.current);
-        pauseTimeoutRef.current = null;
-      }
-    };
-
-    if (contentLength <= itemsVisible) {
-      setScrollPosition(0);
-      setIsScrolling(false);
-      cleanup();
-      return;
-    }
-
-    setIsScrolling(true);
-    const rowHeight = 70;
-    const maxScroll = (contentLength - itemsVisible) * rowHeight;
-    const scrollStep = 1;
-    const pauseDuration = 3000; // Increased to 3 seconds
-
-    intervalRef.current = setInterval(() => {
-      if (isPausedRef.current) return;
-
-      setScrollPosition(prevPosition => {
-        const nextPosition = prevPosition + scrollStep;
-
-        if (nextPosition >= maxScroll && !pauseTimeoutRef.current) {
-          isPausedRef.current = true;
-          pauseTimeoutRef.current = setTimeout(() => {
-            setScrollPosition(0);
-            isPausedRef.current = false;
-            pauseTimeoutRef.current = null;
-          }, pauseDuration);
-          return maxScroll;
-        }
-
-        if (nextPosition < maxScroll) {
-          return nextPosition;
-        }
-
-        return prevPosition;
-      });
-    }, scrollSpeed);
-
-    return cleanup;
-  }, [contentLength, itemsVisible, scrollSpeed]);
-
-  // Optimized transform update using requestAnimationFrame
-  useEffect(() => {
-    if (!containerRef.current || contentLength <= itemsVisible) return;
-
-    const scrollContainer = containerRef.current.querySelector('[data-scroll-container]');
-    if (scrollContainer) {
-      requestAnimationFrame(() => {
-        scrollContainer.style.transform = `translateY(-${scrollPosition}px)`;
-      });
-    }
-  }, [scrollPosition, contentLength, itemsVisible]);
-
-  return { scrollPosition, containerRef, isScrolling };
-};
+import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
+import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 
 // Modal Component for Unpaid Details
 const UnpaidDetailsModal = ({ user, isOpen, onClose, onSendReminder }) => {
@@ -244,13 +169,14 @@ const UnpaidDetailsModal = ({ user, isOpen, onClose, onSendReminder }) => {
           <button
             onClick={handleSendReminder}
             disabled={isSendingReminder || !user.email}
+            aria-busy={isSendingReminder || undefined}
             style={{
               padding: '0.75rem 1.5rem',
               backgroundColor: user.email ? '#3b82f6' : '#9ca3af',
               color: 'white',
               border: 'none',
               borderRadius: '0.5rem',
-              cursor: user.email ? 'pointer' : 'not-allowed',
+              cursor: isSendingReminder ? 'wait' : user.email ? 'pointer' : 'not-allowed',
               display: 'flex',
               alignItems: 'center',
               gap: '0.5rem',
@@ -259,7 +185,7 @@ const UnpaidDetailsModal = ({ user, isOpen, onClose, onSendReminder }) => {
           >
             {isSendingReminder ? (
               <>
-                <RefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                <Spinner size="sm" tone="onPrimary" decorative />
                 שולח...
               </>
             ) : (
@@ -322,6 +248,11 @@ export default function BuildingCommitteeDashboard() {
   const [loadingUnpaidUsers, setLoadingUnpaidUsers] = useState(true);
   const [unpaidUsersError, setUnpaidUsersError] = useState(null);
 
+  // Skeletons only on a card's first load: the periodic auto-refresh keeps the current data on screen.
+  const loadedOnce = useRef({});
+  const startLoading = (setter, key) => { if (!loadedOnce.current[key]) setter(true); };
+  const endLoading = (setter, key) => { loadedOnce.current[key] = true; setter(false); };
+
   // Modal state for unpaid details
   const [selectedUnpaidUser, setSelectedUnpaidUser] = useState(null);
   const [isUnpaidModalOpen, setIsUnpaidModalOpen] = useState(false);
@@ -331,10 +262,6 @@ export default function BuildingCommitteeDashboard() {
 
   // Get current time
   const [currentTime, setCurrentTime] = useState(new Date());
-
-  // Auto-scroll hooks for tables - continuous scrolling
-  const unpaidUsersScroll = useAutoScroll(unpaidUsers.length, 6, 30); // Slower continuous scroll
-  const tasksScroll = useAutoScroll(tasks.length, 6, 40); // Slightly faster continuous scroll
 
   // Auto-cycle messages for TV display - OPTIMIZED
   useEffect(() => {
@@ -416,7 +343,7 @@ export default function BuildingCommitteeDashboard() {
       if (!document.hidden) {
         setCurrentTime(new Date());
       }
-    }, 1000);
+    }, 10000); // HH:MM display - no need to re-render every second
 
     return () => {
       clearInterval(keepAliveInterval);
@@ -637,7 +564,7 @@ export default function BuildingCommitteeDashboard() {
     try {
       // Refresh tasks data with error handling
       try {
-        setLoadingTasks(true);
+        startLoading(setLoadingTasks, 'Tasks');
         setTasksError(null);
         const allTasks = await getTasks(buildingId);
         if (allTasks && allTasks.tasks && allTasks.tasks.length > 0) {
@@ -654,12 +581,12 @@ export default function BuildingCommitteeDashboard() {
         dataStatus.tasks.error = error.message;
         setTasks([]); // Set empty array on error
       } finally {
-        setLoadingTasks(false);
+        endLoading(setLoadingTasks, 'Tasks');
       }
 
       // Refresh messages data with error handling
       try {
-        setLoadingMessages(true);
+        startLoading(setLoadingMessages, 'Messages');
         setMessagesError(null);
         const messagesData = await getMessages(buildingId);
         setMessages(messagesData || []);
@@ -669,12 +596,12 @@ export default function BuildingCommitteeDashboard() {
         dataStatus.messages.error = error.message;
         setMessages([]); // Set empty array on error
       } finally {
-        setLoadingMessages(false);
+        endLoading(setLoadingMessages, 'Messages');
       }
 
       // Refresh financial data with error handling
       try {
-        setLoadingFinances(true);
+        startLoading(setLoadingFinances, 'Finances');
         setFinancesError(null);
 
         const [payments, expenses] = await Promise.allSettled([
@@ -727,12 +654,12 @@ export default function BuildingCommitteeDashboard() {
         setCurrentMonthExpenses(0);
         setCurrentBankBalance(null);
       } finally {
-        setLoadingFinances(false);
+        endLoading(setLoadingFinances, 'Finances');
       }
 
       // Refresh unpaid users data with error handling
       try {
-        setLoadingUnpaidUsers(true);
+        startLoading(setLoadingUnpaidUsers, 'UnpaidUsers');
         setUnpaidUsersError(null);
 
         const [usersResult, paymentsResult, buildingResult] = await Promise.allSettled([
@@ -766,13 +693,13 @@ export default function BuildingCommitteeDashboard() {
         setUsers([]);
         setUnpaidUsers([]);
       } finally {
-        setLoadingUnpaidUsers(false);
+        endLoading(setLoadingUnpaidUsers, 'UnpaidUsers');
       }
 
       // Refresh meetings data with error handling
       try {
-        setLoadingMeeting(true);
-        setLoadingNextMeeting(true);
+        startLoading(setLoadingMeeting, 'Meeting');
+        startLoading(setLoadingNextMeeting, 'NextMeeting');
         setMeetingError(null);
         setNextMeetingError(null);
 
@@ -914,8 +841,8 @@ export default function BuildingCommitteeDashboard() {
         setLastMeeting(null);
         setNextMeeting(null);
       } finally {
-        setLoadingMeeting(false);
-        setLoadingNextMeeting(false);
+        endLoading(setLoadingMeeting, 'Meeting');
+        endLoading(setLoadingNextMeeting, 'NextMeeting');
       }
 
       // Log summary of data refresh
@@ -948,7 +875,7 @@ export default function BuildingCommitteeDashboard() {
 
       // ENHANCED unpaid users data refresh with better building date handling
       try {
-        setLoadingUnpaidUsers(true);
+        startLoading(setLoadingUnpaidUsers, 'UnpaidUsers');
         setUnpaidUsersError(null);
 
         const [usersResult, paymentsResult, buildingResult] = await Promise.allSettled([
@@ -985,7 +912,7 @@ export default function BuildingCommitteeDashboard() {
         setUsers([]);
         setUnpaidUsers([]);
       } finally {
-        setLoadingUnpaidUsers(false);
+        endLoading(setLoadingUnpaidUsers, 'UnpaidUsers');
       }
 
       // ... (keep the rest of your existing refresh logic)
@@ -1014,7 +941,7 @@ export default function BuildingCommitteeDashboard() {
     const initializeDashboard = async () => {
       try {
 
-        setLoadingBuilding(true);
+        startLoading(setLoadingBuilding, 'Building');
         setBuildingError(null);
 
         let encryptedBuildingId = null;
@@ -1095,7 +1022,7 @@ export default function BuildingCommitteeDashboard() {
       } catch (error) {
         setBuildingError(`שגיאה כללית: ${error.message}`);
       } finally {
-        setLoadingBuilding(false);
+        endLoading(setLoadingBuilding, 'Building');
       }
     };
 
@@ -1133,29 +1060,13 @@ export default function BuildingCommitteeDashboard() {
     }, 5000);
   };
 
-  // Priority classes for unpaid users based on actual months unpaid
-  const getUnpaidPriorityClass = (monthsCount) => {
-    const count = monthsCount || 0;
-    if (count >= 2) return { backgroundColor: '#fef2f2', color: '#dc2626' };
-    if (count === 1) return { backgroundColor: '#fef9c3', color: '#a16207' };
-    return { backgroundColor: '#f3f4f6', color: '#374151' };
-  };
-
-  // Priority text for unpaid users - show actual count
-  const getUnpaidPriorityText = (monthsCount) => {
-    const count = monthsCount || 0;
-    if (count === 0) return 'לא זמין';
-    if (count === 1) return '1 חודש';
-    return `${count} חודשים`;
-  };
-
   // Fetch financial data - dependent on buildingId state
   useEffect(() => {
     const fetchFinancialData = async () => {
       if (!buildingId) return;
 
       try {
-        setLoadingFinances(true);
+        startLoading(setLoadingFinances, 'Finances');
         setFinancesError(null);
 
         const [payments, expenses] = await Promise.all([
@@ -1193,7 +1104,7 @@ export default function BuildingCommitteeDashboard() {
         setFinancesError(`שגיאה בטעינת נתונים פיננסיים: ${error.message}`);
         setCurrentBankBalance(null);
       } finally {
-        setLoadingFinances(false);
+        endLoading(setLoadingFinances, 'Finances');
       }
     };
 
@@ -1206,7 +1117,7 @@ export default function BuildingCommitteeDashboard() {
       if (!buildingId) return;
 
       try {
-        setLoadingTasks(true);
+        startLoading(setLoadingTasks, 'Tasks');
         setTasksError(null);
 
         const allTasks = await getTasks(buildingId);
@@ -1223,7 +1134,7 @@ export default function BuildingCommitteeDashboard() {
       } catch (error) {
         setTasksError(`שגיאה בטעינת המשימות: ${error.message}`);
       } finally {
-        setLoadingTasks(false);
+        endLoading(setLoadingTasks, 'Tasks');
       }
     };
 
@@ -1236,7 +1147,7 @@ export default function BuildingCommitteeDashboard() {
       if (!buildingId) return;
 
       try {
-        setLoadingMessages(true);
+        startLoading(setLoadingMessages, 'Messages');
         setMessagesError(null);
 
         const messagesData = await getMessages(buildingId);
@@ -1245,7 +1156,7 @@ export default function BuildingCommitteeDashboard() {
       } catch (error) {
         setMessagesError(`שגיאה בטעינת ההודעות: ${error.message}`);
       } finally {
-        setLoadingMessages(false);
+        endLoading(setLoadingMessages, 'Messages');
       }
     };
 
@@ -1258,7 +1169,7 @@ export default function BuildingCommitteeDashboard() {
       if (!buildingId) return;
 
       try {
-        setLoadingUnpaidUsers(true);
+        startLoading(setLoadingUnpaidUsers, 'UnpaidUsers');
         setUnpaidUsersError(null);
 
         const [usersList, payments, buildingData] = await Promise.all([
@@ -1282,7 +1193,7 @@ export default function BuildingCommitteeDashboard() {
       } catch (error) {
         setUnpaidUsersError(`שגיאה בטעינת נתוני חייבים: ${error.message}`);
       } finally {
-        setLoadingUnpaidUsers(false);
+        endLoading(setLoadingUnpaidUsers, 'UnpaidUsers');
       }
     };
 
@@ -1321,8 +1232,8 @@ export default function BuildingCommitteeDashboard() {
       if (!buildingId) return;
 
       try {
-        setLoadingMeeting(true);
-        setLoadingNextMeeting(true);
+        startLoading(setLoadingMeeting, 'Meeting');
+        startLoading(setLoadingNextMeeting, 'NextMeeting');
         setMeetingError(null);
         setNextMeetingError(null);
 
@@ -1458,1034 +1369,429 @@ export default function BuildingCommitteeDashboard() {
         setLastMeeting(null);
         setNextMeeting(null);
       } finally {
-        setLoadingMeeting(false);
-        setLoadingNextMeeting(false);
+        endLoading(setLoadingMeeting, 'Meeting');
+        endLoading(setLoadingNextMeeting, 'NextMeeting');
       }
     };
 
     fetchMeetingsData();
   }, [buildingId]);
 
-  // Get priority badge style
-  const getPriorityStyle = (priority) => {
-    switch (priority) {
-      case 'גבוה':
-        return { backgroundColor: "#fef2f2", color: "#dc2626" };
-      case 'בינוני':
-        return { backgroundColor: "#fef9c3", color: "#a16207" };
-      case 'נמוך':
-        return { backgroundColor: "#f0fdf4", color: "#16a34a" };
-      default:
-        return { backgroundColor: "#f3f4f6", color: "#374151" };
-    }
-  };
+  const balanceValue = currentMonthIncome - currentMonthExpenses;
+  const apartmentsCount = building?.numApartments || new Set(users.map(u => u.apartmentNumber)).size || 0;
+  const buildingTitle = [building?.address, building?.addressNumber].filter(Boolean).join(' ') || 'לוח הבקרה';
+  const sortedUnpaid = [...unpaidUsers].sort((a, b) => (parseInt(a.apartmentNumber, 10) || 0) - (parseInt(b.apartmentNumber, 10) || 0));
+  const unpaidTitle = unpaidUsers.length === 1 ? 'דייר חייב 1' : `${unpaidUsers.length} דיירים חייבים`;
 
-  // Show loading or error states for building data
-  if (loadingBuilding) {
+  // Loading / error states for the building itself
+  if (loadingBuilding || buildingError) {
     return (
-      <div style={{
-        backgroundColor: "#f3f4f6",
-        padding: "2rem",
-        height: "100vh",
-        textAlign: "center",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center"
-      }} dir="rtl">
-        <div>
-          <RefreshCw size={64} style={{ animation: 'spin 2s linear infinite', marginBottom: '2rem' }} />
-          <h2 style={{ fontSize: '2rem' }}>טוען נתוני לוח הבקרה...</h2>
-        </div>
+      <div dir="rtl" className="tw min-h-screen bg-[#F6F8FA] flex items-center justify-center p-6 font-body">
+        {loadingBuilding ? (
+          <SpinnerBlock label="טוען נתוני לוח הבקרה..." />
+        ) : (
+          <div className="bg-white rounded-xl border border-[#E2E8F0] p-8 max-w-lg text-center flex flex-col items-center gap-3">
+            <span className="w-14 h-14 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center">
+              <AlertTriangle size={28} />
+            </span>
+            <h2 className="font-headline text-2xl font-bold text-[#0F172A]">שגיאה בטעינת לוח הבקרה</h2>
+            <p className="text-lg text-[#475569]">{buildingError}</p>
+          </div>
+        )}
       </div>
     );
   }
 
-  if (buildingError) {
-    return (
-      <div style={{
-        backgroundColor: "#f3f4f6",
-        padding: "2rem",
-        height: "100vh",
-        textAlign: "center",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center"
-      }} dir="rtl">
-        <div style={{
-          backgroundColor: "white",
-          borderRadius: "1rem",
-          padding: "3rem",
-          boxShadow: "0 4px 6px rgba(0, 0, 0, 0.1)",
-          maxWidth: "600px"
-        }}>
-          <AlertTriangle size={64} style={{ color: '#dc2626', marginBottom: '2rem' }} />
-          <h2 style={{ color: '#dc2626', marginBottom: '1.5rem', fontSize: '2rem' }}>שגיאה בטעינת לוח הבקרה</h2>
-          <p style={{ color: '#6b7280', fontSize: '1.25rem' }}>{buildingError}</p>
-        </div>
-      </div>
-    );
-  }
-
-  // TV-Optimized Compact Styles for 1920×1080 and higher
-  const tvStyles = {
-    container: {
-      backgroundColor: "#f8fafc",
-      padding: "0.75rem",
-      height: "100vh",
-      width: "100vw",
-      overflow: "hidden",
-      textAlign: "right",
-      fontFamily: "system-ui, -apple-system, sans-serif",
-      display: "flex",
-      gap: "0.75rem"
-    },
-    leftSidebar: {
-      width: "300px",
-      backgroundColor: "white",
-      borderRadius: "0.75rem",
-      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
-      border: "1px solid #f1f5f9",
-      padding: "1rem",
-      display: "flex",
-      flexDirection: "column",
-      height: "calc(100vh - 1.5rem)"
-    },
-    mainContent: {
-      flex: 1,
-      display: "flex",
-      flexDirection: "column"
-    },
-    header: {
-      marginBottom: "0.75rem",
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      borderBottom: "2px solid #e2e8f0",
-      paddingBottom: "0.5rem"
-    },
-    title: {
-      fontSize: "2.1rem",
-      fontWeight: "800",
-      color: "#1e3a8a",
-      margin: 0,
-      textShadow: "0 2px 4px rgba(0,0,0,0.1)"
-    },
-    timeDisplay: {
-      color: "#475569",
-      display: "flex",
-      alignItems: "center",
-      fontSize: "1.4rem",
-      fontWeight: "600",
-      gap: "0.75rem",
-      backgroundColor: "white",
-      padding: "0.5rem 1rem",
-      borderRadius: "0.75rem",
-      boxShadow: "0 2px 8px rgba(0,0,0,0.1)"
-    },
-    icon: {
-      width: "1.5rem",
-      height: "1.5rem"
-    },
-    separator: {
-      margin: "0 0.5rem",
-      color: "#cbd5e1"
-    },
-    // Financial Statistics Grid - Horizontal Layout
-    statsGrid: {
-      display: "grid",
-      gridTemplateColumns: "repeat(4, 1fr)",
-      gap: "0.75rem",
-      marginBottom: "0.75rem",
-      height: "105px"
-    },
-    statsCard: {
-      backgroundColor: "white",
-      borderRadius: "0.75rem",
-      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
-      padding: "1rem",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      border: "1px solid #f1f5f9",
-      transition: "all 0.3s ease"
-    },
-    statContent: {
-      display: "flex",
-      flexDirection: "column",
-      gap: "0.25rem"
-    },
-    statLabel: {
-      fontSize: "1.2rem",
-      color: "#64748b",
-      fontWeight: "600",
-      margin: 0
-    },
-    statValue: {
-      fontSize: "1.7rem",
-      fontWeight: "800",
-      color: "#0f172a",
-      margin: 0
-    },
-    // Main Content Grid - 2x3 Layout for 5 sections (unpaid users moved to sidebar)
-    mainGrid: {
-      display: "grid",
-      gridTemplateColumns: "1fr 1fr 1fr",
-      gridTemplateRows: "1fr 1fr",
-      gap: "0.75rem",
-      height: "calc(-224px + 100vh)"
-    },
-    card: {
-      backgroundColor: "white",
-      borderRadius: "0.75rem",
-      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
-      padding: "1rem",
-      border: "1px solid #f1f5f9",
-      overflow: "hidden",
-      display: "flex",
-      flexDirection: "column"
-    },
-    cardHeader: {
-      display: "flex",
-      alignItems: "center",
-      marginBottom: "0.75rem",
-      gap: "0.5rem",
-      borderBottom: "1px solid #f1f5f9",
-      paddingBottom: "0.5rem"
-    },
-    cardTitle: {
-      fontSize: "1.4rem",
-      fontWeight: "700",
-      margin: 0,
-      color: "#1e293b"
-    },
-    cardContent: {
-      flex: 1,
-      overflow: "hidden"
-    },
-    // Icons with specific colors
-    iconGreen: { color: "#16a34a" },
-    iconRed: { color: "#dc2626" },
-    iconPurple: { color: "#7c3aed" },
-    iconOrange: { color: "#ea580c" },
-    iconBlue: { color: "#3b82f6" },
-    iconTeal: { color: "#0d9488" },
-    // Meeting Styles
-    nextMeetingContainer: {
-      display: "flex",
-      gap: "0.75rem",
-      height: "100%"
-    },
-    meetingDate: {
-      backgroundColor: "#fef2f2",
-      color: "#b91c1c",
-      borderRadius: "0.75rem",
-      padding: "0.75rem",
-      textAlign: "center",
-      minWidth: "120px",
-      display: "flex",
-      flexDirection: "column",
-      justifyContent: "center",
-      border: "1px solid #fca5a5"
-    },
-    meetingDateText: {
-      fontSize: "1.7rem",
-      fontWeight: "800",
-      margin: 0
-    },
-    meetingTime: {
-      fontSize: "1.7rem",
-      fontWeight: "600",
-      margin: "0.25rem 0 0 0"
-    },
-    meetingAgenda: {
-      flex: 1,
-      overflow: "auto"
-    },
-    listTitle: {
-      fontWeight: "700",
-      marginBottom: "0.5rem",
-      fontSize: "1.7rem",
-      color: "#374151"
-    },
-    bulletedList: {
-      listStyleType: "disc",
-      paddingRight: "1.5rem",
-      fontSize: "1.7rem",
-      lineHeight: "1.4",
-      color: "#4b5563"
-    },
-    listItem: {
-      marginBottom: "0.5rem"
-    },
-    // Messages Styles
-    messageContainer: {
-      display: "flex",
-      flexDirection: "column",
-      height: "100%",
-      overflow: "hidden"
-    },
-    messageCard: {
-      backgroundColor: "#f8fafc",
-      border: "1px solid #e2e8f0",
-      borderRadius: "0.75rem",
-      padding: "1rem",
-      margin: "0.25rem 0",
-      transition: "all 0.5s ease-in-out"
-    },
-    messageTitle: {
-      fontSize: "1.7rem",
-      fontWeight: "700",
-      color: "#1e293b",
-      marginBottom: "0.5rem",
-      textAlign: "center"
-    },
-    messageBody: {
-      fontSize: "1.7rem",
-      lineHeight: "1.4",
-      color: "#475569",
-      textAlign: "right",
-      wordWrap: "break-word"
-    },
-    messageDate: {
-      fontSize: "1.1rem",
-      color: "#64748b",
-      textAlign: "left",
-      marginTop: "0.5rem",
-      fontStyle: "italic"
-    },
-    messageIndicator: {
-      display: "flex",
-      justifyContent: "center",
-      alignItems: "center",
-      gap: "0.25rem",
-      marginTop: "0.5rem"
-    },
-    messageDot: {
-      width: "8px",
-      height: "8px",
-      borderRadius: "50%",
-      backgroundColor: "#cbd5e1",
-      transition: "background-color 0.3s ease"
-    },
-    messageDotActive: {
-      backgroundColor: "#3b82f6"
-    },
-    // Table Styles with Auto-Scroll
-    tableContainer: {
-      flex: 1,
-      overflow: "hidden",
-      position: "relative",
-      height: "100%"
-    },
-    tableScrollContainer: {
-      height: "100%",
-      overflowY: "auto",
-      overflowX: "hidden"
-    },
-    table: {
-      width: "100%",
-      fontSize: "1.15rem",
-      borderCollapse: "collapse"
-    },
-    tableHeader: {
-      backgroundColor: "#f8fafc",
-      borderBottom: "2px solid #e2e8f0",
-      position: "sticky",
-      top: 0,
-      zIndex: 2
-    },
-    tableHeaderCell: {
-      padding: "0.75rem",
-      textAlign: "right",
-      fontWeight: "700",
-      fontSize: "1.2rem",
-      color: "#374151",
-      height: "45px"
-    },
-    tableRow: {
-      borderBottom: "1px solid #f1f5f9",
-      transition: "background-color 0.2s ease",
-      height: "70px" // Fixed height for consistent scrolling
-    },
-    tableCell: {
-      padding: "0.75rem",
-      fontSize: "1.15rem",
-      color: "#4b5563",
-      verticalAlign: "middle",
-      height: "70px"
-    },
-    clickableRow: {
-      cursor: "pointer"
-    },
-    statusBadge: {
-      padding: "0.25rem 0.5rem",
-      borderRadius: "0.375rem",
-      fontSize: "1.05rem",
-      fontWeight: "600",
-      textAlign: "center",
-      minWidth: "60px",
-      display: "inline-block"
-    },
-    priorityBadge: {
-      padding: "0.25rem 0.5rem",
-      borderRadius: "0.375rem",
-      fontSize: "1.05rem",
-      fontWeight: "600",
-      textAlign: "center",
-      minWidth: "60px",
-      display: "inline-block"
-    },
-    statusCompleted: {
-      backgroundColor: "#dcfce7",
-      color: "#15803d"
-    },
-    statusInProgress: {
-      backgroundColor: "#fef9c3",
-      color: "#a16207"
-    },
-    statusPending: {
-      backgroundColor: "#dbeafe",
-      color: "#1d4ed8"
-    },
-    loadingMessage: {
-      color: "#6b7280",
-      fontStyle: "italic",
-      textAlign: "center",
-      fontSize: "1.3rem",
-      padding: "1rem"
-    },
-    errorMessage: {
-      color: "#dc2626",
-      textAlign: "center",
-      fontSize: "1.3rem",
-      padding: "1rem"
-    },
-    emptyState: {
-      textAlign: "center",
-      fontSize: "1.4rem",
-      color: "#059669",
-      fontWeight: "600",
-      padding: "1rem"
-    },
-    reminderNotification: {
-      position: "fixed",
-      top: "1rem",
-      right: "1rem",
-      zIndex: 1000,
-      padding: "1rem 1.5rem",
-      borderRadius: "0.75rem",
-      display: "flex",
-      alignItems: "center",
-      gap: "0.75rem",
-      boxShadow: "0 8px 20px rgba(0, 0, 0, 0.2)",
-      fontSize: "1.3rem",
-      fontWeight: "600"
-    },
-    notificationSuccess: {
-      backgroundColor: "#dcfce7",
-      color: "#15803d",
-      border: "2px solid #bbf7d0"
-    },
-    notificationError: {
-      backgroundColor: "#fef2f2",
-      color: "#dc2626",
-      border: "2px solid #fecaca"
-    }
-  };
+  const cardBase = 'bg-white rounded-xl border border-[#E2E8F0]';
+  const inlineSkeleton = (w) => <span className={`${skeletonBar} inline-block align-middle h-8 ${w} rounded-sm`} role="status" aria-label="טוען נתונים" />;
 
   return (
-    <>
-      {/* CSS Animation for pulse effect */}
+    <div dir="rtl" className="tw min-h-screen lg:h-screen lg:overflow-hidden bg-[#F6F8FA] p-4 lg:p-5 flex flex-col gap-3.5 lg:gap-4 font-body text-[#0F172A] tabular-nums">
       <style>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.3; }
-        }
+        @keyframes ext-marquee { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+        .ext-marquee { animation: ext-marquee var(--marquee-duration, 30s) linear infinite; will-change: transform; }
+        @media (prefers-reduced-motion: reduce) { .ext-marquee { animation: none; } }
       `}</style>
 
-      <div style={tvStyles.container} dir="rtl">
-        {/* Reminder Notification */}
-        {reminderNotification && (
-          <div style={{
-            ...tvStyles.reminderNotification,
-            ...(reminderNotification.type === 'success' ? tvStyles.notificationSuccess : tvStyles.notificationError)
-          }}>
-            <span>{reminderNotification.message}</span>
-            <button
-              onClick={() => setReminderNotification(null)}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                padding: '0.5rem'
-              }}
-            >
-              <X size={24} />
-            </button>
-          </div>
-        )}
+      {/* Reminder notification */}
+      {reminderNotification && (
+        <div role="status" className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-5 py-3 rounded-xl border text-lg font-semibold shadow-lg ${reminderNotification.type === 'success' ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]' : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'}`}>
+          <span>{reminderNotification.message}</span>
+          <button type="button" aria-label="סגירה" onClick={() => setReminderNotification(null)} className="p-1 rounded-md hover:bg-black/5">
+            <X size={20} />
+          </button>
+        </div>
+      )}
 
-        {/* Left Sidebar - Unpaid Users */}
-        <div style={tvStyles.leftSidebar}>
-          <div style={{
-            ...tvStyles.cardHeader,
-            marginBottom: "1rem",
-            borderBottom: "2px solid #e2e8f0",
-            paddingBottom: "0.75rem"
-          }}>
-            <AlertTriangle style={{ ...tvStyles.icon, ...tvStyles.iconOrange }} />
-            <h2 style={{
-              ...tvStyles.cardTitle,
-              fontSize: "1.7rem"
-            }}>{unpaidUsers.length} דיירים חייבים</h2>
+      {/* ===== Header ===== */}
+      <header className={`${cardBase} shrink-0 px-4 lg:px-5 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
+        <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
+          <span className="w-11 h-11 2xl:w-12 2xl:h-12 shrink-0 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] flex items-center justify-center">
+            <Building2 size={24} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-bold leading-tight truncate">{buildingTitle}</h1>
+              {apartmentsCount > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] text-sm 2xl:text-base font-semibold text-[#475569]">
+                  {apartmentsCount} דירות
+                </span>
+              )}
+            </div>
+            {building?.city && <p className="text-sm lg:text-base 2xl:text-lg text-[#64748B] leading-snug">{building.city}</p>}
           </div>
-          
-          <div style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column"
-          }}>
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-4 lg:gap-6 w-full sm:w-auto">
+          <div className="flex items-center gap-3 text-[#334155] text-base lg:text-lg 2xl:text-2xl font-semibold">
+            <span className="flex items-center gap-1.5">
+              <Calendar size={20} className="text-[#64748B]" />
+              <span dir="ltr">{formatDisplayDate(currentTime)}</span>
+            </span>
+            <span className="w-px h-5 bg-[#E2E8F0]" aria-hidden="true" />
+            <span className="flex items-center gap-1.5">
+              <Clock size={20} className="text-[#64748B]" />
+              <span dir="ltr">{formatDisplayTime(currentTime)}</span>
+            </span>
+          </div>
+          <span className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-extrabold tracking-tight text-[#059669]" dir="ltr">bildiapp</span>
+        </div>
+      </header>
+
+      {/* ===== Financial KPIs ===== */}
+      <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3.5 lg:gap-4" aria-label="מדדים כספיים">
+        <KpiCard
+          highlight
+          label="יתרה נוכחית בקופה"
+          icon={<Wallet size={22} />}
+          value={loadingFinances && currentBankBalance === null ? inlineSkeleton('w-28') : currentBankBalance !== null ? formatIls(currentBankBalance) : '—'}
+        />
+        <KpiCard
+          label="הכנסות החודש"
+          icon={<TrendingUp size={22} />}
+          value={loadingFinances ? inlineSkeleton('w-28') : formatIls(currentMonthIncome)}
+        />
+        <KpiCard
+          label="הוצאות החודש"
+          icon={<TrendingDown size={22} />}
+          value={loadingFinances ? inlineSkeleton('w-28') : formatIls(currentMonthExpenses)}
+        />
+        <KpiCard
+          label="מאזן חודשי"
+          icon={<Scale size={22} />}
+          tone={loadingFinances ? undefined : balanceValue >= 0 ? 'positive' : 'negative'}
+          value={loadingFinances ? inlineSkeleton('w-28') : <span dir="ltr">{formatSignedIls(balanceValue)}</span>}
+        />
+      </section>
+
+      {financesError && (
+        <div role="alert" className="shrink-0 px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-base">{financesError}</div>
+      )}
+
+      {/* ===== Main grid ===== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 lg:flex-1 lg:min-h-0">
+        {/* Debtors (right column) */}
+        <section className={`${cardBase} lg:col-span-4 lg:h-full flex flex-col overflow-hidden`} aria-label="דיירים חייבים">
+          <CardHeader icon={<AlertTriangle size={20} />} iconTone="danger" title={unpaidTitle} />
+          <div className="grid grid-cols-2 px-4 lg:px-5 py-2 bg-[#F8FAFC] border-y border-[#E2E8F0] text-sm 2xl:text-base font-semibold text-[#64748B]">
+            <span>דירה</span>
+            <span>פיגור בתשלום</span>
+          </div>
+          <div className="relative flex-1 min-h-0">
             {loadingUnpaidUsers ? (
-              <div style={tvStyles.loadingMessage}>טוען נתוני חייבים...</div>
+              <div className="p-4"><SkeletonLoader bare label="טוען נתוני חייבים..." hint={null} rows={6} /></div>
             ) : unpaidUsersError ? (
-              <div style={tvStyles.errorMessage}>{unpaidUsersError}</div>
-            ) : unpaidUsers.length > 0 ? (
-              <div style={{
-                ...tvStyles.tableContainer,
-                flex: 1
-              }}>
-                <div
-                  ref={unpaidUsersScroll.containerRef}
-                  style={{
-                    ...tvStyles.tableScrollContainer,
-                    height: "100%",
-                    maxHeight: "calc(100vh - 150px)"
-                  }}
-                >
-                  <div style={{ position: "relative", overflow: "hidden" }}>
-                    <div style={{
-                      width: "100%",
-                      position: "relative"
-                    }}>
-                      <div style={{
-                        ...tvStyles.tableHeader,
-                        position: "sticky",
-                        top: 0,
-                        zIndex: 10,
-                        backgroundColor: "#f8fafc",
-                        display: "flex",
-                        borderRadius: "0.5rem 0.5rem 0 0",
-                        marginBottom: "0.5rem"
-                      }}>
-                        <div style={{...tvStyles.tableHeaderCell, flex: 1}}>דירה</div>
-                        <div style={{...tvStyles.tableHeaderCell, flex: 1}}>חודשים</div>
-                      </div>
-                      <div 
-                        data-scroll-container
-                        style={{ 
-                          position: "relative",
-                          willChange: "transform",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.5rem",
-                          width: "100%"
-                        }}>
-                      {unpaidUsers
-                        .sort((a, b) => {
-                          const apartmentA = parseInt(a.apartmentNumber) || 0;
-                          const apartmentB = parseInt(b.apartmentNumber) || 0;
-                          return apartmentA - apartmentB;
-                        })
-                        .map((user, index) => (
-                          <div
-                            key={`user-${user.id}-${index}`}
-                            style={{
-                              borderBottom: 'none',
-                              backgroundColor: 'white',
-                              boxShadow: '0 3px 10px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08)',
-                              border: '1px solid rgba(59, 130, 246, 0.15)',
-                              borderRadius: '0.75rem',
-                              display: 'flex',
-                              width: '100%',
-                              minHeight: '65px',
-                              margin: '0',
-                              padding: '0.5rem',
-                              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                              background: 'linear-gradient(to bottom, #ffffff, #fafbfc)',
-                              alignItems: 'center',
-                              justifyContent: 'space-between'
-                            }}
-                          >
-                            <span style={{
-                              fontSize: '1.5rem',
-                              fontWeight: '600',
-                              color: '#1e293b'
-                            }}>
-                              דירה {user.apartmentNumber}
-                            </span>
-                            <span
-                              style={{
-                                ...tvStyles.priorityBadge,
-                                ...getUnpaidPriorityClass(user.monthsUnpaidCount),
-                                fontSize: '0.9rem',
-                                padding: '0.3rem 0.6rem',
-                                borderRadius: '1rem',
-                                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)'
-                              }}
-                            >
-                              {getUnpaidPriorityText(user.monthsUnpaidCount)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <p className="p-4 text-[#B91C1C] text-base">{unpaidUsersError}</p>
+            ) : sortedUnpaid.length === 0 ? (
+              <div className="h-full min-h-[8rem] flex items-center justify-center p-4 text-lg 2xl:text-xl font-semibold text-[#047857]">כל הדיירים שילמו בזמן</div>
             ) : (
-              <div style={{
-                ...tvStyles.emptyState,
-                flex: 1,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}>
-                🎉 כל הדיירים שילמו בזמן!
-              </div>
+              <DebtorsMarquee rows={sortedUnpaid} />
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Main Content */}
-        <div style={tvStyles.mainContent}>
-          {/* Header */}
-        <header style={tvStyles.header}>
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "1rem"
-          }}>
-            <div style={{
-              background: "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 50%, #1e40af 100%)",
-              color: "white",
-              padding: "0.5rem 1rem",
-              borderRadius: "0.75rem",
-              fontSize: "1.6rem",
-              fontWeight: "900",
-              textShadow: "0 2px 4px rgba(0,0,0,0.3)",
-              boxShadow: "0 4px 12px rgba(59, 130, 246, 0.3)",
-              border: "2px solid rgba(255,255,255,0.2)",
-              letterSpacing: "0.5px"
-            }}>
-              BILDIAPP
-            </div>
-            <h1 style={tvStyles.title}>
-              {building?.city || 'לוח הבקרה'} - {building?.address || ''} - {building?.addressNumber || ''}
-            </h1>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-            {currentBankBalance !== null && (
-              <div style={{
-                color: "#059669",
-                display: "flex",
-                alignItems: "center",
-                fontSize: "1.4rem",
-                fontWeight: "700",
-                gap: "0.5rem",
-                backgroundColor: "#d1fae5",
-                padding: "0.5rem 1rem",
-                borderRadius: "0.75rem",
-                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
-                border: "1px solid #6ee7b7"
-              }}>
-                <span>💰</span>
-                <span>יתרה נוכחית: ₪{currentBankBalance.toLocaleString()}</span>
-              </div>
-            )}
-            <div style={tvStyles.timeDisplay}>
-              <Clock style={tvStyles.icon} />
-              <span>{currentTime.toLocaleTimeString('he-IL')}</span>
-              <span style={tvStyles.separator}>|</span>
-              <Calendar style={tvStyles.icon} />
-              <span>{currentTime.toLocaleDateString('he-IL')}</span>
-            </div>
-          </div>
-        </header>
-
-        {/* Financial Statistics - Horizontal Layout */}
-        <div style={tvStyles.statsGrid}>
-          {/* Current Month Income */}
-          <div style={tvStyles.statsCard}>
-            <div style={tvStyles.statContent}>
-              <p style={tvStyles.statLabel}>הכנסות החודש</p>
-              <p style={tvStyles.statValue}>
-                {loadingFinances ? 'טוען...' : `₪${currentMonthIncome.toLocaleString()}`}
-              </p>
-            </div>
-            <div>
-              <DollarSign size={36} style={tvStyles.iconGreen} />
-            </div>
-          </div>
-
-          {/* Current Month Expenses */}
-          <div style={tvStyles.statsCard}>
-            <div style={tvStyles.statContent}>
-              <p style={tvStyles.statLabel}>הוצאות החודש</p>
-              <p style={tvStyles.statValue}>
-                {loadingFinances ? 'טוען...' : `₪${currentMonthExpenses.toLocaleString()}`}
-              </p>
-            </div>
-            <div>
-              <CreditCard size={36} style={tvStyles.iconRed} />
-            </div>
-          </div>
-
-          {/* Net Income */}
-          <div style={tvStyles.statsCard}>
-            <div style={tvStyles.statContent}>
-              <p style={tvStyles.statLabel}>יתרה</p>
-              <p style={{
-                ...tvStyles.statValue,
-                color: (currentMonthIncome - currentMonthExpenses) >= 0 ? "#16a34a" : "#dc2626"
-              }}>
-                {loadingFinances ? 'טוען...' : `₪${(currentMonthIncome - currentMonthExpenses).toLocaleString()}`}
-              </p>
-            </div>
-            <div>
-              <BarChart2 size={36} style={
-                (currentMonthIncome - currentMonthExpenses) >= 0 ? tvStyles.iconGreen : tvStyles.iconRed
-              } />
-            </div>
-          </div>
-
-          {/* Total Apartments */}
-          <div style={tvStyles.statsCard}>
-            <div style={tvStyles.statContent}>
-              <p style={tvStyles.statLabel}>סה"כ דירות</p>
-              <p style={tvStyles.statValue}>
-                {loadingUnpaidUsers ? 'טוען...' : building?.numApartments || new Set(users.map(u => u.apartmentNumber)).size}
-              </p>
-            </div>
-            <div>
-              <Users size={36} style={tvStyles.iconBlue} />
-            </div>
-          </div>
-        </div>
-
-        {/* Financial Error Display */}
-        {financesError && (
-          <div style={{
-            backgroundColor: '#fef2f2',
-            border: '2px solid #fecaca',
-            borderRadius: '1rem',
-            padding: '1rem',
-            marginBottom: '1.5rem',
-            color: '#dc2626',
-            fontSize: '1.425rem'
-          }}>
-            {financesError}
-          </div>
-        )}
-
-        {/* Main Content Grid - 2x3 Layout for 5 sections */}
-        <div style={tvStyles.mainGrid}>
-          {/* Next Meeting */}
-          <div style={tvStyles.card}>
-            <div style={tvStyles.cardHeader}>
-              <Calendar style={{ ...tvStyles.icon, ...tvStyles.iconRed }} />
-              <h2 style={tvStyles.cardTitle}>ישיבת דיירים הבאה</h2>
-            </div>
-            <div style={tvStyles.cardContent}>
-              {loadingNextMeeting ? (
-                <div style={tvStyles.loadingMessage}>טוען נתוני ישיבה הבאה...</div>
-              ) : nextMeetingError ? (
-                <div style={tvStyles.errorMessage}>{nextMeetingError}</div>
-              ) : nextMeeting ? (
-                <div style={tvStyles.nextMeetingContainer}>
-                  <div style={tvStyles.meetingDate}>
-                    <p style={tvStyles.meetingDateText}>{nextMeeting.date}</p>
-                    <p style={tvStyles.meetingTime}>{nextMeeting.time}</p>
+        {/* Left area */}
+        <div className="lg:col-span-8 grid grid-cols-1 lg:grid-rows-12 gap-3.5 lg:gap-4 lg:h-full lg:min-h-0">
+          {/* Top row */}
+          <div className="lg:row-span-5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 lg:min-h-0">
+            {/* Last committee meeting */}
+            <section className={`${cardBase} lg:col-span-7 flex flex-col overflow-hidden lg:min-h-0`} aria-label="ישיבת ועד אחרונה">
+              <CardHeader
+                icon={<Users size={20} />}
+                title="ישיבת ועד אחרונה"
+                trailing={lastMeeting?.date && lastMeeting.date !== 'לא זמין' ? <span className="text-sm 2xl:text-base font-semibold text-[#64748B]" dir="ltr">{lastMeeting.date}</span> : null}
+              />
+              <div className="flex-1 min-h-0 overflow-hidden px-4 lg:px-5 pb-4">
+                {loadingMeeting ? (
+                  <SkeletonLoader bare label="טוען נתוני ישיבה..." hint={null} rows={3} />
+                ) : meetingError ? (
+                  <p className="text-[#B91C1C] text-base">{meetingError}</p>
+                ) : lastMeeting ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 h-full">
+                    <MeetingList title="נושאים שנדונו" items={lastMeeting.topics} empty="לא נמצאו נושאים" />
+                    <MeetingList title="החלטות" items={lastMeeting.decisions} empty="לא נמצאו החלטות" accent />
                   </div>
-                  <div style={tvStyles.meetingAgenda}>
-                    <h3 style={tvStyles.listTitle}>על סדר היום:</h3>
-                    {nextMeeting.agenda.length > 0 ? (
-                      <ul style={tvStyles.bulletedList}>
-                        {nextMeeting.agenda.map((item, index) => (
-                          <li key={index} style={tvStyles.listItem}>{item}</li>
-                        ))}
-                      </ul>
+                ) : (
+                  <EmptyNote>לא נמצאו ישיבות ועד קודמות</EmptyNote>
+                )}
+              </div>
+            </section>
+
+            {/* Building status: open tasks + next meeting */}
+            <section className={`${cardBase} lg:col-span-5 flex flex-col overflow-hidden lg:min-h-0`} aria-label="סטטוס בניין">
+              <CardHeader icon={<ClipboardList size={20} />} title="סטטוס בניין" />
+              <div className="flex-1 min-h-0 px-4 lg:px-5 pb-4 flex flex-col gap-3 overflow-hidden">
+                {/* Next meeting */}
+                <div className="flex items-center gap-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2.5">
+                  <span className="w-10 h-10 shrink-0 rounded-lg bg-white border border-[#E2E8F0] text-[#059669] flex items-center justify-center">
+                    <Calendar size={20} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm 2xl:text-base font-semibold text-[#64748B]">ישיבת דיירים הבאה</p>
+                    {loadingNextMeeting ? (
+                      <span className={`${skeletonBar} block h-5 w-32 mt-1 rounded-sm`} role="status" aria-label="טוען נתונים" />
+                    ) : nextMeetingError ? (
+                      <p className="text-[#B91C1C] text-sm">לא ניתן לטעון</p>
+                    ) : nextMeeting ? (
+                      <p className="text-base lg:text-lg 2xl:text-xl font-bold truncate">
+                        <span dir="ltr">{nextMeeting.date}</span>
+                        {nextMeeting.time && <span className="text-[#475569] font-semibold"> • <span dir="ltr">{String(nextMeeting.time).slice(0, 5)}</span></span>}
+                      </p>
                     ) : (
-                      <p style={tvStyles.loadingMessage}>אין נושאים על סדר היום</p>
+                      <p className="text-base 2xl:text-lg text-[#475569]">טרם נקבעה</p>
                     )}
                   </div>
                 </div>
-              ) : (
-                <div style={tvStyles.loadingMessage}>לא נמצאו ישיבות ועד עתידיות</div>
-              )}
-            </div>
-          </div>
 
-          {/* Last Meeting */}
-          <div style={tvStyles.card}>
-            <div style={tvStyles.cardHeader}>
-              <Users style={{ ...tvStyles.icon, ...tvStyles.iconPurple }} />
-              <h2 style={tvStyles.cardTitle}>
-                ישיבת ועד אחרונה {lastMeeting && `- ${lastMeeting.date}`}
-              </h2>
-            </div>
-            <div style={tvStyles.cardContent}>
-              {loadingMeeting ? (
-                <div style={tvStyles.loadingMessage}>טוען נתוני ישיבה...</div>
-              ) : meetingError ? (
-                <div style={tvStyles.errorMessage}>{meetingError}</div>
-              ) : lastMeeting ? (
-                <div style={{ overflow: "auto", height: "100%" }}>
-                  <h3 style={tvStyles.listTitle}>נושאים שנדונו:</h3>
-                  {lastMeeting.topics.length > 0 ? (
-                    <ul style={tvStyles.bulletedList}>
-                      {lastMeeting.topics.map((topic, index) => (
-                        <li key={index} style={tvStyles.listItem}>{topic}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p style={tvStyles.loadingMessage}>לא נמצאו נושאים</p>
-                  )}
-
-                  <h3 style={tvStyles.listTitle}>החלטות:</h3>
-                  {lastMeeting.decisions.length > 0 ? (
-                    <ul style={tvStyles.bulletedList}>
-                      {lastMeeting.decisions.map((decision, index) => (
-                        <li key={index} style={tvStyles.listItem}>{decision}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p style={tvStyles.loadingMessage}>לא נמצאו החלטות</p>
-                  )}
-                </div>
-              ) : (
-                <div style={tvStyles.loadingMessage}>לא נמצאו ישיבות ועד קודמות</div>
-              )}
-            </div>
-          </div>
-
-          {/* Tasks Table */}
-          <div style={tvStyles.card}>
-            <div style={tvStyles.cardHeader}>
-              <CheckCircle style={{ ...tvStyles.icon, ...tvStyles.iconGreen }} />
-              <h2 style={tvStyles.cardTitle}>משימות פתוחות ({tasks.length})</h2>
-            </div>
-            <div style={tvStyles.cardContent}>
-              {loadingTasks ? (
-                <div style={tvStyles.loadingMessage}>טוען משימות...</div>
-              ) : tasksError ? (
-                <div style={tvStyles.errorMessage}>{tasksError}</div>
-              ) : tasks.length > 0 ? (
-                <div style={tvStyles.tableContainer}>
-                  <div
-                    ref={tasksScroll.containerRef}
-                    style={tvStyles.tableScrollContainer}
-                  >
-                    <table style={tvStyles.table}>
-                      <thead style={tvStyles.tableHeader}>
-                        <tr>
-                          <th style={tvStyles.tableHeaderCell}>תיאור</th>
-                          <th style={tvStyles.tableHeaderCell}>אחראי</th>
-                          <th style={tvStyles.tableHeaderCell}>סטטוס</th>
-                          <th style={tvStyles.tableHeaderCell}>תאריך יעד</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {tasks.map((task, index) => (
-                          <tr key={`${task.TaskID || task.id}-${index}`} style={tvStyles.tableRow}>
-                            <td style={tvStyles.tableCell}>{task.description}</td>
-                            <td style={tvStyles.tableCell}>{task.taskUser || 'לא צוין'}</td>
-                            <td style={tvStyles.tableCell}>
-                              <span style={{
-                                ...tvStyles.statusBadge,
-                                ...(task.Status === 'הושלם' ? tvStyles.statusCompleted :
-                                  task.Status === 'בתהליך' ? tvStyles.statusInProgress :
-                                    tvStyles.statusPending)
-                              }}>
-                                {task.status}
-                              </span>
-                            </td>
-                            <td style={tvStyles.tableCell}>
-                              {safeDateFormat(task.date, 'he-IL') || 'לא צוין'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                {/* Open tasks */}
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <p className="text-sm 2xl:text-base font-semibold text-[#64748B]">משימות פתוחות</p>
+                    {!loadingTasks && !tasksError && (
+                      <span className={`px-2 py-0.5 rounded-full text-sm font-bold ${tasks.length ? 'bg-[#FEF3C7] text-[#B45309]' : 'bg-[#ECFDF5] text-[#047857]'}`}>{tasks.length}</span>
+                    )}
                   </div>
-                </div>
-              ) : (
-                <div style={tvStyles.emptyState}>אין משימות פתוחות</div>
-              )}
-            </div>
-          </div>
-
-          {/* Messages Section */}
-          <div style={{
-            ...tvStyles.card,
-            gridColumn: "span 2"
-          }}>
-            <div style={tvStyles.cardHeader}>
-              <MessageSquare style={{ ...tvStyles.icon, ...tvStyles.iconTeal }} />
-              <h2 style={tvStyles.cardTitle}>הודעות חשובות ({messages.length})</h2>
-            </div>
-            <div style={tvStyles.cardContent}>
-              {loadingMessages ? (
-                <div style={tvStyles.loadingMessage}>טוען הודעות...</div>
-              ) : messagesError ? (
-                <div style={tvStyles.errorMessage}>{messagesError}</div>
-              ) : messages.length > 0 ? (
-                <div style={tvStyles.messageContainer}>
-                  {messages.map((message, index) => (
-                    <div
-                      key={message.id || index}
-                      style={{
-                        ...tvStyles.messageCard,
-                        display: index === currentMessageIndex ? 'block' : 'none'
-                      }}
-                    >
-                      <h3 style={tvStyles.messageTitle}>{message.title}</h3>
-                      <div style={tvStyles.messageBody}>
-                        {message.body}
-                      </div>
-                      <div style={tvStyles.messageDate}>
-                        {safeDateFormat(message.createDate, 'he-IL', {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Message indicator dots */}
-                  {messages.length > 1 && (
-                    <div style={tvStyles.messageIndicator}>
-                      {messages.map((_, index) => (
-                        <div
-                          key={index}
-                          style={{
-                            ...tvStyles.messageDot,
-                            ...(index === currentMessageIndex ? tvStyles.messageDotActive : {})
-                          }}
-                        />
+                  {loadingTasks ? (
+                    <SkeletonLoader bare label="טוען משימות..." hint={null} rows={2} />
+                  ) : tasksError ? (
+                    <p className="text-[#B91C1C] text-sm">{tasksError}</p>
+                  ) : tasks.length === 0 ? (
+                    <p className="text-base 2xl:text-lg text-[#047857] font-semibold">אין משימות פתוחות</p>
+                  ) : (
+                    // Column + wrap + overflow-hidden: a task that doesn't fit moves to a hidden second column
+                    // instead of being cut in half (the badge above shows the full count).
+                    <ul className="flex-1 min-h-[4.5rem] lg:min-h-0 flex flex-col flex-wrap content-start overflow-hidden">
+                      {tasks.slice(0, 5).map((task, index) => (
+                        <li key={`${task.TaskID || task.id}-${index}`} className="w-full py-1.5 border-b border-[#F1F5F9] flex items-center gap-2 text-base 2xl:text-lg min-w-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] shrink-0" aria-hidden="true" />
+                          <span className="truncate">{task.description}</span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
                 </div>
-              ) : (
-                <div style={tvStyles.emptyState}>אין הודעות חשובות</div>
-              )}
-            </div>
+              </div>
+            </section>
           </div>
 
-          {/* QR Code Section for App Access */}
-          <div style={tvStyles.card}>
-            <div style={{
-              background: "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)",
-              borderRadius: "0.75rem",
-              padding: "1rem",
-              marginBottom: "0.75rem",
-              boxShadow: "0 4px 12px rgba(59, 130, 246, 0.3)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0.75rem"
-            }}>
-              <Smartphone style={{ color: "white", width: "2rem", height: "2rem" }} />
-              <h2 style={{
-                fontSize: "1.1rem",
-                fontWeight: "700",
-                color: "white",
-                margin: 0,
-                lineHeight: "1.4",
-                textAlign: "center",
-                textShadow: "0 2px 4px rgba(0,0,0,0.2)"
-              }}>
-                סורקים ונכנסים לניהול חכם<br/>
-                כל מה שצריך על הבניין במקום אחד
-              </h2>
-            </div>
-            <div style={{
-              ...tvStyles.cardContent,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              textAlign: "center",
-              gap: "1rem"
-            }}>
-              {/* QR Code */}
-              <div style={{
-                padding: "1rem",
-                backgroundColor: "white",
-                borderRadius: "0.75rem",
-                border: "2px solid #e5e7eb",
-                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.1)"
-              }}>
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent('https://bildiapp.com/')}`}
-                  alt="QR Code for BildiApp"
-                  style={{
-                    width: "120px",
-                    height: "120px",
-                    display: "block"
-                  }}
-                />
+          {/* Bottom row */}
+          <div className="lg:row-span-7 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 lg:min-h-0">
+            {/* Important messages */}
+            <section className={`${cardBase} lg:col-span-7 2xl:col-span-8 flex flex-col overflow-hidden lg:min-h-0`} aria-label="הודעות חשובות">
+              <CardHeader
+                icon={<Megaphone size={20} />}
+                title="הודעות חשובות"
+                trailing={messages.length > 1 ? <span className="text-sm 2xl:text-base font-semibold text-[#64748B]">{currentMessageIndex + 1} / {messages.length}</span> : null}
+              />
+              <div className="flex-1 min-h-0 px-4 lg:px-5 pb-4 flex flex-col overflow-hidden">
+                {loadingMessages ? (
+                  <SkeletonLoader bare label="טוען הודעות..." hint={null} rows={3} />
+                ) : messagesError ? (
+                  <p className="text-[#B91C1C] text-base">{messagesError}</p>
+                ) : messages.length === 0 ? (
+                  <EmptyNote>אין הודעות חשובות</EmptyNote>
+                ) : (
+                  <>
+                    {(() => {
+                      const message = messages[currentMessageIndex % messages.length];
+                      return (
+                        <article key={message.id || currentMessageIndex} className="flex-1 min-h-0 flex flex-col gap-2 lg:gap-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] border-r-4 border-r-[#059669] p-4 lg:p-5 overflow-hidden">
+                          <h3 className="font-headline text-xl lg:text-2xl 2xl:text-4xl font-bold leading-tight text-[#0F172A] line-clamp-2">{message.title}</h3>
+                          <p className="flex-1 min-h-0 overflow-hidden text-lg lg:text-xl 2xl:text-3xl leading-relaxed text-[#334155] whitespace-pre-line break-words line-clamp-6">{message.body}</p>
+                          <p className="text-sm 2xl:text-base text-[#64748B]">
+                            {safeDateFormat(message.createDate, 'he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}
+                          </p>
+                        </article>
+                      );
+                    })()}
+                    {messages.length > 1 && (
+                      <div className="flex items-center justify-center gap-1.5 pt-3" aria-hidden="true">
+                        {messages.map((_, index) => (
+                          <span key={index} className={`h-2 rounded-full transition-all duration-300 ${index === currentMessageIndex ? 'w-6 bg-[#059669]' : 'w-2 bg-[#CBD5E1]'}`} />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
+            </section>
 
-              {/* App Info */}
-              <div style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "0.5rem"
-              }}>
-                <div style={{
-                  background: "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 50%, #1e40af 100%)",
-                  color: "white",
-                  padding: "0.5rem 1rem",
-                  borderRadius: "0.5rem",
-                  fontSize: "1.4rem",
-                  fontWeight: "700",
-                  textShadow: "0 1px 2px rgba(0,0,0,0.3)",
-                  boxShadow: "0 2px 8px rgba(59, 130, 246, 0.3)",
-                  border: "1px solid rgba(255,255,255,0.2)",
-                  letterSpacing: "0.5px"
-                }}>
-                  BILDIAPP
+            {/* Tenant portal QR */}
+            <section className={`${cardBase} lg:col-span-5 2xl:col-span-4 flex flex-col overflow-hidden lg:min-h-0`} aria-label="פורטל הדיירים">
+              <CardHeader icon={<QrCode size={20} />} title="פורטל הדיירים — סורקים ונכנסים" wrap />
+              <div className="flex-1 min-h-0 px-4 lg:px-5 pb-3 lg:pb-4 flex flex-col items-center justify-center gap-2">
+                <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=0&color=0F172A&data=${encodeURIComponent(PORTAL_URL)}`}
+                    alt="קוד QR לכניסה לפורטל הדיירים"
+                    className="block aspect-square h-full max-h-[15rem] lg:max-h-full w-auto max-w-full object-contain rounded-lg border border-[#E2E8F0] bg-white p-1.5"
+                  />
                 </div>
-
-                <p style={{
-                  fontSize: "1.2rem",
-                  color: "#64748b",
-                  margin: 0,
-                  fontWeight: "600"
-                }}>
-                  סרקו לגישה למערכת
-                </p>
-
-                <p style={{
-                  fontSize: "1.1rem",
-                  color: "#94a3b8",
-                  margin: 0,
-                  fontStyle: "italic"
-                }}>
-                  bildiapp.com
+                <p className="shrink-0 text-base 2xl:text-lg text-[#475569] text-center leading-snug">
+                  <span className="hidden 2xl:inline">כל מה שצריך על הבניין במקום אחד</span>
+                  <span className="block font-semibold text-[#059669]" dir="ltr">bildiapp.com</span>
                 </p>
               </div>
-            </div>
+            </section>
           </div>
-        </div>
-
         </div>
       </div>
-    </>
+    </div>
+  );
+}
+
+/* ---------- Presentational helpers ---------- */
+
+const PORTAL_URL = 'https://bildiapp.com/';
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const formatDisplayDate = (d) => `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;
+const formatDisplayTime = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const formatIls = (n) => `₪${Math.round(Number(n) || 0).toLocaleString('he-IL')}`;
+const formatSignedIls = (n) => {
+  const value = Math.round(Number(n) || 0);
+  if (value === 0) return '₪0';
+  return `${value > 0 ? '+' : '-'}₪${Math.abs(value).toLocaleString('he-IL')}`;
+};
+
+const monthsLabel = (count) => (count === 1 ? 'חודש 1' : `${count} חודשים`);
+const debtTagClass = (count) => {
+  if (count >= 6) return 'bg-[#FEE2E2] text-[#B91C1C] font-bold border border-[#FECACA]';
+  if (count >= 3) return 'bg-[#FFEDD5] text-[#C2410C] font-semibold';
+  return 'bg-[#FEF9C3] text-[#A16207] font-semibold';
+};
+
+function CardHeader({ icon, title, trailing, iconTone, wrap = false }) {
+  const tone = iconTone === 'danger'
+    ? 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
+    : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]';
+  return (
+    <div className="shrink-0 flex items-center justify-between gap-3 px-4 lg:px-5 pt-3.5 pb-3">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className={`w-8 h-8 2xl:w-9 2xl:h-9 shrink-0 rounded-lg border flex items-center justify-center ${tone}`}>{icon}</span>
+        <h2 className={`font-headline text-lg lg:text-xl 2xl:text-2xl font-bold text-[#0F172A] ${wrap ? 'leading-snug' : 'truncate'}`}>{title}</h2>
+      </div>
+      {trailing}
+    </div>
+  );
+}
+
+function KpiCard({ label, value, icon, highlight = false, tone }) {
+  const valueColor = tone === 'positive' ? 'text-[#047857]' : tone === 'negative' ? 'text-[#DC2626]' : 'text-[#0F172A]';
+  return (
+    <div className={`rounded-xl border px-4 py-3 lg:px-5 lg:py-3.5 flex items-center justify-between gap-3 min-w-0 ${highlight ? 'bg-[#ECFDF5] border-[#A7F3D0]' : 'bg-white border-[#E2E8F0]'}`}>
+      <div className="min-w-0">
+        <p className={`text-sm lg:text-base 2xl:text-lg font-semibold ${highlight ? 'text-[#047857]' : 'text-[#64748B]'}`}>{label}</p>
+        <p className={`font-headline text-xl sm:text-2xl lg:text-3xl 2xl:text-4xl font-bold leading-tight tabular-nums truncate ${valueColor}`}>{value}</p>
+      </div>
+      <span className={`hidden sm:flex w-10 h-10 2xl:w-12 2xl:h-12 shrink-0 rounded-lg items-center justify-center ${highlight ? 'bg-white text-[#059669] border border-[#A7F3D0]' : 'bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]'}`}>{icon}</span>
+    </div>
+  );
+}
+
+function MeetingList({ title, items = [], empty, accent = false }) {
+  const MAX = 4;
+  const shown = items.slice(0, MAX);
+  return (
+    <div className="min-h-0 flex flex-col overflow-hidden">
+      <p className="text-sm 2xl:text-base font-semibold text-[#64748B] mb-1.5">{title}</p>
+      {items.length === 0 ? (
+        <p className="text-base text-[#94A3B8]">{empty}</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5 min-h-0 overflow-hidden">
+          {shown.map((item, i) => (
+            <li key={i} className="flex items-start gap-2 text-base 2xl:text-xl leading-snug text-[#334155] min-w-0">
+              <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${accent ? 'bg-[#059669]' : 'bg-[#94A3B8]'}`} aria-hidden="true" />
+              <span className="line-clamp-1 2xl:line-clamp-2 break-words">{item}</span>
+            </li>
+          ))}
+          {items.length > MAX && <li className="text-sm 2xl:text-base text-[#64748B]">ועוד {items.length - MAX}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function EmptyNote({ children }) {
+  return <div className="h-full min-h-[5rem] flex items-center justify-center text-center text-base 2xl:text-lg text-[#64748B]">{children}</div>;
+}
+
+function DebtorRow({ user }) {
+  const count = user.monthsUnpaidCount || 0;
+  const high = count >= 6;
+  return (
+    <div className={`grid grid-cols-2 items-center px-4 lg:px-5 py-2.5 2xl:py-3 border-b border-[#F1F5F9] ${high ? 'bg-[#FEF2F2]' : ''}`}>
+      <span className="flex items-center gap-2 text-lg 2xl:text-xl font-semibold">
+        {high && <span className="w-2 h-2 rounded-full bg-[#DC2626] shrink-0" aria-hidden="true" />}
+        דירה {user.apartmentNumber}
+      </span>
+      <span>
+        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-sm 2xl:text-base tabular-nums ${debtTagClass(count)}`}>
+          {count > 0 ? monthsLabel(count) : 'לא זמין'}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+// Continuous vertical loop: the list is rendered twice and moved from 0 to -50%, only when it doesn't fit.
+function DebtorsMarquee({ rows }) {
+  const viewportRef = useRef(null);
+  const listRef = useRef(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const list = listRef.current;
+    if (!viewport || !list) return undefined;
+    const measure = () => {
+      // When the loop is on, the list holds two copies.
+      const singleHeight = list.scrollHeight / (list.dataset.loop === 'true' ? 2 : 1);
+      setOverflowing(singleHeight > viewport.clientHeight + 1);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(viewport);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [rows.length]);
+
+  return (
+    <div ref={viewportRef} className="relative lg:absolute lg:inset-0 max-h-[26rem] lg:max-h-none overflow-hidden motion-reduce:overflow-y-auto">
+      <div
+        ref={listRef}
+        data-loop={overflowing ? 'true' : 'false'}
+        className={overflowing ? 'ext-marquee' : ''}
+        style={overflowing ? { '--marquee-duration': `${Math.max(rows.length * 2.5, 12)}s` } : undefined}
+      >
+        {rows.map((user, i) => <DebtorRow key={`a-${user.id}-${i}`} user={user} />)}
+        {overflowing && (
+          <div aria-hidden="true">
+            {rows.map((user, i) => <DebtorRow key={`b-${user.id}-${i}`} user={user} />)}
+          </div>
+        )}
+      </div>
+      {overflowing && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />}
+    </div>
   );
 }

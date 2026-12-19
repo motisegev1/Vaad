@@ -3,12 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import {
     Building2, Users, DollarSign, AlertTriangle, Calendar,
     RefreshCw, TrendingUp, TrendingDown, Plus, Edit, Trash2,
-    Eye, CheckCircle, XCircle, Filter, Search, ChevronLeft, ChevronRight,
+    Eye, CheckCircle, XCircle, Filter, Search,
     ChevronDown, ChevronUp, History, CreditCard, Receipt, FileText
 } from 'lucide-react';
 import styles from './AdminDashboard.module.css';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { CompactPager, PagerFooter } from '../../components/ui/TablePage';
 
 // Import API functions
 import {
@@ -474,9 +477,11 @@ const BuildingModal = ({ isOpen, onClose, building, onSave }) => {
                         </button>
                         <button
                             type="submit"
-                            className={styles.saveButton}
+                            className={`${styles.saveButton} inline-flex items-center justify-center gap-2`}
                             disabled={isSubmitting}
+                            aria-busy={isSubmitting || undefined}
                         >
+                            {isSubmitting && <Spinner size="sm" tone="onPrimary" decorative />}
                             {isSubmitting ? 'שומר...' : (building ? 'עדכן' : 'הוסף')}
                         </button>
                     </div>
@@ -1044,9 +1049,11 @@ const SupplierModal = ({ isOpen, onClose, supplier, onSave }) => {
                         </button>
                         <button
                             type="submit"
-                            className={styles.saveButton}
+                            className={`${styles.saveButton} inline-flex items-center justify-center gap-2`}
                             disabled={isSubmitting}
+                            aria-busy={isSubmitting || undefined}
                         >
+                            {isSubmitting && <Spinner size="sm" tone="onPrimary" decorative />}
                             {isSubmitting ? 'שומר...' : (supplier ? 'עדכן' : 'הוסף')}
                         </button>
                     </div>
@@ -1056,84 +1063,12 @@ const SupplierModal = ({ isOpen, onClose, supplier, onSave }) => {
     );
 };
 
-// Pagination Component
-const Pagination = ({ currentPage, totalPages, onPageChange }) => {
-    const getPageNumbers = () => {
-        const delta = 2;
-        const range = [];
-        const rangeWithDots = [];
-
-        // Calculate the range of pages around current page
-        for (let i = Math.max(2, currentPage - delta);
-            i <= Math.min(totalPages - 1, currentPage + delta);
-            i++) {
-            range.push(i);
-        }
-
-        // Always add page 1 first
-        rangeWithDots.push(1);
-
-        // Add dots and range if needed
-        if (currentPage - delta > 2) {
-            rangeWithDots.push('...');
-        }
-
-        // Add the range, but skip page 1 if it's already included
-        range.forEach(page => {
-            if (page !== 1 && page !== totalPages) {
-                rangeWithDots.push(page);
-            }
-        });
-
-        // Add dots and last page if needed
-        if (currentPage + delta < totalPages - 1) {
-            rangeWithDots.push('...');
-        }
-
-        // Add last page only if it's different from page 1 and not already included
-        if (totalPages > 1 && !rangeWithDots.includes(totalPages)) {
-            rangeWithDots.push(totalPages);
-        }
-
-        return rangeWithDots;
-    };
-
-    if (totalPages <= 1) return null;
-
-    return (
-        <div className={styles.pagination}>
-            <button
-                onClick={() => onPageChange(currentPage - 1)}
-                disabled={currentPage === 1}
-                className={styles.paginationButton}
-            >
-                <ChevronRight size={16} />
-                הקודם
-            </button>
-
-            {getPageNumbers().map((pageNumber, index) => (
-                <button
-                    key={typeof pageNumber === 'number' ? `page-${pageNumber}` : `dots-${index}`}
-                    onClick={() => typeof pageNumber === 'number' && onPageChange(pageNumber)}
-                    className={`${styles.paginationButton} ${pageNumber === currentPage ? styles.paginationButtonActive : ''
-                        } ${typeof pageNumber !== 'number' ? styles.paginationDots : ''}`}
-                    disabled={typeof pageNumber !== 'number'}
-                >
-                    {pageNumber}
-                </button>
-            ))}
-
-            <button
-                onClick={() => onPageChange(currentPage + 1)}
-                disabled={currentPage === totalPages}
-                className={styles.paginationButton}
-            >
-                הבא
-                <ChevronLeft size={16} />
-            </button>
-        </div>
-    );
-};
+// Pagination Component: compact pager pinned under the table, shown also with a single page
+const Pagination = ({ currentPage, totalPages, onPageChange, pageSize, total, itemCount }) => (
+    <PagerFooter
+        pager={<CompactPager page={currentPage} totalPages={totalPages} pageSize={pageSize} total={total} itemCount={itemCount} onPageChange={onPageChange} />}
+    />
+);
 
 // Buildings Tab Component
 const BuildingsTab = () => {
@@ -1210,10 +1145,7 @@ const BuildingsTab = () => {
             </div>
 
             {isLoading ? (
-                <div className={styles.loadingContainer}>
-                    <RefreshCw className={styles.loadingIcon} />
-                    <p>טוען בניינים...</p>
-                </div>
+                <SkeletonLoader label="טוען בניינים..." variant="table" columns={8} rows={8} />
             ) : (
                 <>
                     <div className={styles.tableContainer}>
@@ -1279,6 +1211,8 @@ const BuildingsTab = () => {
                         currentPage={currentPage}
                         totalPages={totalPages}
                         onPageChange={setCurrentPage}
+                        pageSize={pageSize}
+                        itemCount={buildings.length}
                     />
                 </>
             )}
@@ -1297,6 +1231,7 @@ const BuildingsTab = () => {
 const SuppliersTab = () => {
     const [suppliers, setSuppliers] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [deletingSupplierId, setDeletingSupplierId] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(0);
     const [search, setSearch] = useState('');
@@ -1337,11 +1272,14 @@ const SuppliersTab = () => {
 
     const handleDeleteSupplier = async (supplier) => {
         if (window.confirm(`האם אתה בטוח שברצונך למחוק את הספק "${supplier.name}"?`)) {
+            setDeletingSupplierId(supplier.supplierID);
             try {
                 await deleteSupplier(supplier.supplierID);
                 loadSuppliers();
             } catch (error) {
                 alert('שגיאה במחיקת הספק: ' + error.message);
+            } finally {
+                setDeletingSupplierId(null);
             }
         }
     };
@@ -1373,10 +1311,7 @@ const SuppliersTab = () => {
             </div>
 
             {isLoading ? (
-                <div className={styles.loadingContainer}>
-                    <RefreshCw className={styles.loadingIcon} />
-                    <p>טוען ספקים...</p>
-                </div>
+                <SkeletonLoader label="טוען ספקים..." variant="table" columns={7} rows={8} />
             ) : (
                 <>
                     <div className={styles.tableContainer}>
@@ -1427,9 +1362,15 @@ const SuppliersTab = () => {
                                                 <button
                                                     onClick={() => handleDeleteSupplier(supplier)}
                                                     className={styles.deleteActionButton}
-                                                    title="מחק"
+                                                    title={deletingSupplierId === supplier.supplierID ? 'מוחק...' : 'מחק'}
+                                                    disabled={deletingSupplierId === supplier.supplierID}
+                                                    aria-busy={deletingSupplierId === supplier.supplierID || undefined}
                                                 >
-                                                    <Trash2 size={14} />
+                                                    {deletingSupplierId === supplier.supplierID ? (
+                                                        <span className="inline-flex items-center justify-center w-3.5 h-3.5"><Spinner size="sm" tone="onError" decorative /></span>
+                                                    ) : (
+                                                        <Trash2 size={14} />
+                                                    )}
                                                 </button>
                                             </div>
                                         </td>
@@ -1450,6 +1391,8 @@ const SuppliersTab = () => {
                         currentPage={currentPage}
                         totalPages={totalPages}
                         onPageChange={setCurrentPage}
+                        pageSize={pageSize}
+                        itemCount={suppliers.length}
                     />
                 </>
             )}
@@ -1547,9 +1490,10 @@ const UsersTab = () => {
                         onClick={loadUsers}
                         className={styles.refreshButton}
                         disabled={isLoading}
+                        aria-busy={isLoading || undefined}
                         title="רענן רשימה"
                     >
-                        <RefreshCw size={16} className={isLoading ? styles.rotating : ''} />
+                        {isLoading ? <Spinner size="sm" tone="onPrimary" decorative /> : <RefreshCw size={16} />}
                         רענן
                     </button>
                 </div>
@@ -1563,10 +1507,7 @@ const UsersTab = () => {
             )}
 
             {isLoading ? (
-                <div className={styles.loadingContainer}>
-                    <RefreshCw className={styles.loadingIcon} />
-                    <p>טוען משתמשים מכל הבניינים...</p>
-                </div>
+                <SkeletonLoader label="טוען משתמשים מכל הבניינים..." variant="table" columns={7} rows={8} />
             ) : (
                 <>
                     <div className={styles.tableContainer}>
@@ -1621,13 +1562,13 @@ const UsersTab = () => {
                         </table>
                     </div>
 
-                    {totalPages > 1 && (
-                        <Pagination
-                            currentPage={currentPage}
-                            totalPages={totalPages}
-                            onPageChange={setCurrentPage}
-                        />
-                    )}
+                    <Pagination
+                        currentPage={currentPage}
+                        totalPages={totalPages}
+                        onPageChange={setCurrentPage}
+                        pageSize={pageSize}
+                        total={totalCount}
+                    />
                 </>
             )}
         </div>
@@ -1864,9 +1805,10 @@ const PaymentHistoryTab = () => {
                         onClick={loadPaymentHistory}
                         className={styles.refreshButton}
                         disabled={isLoading}
+                        aria-busy={isLoading || undefined}
                         title="רענן נתונים"
                     >
-                        <RefreshCw size={16} className={isLoading ? styles.rotating : ''} />
+                        {isLoading ? <Spinner size="sm" tone="onPrimary" decorative /> : <RefreshCw size={16} />}
                         רענן
                     </button>
                 </div>
@@ -1880,10 +1822,7 @@ const PaymentHistoryTab = () => {
             )}
 
             {isLoading ? (
-                <div className={styles.loadingContainer}>
-                    <RefreshCw className={styles.loadingIcon} />
-                    <p>טוען היסטוריית תשלומים...</p>
-                </div>
+                <SkeletonLoader label="טוען היסטוריית תשלומים..." variant="table" columns={7} rows={8} />
             ) : (
                 <div className={styles.paymentHistoryContainer}>
                     <div className={styles.paymentHistoryTable}>
@@ -2205,9 +2144,11 @@ const PaymentModal = ({ isOpen, onClose, payment, onSave, buildings }) => {
                         </button>
                         <button
                             type="submit"
-                            className={styles.saveButton}
+                            className={`${styles.saveButton} inline-flex items-center justify-center gap-2`}
                             disabled={isSubmitting}
+                            aria-busy={isSubmitting || undefined}
                         >
+                            {isSubmitting && <Spinner size="sm" tone="onPrimary" decorative />}
                             {isSubmitting ? 'שומר...' : (payment ? 'עדכן' : 'הוסף')}
                         </button>
                     </div>
@@ -2454,6 +2395,7 @@ const AdminDashboard = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedPayment, setSelectedPayment] = useState(null);
+    const [deletingPaymentId, setDeletingPaymentId] = useState(null);
     const [filter, setFilter] = useState('all'); // 'all', 'paid', 'unpaid'
     const [searchTerm, setSearchTerm] = useState('');
     
@@ -2463,7 +2405,7 @@ const AdminDashboard = () => {
         { id: 'dashboard', label: 'דשבורד כללי', icon: <DollarSign size={18} />, color: '#3b82f6' },
         { id: 'buildings', label: 'ניהול בניינים', icon: <Building2 size={18} />, color: '#10b981' },
         { id: 'suppliers', label: 'ניהול ספקים', icon: <Users size={18} />, color: '#f59e0b' },
-        { id: 'users', label: 'ניהול משתמשים', icon: <Users size={18} />, color: '#8b5cf6' },
+        { id: 'users', label: 'ניהול משתמשים', icon: <Users size={18} />, color: '#047857' },
         { id: 'payment-history', label: 'היסטוריית תשלומים', icon: <History size={18} />, color: '#f97316' },
         { id: 'billing-dashboard', label: 'לוח בקרה חיוב', icon: <CreditCard size={18} />, color: '#06b6d4' },
         { id: 'payment-form', label: 'טופס תשלום', icon: <Receipt size={18} />, color: '#84cc16' },
@@ -2670,10 +2612,13 @@ const AdminDashboard = () => {
 
     const handleDeletePayment = async (paymentId) => {
         if (window.confirm('האם אתה בטוח שברצונך למחוק תשלום זה?')) {
+            setDeletingPaymentId(paymentId);
             try {
                 await deleteBuildingPayment(paymentId);
                 loadDashboardData();
             } catch (error) {
+            } finally {
+                setDeletingPaymentId(null);
             }
         }
     };
@@ -2720,10 +2665,7 @@ const AdminDashboard = () => {
     const renderDashboardContent = () => {
         if (isLoading) {
             return (
-                <div className={styles.loadingContainer}>
-                    <RefreshCw className={styles.loadingIcon} />
-                    <p>טוען נתוני ניהול מערכת...</p>
-                </div>
+                <SkeletonLoader label="טוען נתוני ניהול מערכת..." kpis={5} variant="table" columns={9} rows={8} />
             );
         }
 
@@ -3010,9 +2952,15 @@ const AdminDashboard = () => {
                                                 <button
                                                     onClick={() => handleDeletePayment(payment.id)}
                                                     className={styles.deleteActionButton}
-                                                    title="מחק"
+                                                    title={deletingPaymentId === payment.id ? 'מוחק...' : 'מחק'}
+                                                    disabled={deletingPaymentId === payment.id}
+                                                    aria-busy={deletingPaymentId === payment.id || undefined}
                                                 >
-                                                    <Trash2 size={14} />
+                                                    {deletingPaymentId === payment.id ? (
+                                                        <span className="inline-flex items-center justify-center w-3.5 h-3.5"><Spinner size="sm" tone="onError" decorative /></span>
+                                                    ) : (
+                                                        <Trash2 size={14} />
+                                                    )}
                                                 </button>
                                             </div>
                                         </td>
@@ -3050,8 +2998,9 @@ const AdminDashboard = () => {
                                 onClick={loadDashboardData}
                                 className={styles.refreshButton}
                                 disabled={isLoading}
+                                aria-busy={isLoading || undefined}
                             >
-                                <RefreshCw size={16} className={isLoading ? styles.rotating : ''} />
+                                {isLoading ? <Spinner size="sm" tone="onPrimary" decorative /> : <RefreshCw size={16} />}
                                 רענן נתונים
                             </button>
                         </>

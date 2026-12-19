@@ -110,7 +110,7 @@ export default function IOSInstallModal({ open, onClose }) {
                   <h3 className="font-title text-title-md text-light-on-surface">{step.title}</h3>
                   <p className="text-body-md text-light-on-surface-variant">{step.text}</p>
                 </div>
-                <span className="shrink-0 w-10 h-10 rounded-md bg-light-surface-container-low text-light-primary inline-flex items-center justify-center">
+                <span className="shrink-0 w-10 h-10 rounded-md bg-light-primary-soft text-light-on-primary-soft inline-flex items-center justify-center">
                   <Symbol name={step.icon} className="text-[24px]" />
                 </span>
               </li>

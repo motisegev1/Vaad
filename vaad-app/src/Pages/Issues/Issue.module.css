@@ -1,6 +1,6 @@
 .container {
   min-height: 100vh;
-  background: #F8F9FF;
+  background: #F6F8FA;
   padding: 20px;
   display: flex;
   align-items: center;
@@ -66,8 +66,8 @@
 
 .input:focus {
   outline: none;
-  border-color: #005C55;
-  box-shadow: 0 0 0 3px rgba(0, 92, 85, 0.1);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
 }
 
 .input::placeholder {
@@ -90,8 +90,8 @@
 
 .textarea:focus {
   outline: none;
-  border-color: #005C55;
-  box-shadow: 0 0 0 3px rgba(0, 92, 85, 0.1);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
 }
 
 .textarea::placeholder {
@@ -99,7 +99,7 @@
 }
 
 .submitButton {
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border: none;
   padding: 14px 24px;
@@ -115,7 +115,7 @@
 
 .submitButton:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 10px 25px -5px rgba(0, 92, 85, 0.4);
+  box-shadow: 0 10px 25px -5px rgba(5, 150, 105, 0.4);
 }
 
 .submitButton:active {
@@ -287,7 +287,7 @@
 
 .submitButton:focus {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(0, 92, 85, 0.5);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.5);
 }
 
 /* Loading state */

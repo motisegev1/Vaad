@@ -2,7 +2,7 @@
 export const SERVICE_CALL_CATEGORIES = ['מעלית', 'חשמל ותאורה', 'ניקיון ואחזקה', 'אינסטלציה', 'שער חניה', 'כללי'];
 
 export const SERVICE_CALL_STATUS = {
-  Open: { label: 'נפתחה', className: 'bg-light-surface-container text-light-primary' },
+  Open: { label: 'נפתחה', className: 'bg-light-primary-soft text-light-on-primary-soft' },
   InProgress: { label: 'בטיפול', className: 'bg-[#FFF4E5] text-[#7A4B00]' },
   Resolved: { label: 'טופלה', className: 'bg-[#E3F4EF] text-[#00513F]' },
   Closed: { label: 'נסגרה', className: 'bg-light-surface-container-high text-light-on-surface-variant' },

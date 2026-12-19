@@ -1,17 +1,18 @@
 // Shared building blocks for the redesigned management screens (Tailwind, RTL).
 import React from 'react';
 import { createPortal } from 'react-dom';
+import SpinnerComponent from './Spinner';
 
 export const Icon = ({ name, className = '' }) => (
   <span className={`material-symbols-outlined text-[18px] leading-none ${className}`} aria-hidden="true">{name}</span>
 );
 
 export const btnPrimary =
-  'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
 export const btnOutline =
-  'inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-[40px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-[40px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
 export const btnDanger =
-  'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-error text-light-on-error font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-error text-light-on-error font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
 export const iconButton =
   'inline-flex items-center justify-center w-8 h-8 shrink-0 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50';
 export const inputBase =
@@ -19,15 +20,47 @@ export const inputBase =
 export const menuItem =
   'w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed';
 
-export const Spinner = ({ className = 'w-8 h-8 border-[3px] border-light-primary' }) => (
-  <span className={`inline-block rounded-full border-t-transparent animate-spin ${className}`} aria-hidden="true" />
-);
+// Loading system: clean ring spinner + spinner/skeleton card (see the files for usage).
+export { default as Spinner, SpinnerBlock } from './Spinner';
+export { default as SkeletonLoader, SkeletonBar, skeletonBar } from './SkeletonLoader';
+
+/*
+ * Action button with a built-in loading state.
+ *   <Button loading={saving} loadingText="שומר שינויים..." icon="check" type="submit">שמירה</Button>
+ * While loading: disabled (no double submit), cursor-wait, aria-busy, a small ring spinner
+ * instead of the icon and `loadingText` instead of the label. Height stays the same (min-h-[40px]).
+ * variant: 'primary' | 'outline' | 'danger'
+ */
+const BUTTON_VARIANTS = { primary: [btnPrimary, 'onPrimary'], outline: [btnOutline, 'primary'], danger: [btnDanger, 'onError'] };
+
+export const Button = React.forwardRef(function Button(
+  { variant = 'primary', loading = false, loadingText, icon, iconClassName = '', children, className = '', disabled, type = 'button', ...rest },
+  ref
+) {
+  const [base, tone] = BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.primary;
+  return (
+    <button
+      ref={ref}
+      type={type}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={`${base} ${className}`}
+      {...rest}
+    >
+      {loading ? <SpinnerRing tone={tone} /> : icon ? <Icon name={icon} className={iconClassName} /> : null}
+      <span>{loading && loadingText ? loadingText : children}</span>
+    </button>
+  );
+});
+
+const SpinnerRing = ({ tone }) => <SpinnerComponent size="sm" tone={tone} decorative />;
 
 // Generic dialog shell: bottom sheet on mobile, centered card on larger screens.
-export const Dialog = ({ title, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false }) =>
+// zClass: stacking level of the overlay (confirmations opened from another dialog use a higher one).
+export const Dialog = ({ title, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]' }) =>
   createPortal(
     <div
-      className="tw fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
+      className={`tw fixed inset-0 ${zClass} flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg`}
       dir="rtl"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !closeDisabled) onClose(); }}
     >
@@ -41,7 +74,7 @@ export const Dialog = ({ title, subtitle, icon, iconTone = 'primary', onClose, c
           <div className="flex items-center gap-gutter-sm min-w-0">
             {icon && (
               <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
-                iconTone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-surface-container text-light-primary'
+                iconTone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-primary-soft text-light-on-primary-soft'
               }`}>
                 <Icon name={icon} className="text-[20px]" />
               </div>
@@ -106,7 +139,7 @@ export const KpiCard = ({ label, value, icon, tone = 'neutral', sub, valueDir })
     ? 'bg-light-error-container text-light-on-error-container'
     : tone === 'secondary'
       ? 'bg-light-secondary-container text-light-on-secondary-container'
-      : 'bg-light-surface-container text-light-primary';
+      : 'bg-light-primary-soft text-light-on-primary-soft';
   return (
     <div className="p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md">
       <div className="min-w-0 flex flex-col gap-gutter-xs">

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import {
@@ -6,7 +7,6 @@ import {
   Mail,
   FileText,
   Calendar,
-  Loader,
   X,
   Clock,
   Download,
@@ -38,7 +38,10 @@ import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import PaymentExcelUpload from './PaymentExcelUpload';
 import PaymentStatusOverview from './PaymentStatusOverview';
 import styles from "./Payment.module.css";
-import { PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal } from "./PaymentsView";
+import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
+import { tenantOption } from '../../utils/tenantOption';
+import { PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal, ils } from "./PaymentsView";
+import { useConfirm } from '../../components/ui/TablePage';
 
 // Payment Method Badge Component
 export default function PaymentPage() {
@@ -49,16 +52,19 @@ export default function PaymentPage() {
   const [currentView, setCurrentView] = useState("list");
   const [payments, setPayments] = useState([]);
   const [groupedPayments, setGroupedPayments] = useState([]);
-  const [isLoadingPayments, setIsLoadingPayments] = useState(false);
+  const [isLoadingPayments, setIsLoadingPayments] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedApartmentFilter, setSelectedApartmentFilter] = useState(""); // For apartment number filtering
   const [showOneTimePaymentsOnly, setShowOneTimePaymentsOnly] = useState(false); // Filter for one-time payments
-  const [showUnpaidOnly, setShowUnpaidOnly] = useState(false); // Filter for unpaid payments
+  const location = useLocation();
+  // Opened from the dashboard's "show all debtors" link -> start with the unpaid filter on
+  const [showUnpaidOnly, setShowUnpaidOnly] = useState(() => !!location.state?.unpaidOnly); // Filter for unpaid payments
   const [showUnpaidOneTimeOnly, setShowUnpaidOneTimeOnly] = useState(false); // Filter for users who haven't paid one-time payment
   const [yearFilter, setYearFilter] = useState("all"); // "all" or a year string
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
   const [paymentsError, setPaymentsError] = useState("");
+  const [confirm, confirmDialog] = useConfirm(); // delete confirmation (replaces window.confirm)
   const [vaadMonthlyData, setVaadMonthlyData] = useState({});
   const [isLoadingVaadMonthly, setIsLoadingVaadMonthly] = useState(false);
   const [showExcelUpload, setShowExcelUpload] = useState(false); // For Excel upload modal
@@ -79,6 +85,10 @@ export default function PaymentPage() {
   const [emailFilesError, setEmailFilesError] = useState("");
   const [emailModalVisible, setEmailModalVisible] = useState(false);
   const [selectedGroupForEmail, setSelectedGroupForEmail] = useState(null);
+
+  // Receipt / email file action in progress (e.g. "receipt-view-12"), and the paid month being deleted
+  const [fileActionKey, setFileActionKey] = useState(null);
+  const [deletingMonth, setDeletingMonth] = useState(null);
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
@@ -806,12 +816,7 @@ export default function PaymentPage() {
           </div>
 
           <div className={styles.modalContent}>
-            {isLoadingReceipts && (
-              <div className={styles.loadingContainer}>
-                <Loader className={styles.loadingIcon} />
-                <span>טוען קבלות...</span>
-              </div>
-            )}
+            {isLoadingReceipts && <SpinnerBlock label="טוען קבלות..." />}
 
             {receiptsError && (
               <div className={styles.errorContainer}>
@@ -879,31 +884,43 @@ export default function PaymentPage() {
                         <div className={styles.receiptCardActions}>
                           <button
                             className={styles.receiptActionButton}
+                            disabled={!!fileActionKey}
+                            aria-busy={fileActionKey === `receipt-view-${receipt.paymentId}` || undefined}
+                            style={fileActionKey === `receipt-view-${receipt.paymentId}` ? { cursor: 'wait' } : undefined}
                             onClick={async () => {
+                              setFileActionKey(`receipt-view-${receipt.paymentId}`);
                               try {
                                 await viewPaymentReceiptInNewTab(receipt.paymentId);
                               } catch (error) {
                                 alert('שגיאה בצפייה בקבלה');
+                              } finally {
+                                setFileActionKey(null);
                               }
                             }}
                             title="צפה בקבלה"
                           >
-                            <ExternalLink size={14} />
-                            צפה
+                            {fileActionKey === `receipt-view-${receipt.paymentId}` ? <Spinner size="sm" decorative /> : <ExternalLink size={14} />}
+                            {fileActionKey === `receipt-view-${receipt.paymentId}` ? 'פותח...' : 'צפה'}
                           </button>
                           <button
                             className={styles.receiptActionButton}
+                            disabled={!!fileActionKey}
+                            aria-busy={fileActionKey === `receipt-download-${receipt.paymentId}` || undefined}
+                            style={fileActionKey === `receipt-download-${receipt.paymentId}` ? { cursor: 'wait' } : undefined}
                             onClick={async () => {
+                              setFileActionKey(`receipt-download-${receipt.paymentId}`);
                               try {
                                 await downloadPaymentReceipt(receipt.paymentId);
                               } catch (error) {
                                 alert('שגיאה בהורדת הקבלה');
+                              } finally {
+                                setFileActionKey(null);
                               }
                             }}
                             title="הורד קבלה"
                           >
-                            <Download size={14} />
-                            הורד
+                            {fileActionKey === `receipt-download-${receipt.paymentId}` ? <Spinner size="sm" decorative /> : <Download size={14} />}
+                            {fileActionKey === `receipt-download-${receipt.paymentId}` ? 'מוריד...' : 'הורד'}
                           </button>
                         </div>
                       </div>
@@ -941,12 +958,7 @@ export default function PaymentPage() {
           </div>
 
           <div className={styles.modalContent}>
-            {isLoadingEmailFiles && (
-              <div className={styles.loadingContainer}>
-                <Loader className={styles.loadingIcon} />
-                <span>טוען קבצי אימייל...</span>
-              </div>
-            )}
+            {isLoadingEmailFiles && <SpinnerBlock label="טוען קבצי אימייל..." />}
 
             {emailFilesError && (
               <div className={styles.errorContainer}>
@@ -1026,31 +1038,43 @@ export default function PaymentPage() {
                         <div className={styles.receiptCardActions}>
                           <button
                             className={styles.receiptActionButton}
+                            disabled={!!fileActionKey}
+                            aria-busy={fileActionKey === `email-view-${index}` || undefined}
+                            style={fileActionKey === `email-view-${index}` ? { cursor: 'wait' } : undefined}
                             onClick={async () => {
+                              setFileActionKey(`email-view-${index}`);
                               try {
                                 await viewEmailContentInNewTab(emailFile.filePath);
                               } catch (error) {
                                 alert('שגיאה בצפייה בקובץ האימייל');
+                              } finally {
+                                setFileActionKey(null);
                               }
                             }}
                             title="צפה בקובץ אימייל"
                           >
-                            <ExternalLink size={14} />
-                            צפה
+                            {fileActionKey === `email-view-${index}` ? <Spinner size="sm" decorative /> : <ExternalLink size={14} />}
+                            {fileActionKey === `email-view-${index}` ? 'פותח...' : 'צפה'}
                           </button>
                           <button
                             className={styles.receiptActionButton}
+                            disabled={!!fileActionKey}
+                            aria-busy={fileActionKey === `email-download-${index}` || undefined}
+                            style={fileActionKey === `email-download-${index}` ? { cursor: 'wait' } : undefined}
                             onClick={async () => {
+                              setFileActionKey(`email-download-${index}`);
                               try {
                                 await downloadEmailContentFile(emailFile.filePath, emailFile.fileName);
                               } catch (error) {
                                 alert('שגיאה בהורדת קובץ האימייל');
+                              } finally {
+                                setFileActionKey(null);
                               }
                             }}
                             title="הורד קובץ אימייל"
                           >
-                            <Download size={14} />
-                            הורד
+                            {fileActionKey === `email-download-${index}` ? <Spinner size="sm" decorative /> : <Download size={14} />}
+                            {fileActionKey === `email-download-${index}` ? 'מוריד...' : 'הורד'}
                           </button>
                         </div>
                       </div>
@@ -1114,15 +1138,17 @@ export default function PaymentPage() {
 
   // Direct delete function with confirmation
   const handleDeleteMonthPaymentDirect = async (monthValue, monthLabel) => {
-    const confirmed = window.confirm(
-      `האם אתה בטוח שברצונך למחוק את התשלום עבור ${monthLabel}?\n` +
-      `פעולה זו תמחק את התשלום מהמסד הנתונים ולא ניתן לבטלה.`
-    );
+    const confirmed = await confirm({
+      title: `מחיקת התשלום עבור ${monthLabel}`,
+      message: `האם אתה בטוח שברצונך למחוק את התשלום עבור ${monthLabel}? פעולה זו תמחק את התשלום מהמסד הנתונים ולא ניתן לבטלה.`,
+      confirmLabel: 'מחיקת התשלום',
+    });
     
     if (!confirmed) {
       return;
     }
 
+    setDeletingMonth(monthValue);
     try {
       // Find the payment for this specific month from grouped payments
       const payment = getPaymentForMonth(monthValue);
@@ -1169,6 +1195,8 @@ export default function PaymentPage() {
     } catch (error) {
       console.error('Error deleting payment:', error);
       alert(`שגיאה במחיקת התשלום עבור ${monthLabel}: ${error.message}`);
+    } finally {
+      setDeletingMonth(null);
     }
   };
 
@@ -2399,9 +2427,9 @@ export default function PaymentPage() {
   const getProcessingMessage = () => {
     const newMonthsCount = getNewlySelectedMonths().length;
     if (newMonthsCount > 1) {
-      return `מעבד ${newMonthsCount} תשלומים ויוצר קבלות...`;
+      return `יוצר ${newMonthsCount} תשלומים...`;
     } else {
-      return "מעבד תשלום ויוצר קבלה...";
+      return "יוצר תשלום...";
     }
   };
 
@@ -2428,6 +2456,10 @@ export default function PaymentPage() {
       <PaymentDetailsModal
         group={group}
         onClose={handleCloseViewModal}
+        onEdit={() => {
+          handleCloseViewModal();
+          handleEditPayment(group);
+        }}
         onViewReceipts={group.hasReceipts ? () => {
           handleCloseViewModal();
           handleViewReceipt(group);
@@ -2460,10 +2492,8 @@ export default function PaymentPage() {
 
   const tenantKey = (user, index) => String(user.userId ?? user.userID ?? user.email ?? `idx-${index}`);
   const sortedUsers = [...users].sort((a, b) => (parseInt(a.apartmentNumber) || 0) - (parseInt(b.apartmentNumber) || 0));
-  const tenantOptions = sortedUsers.map((user, index) => ({
-    value: tenantKey(user, index),
-    label: `${user.fullName || user.email || ''} — דירה ${user.apartmentNumber ?? ''}`,
-  }));
+  // Two-line rows (name / "דירה X • קומה Y"), searchable by name, apartment or floor.
+  const tenantOptions = sortedUsers.map((user, index) => tenantOption(user, tenantKey(user, index)));
   const selectedTenantIndex = selectedTenant ? sortedUsers.indexOf(selectedTenant) : -1;
   const selectedTenantKey = selectedTenant
     ? tenantKey(selectedTenant, selectedTenantIndex >= 0 ? selectedTenantIndex : 0)
@@ -2487,16 +2517,17 @@ export default function PaymentPage() {
     fn(value);
     setCurrentPage(1);
   };
-  const filterSetters = {
-    oneTimeOnly: setShowOneTimePaymentsOnly,
-    unpaidOnly: setShowUnpaidOnly,
-    unpaidOneTimeOnly: setShowUnpaidOneTimeOnly,
+  // The three filter flags are shown as one set of mutually exclusive pills.
+  const listMode = showUnpaidOneTimeOnly ? "unpaidOneTime" : showUnpaidOnly ? "unpaid" : showOneTimePaymentsOnly ? "oneTime" : "all";
+  const setListMode = (mode) => {
+    setShowUnpaidOnly(mode === "unpaid");
+    setShowOneTimePaymentsOnly(mode === "oneTime");
+    setShowUnpaidOneTimeOnly(mode === "unpaidOneTime");
+    setCurrentPage(1);
   };
-  const filterValues = {
-    oneTimeOnly: showOneTimePaymentsOnly,
-    unpaidOnly: showUnpaidOnly,
-    unpaidOneTimeOnly: showUnpaidOneTimeOnly,
-  };
+  const hasActiveFilters = !!searchTerm || !!selectedApartmentFilter || yearFilter !== "all" || listMode !== "all";
+  const filteredTotalAmount = filteredGroupedPayments.reduce((sum, g) => sum + (Number(g.totalAmount) || 0), 0);
+  const filteredPaymentsCount = filteredGroupedPayments.reduce((sum, g) => sum + (g.paymentDetails?.length || 0), 0);
 
   const startAnotherPayment = () => {
     setIsPaymentComplete(false);
@@ -2504,25 +2535,24 @@ export default function PaymentPage() {
     handleNewPayment();
   };
 
+  // Root is the table page itself (Layout gives a [data-table-page] root the full height of <main>);
+  // the modals below are portals / fixed overlays.
   return (
-    <div className="w-full">
+    <>
       <PaymentsListView
-        stats={{
-          groups: groupedPayments.length,
-          payments: payments.length,
-          withReceipts: groupedPayments.filter((g) => g.hasReceipts).length,
-          withEmails: groupedPayments.filter((g) => g.hasEmailFiles).length,
-        }}
+        totalCount={groupedPayments.length}
+        summary={`סה״כ ${ils(filteredTotalAmount)} · ${filteredPaymentsCount.toLocaleString('he-IL')} תשלומים`}
         search={searchTerm}
         onSearch={resetToFirstPage(setSearchTerm)}
         years={availableYears}
         yearFilter={yearFilter}
         onYearFilter={resetToFirstPage(setYearFilter)}
-        filters={filterValues}
-        onToggleFilter={(key) => {
-          filterSetters[key]((v) => !v);
-          setCurrentPage(1);
-        }}
+        mode={listMode}
+        onMode={setListMode}
+        apartments={getUniqueApartmentNumbers()}
+        apartmentFilter={selectedApartmentFilter}
+        onApartmentFilter={resetToFirstPage(setSelectedApartmentFilter)}
+        hasActiveFilters={hasActiveFilters}
         onClearFilters={() => {
           setSearchTerm("");
           setSelectedApartmentFilter("");
@@ -2536,27 +2566,19 @@ export default function PaymentPage() {
         error={paymentsError}
         onRetry={fetchPayments}
         groups={currentGroupedPayments}
+        allGroups={filteredGroupedPayments}
         pagination={{
           page: currentPage,
           totalPages: Math.max(totalPages, 1),
           pageSize: itemsPerPage,
-          pageSizes: [5, 10, 15, 20],
-          onPageSize: (n) => {
+          setPageSize: (n) => {
             setItemsPerPage(n);
             setCurrentPage(1);
           },
-          onPage: paginate,
-          from: filteredGroupedPayments.length ? indexOfFirstPayment + 1 : 0,
-          to: Math.min(indexOfLastPayment, filteredGroupedPayments.length),
+          setPage: paginate,
           total: filteredGroupedPayments.length,
         }}
-        rowActions={{
-          onView: handleViewDetails,
-          onEdit: handleEditPayment,
-          onReceipts: handleViewReceipt,
-          onEmails: handleViewEmail,
-          onWhatsApp: handleWhatsAppShare,
-        }}
+        onOpenGroup={handleViewDetails}
         pageActions={{
           onNewPayment: handleNewPayment,
           onExportAll: () => exportToExcel(true),
@@ -2577,7 +2599,7 @@ export default function PaymentPage() {
         <PaymentFormModal
           isEdit={isEditMode}
           onClose={() => (isEditMode ? handleCancelEdit() : setCurrentView("list"))}
-          canEscape={!showOneTimeWarning && !isProcessing}
+          canEscape={!showOneTimeWarning && !isProcessing && !confirmDialog}
           tenants={{
             options: tenantOptions,
             selectedKey: selectedTenantKey,
@@ -2600,6 +2622,7 @@ export default function PaymentPage() {
           onSelectAllMonths={handleSelectAllMonths}
           selectAllLabel={newMonths.length === unpaidMonthsCount ? "בטל בחירת חודשים חדשים" : "בחר כל החודשים הפנויים"}
           onDeletePaidMonth={handleDeleteMonthPaymentDirect}
+          deletingMonth={deletingMonth}
           isProcessing={isProcessing}
           amount={amount}
           onAmount={setAmount}
@@ -2756,6 +2779,8 @@ export default function PaymentPage() {
           </div>
         </div>
       )}
-    </div>
+
+      {confirmDialog}
+    </>
   );
 }

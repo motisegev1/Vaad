@@ -5,6 +5,7 @@ import { addBuildingForUser } from '../../Fetch/fetchBuilding';
 import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress';
 import { useNavigate } from 'react-router-dom';
 import _ from 'lodash';
+import Spinner from '../../components/ui/Spinner';
 
 export default function AddBuilding() {
     const navigate = useNavigate();
@@ -424,7 +425,8 @@ export default function AddBuilding() {
                                     >
                                         <div className={styles.dropdownList}>
                                             {isAddressSearching ? (
-                                                <div className={styles.dropdownLoading}>
+                                                <div className={`${styles.dropdownLoading} flex items-center justify-center gap-2`} role="status">
+                                                    <Spinner size="sm" decorative />
                                                     מחפש...
                                                 </div>
                                             ) : addressSuggestions?.length > 0 ? (
@@ -530,9 +532,11 @@ export default function AddBuilding() {
 
                             <button
                                 type="submit"
-                                className={`${styles.submitButton} ${isLoading ? styles.disabled : ''}`}
+                                className={`${styles.submitButton} ${isLoading ? styles.disabled : ''} flex items-center justify-center gap-2`}
                                 disabled={isLoading}
+                                aria-busy={isLoading || undefined}
                             >
+                                {isLoading && <Spinner size="sm" tone="onPrimary" decorative />}
                                 {isLoading ? 'מוסיף בניין...' : 'הוסף בניין'}
                             </button>
                         </form>

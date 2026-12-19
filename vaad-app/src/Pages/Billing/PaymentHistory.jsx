@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, CreditCard, CheckCircle, AlertCircle, Download } from 'lucide-react';
 import { getPaymentHistory } from '../../Fetch/fetchSubscription';
 import styles from './PaymentHistory.module.css';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
 const PaymentHistory = ({ buildingId }) => {
     const [payments, setPayments] = useState([]);
@@ -64,7 +65,7 @@ const PaymentHistory = ({ buildingId }) => {
     if (loading) {
         return (
             <div className={styles.paymentHistory} dir="rtl">
-                <div className={styles.loading}>טוען היסטוריית תשלומים...</div>
+                <SkeletonLoader label="טוען היסטוריית תשלומים..." variant="table" columns={5} rows={5} bare />
             </div>
         );
     }

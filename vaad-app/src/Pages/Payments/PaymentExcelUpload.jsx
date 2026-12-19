@@ -3,6 +3,7 @@ import { Upload, FileSpreadsheet, X, Download, DollarSign, AlertCircle, CheckCir
 import { createPaymentsFromExcel, validateExcelPaymentsData, getUsersForExcelUpload } from '../../Fetch/fetchPayment';
 import styles from './PaymentExcelUpload.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
 import * as XLSX from 'xlsx';
 
 const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
@@ -21,6 +22,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
     description: ''
   });
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isReadingFile, setIsReadingFile] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [results, setResults] = useState({ success: [], errors: [] });
   const [currentStep, setCurrentStep] = useState(1); // 1: Upload, 2: Header Selection, 3: Mapping, 4: Processing, 5: Results
@@ -180,6 +182,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
     }
 
     setFile(uploadedFile);
+    setIsReadingFile(true);
 
     try {
       let processedData = [];
@@ -232,6 +235,8 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
 
     } catch (error) {
       alert('שגיאה בקריאת הקובץ');
+    } finally {
+      setIsReadingFile(false);
     }
   }, [updateHeadersAndData]);
 
@@ -719,10 +724,11 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
                   onChange={handleFileUpload}
                   className={styles.fileInput}
                   id="payment-excel-upload"
+                  disabled={isReadingFile}
                 />
-                <label htmlFor="payment-excel-upload" className={styles.uploadLabel}>
-                  <Upload size={48} />
-                  <span>לחץ לבחירת קובץ CSV או Excel</span>
+                <label htmlFor="payment-excel-upload" className={styles.uploadLabel} aria-busy={isReadingFile || undefined} style={isReadingFile ? { cursor: 'wait' } : undefined}>
+                  {isReadingFile ? <Spinner size="lg" decorative /> : <Upload size={48} />}
+                  <span>{isReadingFile ? 'מעלה קובץ...' : 'לחץ לבחירת קובץ CSV או Excel'}</span>
                   <small>קבצים נתמכים: .csv, .xlsx, .xls</small>
                 </label>
               </div>
@@ -997,10 +1003,11 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
               <button
                 className={styles.processButton}
                 onClick={processPayments}
-                disabled={(!columnMapping.tenantName && !columnMapping.apartmentNumber) || !columnMapping.paymentType || !columnMapping.amount}
+                disabled={isProcessing || (!columnMapping.tenantName && !columnMapping.apartmentNumber) || !columnMapping.paymentType || !columnMapping.amount}
+                aria-busy={isProcessing || undefined}
               >
-                <DollarSign size={16} />
-                יצירת {excelData.length} תשלומים
+                {isProcessing ? <Spinner size="sm" tone="onPrimary" decorative /> : <DollarSign size={16} />}
+                {isProcessing ? 'יוצר תשלומים...' : <>יצירת {excelData.length} תשלומים</>}
               </button>
             </div>
           </div>
@@ -1011,7 +1018,10 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
           <div className={styles.content}>
             <div className={styles.processing}>
               <div className={styles.progressSection}>
-                <h3>יוצר תשלומים...</h3>
+                <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }} role="status">
+                  <Spinner size="md" decorative />
+                  יוצר תשלומים...
+                </h3>
                 <div className={styles.progressBar}>
                   <div
                     className={styles.progressFill}

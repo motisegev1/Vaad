@@ -4,6 +4,7 @@ import { addExpenses } from '../../Fetch/fetchExpenses';
 import styles from './ExpenseExcelUpload.module.css';
 import * as XLSX from 'xlsx';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
 
 const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
   const [file, setFile] = useState(null);
@@ -774,10 +775,11 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
               <button
                 className={styles.processButton}
                 onClick={processExpenses}
-                disabled={!columnMapping.description || !columnMapping.amount}
+                disabled={isProcessing || !columnMapping.description || !columnMapping.amount}
+                aria-busy={isProcessing || undefined}
               >
-                <Calculator size={16} />
-                יצירת {excelData.length} הוצאות
+                {isProcessing ? <Spinner size="sm" tone="onPrimary" decorative /> : <Calculator size={16} />}
+                {isProcessing ? 'יוצר הוצאות...' : `יצירת ${excelData.length} הוצאות`}
               </button>
             </div>
           </div>
@@ -786,9 +788,12 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
         {/* Step 4: Processing */}
         {currentStep === 4 && (
           <div className={styles.content}>
-            <div className={styles.processing}>
+            <div className={styles.processing} role="status" aria-busy={isProcessing || undefined}>
               <div className={styles.progressSection}>
-                <h3>יוצר הוצאות...</h3>
+                <h3 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                  <Spinner size="md" decorative />
+                  יוצר הוצאות...
+                </h3>
                 <div className={styles.progressBar}>
                   <div
                     className={styles.progressFill}

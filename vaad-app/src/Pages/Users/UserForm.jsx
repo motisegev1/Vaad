@@ -862,7 +862,7 @@ const handleSubmit = async (e) => {
         {/* Header */}
         <header className="px-gutter-lg lg:px-section py-gutter-lg lg:py-gutter-xl border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
           <div className="flex items-center gap-gutter-md min-w-0">
-            <div className="w-10 h-10 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-md bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center shrink-0">
               <Icon name={user ? 'manage_accounts' : 'person_add'} className="text-[22px]" />
             </div>
             <div className="flex flex-col min-w-0">
@@ -1024,7 +1024,7 @@ const handleSubmit = async (e) => {
                 />
                 {isAutoFilling && (
                   <span role="status" className="flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant">
-                    <Spinner className="w-4 h-4 border-2 border-light-primary" />
+                    <Spinner size="sm" decorative />
                     טוען נתוני משתמש...
                   </span>
                 )}
@@ -1289,12 +1289,13 @@ const handleSubmit = async (e) => {
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
+              aria-busy={loading || undefined}
+              className="flex-1 sm:flex-none px-gutter-xl py-gutter-sm min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90"
             >
               {loading ? (
                 <>
-                  <Spinner className="w-4 h-4 border-2 border-light-on-primary" />
-                  שומר...
+                  <Spinner size="sm" tone="onPrimary" decorative />
+                  {user ? 'שומר שינויים...' : 'יוצר דייר...'}
                 </>
               ) : (
                 <>

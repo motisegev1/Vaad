@@ -1,7 +1,7 @@
 // Pages/Settings/Settings.jsx
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Settings as SettingsIcon, User, Bell, Shield, Building , Globe, Moon, Sun, Monitor, ExternalLink, Download, RefreshCw, X, Building2, Smartphone, Laptop } from 'lucide-react';
+import { Settings as SettingsIcon, User, Bell, Shield, Building , Globe, Moon, Sun, Monitor, ExternalLink, Download, X, Building2, Smartphone, Laptop } from 'lucide-react';
 import { useDarkMode } from '../../contexts/DarkModeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
@@ -10,6 +10,7 @@ import EditBuilding from '../Building/EditBuilding';
 //import AdminDashboard from '../Admin/AdminDashboard';
 import styles from './Settings.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
 
 const Settings = () => {
     const { isDarkMode, toggleDarkMode } = useDarkMode();
@@ -267,7 +268,7 @@ const Settings = () => {
 
         if (isInstalling) {
             return {
-                icon: <RefreshCw size={16} className={styles.rotating} />,
+                icon: <Spinner size="sm" tone="onPrimary" decorative />,
                 text: 'מתקין...',
                 disabled: true
             };
@@ -438,6 +439,7 @@ const Settings = () => {
                                     onClick={handleInstallApp}
                                     className={`${styles.installAppButton} ${installationStatus === 'installed' ? styles.installed : ''}`}
                                     disabled={getInstallButtonContent().disabled}
+                                    aria-busy={isInstalling || undefined}
                                     title={isInstalled ? 'האפליקציה כבר מותקנת' : 'התקן את האפליקציה על המכשיר'}
                                 >
                                     {getInstallButtonContent().icon}

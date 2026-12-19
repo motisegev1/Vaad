@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import { CompactPager } from '../../components/ui/TablePage';
 import { getMessages, createMessage, updateMessage, deleteMessage, sendMessageEmails } from '../../Fetch/fetchMessage';
-import { Icon, Dialog, KpiCard, EmptyState, Spinner, btnPrimary, btnOutline, btnDanger, iconButton, inputBase } from '../../components/ui/kit';
+import { Icon, Dialog, KpiCard, EmptyState, Spinner, SkeletonLoader, skeletonBar, Button, btnPrimary, btnOutline, iconButton, inputBase } from '../../components/ui/kit';
 
 // Message form: `inline` renders as the quick-compose card, otherwise as a dialog
 const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
@@ -133,10 +134,16 @@ const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
   );
 
   const submitButton = (
-    <button type="submit" form={formId} className={`${btnPrimary} ${inline ? 'w-full' : 'flex-1 sm:flex-none'}`} disabled={loading}>
-      {loading ? <Spinner className="w-4 h-4 border-2 border-light-on-primary" /> : <Icon name={message ? 'check' : 'send'} />}
-      {loading ? 'שומר...' : (message ? 'עדכן הודעה' : 'פרסם הודעה')}
-    </button>
+    <Button
+      type="submit"
+      form={formId}
+      className={inline ? 'w-full' : 'flex-1 sm:flex-none'}
+      loading={loading}
+      loadingText={message ? 'שומר שינויים...' : 'מפרסם הודעה...'}
+      icon={message ? 'check' : 'send'}
+    >
+      {message ? 'עדכן הודעה' : 'פרסם הודעה'}
+    </Button>
   );
 
   if (inline) {
@@ -184,18 +191,19 @@ const Messages = () => {
   const [buildingId, setBuildingId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [emailTarget, setEmailTarget] = useState(null);
+  const [rowAction, setRowAction] = useState(null); // { id, type: 'delete' | 'email' } while the request runs
 
   // ESC closes the confirm dialogs (the message form handles its own ESC)
   useEffect(() => {
     if (!deleteTarget && !emailTarget) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || rowAction) return;
       setDeleteTarget(null);
       setEmailTarget(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [deleteTarget, emailTarget]);
+  }, [deleteTarget, emailTarget, rowAction]);
 
   // Statistics
   const totalMessages = messages.length;
@@ -320,14 +328,14 @@ const Messages = () => {
   // Confirmation happens in the delete dialog
   const handleDeleteMessage = async (id) => {
     try {
-      setLoading(true);
+      setRowAction({ id, type: 'delete' });
       await deleteMessage(id);
       const updatedMessages = messages.filter(message => message.id !== id);
       setMessages(updatedMessages);
     } catch (error) {
       alert('שגיאה במחיקת ההודעה: ' + error.message);
     } finally {
-      setLoading(false);
+      setRowAction(null);
     }
   };
 
@@ -353,7 +361,7 @@ const Messages = () => {
 
   // Confirmation happens in the email dialog
   const handleSendEmails = async (message) => {
-    setLoading(true);
+    setRowAction({ id: message.id, type: 'email' });
     try {
       const result = await sendMessageEmails(buildingId, message.id);
 
@@ -365,7 +373,7 @@ const Messages = () => {
     } catch (error) {
       alert(`שגיאה בשליחת ההודעה: ${error.message}`);
     } finally {
-      setLoading(false);
+      setRowAction(null);
     }
   };
 
@@ -399,6 +407,8 @@ const Messages = () => {
     });
   };
 
+  const isRowBusy = (message, type) => rowAction?.id === message.id && rowAction?.type === type;
+  const kpiSkeleton = <span className={`${skeletonBar} inline-block align-middle h-8 w-12 rounded-sm`} aria-hidden="true" />;
   const emptyText = searchTerm ? 'לא נמצאו הודעות התואמות לחיפוש' : 'אין הודעות';
   const actionButton = 'inline-flex items-center gap-gutter-xs px-gutter-sm min-h-[32px] rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50';
 
@@ -416,9 +426,9 @@ const Messages = () => {
         </button>
       </div>
 
-      <section aria-label="סיכום הודעות" className="grid grid-cols-2 gap-gutter-sm lg:gap-gutter-lg lg:max-w-2xl">
-        <KpiCard label='סה"כ הודעות' value={totalMessages} icon="forum" />
-        <KpiCard label="הודעות החודש" value={thisMonthMessages} icon="calendar_month" tone="primary" />
+      <section aria-label="סיכום הודעות" aria-busy={loading || undefined} className="grid grid-cols-2 gap-gutter-sm lg:gap-gutter-lg lg:max-w-2xl">
+        <KpiCard label='סה"כ הודעות' value={loading ? kpiSkeleton : totalMessages} icon="forum" />
+        <KpiCard label="הודעות החודש" value={loading ? kpiSkeleton : thisMonthMessages} icon="calendar_month" tone="primary" />
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
@@ -449,11 +459,8 @@ const Messages = () => {
             )}
           </div>
 
-          {loading && messages.length === 0 ? (
-            <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant">
-              <Spinner />
-              <p className="font-label text-label-lg">טוען הודעות...</p>
-            </div>
+          {loading ? (
+            <SkeletonLoader label="טוען הודעות..." rows={5} />
           ) : currentMessages.length === 0 ? (
             <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest">
               <EmptyState icon={searchTerm ? 'search_off' : 'campaign'} text={emptyText} />
@@ -468,21 +475,21 @@ const Messages = () => {
                 <p className="font-body text-body-md text-light-on-surface-variant whitespace-pre-line break-words line-clamp-4" title={message.body}>{message.body}</p>
                 <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant/60">
                   <div className="flex items-center gap-gutter-xs">
-                    <button type="button" className={actionButton} onClick={() => handleWhatsAppShare(message)} disabled={loading}>
+                    <button type="button" className={actionButton} onClick={() => handleWhatsAppShare(message)} disabled={!!rowAction}>
                       <Icon name="share" className="text-light-primary" />
                       WhatsApp
                     </button>
-                    <button type="button" className={actionButton} onClick={() => setEmailTarget(message)} disabled={loading}>
-                      <Icon name="forward_to_inbox" className="text-light-primary" />
-                      שליחה במייל
+                    <button type="button" className={`${actionButton} [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90`} onClick={() => setEmailTarget(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'email') || undefined}>
+                      {isRowBusy(message, 'email') ? <Spinner size="sm" decorative /> : <Icon name="forward_to_inbox" className="text-light-primary" />}
+                      {isRowBusy(message, 'email') ? 'שולח...' : 'שליחה במייל'}
                     </button>
                   </div>
                   <div className="flex items-center gap-gutter-xs">
-                    <button type="button" className={iconButton} onClick={() => handleEditMessage(message)} disabled={loading} aria-label={`עריכת ההודעה ${message.title}`} title="עריכה">
+                    <button type="button" className={iconButton} onClick={() => handleEditMessage(message)} disabled={!!rowAction} aria-label={`עריכת ההודעה ${message.title}`} title="עריכה">
                       <Icon name="edit" />
                     </button>
-                    <button type="button" className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`} onClick={() => setDeleteTarget(message)} disabled={loading} aria-label={`מחיקת ההודעה ${message.title}`} title="מחיקה">
-                      <Icon name="delete" />
+                    <button type="button" className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`} onClick={() => setDeleteTarget(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'delete') || undefined} aria-label={isRowBusy(message, 'delete') ? 'מוחק...' : `מחיקת ההודעה ${message.title}`} title={isRowBusy(message, 'delete') ? 'מוחק...' : 'מחיקה'}>
+                      {isRowBusy(message, 'delete') ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
                     </button>
                   </div>
                 </div>
@@ -514,11 +521,7 @@ const Messages = () => {
                     <option value={20}>20</option>
                   </SearchableSelect>
                 </div>
-                <div className="flex items-center gap-gutter-xs">
-                  <button type="button" onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1} className={iconButton} aria-label="עמוד קודם"><Icon name="chevron_right" /></button>
-                  <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">{currentPage} / {totalPages}</span>
-                  <button type="button" onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages} className={iconButton} aria-label="עמוד הבא"><Icon name="chevron_left" /></button>
-                </div>
+                <CompactPager page={currentPage} totalPages={totalPages} pageSize={messagesPerPage} total={filteredMessages.length} onPageChange={paginate} />
               </div>
             </nav>
           )}
@@ -542,21 +545,23 @@ const Messages = () => {
           icon="delete"
           iconTone="error"
           onClose={() => setDeleteTarget(null)}
+          closeDisabled={!!rowAction}
           footer={(
             <>
-              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setDeleteTarget(null)}>ביטול</button>
-              <button
-                type="button"
-                className={`${btnDanger} flex-1 sm:flex-none`}
-                onClick={() => {
-                  const id = deleteTarget.id;
+              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setDeleteTarget(null)} disabled={!!rowAction}>ביטול</button>
+              <Button
+                variant="danger"
+                className="flex-1 sm:flex-none"
+                icon="delete"
+                loading={isRowBusy(deleteTarget, 'delete')}
+                loadingText="מוחק..."
+                onClick={async () => {
+                  await handleDeleteMessage(deleteTarget.id);
                   setDeleteTarget(null);
-                  handleDeleteMessage(id);
                 }}
               >
-                <Icon name="delete" />
                 מחק
-              </button>
+              </Button>
             </>
           )}
         >
@@ -571,21 +576,22 @@ const Messages = () => {
           subtitle={emailTarget.title}
           icon="forward_to_inbox"
           onClose={() => setEmailTarget(null)}
+          closeDisabled={!!rowAction}
           footer={(
             <>
-              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setEmailTarget(null)}>ביטול</button>
-              <button
-                type="button"
-                className={`${btnPrimary} flex-1 sm:flex-none`}
-                onClick={() => {
-                  const message = emailTarget;
+              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setEmailTarget(null)} disabled={!!rowAction}>ביטול</button>
+              <Button
+                className="flex-1 sm:flex-none"
+                icon="send"
+                loading={isRowBusy(emailTarget, 'email')}
+                loadingText="שולח לדיירים..."
+                onClick={async () => {
+                  await handleSendEmails(emailTarget);
                   setEmailTarget(null);
-                  handleSendEmails(message);
                 }}
               >
-                <Icon name="send" />
                 שלח לכל הדיירים
-              </button>
+              </Button>
             </>
           )}
         >

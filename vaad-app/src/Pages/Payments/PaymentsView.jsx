@@ -2,11 +2,30 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { useAnchoredPopover } from '../../components/ui/useAnchoredPopover';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { Button } from '../../components/ui/kit';
+import {
+  TablePage,
+  TableToolbar,
+  SegmentedPills,
+  TableCard,
+  table,
+  clickableRow,
+  TableEmptyRow,
+  usePagination,
+  PaginationFooter,
+  useLazyList,
+  LazyListFooter,
+  useIsMdUp,
+} from '../../components/ui/TablePage';
 
 /*
  * Visual layer of the vaad payments page (2026 redesign, Stitch screens vaad_3 / vaad_4).
  * Pure presentation: Payment.jsx owns all state, API calls and handlers and passes them in.
- *  - PaymentsListView    – page header, KPI cards, toolbar + filters, table (desktop) / cards (mobile), pagination
+ *  - PaymentsListView    – table-first page: one-row toolbar (title + count, search, filter pills, actions),
+ *                          table (desktop) / cards (mobile) where a row click opens the details dialog,
+ *                          pagination footer always pinned to the bottom of the table card
  *  - PaymentFormModal    – new / edit payment form inside a modal
  *  - PaymentSuccessModal – confirmation after a successful payment
  */
@@ -87,7 +106,7 @@ function ReceiptBadges({ group }) {
   return (
     <div className="flex flex-wrap gap-gutter-xs">
       {group.hasReceipts ? (
-        <span className={`${pill} bg-light-surface-container text-light-primary dark:bg-dark-surface-container dark:text-dark-primary`}>
+        <span className={`${pill} bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary`}>
           <Icon name="receipt" className="!text-[14px]" />
           יש קבלות
         </span>
@@ -182,171 +201,145 @@ function MenuButton({ label, icon = 'more_horiz', items, buttonClassName, showLa
   );
 }
 
-const rowMenuItems = (group, a, loading) => [
-  { key: 'view', icon: 'visibility', label: 'צפה בפרטים', onClick: () => a.onView(group), disabled: loading },
-  { key: 'edit', icon: 'edit', label: 'ערוך תשלום', onClick: () => a.onEdit(group), disabled: loading },
-  group.hasReceipts && { key: 'receipts', icon: 'receipt_long', label: 'צפה בקבלות', onClick: () => a.onReceipts(group), disabled: loading },
-  group.hasEmailFiles && { key: 'emails', icon: 'mail', label: 'צפה בקבצי אימייל', onClick: () => a.onEmails(group), disabled: loading },
-  { key: 'whatsapp', icon: 'chat', label: 'שלח ב-WhatsApp', onClick: () => a.onWhatsApp(group), disabled: loading },
+const groupKey = (g) => `${g.apartmentNumber}-${g.year}`;
+const groupLabel = (g) => `פרטי תשלומים – ${g.tenantName || g.tenantEmail || ''}, דירה ${g.apartmentNumber}, ${g.year}`;
+
+// Mutually exclusive list modes (Payment.jsx maps them onto its three filter flags).
+const MODE_OPTIONS = [
+  { value: 'all', label: 'הכל' },
+  { value: 'unpaid', label: 'לא שילמו החודש' },
+  { value: 'oneTime', label: 'חד פעמי' },
+  { value: 'unpaidOneTime', label: 'לא שילמו חד פעמי' },
 ];
 
-const rowMenuBtn = `w-8 h-8 inline-flex items-center justify-center rounded ${muted} hover:bg-light-surface-container ${focusRing} dark:hover:bg-dark-surface-container`;
-
-function pageList(page, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages = new Set([1, total, page - 1, page, page + 1]);
-  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
-  const out = [];
-  sorted.forEach((p, i) => {
-    if (i > 0 && p - sorted[i - 1] > 1) out.push(`gap-${p}`);
-    out.push(p);
-  });
-  return out;
-}
-
 /* ------------------------------------------------------------------ */
-/* List view                                                           */
+/* List view (table-first)                                             */
 /* ------------------------------------------------------------------ */
 
 export function PaymentsListView({
-  stats,
+  totalCount,
+  summary,
   search,
   onSearch,
   years,
   yearFilter,
   onYearFilter,
-  filters,
-  onToggleFilter,
+  mode,
+  onMode,
+  apartments,
+  apartmentFilter,
+  onApartmentFilter,
+  hasActiveFilters,
   onClearFilters,
   isLoading,
   error,
   onRetry,
   groups,
+  allGroups,
   pagination,
-  rowActions,
+  onOpenGroup,
   pageActions,
   unpaidOneTime,
 }) {
-  const activeFilters = [filters.oneTimeOnly, filters.unpaidOnly, filters.unpaidOneTimeOnly].filter(Boolean).length;
-  const filterChips = [
-    { key: 'oneTimeOnly', label: 'תשלומים חד פעמיים' },
-    { key: 'unpaidOnly', label: 'לא שילמו החודש' },
-    { key: 'unpaidOneTimeOnly', label: 'לא שילמו חד פעמי' },
-  ];
-  const chipCls = (active) =>
-    `px-gutter-md py-gutter-xs rounded font-label text-label-md whitespace-nowrap ${focusRing} ${
-      active
-        ? 'bg-light-surface-container text-light-primary dark:bg-dark-surface-container dark:text-dark-primary'
-        : `${muted} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`
-    }`;
+  const showUnpaidOneTime = mode === 'unpaidOneTime';
+  const unpaidPager = usePagination(unpaidOneTime.users, { resetKeys: [mode] });
+  // Mobile (below md): cards load 50 at a time on scroll instead of paging. md–lg still shows paged cards.
+  const isMdUp = useIsMdUp();
+  const groupsLazy = useLazyList(allGroups || groups, { resetKeys: [search, yearFilter, apartmentFilter, mode] });
+  const unpaidLazy = useLazyList(unpaidOneTime.users, { resetKeys: [mode] });
+  const cardGroups = isMdUp ? groups : groupsLazy.visibleItems;
+  const yearOptions = [{ value: 'all', label: 'כל השנים' }, ...years.map((y) => ({ value: String(y), label: String(y) }))];
+  const apartmentOptions = [{ value: '', label: 'כל הדירות' }, ...apartments.map((a) => ({ value: a, label: `דירה ${a}` }))];
+  const emptyText = hasActiveFilters ? 'לא נמצאו תוצאות' : 'לא נמצאו תשלומים';
+  const columns = ['שנה', 'דייר', 'דירה', 'חודשים ששולמו', 'סה״כ סכום', 'אמצעי תשלום', 'קבלות'];
 
-  const kpis = [
-    { label: 'קבוצות תשלום', value: stats.groups, icon: 'format_list_bulleted', tone: 'text-light-primary dark:text-dark-primary' },
-    { label: 'סה״כ תשלומים', value: stats.payments, icon: 'payments', tone: 'text-light-secondary dark:text-dark-secondary' },
-    { label: 'קבוצות עם קבלות', value: stats.withReceipts, icon: 'receipt', tone: muted, desktopOnly: true },
-    { label: 'עם קבצי אימייל', value: stats.withEmails, icon: 'mail', tone: 'text-light-secondary dark:text-dark-secondary', desktopOnly: true },
-  ];
-
-  return (
-    <div className="tw flex flex-col gap-gutter-xl lg:gap-section" dir="rtl">
-      {/* Header */}
-      <section aria-label="כותרת ניהול תשלומים" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-md lg:gap-gutter-lg">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className={`font-headline text-headline-md lg:text-headline-lg ${strong}`}>ניהול תשלומי וועד</h1>
-          <p className={`hidden sm:block font-body text-body-md ${muted}`}>מעקב גבייה שנתי וחודשי לפי דייר, אמצעי תשלום וקבלות</p>
-        </div>
-        <div className="flex items-center gap-gutter-sm lg:gap-gutter-md">
-          <button type="button" className={`${secondaryBtn} hidden sm:inline-flex`} onClick={pageActions.onExportAll} disabled={pageActions.isExporting || pagination.total === 0}>
-            <Icon name={pageActions.isExporting ? 'progress_activity' : 'download'} className={`!text-[18px] ${pageActions.isExporting ? 'animate-spin' : ''}`} />
-            <span>ייצא לאקסל</span>
-          </button>
-          <button type="button" className={`${primaryBtn} flex-1 sm:flex-none`} onClick={pageActions.onNewPayment}>
-            <Icon name="add" className="!text-[18px]" />
-            <span>הוסף תשלום</span>
-          </button>
+  const actions = (
+    <>
+      {showUnpaidOneTime && !unpaidOneTime.isLoading && unpaidOneTime.users.length > 0 && (
+        <>
+          <Button variant="outline" icon="print" onClick={unpaidOneTime.onPrint}>
+            הדפסה
+          </Button>
           <MenuButton
-            label="פעולות נוספות"
-            icon="more_vert"
-            buttonClassName={`${secondaryBtn} !px-gutter-sm`}
+            label="שליחה ב-WhatsApp"
+            icon="chat"
+            showLabel
+            buttonClassName={`${secondaryBtn} min-h-[40px] !px-gutter-md`}
             items={[
-              { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onClick: pageActions.onOpenYearly },
-              { key: 'upload', icon: 'upload_file', label: 'העלה מ-Excel', onClick: pageActions.onOpenExcelUpload },
-              { key: 'sep', separator: true },
-              { key: 'export-page', icon: 'download', label: 'ייצא עמוד נוכחי', onClick: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
-              { key: 'export-all', icon: 'table_view', label: 'ייצא את כל הנתונים', onClick: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
+              { key: 'no-phones', icon: 'chat', label: 'ללא מספרי טלפון', onClick: () => unpaidOneTime.onWhatsApp(false) },
+              { key: 'phones', icon: 'contact_phone', label: 'כולל מספרי טלפון', onClick: () => unpaidOneTime.onWhatsApp(true) },
             ]}
           />
-        </div>
-      </section>
+        </>
+      )}
+      <Button
+        variant="outline"
+        icon="download"
+        className="hidden sm:inline-flex"
+        onClick={pageActions.onExportAll}
+        loading={pageActions.isExporting}
+        loadingText="מייצא..."
+        disabled={pagination.total === 0}
+      >
+        ייצא לאקסל
+      </Button>
+      <Button icon="add" onClick={pageActions.onNewPayment}>
+        הוסף תשלום
+      </Button>
+      <MenuButton
+        label="פעולות נוספות"
+        icon="more_vert"
+        buttonClassName={`${secondaryBtn} min-h-[40px] !px-gutter-sm`}
+        items={[
+          { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onClick: pageActions.onOpenYearly },
+          { key: 'upload', icon: 'upload_file', label: 'העלה מ-Excel', onClick: pageActions.onOpenExcelUpload },
+          { key: 'sep', separator: true },
+          { key: 'export-page', icon: 'download', label: 'ייצא עמוד נוכחי', onClick: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
+          { key: 'export-all', icon: 'table_view', label: 'ייצא את כל הנתונים', onClick: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
+        ]}
+      />
+    </>
+  );
 
-      {/* KPI cards: 2 on mobile, 4 on desktop */}
-      <section aria-label="סיכום תשלומים" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-lg items-stretch">
-        {kpis.map((k) => (
-          <article key={k.label} className={`${card} ${k.desktopOnly ? 'hidden lg:flex' : 'flex'} h-full p-gutter-md lg:p-gutter-xl flex-col justify-between gap-gutter-xs lg:gap-gutter-sm`}>
-            <header className="flex items-center justify-between gap-gutter-sm">
-              <span className={`font-label text-label-md lg:text-label-lg ${muted}`}>{k.label}</span>
-              <Icon name={k.icon} className={`hidden lg:inline ${k.tone}`} />
-            </header>
-            <p className={`font-headline text-title-lg lg:text-headline-lg tabular-nums text-right ${strong}`} dir="ltr">
-              {Number(k.value || 0).toLocaleString('he-IL')}
-            </p>
-          </article>
-        ))}
-      </section>
+  const footer = showUnpaidOneTime ? (
+    <PaginationFooter {...unpaidPager} unit="דיירים" summary="לא שילמו תשלום חד פעמי" desktopOnly />
+  ) : (
+    <PaginationFooter {...pagination} unit="קבוצות תשלום" summary={isLoading || error ? undefined : summary} desktopOnly />
+  );
 
-      {/* Table card */}
-      <section className={`${card} flex flex-col`} aria-label="רשימת תשלומים">
-        <div className={`p-gutter-md lg:p-gutter-xl border-b ${divider} flex flex-col gap-gutter-sm`}>
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-sm lg:gap-gutter-md">
-            <div className="relative w-full lg:w-80">
-              <Icon name="search" className={`!text-[18px] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none ${muted}`} />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => onSearch(e.target.value)}
-                aria-label="חיפוש לפי שם דייר, דירה, סכום או אמצעי תשלום"
-                placeholder="חיפוש לפי שם דייר או דירה..."
-                className={`${inputBase} pr-10 pl-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low`}
-              />
-            </div>
-            <div className="flex items-center gap-gutter-xs overflow-x-auto" role="group" aria-label="סינון לפי שנה">
-              <button type="button" aria-pressed={yearFilter === 'all'} className={chipCls(yearFilter === 'all')} onClick={() => onYearFilter('all')}>
-                כל השנים
-              </button>
-              {years.map((y) => (
-                <button
-                  key={y}
-                  type="button"
-                  aria-pressed={yearFilter === String(y)}
-                  className={`${chipCls(yearFilter === String(y))} font-mono tabular-nums`}
-                  onClick={() => onYearFilter(String(y))}
-                >
-                  {y}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center gap-gutter-xs overflow-x-auto" role="group" aria-label="סינונים נוספים">
-            <Icon name="filter_list" className={`!text-[18px] shrink-0 ${muted}`} />
-            {filterChips.map((c) => (
-              <button key={c.key} type="button" aria-pressed={!!filters[c.key]} className={chipCls(!!filters[c.key])} onClick={() => onToggleFilter(c.key)}>
-                {filters[c.key] && <Icon name="check" className="!text-[14px] ml-1" />}
-                {c.label}
-              </button>
-            ))}
-            {(activeFilters > 0 || search) && (
-              <button type="button" className={`font-label text-label-md text-light-primary hover:underline whitespace-nowrap px-gutter-sm dark:text-dark-primary ${focusRing}`} onClick={onClearFilters}>
-                נקה הכל
-              </button>
-            )}
-          </div>
-        </div>
+  return (
+    <TablePage>
+      <TableToolbar
+        title="ניהול תשלומי וועד"
+        count={isLoading ? undefined : totalCount}
+        search={showUnpaidOneTime ? undefined : { value: search, onChange: onSearch, placeholder: 'חיפוש לפי שם דייר או דירה...' }}
+        filters={<SegmentedPills ariaLabel="סינון תשלומים" options={MODE_OPTIONS} value={mode} onChange={onMode} />}
+        actions={actions}
+      >
+        {!showUnpaidOneTime && years.length > 0 && (
+          <SegmentedPills ariaLabel="סינון לפי שנה" options={yearOptions} value={yearFilter} onChange={onYearFilter} />
+        )}
+        {!showUnpaidOneTime && apartments.length > 0 && (
+          <SearchableSelect
+            value={apartmentFilter}
+            onValueChange={onApartmentFilter}
+            options={apartmentOptions}
+            aria-label="סינון לפי דירה"
+            searchPlaceholder="חיפוש דירה..."
+            className="w-36"
+            triggerClassName="!rounded-full"
+          />
+        )}
+        {hasActiveFilters && (
+          <button type="button" className={`font-label text-label-md text-light-primary hover:underline whitespace-nowrap px-gutter-xs ${focusRing}`} onClick={onClearFilters}>
+            נקה הכל
+          </button>
+        )}
+      </TableToolbar>
 
+      <TableCard footer={footer}>
         {isLoading ? (
-          <div className={`flex items-center justify-center gap-gutter-sm py-section font-body text-body-md ${muted}`} role="status">
-            <Icon name="progress_activity" className="animate-spin" />
-            טוען תשלומים...
-          </div>
+          <SkeletonLoader bare label="טוען נתוני תשלומים..." variant="table" columns={7} rows={8} />
         ) : error ? (
           <div className="flex flex-col items-center gap-gutter-md py-section" role="alert">
             <span className="font-body text-body-md text-light-error dark:text-dark-error">{error}</span>
@@ -354,98 +347,79 @@ export function PaymentsListView({
               נסה שוב
             </button>
           </div>
-        ) : filters.unpaidOneTimeOnly ? (
-          <UnpaidOneTimeSection {...unpaidOneTime} />
+        ) : showUnpaidOneTime ? (
+          <UnpaidOneTimeTable isLoading={unpaidOneTime.isLoading} users={unpaidPager.pageItems} lazy={unpaidLazy} />
         ) : (
           <>
             {/* Desktop table */}
-            <div className="hidden lg:block w-full overflow-x-auto">
-              <table className="w-full text-right border-collapse">
-                <thead className={`bg-light-surface-container-low border-b ${divider} dark:bg-dark-surface-container-low`}>
-                  <tr>
-                    {['שנה', 'דייר', 'דירה', 'חודשים ששולמו', 'סה״כ סכום', 'אמצעי תשלום', 'קבלות'].map((h) => (
-                      <th key={h} scope="col" className={`px-gutter-lg py-gutter-md font-label text-label-md font-normal ${muted}`}>
-                        {h}
-                      </th>
-                    ))}
-                    <th scope="col" className="px-gutter-sm py-gutter-md w-12">
-                      <span className="sr-only">פעולות</span>
+            <table className={`${table.table} hidden lg:table`}>
+              <thead className={table.thead}>
+                <tr>
+                  {columns.map((h) => (
+                    <th key={h} scope="col" className={table.th}>
+                      {h}
                     </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-                  {groups.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className={`px-gutter-lg py-section text-center font-body text-body-md ${muted}`}>
-                        {search || activeFilters ? 'לא נמצאו תוצאות' : 'לא נמצאו תשלומים'}
+                  ))}
+                </tr>
+              </thead>
+              <tbody className={table.tbody}>
+                {groups.length === 0 ? (
+                  <TableEmptyRow colSpan={columns.length}>{emptyText}</TableEmptyRow>
+                ) : (
+                  groups.map((g) => (
+                    <tr key={groupKey(g)} {...clickableRow(() => onOpenGroup(g), groupLabel(g))} className={table.tr}>
+                      <td className={`${table.td} font-mono text-mono-md tabular-nums ${strong}`}>{g.year}</td>
+                      <td className={`${table.td} font-label text-label-lg ${strong}`}>{g.tenantName || g.tenantEmail}</td>
+                      <td className={`${table.td} font-mono text-mono-md tabular-nums whitespace-nowrap ${muted}`}>
+                        {g.apartmentNumber}
+                        {g.buildingNumber && <span className="font-body text-label-md"> (בניין {g.buildingNumber})</span>}
+                      </td>
+                      <td className={table.td}>
+                        <MonthsBar months={g.months} year={g.year} />
+                      </td>
+                      <td className={`${table.td} font-headline text-title-md tabular-nums text-right whitespace-nowrap ${strong}`} dir="ltr">
+                        {ils(g.totalAmount)}
+                      </td>
+                      <td className={table.td}>
+                        <div className="flex flex-wrap gap-gutter-xs">
+                          {g.paymentMethods.filter(Boolean).map((m) => (
+                            <span key={m} className={neutralPill}>
+                              {m}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className={table.td}>
+                        <ReceiptBadges group={g} />
                       </td>
                     </tr>
-                  ) : (
-                    groups.map((g) => (
-                      <tr
-                        key={`${g.apartmentNumber}-${g.year}`}
-                        tabIndex={0}
-                        onClick={() => rowActions.onView(g)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && e.target === e.currentTarget) rowActions.onView(g);
-                        }}
-                        className="cursor-pointer hover:bg-light-surface-container-low focus:outline-none focus-visible:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"
-                      >
-                        <td className={`px-gutter-lg py-gutter-md font-mono text-mono-md tabular-nums ${strong}`}>{g.year}</td>
-                        <td className={`px-gutter-lg py-gutter-md font-label text-label-lg ${strong}`}>{g.tenantName || g.tenantEmail}</td>
-                        <td className={`px-gutter-lg py-gutter-md font-mono text-mono-md tabular-nums ${muted}`}>
-                          {g.apartmentNumber}
-                          {g.buildingNumber && <span className="font-body text-label-md"> (בניין {g.buildingNumber})</span>}
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md">
-                          <MonthsBar months={g.months} year={g.year} />
-                        </td>
-                        <td className={`px-gutter-lg py-gutter-md font-headline text-title-md tabular-nums text-right ${strong}`} dir="ltr">
-                          {ils(g.totalAmount)}
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md">
-                          <div className="flex flex-wrap gap-gutter-xs">
-                            {g.paymentMethods.filter(Boolean).map((m) => (
-                              <span key={m} className={neutralPill}>
-                                {m}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md">
-                          <ReceiptBadges group={g} />
-                        </td>
-                        <td className="px-gutter-sm py-gutter-md">
-                          <MenuButton label="פעולות" buttonClassName={rowMenuBtn} items={rowMenuItems(g, rowActions, isLoading)} />
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  ))
+                )}
+              </tbody>
+            </table>
 
-            {/* Mobile cards */}
-            <div className="lg:hidden flex flex-col gap-gutter-md p-gutter-md">
-              {groups.length === 0 ? (
-                <p className={`py-section text-center font-body text-body-md ${muted}`}>{search || activeFilters ? 'לא נמצאו תוצאות' : 'לא נמצאו תשלומים'}</p>
+            {/* Mobile cards (same row click → details) */}
+            <div className="lg:hidden flex flex-col gap-gutter-sm p-gutter-md">
+              {cardGroups.length === 0 ? (
+                <p className={`py-section text-center font-body text-body-md ${muted}`}>{emptyText}</p>
               ) : (
-                groups.map((g) => (
-                  <article key={`${g.apartmentNumber}-${g.year}`} className={`${card} p-gutter-lg flex flex-col gap-gutter-md`}>
+                cardGroups.map((g) => (
+                  <article
+                    key={groupKey(g)}
+                    {...clickableRow(() => onOpenGroup(g), groupLabel(g))}
+                    className={`${card} p-gutter-md flex flex-col gap-gutter-sm cursor-pointer hover:bg-light-surface-container-low transition-colors ${focusRing}`}
+                  >
                     <div className="flex items-start justify-between gap-gutter-sm">
-                      <button type="button" className={`flex flex-col text-right min-w-0 ${focusRing} rounded`} onClick={() => rowActions.onView(g)}>
+                      <div className="flex flex-col text-right min-w-0">
                         <span className={`font-title text-title-md truncate ${strong}`}>{g.tenantName || g.tenantEmail}</span>
                         <span className={`font-body text-body-md tabular-nums ${muted}`}>
                           דירה {g.apartmentNumber}
                           {g.buildingNumber ? ` (בניין ${g.buildingNumber})` : ''} · שנת {g.year}
                         </span>
-                      </button>
-                      <div className="flex items-start gap-gutter-xs shrink-0">
-                        <span className={`font-headline text-title-md tabular-nums ${strong}`} dir="ltr">
-                          {ils(g.totalAmount)}
-                        </span>
-                        <MenuButton label="פעולות" buttonClassName={`${rowMenuBtn} -mt-1`} items={rowMenuItems(g, rowActions, isLoading)} />
                       </div>
+                      <span className={`shrink-0 font-headline text-title-md tabular-nums ${strong}`} dir="ltr">
+                        {ils(g.totalAmount)}
+                      </span>
                     </div>
                     <MonthsBar months={g.months} year={g.year} />
                     <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t ${divider}`}>
@@ -455,130 +429,70 @@ export function PaymentsListView({
                   </article>
                 ))
               )}
+              {!isMdUp && <LazyListFooter {...groupsLazy} className="md:hidden" />}
             </div>
-
-            {pagination.total > 0 && <Pagination {...pagination} />}
           </>
         )}
-      </section>
-    </div>
+      </TableCard>
+    </TablePage>
   );
 }
 
-function Pagination({ page, totalPages, pageSize, pageSizes, onPageSize, onPage, from, to, total }) {
-  const navBtn = `inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded border border-light-outline-variant font-label text-label-md ${strong} hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent ${focusRing} dark:border-dark-outline-variant`;
-  return (
-    <footer className={`px-gutter-md lg:px-gutter-xl py-gutter-md border-t ${divider} flex flex-col lg:flex-row items-center justify-between gap-gutter-md`}>
-      <div className="flex flex-wrap items-center justify-center gap-gutter-md lg:gap-gutter-lg">
-        <span className={`font-body text-body-md tabular-nums ${muted}`}>
-          מציג {from}–{to} מתוך {total} קבוצות תשלום
-        </span>
-        <div className="flex items-center gap-gutter-xs">
-          <span id="payments-page-size-label" className={`font-label text-label-md ${muted}`}>
-            שורות בעמוד:
-          </span>
-          <SearchableSelect
-            value={String(pageSize)}
-            onValueChange={(v) => onPageSize(Number(v))}
-            aria-labelledby="payments-page-size-label"
-            size="sm"
-            mono
-            className="w-[72px]"
-            options={pageSizes.map((n) => ({ value: String(n), label: String(n) }))}
-          />
-        </div>
-      </div>
-      <nav aria-label="דפדוף עמודים" className="flex items-center gap-gutter-xs">
-        <button type="button" className={navBtn} disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          <Icon name="chevron_right" className="!text-[16px]" />
-          <span>הקודם</span>
-        </button>
-        <div className="hidden sm:flex items-center gap-gutter-xs">
-          {pageList(page, totalPages).map((p) =>
-            typeof p === 'string' ? (
-              <span key={p} className={`px-gutter-xs font-mono text-label-md ${muted}`}>
-                …
-              </span>
-            ) : (
-              <button
-                key={p}
-                type="button"
-                aria-current={p === page ? 'page' : undefined}
-                onClick={() => onPage(p)}
-                className={`w-8 h-8 rounded font-mono text-label-md tabular-nums ${focusRing} ${
-                  p === page
-                    ? 'bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary'
-                    : `border border-light-outline-variant ${strong} hover:bg-light-surface-container-low dark:border-dark-outline-variant`
-                }`}
-              >
-                {p}
-              </button>
-            )
-          )}
-        </div>
-        <span className={`sm:hidden font-mono text-label-md tabular-nums px-gutter-sm ${muted}`}>
-          {page}/{totalPages}
-        </span>
-        <button type="button" className={navBtn} disabled={page >= totalPages} onClick={() => onPage(page + 1)}>
-          <span>הבא</span>
-          <Icon name="chevron_left" className="!text-[16px]" />
-        </button>
-      </nav>
-    </footer>
-  );
-}
-
-function UnpaidOneTimeSection({ isLoading, users, onPrint, onWhatsApp }) {
+function UnpaidOneTimeTable({ isLoading, users, lazy }) {
   const nameOf = (u) => u.FullName || u.fullName || `${u.FirstName || u.firstName || ''} ${u.LastName || u.lastName || ''}`.trim() || '-';
+  if (isLoading) return <SkeletonLoader bare label="מכין רשימת דיירים..." rows={5} />;
   return (
-    <div className="flex flex-col">
-      <div className={`px-gutter-md lg:px-gutter-xl py-gutter-md border-b ${divider} flex flex-wrap items-center justify-between gap-gutter-sm`}>
-        <h2 className={`font-headline text-title-md ${strong}`}>
-          דיירים שלא שילמו תשלום חד פעמי <span className="tabular-nums">({isLoading ? '…' : users.length})</span>
-        </h2>
-        {!isLoading && users.length > 0 && (
-          <div className="flex items-center gap-gutter-xs">
-            <button type="button" className={smallBtn} onClick={onPrint}>
-              <Icon name="print" className="!text-[16px]" />
-              הדפסה
-            </button>
-            <MenuButton
-              label="שליחה ב-WhatsApp"
-              icon="chat"
-              showLabel
-              buttonClassName={smallBtn}
-              items={[
-                { key: 'no-phones', icon: 'chat', label: 'ללא מספרי טלפון', onClick: () => onWhatsApp(false) },
-                { key: 'phones', icon: 'contact_phone', label: 'כולל מספרי טלפון', onClick: () => onWhatsApp(true) },
-              ]}
-            />
-          </div>
-        )}
-      </div>
-      {isLoading ? (
-        <div className={`flex items-center justify-center gap-gutter-sm py-section font-body text-body-md ${muted}`} role="status">
-          <Icon name="progress_activity" className="animate-spin" />
-          טוען רשימת דיירים...
-        </div>
-      ) : users.length === 0 ? (
+    <>
+    {/* Mobile (below md): cards, 50 at a time on scroll */}
+    <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-md">
+      {lazy.visibleItems.length === 0 ? (
         <p className={`py-section text-center font-body text-body-md ${muted}`}>כל הדיירים שילמו תשלום חד פעמי</p>
       ) : (
-        <ul className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-          {users.map((u, i) => (
-            <li key={u.id || u.userId || i} className="px-gutter-md lg:px-gutter-xl py-gutter-md grid grid-cols-[1fr_auto] lg:grid-cols-[2fr_80px_1fr_2fr] gap-x-gutter-lg gap-y-gutter-xs items-center">
-              <span className={`font-label text-label-lg ${strong}`}>{nameOf(u)}</span>
-              <span className={`font-mono text-mono-md tabular-nums ${muted}`}>דירה {u.ApartmentNumber || u.apartmentNumber}</span>
-              <span className={`font-mono text-mono-md tabular-nums text-right ${muted}`} dir="ltr">
-                {u.Phone || u.phone || '-'}
-              </span>
-              <span className={`font-mono text-mono-md truncate text-right ${muted}`} dir="ltr">
-                {u.Email || u.email || '-'}
-              </span>
-            </li>
+        <>
+          {lazy.visibleItems.map((u, i) => (
+            <article key={u.id || u.userId || i} className={`${card} p-gutter-md flex flex-col gap-[2px]`}>
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <span className={`font-label text-label-lg truncate ${strong}`}>{nameOf(u)}</span>
+                <span className={`shrink-0 font-mono text-mono-md tabular-nums ${muted}`}>דירה {u.ApartmentNumber || u.apartmentNumber}</span>
+              </div>
+              <span className={`font-mono text-mono-md tabular-nums text-right ${muted}`} dir="ltr">{u.Phone || u.phone || '-'}</span>
+              <span className={`font-mono text-mono-md text-right truncate ${muted}`} dir="ltr">{u.Email || u.email || '-'}</span>
+            </article>
           ))}
-        </ul>
+          <LazyListFooter {...lazy} />
+        </>
       )}
     </div>
+    <table className={`${table.table} hidden md:table`}>
+      <thead className={table.thead}>
+        <tr>
+          {['שם דייר', 'דירה', 'טלפון', 'אימייל'].map((h) => (
+            <th key={h} scope="col" className={table.th}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className={table.tbody}>
+        {users.length === 0 ? (
+          <TableEmptyRow colSpan={4}>כל הדיירים שילמו תשלום חד פעמי</TableEmptyRow>
+        ) : (
+          users.map((u, i) => (
+            <tr key={u.id || u.userId || i} className="hover:bg-light-surface-container-low transition-colors">
+              <td className={`${table.td} font-label text-label-lg ${strong}`}>{nameOf(u)}</td>
+              <td className={`${table.td} font-mono text-mono-md tabular-nums whitespace-nowrap ${muted}`}>דירה {u.ApartmentNumber || u.apartmentNumber}</td>
+              <td className={`${table.td} font-mono text-mono-md tabular-nums text-right ${muted}`} dir="ltr">
+                {u.Phone || u.phone || '-'}
+              </td>
+              <td className={`${table.td} font-mono text-mono-md text-right ${muted}`} dir="ltr">
+                {u.Email || u.email || '-'}
+              </td>
+            </tr>
+          ))
+        )}
+      </tbody>
+    </table>
+    </>
   );
 }
 
@@ -609,8 +523,9 @@ function ModalFrame({ labelledBy, onEscape, children, maxWidth = 'sm:max-w-3xl' 
   }, []);
 
   // z-index sits under the legacy modals (99999) and the success animation (9999) that can open on top of it.
+  // Same level as the shared kit Dialog (z-[1000]) so the delete confirmation (useConfirm), mounted later, stacks above it.
   return createPortal(
-    <div className="tw fixed inset-0 z-[9000] flex items-stretch sm:items-center justify-center sm:p-gutter-xl" dir="rtl" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+    <div className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center sm:p-gutter-xl" dir="rtl" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
       <div className="fixed inset-0 bg-light-on-surface/40" aria-hidden="true" />
       <div
         ref={panelRef}
@@ -645,6 +560,7 @@ export function PaymentFormModal({
   onSelectAllMonths,
   selectAllLabel,
   onDeletePaidMonth,
+  deletingMonth,
   isProcessing,
   amount,
   onAmount,
@@ -700,9 +616,12 @@ export function PaymentFormModal({
         {/* Part 1 – resident & period */}
         <div className="flex flex-col gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
-            <span id="payment-tenant-label" className={`font-label text-label-lg ${strong}`}>
-              {isEdit ? 'דייר' : 'בחר דייר'}
-              <Required />
+            <span id="payment-tenant-label" className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${strong}`}>
+              <span>
+                {isEdit ? 'דייר' : 'בחר דייר'}
+                <Required />
+              </span>
+              {tenants.isLoading && <Spinner size="sm" label="טוען דיירים..." />}
             </span>
             <SearchableSelect
               value={tenants.selectedKey}
@@ -711,7 +630,7 @@ export function PaymentFormModal({
               aria-labelledby="payment-tenant-label"
               placeholder={tenants.isLoading ? 'טוען דיירים...' : 'בחר דייר...'}
               searchable
-              searchPlaceholder="חיפוש דייר או דירה..."
+              searchPlaceholder="חיפוש לפי שם, דירה או קומה..."
               noResultsText="לא נמצאו דיירים"
               disabled={tenants.isLoading}
               required
@@ -781,7 +700,7 @@ export function PaymentFormModal({
                       key={m.value}
                       className={`flex items-center justify-between gap-gutter-xs px-gutter-md py-gutter-sm rounded border ${
                         isPaid
-                          ? 'border-light-primary/30 bg-light-surface-container text-light-primary dark:bg-dark-surface-container dark:text-dark-primary'
+                          ? 'border-light-primary/30 bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary'
                           : isChecked
                             ? 'border-light-primary bg-light-surface-container-lowest text-light-on-surface dark:bg-dark-surface-container-lowest dark:text-dark-on-surface'
                             : 'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant'
@@ -809,11 +728,13 @@ export function PaymentFormModal({
                         <button
                           type="button"
                           onClick={() => onDeletePaidMonth(m.value, m.label)}
-                          title={`מחק תשלום עבור ${m.label}`}
-                          aria-label={`מחק תשלום עבור ${m.label}`}
-                          className={`w-6 h-6 shrink-0 inline-flex items-center justify-center rounded text-light-error hover:bg-light-error-container ${focusRing} dark:text-dark-error`}
+                          disabled={!!deletingMonth}
+                          aria-busy={deletingMonth === m.value || undefined}
+                          title={deletingMonth === m.value ? 'מוחק...' : `מחק תשלום עבור ${m.label}`}
+                          aria-label={deletingMonth === m.value ? `מוחק את התשלום עבור ${m.label}...` : `מחק תשלום עבור ${m.label}`}
+                          className={`w-6 h-6 shrink-0 inline-flex items-center justify-center rounded text-light-error hover:bg-light-error-container disabled:opacity-50 disabled:cursor-not-allowed aria-busy:disabled:opacity-100 aria-busy:disabled:cursor-wait ${focusRing} dark:text-dark-error`}
                         >
-                          <Icon name="delete" className="!text-[16px]" />
+                          {deletingMonth === m.value ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" className="!text-[16px]" />}
                         </button>
                       )}
                     </div>
@@ -849,7 +770,12 @@ export function PaymentFormModal({
                   className={`${inputBase} pl-8 pr-gutter-md font-mono tabular-nums text-left ${amountInfo.auto ? '!border-light-primary' : ''}`}
                 />
               </div>
-              {amountInfo.isLoading && <span className={`font-body text-label-md ${muted}`}>טוען נתוני תשלום חודשי...</span>}
+              {amountInfo.isLoading && (
+                <span className={`inline-flex items-center gap-gutter-xs font-body text-label-md ${muted}`} role="status">
+                  <Spinner size="sm" decorative />
+                  טוען נתוני תשלום חודשי...
+                </span>
+              )}
               {amountInfo.error && <span className="font-body text-label-md text-light-error dark:text-dark-error">{amountInfo.error}</span>}
               {amountInfo.auto > 0 && (
                 <span className="font-body text-label-md text-light-primary dark:text-dark-primary">
@@ -949,8 +875,14 @@ export function PaymentFormModal({
           <Icon name="description" className="!text-[16px]" />
           <span className="font-body text-label-md sm:text-body-md">פרטי התשלום מאובטחים ומוצפנים. קבלה תישמר במערכת כקובץ אימייל</span>
         </div>
-        <button type="button" className={`${primaryBtn} px-gutter-xl whitespace-nowrap`} onClick={onSubmit} disabled={submitDisabled}>
-          {isProcessing && <Icon name="progress_activity" className="!text-[18px] animate-spin" />}
+        <button
+          type="button"
+          className={`${primaryBtn} px-gutter-xl whitespace-nowrap ${isProcessing ? 'disabled:cursor-wait disabled:opacity-90' : ''}`}
+          onClick={onSubmit}
+          disabled={submitDisabled}
+          aria-busy={isProcessing || undefined}
+        >
+          {isProcessing && <Spinner size="sm" tone="onPrimary" decorative />}
           {submitLabel}
         </button>
       </footer>
@@ -983,7 +915,7 @@ export function PaymentSuccessModal({ onBack, onNewPayment, onWhatsApp, total, p
         </div>
 
         <div className="flex flex-col items-center text-center gap-gutter-md">
-          <div className="w-14 h-14 rounded-full bg-light-surface-container text-light-primary border border-light-primary/20 flex items-center justify-center dark:bg-dark-surface-container dark:text-dark-primary">
+          <div className="w-14 h-14 rounded-full bg-light-primary-soft text-light-on-primary-soft border border-light-primary/20 flex items-center justify-center dark:bg-dark-surface-container dark:text-dark-primary">
             <Icon name="check" className="!text-[28px]" />
           </div>
           <div className="flex flex-col gap-gutter-xs">
@@ -1003,7 +935,7 @@ export function PaymentSuccessModal({ onBack, onNewPayment, onWhatsApp, total, p
         <div className={`p-gutter-lg sm:p-gutter-xl rounded-md bg-light-surface-container-low border ${divider} flex flex-col gap-gutter-lg dark:bg-dark-surface-container-low`}>
           <div className={`flex flex-wrap items-center justify-between gap-gutter-sm pb-gutter-sm border-b ${divider}`}>
             <h3 className={`font-headline text-title-md ${strong}`}>פרטי תשלומים</h3>
-            {period && <span className={`${pill} bg-light-surface-container text-light-primary dark:bg-dark-surface-container dark:text-dark-primary`}>{period}</span>}
+            {period && <span className={`${pill} bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary`}>{period}</span>}
           </div>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-gutter-xl gap-y-gutter-md">
             <Row label="שם דייר">{details.tenantName || '—'}</Row>
@@ -1088,7 +1020,7 @@ function DetailLine({ label, children, mono, ltr, stacked }) {
   );
 }
 
-export function PaymentDetailsModal({ group, onClose, onViewReceipts, onViewEmail, onWhatsApp }) {
+export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, onViewEmail, onWhatsApp }) {
   const paidMonths = new Set((group.months || []).map(Number));
   const monthsCount = group.months?.length || 0;
   const fullYear = paidMonths.size >= 12;
@@ -1098,7 +1030,7 @@ export function PaymentDetailsModal({ group, onClose, onViewReceipts, onViewEmai
       {/* Header */}
       <div className={`flex items-center justify-between gap-gutter-md px-gutter-lg sm:px-gutter-xl py-gutter-md sm:py-gutter-lg border-b ${divider}`}>
         <div className="flex items-center gap-gutter-md min-w-0">
-          <div className="w-11 h-11 shrink-0 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center dark:bg-dark-surface-container dark:text-dark-primary">
+          <div className="w-11 h-11 shrink-0 rounded-md bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center dark:bg-dark-surface-container dark:text-dark-primary">
             <Icon name="visibility" />
           </div>
           <div className="flex flex-col min-w-0">
@@ -1188,7 +1120,7 @@ export function PaymentDetailsModal({ group, onClose, onViewReceipts, onViewEmai
                 {(group.paymentMethods || []).filter(Boolean).map((method) => {
                   const meta = METHOD_META[method] || { label: method, icon: 'payments' };
                   return (
-                    <span key={method} className={`${pill} bg-light-surface-container text-light-primary border border-light-primary/20 dark:bg-dark-surface-container dark:text-dark-primary`}>
+                    <span key={method} className={`${pill} bg-light-primary-soft text-light-on-primary-soft border border-light-primary/20 dark:bg-dark-surface-container dark:text-dark-primary`}>
                       <Icon name={meta.icon} className="!text-[16px]" />
                       {meta.label}
                     </span>
@@ -1202,6 +1134,17 @@ export function PaymentDetailsModal({ group, onClose, onViewReceipts, onViewEmai
 
       {/* Footer */}
       <div className={`flex flex-col sm:flex-row sm:flex-wrap sm:justify-center gap-gutter-sm sm:gap-gutter-md px-gutter-lg sm:px-gutter-xl py-gutter-md sm:py-gutter-lg border-t ${divider} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest`}>
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            title="עריכת פרטי התשלום ומחיקת חודשים ששולמו"
+            className={`${secondaryBtn} w-full sm:w-auto min-h-[44px] whitespace-nowrap`}
+          >
+            <Icon name="edit" className="!text-[18px]" />
+            עריכה / מחיקת תשלומים
+          </button>
+        )}
         {onViewEmail && (
           <button type="button" onClick={onViewEmail} className={`${primaryBtn} w-full sm:w-auto min-h-[44px] whitespace-nowrap`}>
             <Icon name="mail" className="!text-[18px]" />

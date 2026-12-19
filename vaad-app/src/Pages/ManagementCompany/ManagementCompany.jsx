@@ -2,76 +2,22 @@ import React, { useState, useEffect } from 'react';
 import { getListManagementCompanies, deleteManagementCompany } from '../../Fetch/fetchManagementCompany';
 import ManagementCompanyForm from './ManagementCompanyForm';
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
-import SearchableSelect from '../../components/ui/SearchableSelect';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
-import { Icon, Dialog, KpiCard, EmptyState, Spinner, btnPrimary, btnOutline, btnDanger, iconButton, inputBase, menuItem } from '../../components/ui/kit';
+import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnOutline, menuItem } from '../../components/ui/kit';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useConfirm } from '../../components/ui/TablePage';
 
-// Action menu (sheet): edit / delete
-const ActionMenu = ({ company, onEdit, onDelete, loading }) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  const actions = [
-    { label: 'עריכה', icon: 'edit', onClick: () => onEdit(company), disabled: loading },
-    { label: 'מחיקה', icon: 'delete', onClick: () => onDelete(company), disabled: loading, isDanger: true }
-  ];
-
-  const handleActionClick = (action) => {
-    if (!action.disabled) {
-      action.onClick();
-      setIsOpen(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        type="button"
-        className={iconButton}
-        onClick={() => setIsOpen(true)}
-        disabled={loading}
-        aria-label="פתח תפריט פעולות"
-        title="פעולות"
-      >
-        <Icon name="more_vert" />
-      </button>
-
-      {isOpen && (
-        <Dialog title={company.Name || 'חברת ניהול'} subtitle="פעולות" icon="shield_person" onClose={() => setIsOpen(false)}>
-          <div className="flex flex-col gap-gutter-xs">
-            {actions.map((action, index) => (
-              <button
-                key={index}
-                type="button"
-                onClick={() => handleActionClick(action)}
-                disabled={action.disabled}
-                className={`${menuItem} py-gutter-md ${action.isDanger ? '!text-light-error hover:!bg-light-error-container' : ''}`}
-              >
-                <Icon name={action.icon} className={action.isDanger ? 'text-light-error' : 'text-light-primary'} />
-                {action.label}
-              </button>
-            ))}
-          </div>
-        </Dialog>
-      )}
-    </>
-  );
-};
-
-// Clickable active/inactive pill (toggles status)
-const StatusToggle = ({ company, onToggle, small = false }) => (
-  <button
-    type="button"
-    onClick={() => onToggle(company.ManagementCompanyID)}
-    title={company.IsActive ? 'לחץ להשבתה' : 'לחץ להפעלה'}
-    className={`inline-flex items-center gap-[4px] px-gutter-sm py-[2px] rounded-full font-label ${small ? 'text-label-sm' : 'text-label-md'} whitespace-nowrap transition-colors duration-state-change ${
+// Active / inactive pill (display only; status is changed in the edit dialog)
+const StatusPill = ({ company, small = false }) => (
+  <span
+    className={`inline-flex items-center gap-[4px] px-gutter-sm py-[2px] rounded-full font-label ${small ? 'text-label-sm' : 'text-label-md'} whitespace-nowrap ${
       company.IsActive
-        ? 'bg-light-surface-container text-light-primary hover:bg-light-surface-container-high'
-        : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container'
+        ? 'bg-light-primary-soft text-light-on-primary-soft'
+        : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant'
     }`}
   >
     <span className={`w-1.5 h-1.5 rounded-full ${company.IsActive ? 'bg-light-primary' : 'bg-light-outline'}`} aria-hidden="true" />
     {company.IsActive ? 'פעיל' : 'לא פעיל'}
-  </button>
+  </span>
 );
 
 const ContactLine = ({ icon, children, href, dir }) => (
@@ -91,14 +37,13 @@ const ManagementCompany = () => {
   const [filteredCompanies, setFilteredCompanies] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('active'); // Changed default to 'active'
-  const [currentPage, setCurrentPage] = useState(1);
-  const [companiesPerPage, setCompaniesPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
   const [editingCompany, setEditingCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [errorPopup, setErrorPopup] = useState({
     isOpen: false,
     title: '',
@@ -151,9 +96,8 @@ const ManagementCompany = () => {
 
       setCompanies(normalizedData);
       
-      // Reset filters and pagination when loading new building data
+      // Reset filters (and with them the pagination) when loading new building data
       setSearchTerm('');
-      setCurrentPage(1);
       
     } catch (error) {
       setCompanies([]);
@@ -237,7 +181,6 @@ const ManagementCompany = () => {
     }
 
     setFilteredCompanies(filtered);
-    setCurrentPage(1);
   }, [searchTerm, statusFilter, companies]);
 
   // Debug effect - keep minimal logging
@@ -245,10 +188,9 @@ const ManagementCompany = () => {
   }, [companies, filteredCompanies]);
 
   // Calculate pagination AFTER filteredCompanies is set
-  const indexOfLastCompany = currentPage * companiesPerPage;
-  const indexOfFirstCompany = indexOfLastCompany - companiesPerPage;
-  const currentCompanies = filteredCompanies.slice(indexOfFirstCompany, indexOfLastCompany);
-  const totalPages = Math.ceil(filteredCompanies.length / companiesPerPage);
+  const pager = usePagination(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies] });
+  const currentCompanies = pager.pageItems;
+  const currentPage = pager.page;
 
   // Clear filters function
   const clearFilters = () => {
@@ -329,12 +271,6 @@ const ManagementCompany = () => {
     }
   };
 
-  const paginate = (pageNumber) => {
-    if (pageNumber > 0 && pageNumber <= totalPages) {
-      setCurrentPage(pageNumber);
-    }
-  };
-
   const handleAddCompany = () => {
     setEditingCompany(null);
     setShowForm(true);
@@ -360,34 +296,21 @@ const ManagementCompany = () => {
     }
   };
 
-  const handleToggleActiveStatus = async (companyId) => {
+  // Delete from inside the edit dialog (with confirmation)
+  const requestDelete = async (company) => {
+    const ok = await confirm({
+      title: 'מחיקת חברת ניהול',
+      message: `${company.Name || 'חברת הניהול'} — האם אתה בטוח שברצונך למחוק חברת ניהול זו?`,
+      confirmLabel: 'מחק',
+    });
+    if (!ok) return;
+    setDeleting(true);
     try {
-      
-      // Call the toggle API endpoint
-      const response = await fetch(`${process.env.REACT_APP_API_URL || 'https://localhost:7204'}/api/ManagementCompany/ToggleActiveStatus`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({ ManagementCompanyID: companyId })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to toggle status');
-      }
-
-      const result = await response.json();
-      
-      // Update the local state
-      setCompanies(prev => prev.map(company => 
-        company.ManagementCompanyID === companyId 
-          ? { ...company, IsActive: result.isActive }
-          : company
-      ));
-      
-    } catch (error) {
-      alert('שגיאה בשינוי סטטוס חברת הניהול: ' + error.message);
+      await handleDeleteCompany(company.ManagementCompanyID);
+    } finally {
+      setDeleting(false);
+      setShowForm(false);
+      setEditingCompany(null);
     }
   };
 
@@ -402,7 +325,7 @@ const ManagementCompany = () => {
       Email: savedCompany.Email || savedCompany.email,
       Address: savedCompany.Address || savedCompany.address,
       BuildingID: savedCompany.BuildingID || savedCompany.buildingID,
-      IsActive: savedCompany.IsActive !== undefined ? savedCompany.IsActive : true
+      IsActive: savedCompany.IsActive !== undefined ? savedCompany.IsActive : savedCompany.isActive !== undefined ? savedCompany.isActive : true
     };
 
     if (editingCompany) {
@@ -438,261 +361,128 @@ const ManagementCompany = () => {
   const emptyText = hasFilters ? 'לא נמצאו חברות ניהול התואמות לחיפוש' : 'אין חברות ניהול פעילות';
 
   return (
-    <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
-      {/* Title */}
-      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">חברת ניהול</h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">פרטי ההתקשרות עם חברת הניהול של הבניין</p>
-        </div>
-        <div className="flex items-center gap-gutter-sm">
-          {primaryCompany?.Phone && (
-            <a href={telHref(primaryCompany.Phone)} className={btnOutline}>
-              <Icon name="call" className="text-light-primary" />
-              פנה לחברת הניהול
-            </a>
+    <>
+      <TablePage>
+        <TableToolbar
+          title="חברת ניהול"
+          count={loading ? undefined : totalCompanies}
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, איש קשר, טלפון, דוא״ל...' }}
+          filters={(
+            <SegmentedPills
+              ariaLabel="סינון לפי סטטוס"
+              options={[
+                { value: 'all', label: 'הכל', count: totalCompanies },
+                { value: 'active', label: 'פעילות', count: activeCompanies },
+                { value: 'inactive', label: 'לא פעילות', count: inactiveCompanies },
+              ]}
+              value={statusFilter}
+              onChange={setStatusFilter}
+            />
           )}
-          <button type="button" className={btnPrimary} onClick={handleAddCompany}>
-            <Icon name="add" />
-            הוסף חברת ניהול
-          </button>
-        </div>
-      </div>
+          actions={(
+            <>
+              {primaryCompany?.Phone && (
+                <a href={telHref(primaryCompany.Phone)} className={btnOutline} title={primaryCompany.Name}>
+                  <Icon name="call" className="text-light-primary" />
+                  פנה לחברת הניהול
+                </a>
+              )}
+              <Button
+                variant="outline"
+                icon={isExporting ? undefined : 'download'}
+                loading={isExporting}
+                loadingText="מייצא..."
+                onClick={() => setIsExportDropdownOpen(true)}
+                disabled={filteredCompanies.length === 0}
+              >
+                ייצא לאקסל
+              </Button>
+              <Button icon="add" onClick={handleAddCompany}>הוסף חברת ניהול</Button>
+            </>
+          )}
+        >
+          {hasFilters && (
+            <button type="button" className={`${btnOutline} text-light-on-surface-variant`} onClick={clearFilters} title="נקה מסננים">
+              <Icon name="filter_alt_off" />
+              <span className="hidden sm:inline">נקה</span>
+            </button>
+          )}
+        </TableToolbar>
 
-      {loading ? (
-        <div role="status" className="flex flex-col items-center justify-center gap-gutter-md py-section rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant">
-          <Spinner />
-          <p className="font-label text-label-lg">טוען חברות ניהול...</p>
-        </div>
-      ) : (
-        <>
-          {/* Current company */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
-            {primaryCompany ? (
-              <div className="lg:col-span-8 p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-lg">
-                <div className="flex items-start justify-between gap-gutter-md">
-                  <div className="flex items-center gap-gutter-md min-w-0">
-                    <div className="w-12 h-12 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
-                      <Icon name="shield_person" className="text-[24px]" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <h2 className="font-headline text-title-lg text-light-on-surface break-words">{primaryCompany.Name}</h2>
-                      <span className="font-body text-body-md text-light-on-surface-variant truncate">{primaryCompany.Address || 'כתובת לא צוינה'}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-gutter-xs shrink-0">
-                    <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">חברה פעילה</span>
-                    <button type="button" className={iconButton} onClick={() => handleEditCompany(primaryCompany)} aria-label="עריכת חברת הניהול" title="עריכה">
-                      <Icon name="edit" />
-                    </button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">איש קשר</span>
-                    <span className="font-label text-label-lg text-light-on-surface truncate">{primaryCompany.ContactPerson || 'לא צוין'}</span>
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">טלפון</span>
-                    {primaryCompany.Phone ? (
-                      <a href={telHref(primaryCompany.Phone)} className="font-mono text-mono-md text-light-primary tabular-nums hover:underline self-start" dir="ltr">{primaryCompany.Phone}</a>
-                    ) : (
-                      <span className="font-label text-label-lg text-light-on-surface-variant">לא צוין</span>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">דוא"ל</span>
-                    {primaryCompany.Email ? (
-                      <a href={`mailto:${primaryCompany.Email}`} className="font-label text-label-lg text-light-primary hover:underline truncate">{primaryCompany.Email}</a>
-                    ) : (
-                      <span className="font-label text-label-lg text-light-on-surface-variant">לא צוין</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="lg:col-span-8 rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest">
-                <EmptyState icon="shield_person" text="לא הוגדרה חברת ניהול פעילה לבניין">
-                  <button type="button" className={btnPrimary} onClick={handleAddCompany}>
-                    <Icon name="add" />
-                    הוסף חברת ניהול
-                  </button>
-                </EmptyState>
-              </div>
-            )}
-            <div className="lg:col-span-4 grid grid-cols-3 lg:grid-cols-1 gap-gutter-sm lg:gap-gutter-lg">
-              <div className="hidden lg:contents">
-                <KpiCard label='סה"כ חברות ניהול' value={totalCompanies} icon="domain" />
-                <KpiCard label="פעילות" value={activeCompanies} icon="verified" tone="primary" />
-              </div>
-              {[['סה"כ', totalCompanies, 'text-light-on-surface'], ['פעילות', activeCompanies, 'text-light-primary'], ['לא פעילות', inactiveCompanies, 'text-light-on-surface-variant']].map(([label, value, color]) => (
-                <div key={label} className="lg:hidden p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">{label}</span>
-                  <span className={`font-headline text-title-lg tabular-nums ${color}`}>{value}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* All companies */}
-          <section className="flex flex-col gap-gutter-md md:gap-0 md:rounded-md md:bg-light-surface-container-lowest md:border md:border-light-outline-variant md:overflow-hidden">
-            <div className="md:p-gutter-lg md:border-b md:border-light-outline-variant flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-sm">
-              <h2 className="font-headline text-title-lg text-light-on-surface">כל חברות הניהול</h2>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-gutter-sm">
-                <div className="relative flex-1 sm:w-72">
-                  <Icon name="search" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    placeholder="חיפוש לפי שם, איש קשר, טלפון, דוא״ל..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    aria-label="חיפוש חברות ניהול"
-                    className={`${inputBase} pr-10`}
-                  />
-                </div>
-                <div className="flex items-center gap-gutter-sm">
-                  <SearchableSelect
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    aria-label="סינון לפי סטטוס"
-                    className="flex-1 sm:w-40"
-                  >
-                    <option value="all">כל הסטטוסים</option>
-                    <option value="active">פעילות</option>
-                    <option value="inactive">לא פעילות</option>
-                  </SearchableSelect>
-                  {hasFilters && (
-                    <button type="button" className={`${btnOutline} text-light-on-surface-variant`} onClick={clearFilters} title="נקה מסננים">
-                      <Icon name="filter_alt_off" />
-                      <span className="hidden sm:inline">נקה</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className={btnOutline}
-                    onClick={() => setIsExportDropdownOpen(true)}
-                    disabled={isExporting || filteredCompanies.length === 0}
-                    title="ייצוא לאקסל"
-                  >
-                    {isExporting ? <Spinner className="w-4 h-4 border-2 border-light-primary" /> : <Icon name="download" className="text-light-primary" />}
-                    <span className="hidden sm:inline">ייצוא</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-light-surface-container-low border-b border-light-outline-variant">
-                    {['שם החברה', 'איש קשר', 'טלפון', 'דוא"ל', 'כתובת', 'סטטוס', 'פעולות'].map(h => (
-                      <th key={h} scope="col" className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">{h}</th>
+        <TableCard footer={<PaginationFooter {...pager} unit="חברות ניהול" summary={loading ? null : `פעילות: ${activeCompanies} • לא פעילות: ${inactiveCompanies}`} />}>
+          {loading ? (
+            <>
+              <SkeletonLoader label="טוען חברות ניהול..." variant="table" columns={6} rows={5} bare className="hidden md:flex" />
+              <SkeletonLoader label="טוען חברות ניהול..." rows={4} bare className="md:hidden" />
+            </>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <table className={`${table.table} hidden md:table`}>
+                <thead className={table.thead}>
+                  <tr>
+                    {['שם החברה', 'איש קשר', 'טלפון', 'דוא"ל', 'כתובת', 'סטטוס'].map(h => (
+                      <th key={h} scope="col" className={table.th}>{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-light-outline-variant">
+                <tbody className={table.tbody}>
                   {currentCompanies.length > 0 ? currentCompanies.map((company, index) => (
-                    <tr key={`${company.ManagementCompanyID || index}-${index}`} className="hover:bg-light-surface-container-low/60 transition-colors duration-state-change">
-                      <td className="px-gutter-lg py-gutter-md">
-                        <button type="button" onClick={() => handleEditCompany(company)} className="font-label text-label-lg text-light-on-surface hover:text-light-primary text-right">
-                          {company.Name || 'ללא שם'}
-                        </button>
-                      </td>
-                      <td className="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface">{company.ContactPerson || <span className="text-light-on-surface-variant">לא צוין</span>}</td>
-                      <td className="px-gutter-lg py-gutter-md font-mono text-mono-md tabular-nums whitespace-nowrap">
+                    <tr key={`${company.ManagementCompanyID || index}-${index}`} {...clickableRow(() => handleEditCompany(company), `עריכת ${company.Name || 'חברת ניהול'}`)} className={table.tr}>
+                      <td className={`${table.td} font-label text-label-lg text-light-on-surface`}>{company.Name || 'ללא שם'}</td>
+                      <td className={`${table.td} text-light-on-surface`}>{company.ContactPerson || <span className="text-light-on-surface-variant">לא צוין</span>}</td>
+                      <td className={`${table.td} font-mono text-mono-md tabular-nums whitespace-nowrap`}>
                         {company.Phone ? <a href={telHref(company.Phone)} className="text-light-primary hover:underline" dir="ltr">{company.Phone}</a> : <span className="font-body text-light-on-surface-variant">לא צוין</span>}
                       </td>
-                      <td className="px-gutter-lg py-gutter-md font-body text-body-md">
+                      <td className={table.td}>
                         {company.Email ? <a href={`mailto:${company.Email}`} className="text-light-primary hover:underline">{company.Email}</a> : <span className="text-light-on-surface-variant">לא צוין</span>}
                       </td>
-                      <td className="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface-variant max-w-[240px] truncate" title={company.Address || ''}>{company.Address || 'לא צוין'}</td>
-                      <td className="px-gutter-lg py-gutter-md"><StatusToggle company={company} onToggle={handleToggleActiveStatus} /></td>
-                      <td className="px-gutter-lg py-gutter-md">
-                        <div className="flex items-center gap-gutter-xs">
-                          <button type="button" className={iconButton} onClick={() => handleEditCompany(company)} aria-label="עריכה" title="עריכה"><Icon name="edit" /></button>
-                          <ActionMenu company={company} onEdit={handleEditCompany} onDelete={setDeleteTarget} loading={loading} />
-                        </div>
-                      </td>
+                      <td className={`${table.td} text-light-on-surface-variant max-w-[240px] truncate`} title={company.Address || ''}>{company.Address || 'לא צוין'}</td>
+                      <td className={table.td}><StatusPill company={company} /></td>
                     </tr>
                   )) : (
-                    <tr><td colSpan="7"><EmptyState icon={hasFilters ? 'search_off' : 'shield_person'} text={emptyText} /></td></tr>
+                    <tr><td colSpan="6"><EmptyState icon={hasFilters ? 'search_off' : 'shield_person'} text={emptyText} /></td></tr>
                   )}
                 </tbody>
               </table>
-            </div>
 
-            {/* Mobile cards */}
-            <div className="md:hidden flex flex-col gap-gutter-sm">
-              {currentCompanies.length > 0 ? currentCompanies.map((company, index) => (
-                <article key={`${company.ManagementCompanyID || index}-${index}`} className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
-                  <div className="flex items-center justify-between gap-gutter-sm">
-                    <button type="button" onClick={() => handleEditCompany(company)} className="font-label text-label-lg text-light-on-surface hover:text-light-primary text-right truncate">
-                      {company.Name || 'ללא שם'}
-                    </button>
-                    <StatusToggle company={company} onToggle={handleToggleActiveStatus} small />
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs">
-                    <ContactLine icon="person">{company.ContactPerson || 'לא צוין'}</ContactLine>
-                    {company.Phone && <ContactLine icon="call" href={telHref(company.Phone)} dir="ltr">{company.Phone}</ContactLine>}
-                    {company.Email && <ContactLine icon="mail" href={`mailto:${company.Email}`}>{company.Email}</ContactLine>}
-                    {company.Address && <ContactLine icon="location_on">{company.Address}</ContactLine>}
-                  </div>
-                  <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs border-t border-light-outline-variant/60">
-                    <button type="button" className={iconButton} onClick={() => handleEditCompany(company)} aria-label="עריכה" title="עריכה"><Icon name="edit" /></button>
-                    <button type="button" className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`} onClick={() => setDeleteTarget(company)} aria-label="מחיקה" title="מחיקה"><Icon name="delete" /></button>
-                  </div>
-                </article>
-              )) : (
-                <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest">
+              {/* Mobile cards */}
+              <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                {currentCompanies.length > 0 ? currentCompanies.map((company, index) => (
+                  <article
+                    key={`${company.ManagementCompanyID || index}-${index}`}
+                    {...clickableRow(() => handleEditCompany(company), `עריכת ${company.Name || 'חברת ניהול'}`)}
+                    className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-gutter-sm">
+                      <span className="font-label text-label-lg text-light-on-surface truncate">{company.Name || 'ללא שם'}</span>
+                      <StatusPill company={company} small />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <ContactLine icon="person">{company.ContactPerson || 'לא צוין'}</ContactLine>
+                      {company.Phone && <ContactLine icon="call" href={telHref(company.Phone)} dir="ltr">{company.Phone}</ContactLine>}
+                      {company.Email && <ContactLine icon="mail" href={`mailto:${company.Email}`}>{company.Email}</ContactLine>}
+                      {company.Address && <ContactLine icon="location_on">{company.Address}</ContactLine>}
+                    </div>
+                  </article>
+                )) : (
                   <EmptyState icon={hasFilters ? 'search_off' : 'shield_person'} text={emptyText} />
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            </>
+          )}
+        </TableCard>
+      </TablePage>
 
-            {filteredCompanies.length > 0 && (
-              <nav aria-label="ניווט בין עמודים" className="md:px-gutter-lg md:py-gutter-md md:border-t md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
-                <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
-                  מציג {indexOfFirstCompany + 1}–{Math.min(indexOfLastCompany, filteredCompanies.length)} מתוך {filteredCompanies.length} חברות ניהול
-                </span>
-                <div className="flex items-center gap-gutter-md">
-                  <div className="flex items-center gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">בעמוד:</span>
-                    <SearchableSelect
-                      value={companiesPerPage}
-                      onChange={(e) => {
-                        setCompaniesPerPage(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                      aria-label="תוצאות בעמוד"
-                      mono
-                      className="w-[80px]"
-                    >
-                      <option value={5}>5</option>
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={20}>20</option>
-                    </SearchableSelect>
-                  </div>
-                  <div className="flex items-center gap-gutter-xs">
-                    <button type="button" onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1} className={iconButton} aria-label="עמוד קודם"><Icon name="chevron_right" /></button>
-                    <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">{currentPage} / {totalPages}</span>
-                    <button type="button" onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages} className={iconButton} aria-label="עמוד הבא"><Icon name="chevron_left" /></button>
-                  </div>
-                </div>
-              </nav>
-            )}
-          </section>
-        </>
-      )}
-
-      {/* Form (modal) */}
+      {/* Form (modal): edit + active status + delete */}
       {showForm && (
         <ManagementCompanyForm
           company={editingCompany}
           onSave={handleCompanySaved}
           onCancel={() => setShowForm(false)}
           buildingId={getBuildingId()}
+          onDelete={requestDelete}
+          deleting={deleting}
         />
       )}
 
@@ -722,35 +512,7 @@ const ManagementCompany = () => {
         </Dialog>
       )}
 
-      {/* Delete confirmation */}
-      {deleteTarget && (
-        <Dialog
-          title="מחיקת חברת ניהול"
-          subtitle={deleteTarget.Name}
-          icon="delete"
-          iconTone="error"
-          onClose={() => setDeleteTarget(null)}
-          footer={(
-            <>
-              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setDeleteTarget(null)}>ביטול</button>
-              <button
-                type="button"
-                className={`${btnDanger} flex-1 sm:flex-none`}
-                onClick={() => {
-                  const id = deleteTarget.ManagementCompanyID;
-                  setDeleteTarget(null);
-                  handleDeleteCompany(id);
-                }}
-              >
-                <Icon name="delete" />
-                מחק
-              </button>
-            </>
-          )}
-        >
-          <p className="font-body text-body-md text-light-on-surface">האם אתה בטוח שברצונך למחוק חברת ניהול זו?</p>
-        </Dialog>
-      )}
+      {confirmDialog}
 
       <ErrorPopup
         isOpen={errorPopup.isOpen}
@@ -758,7 +520,7 @@ const ManagementCompany = () => {
         title={errorPopup.title}
         message={errorPopup.message}
       />
-    </div>
+    </>
   );
 };
 

@@ -13,6 +13,7 @@ import { tenantSession } from '../../utils/tenantSession';
 import { isValidIsraeliId } from '../../utils/israeliId';
 import { AuthBackdrop } from '../../components/auth/AuthShell';
 import BrandIcon from '../../components/ui/BrandIcon';
+import Spinner from '../../components/ui/Spinner';
 
 export default function Login({
     setIsLoggedIn,
@@ -558,7 +559,7 @@ export default function Login({
     const Notice = ({ tone, icon, children }) => {
         const tones = {
             error: 'bg-light-error-container text-light-on-error-container border-light-error/30',
-            success: 'bg-light-surface-container text-light-primary border-light-primary/20',
+            success: 'bg-light-primary-soft text-light-on-primary-soft border-light-primary/20',
             warning: 'bg-[#FFF4E5] text-[#7A4B00] border-[#F5C26B]',
         };
         return (
@@ -613,7 +614,7 @@ export default function Login({
                 <div className="hidden lg:flex items-center justify-between">
                     {brand(false)}
                     {showBackButton && (
-                        <button type="button" onClick={handleBackClick} disabled={isLoading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container text-light-primary font-label text-label-md hover:bg-light-surface-container-high">
+                        <button type="button" onClick={handleBackClick} disabled={isLoading} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md hover:bg-light-surface-container-high">
                             <Icon name="arrow_forward" className="!text-[16px]" />
                             חזרה לדף הבית
                         </button>
@@ -664,8 +665,8 @@ export default function Login({
                                 <p className="font-label text-label-lg">{t('emailVerificationRequired2')}</p>
                                 <p className="mt-0.5">{t('emailVerificationRequired')}</p>
                                 <div className="mt-2 flex flex-wrap gap-2">
-                                    <button type="button" onClick={handleResendVerification} disabled={isResending} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md">
-                                        <Icon name="refresh" className={`!text-[16px] ${isResending ? 'animate-spin' : ''}`} />
+                                    <button type="button" onClick={handleResendVerification} disabled={isResending} aria-busy={isResending || undefined} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md disabled:opacity-90 disabled:cursor-wait">
+                                        {isResending ? <Spinner size="sm" tone="onPrimary" decorative /> : <Icon name="refresh" className="!text-[16px]" />}
                                         {isResending ? 'שולח...' : 'שלח קוד אימות חדש'}
                                     </button>
                                     <button type="button" onClick={handleGoToVerification} disabled={isResending} className="inline-flex items-center px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md">
@@ -703,14 +704,14 @@ export default function Login({
                                 </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
-                                    <input type="checkbox" id="rememberMe" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#005C55]" />
+                                    <input type="checkbox" id="rememberMe" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#059669]" />
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 
-                                <button type="submit" disabled={isLoading} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait">
+                                <button type="submit" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
                                     {isLoading ? (
                                         <>
-                                            <Icon name="progress_activity" className="animate-spin" />
+                                            <Spinner size="sm" tone="onPrimary" decorative />
                                             <span>{t('loggingIn')}</span>
                                         </>
                                     ) : (
@@ -744,14 +745,14 @@ export default function Login({
                                 </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
-                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#005C55]" />
+                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#059669]" />
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 
-                                <button type="submit" disabled={isLoading} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait">
+                                <button type="submit" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
                                     {isLoading ? (
                                         <>
-                                            <Icon name="progress_activity" className="animate-spin" />
+                                            <Spinner size="sm" tone="onPrimary" decorative />
                                             <span>מאמת פרטים...</span>
                                         </>
                                     ) : (
@@ -820,7 +821,7 @@ export default function Login({
 
                 <div className="relative p-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center shrink-0">
                             <Icon name="admin_panel_settings" className="!text-[20px]" />
                         </div>
                         <div className="flex flex-col">
@@ -828,7 +829,7 @@ export default function Login({
                             <span className="text-body-md text-light-on-surface-variant">מנהלי ועד ודיירים מתחברים ישירות לבניין שלהם</span>
                         </div>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-light-surface-container text-light-primary font-label text-label-md shrink-0">הפרדת הרשאות מלאה</span>
+                    <span className="px-3 py-1 rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md shrink-0">הפרדת הרשאות מלאה</span>
                 </div>
             </aside>
         </div>

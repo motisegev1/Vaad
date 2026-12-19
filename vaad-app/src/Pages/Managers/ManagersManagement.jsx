@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import SearchableSelect from '../../components/ui/SearchableSelect';
 import { getListUsers } from '../../Fetch/fetchUser';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import SimpleUserForm from './SimpleUserForm';
-import { Icon, Dialog, KpiCard, EmptyState, Spinner, btnPrimary, btnOutline, btnDanger, iconButton, inputBase } from '../../components/ui/kit';
+import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnPrimary, btnOutline } from '../../components/ui/kit';
+import { TablePage, TableToolbar, TableCard, table, clickableRow, usePagination, PaginationFooter, useConfirm } from '../../components/ui/TablePage';
 
 const getRoleList = (user) => {
   const roles = [];
@@ -21,7 +21,7 @@ const RolePills = ({ user, small = false }) => {
   return (
     <span className="inline-flex flex-wrap gap-[4px]">
       {roles.map(role => (
-        <span key={role} className={`inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-surface-container text-light-primary font-label ${small ? 'text-label-sm' : 'text-label-md'} whitespace-nowrap`}>
+        <span key={role} className={`inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-primary-soft text-light-on-primary-soft font-label ${small ? 'text-label-sm' : 'text-label-md'} whitespace-nowrap`}>
           {role === 'מנהל' && <Icon name="admin_panel_settings" className="text-[14px]" />}
           {role}
         </span>
@@ -50,7 +50,7 @@ const DetailSection = ({ title, children }) => (
 );
 
 // User details (read-only)
-const UserDetailsModal = ({ isOpen, onClose, user, onRemove }) => {
+const UserDetailsModal = ({ isOpen, onClose, user, onRemove, removing = false }) => {
   if (!isOpen || !user) return null;
 
   return (
@@ -59,14 +59,14 @@ const UserDetailsModal = ({ isOpen, onClose, user, onRemove }) => {
       subtitle={getRoleList(user).join(' • ') || 'לא מוגדר'}
       icon="person"
       onClose={onClose}
+      closeDisabled={removing}
       size="sm:max-w-lg"
       footer={(
         <>
-          <button type="button" onClick={() => { onClose(); onRemove(user); }} className={`${btnOutline} !text-light-error flex-1 sm:flex-none`}>
-            <Icon name="person_remove" />
+          <Button variant="danger" icon="person_remove" onClick={() => onRemove(user)} loading={removing} loadingText="מסיר מהבניין..." className="w-full sm:w-auto sm:me-auto">
             הסרה מהבניין
-          </button>
-          <button type="button" onClick={onClose} className={`${btnPrimary} flex-1 sm:flex-none`}>סגור</button>
+          </Button>
+          <button type="button" onClick={onClose} disabled={removing} className={`${btnPrimary} flex-1 sm:flex-none`}>סגור</button>
         </>
       )}
     >
@@ -94,12 +94,11 @@ const Managers = () => {
   const [managers, setManagers] = useState([]);
   const [filteredManagers, setFilteredManagers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [managersPerPage, setManagersPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   // User details modal state
   const [userDetailsModal, setUserDetailsModal] = useState({
@@ -107,17 +106,17 @@ const Managers = () => {
     user: null
   });
 
-  // ESC closes the confirm / details dialogs (the add form handles its own ESC)
+  // ESC closes the details dialog (the add form handles its own ESC; not while a confirmation is open)
+  const confirmOpen = !!confirmDialog;
   useEffect(() => {
-    if (!removeTarget && !userDetailsModal.isOpen) return undefined;
+    if (!userDetailsModal.isOpen || confirmOpen || removing) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]')) return;
-      if (removeTarget) setRemoveTarget(null);
-      else setUserDetailsModal({ isOpen: false, user: null });
+      setUserDetailsModal({ isOpen: false, user: null });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [removeTarget, userDetailsModal.isOpen]);
+  }, [userDetailsModal.isOpen, confirmOpen, removing]);
 
   // Statistics
   const totalManagers = managers.length;
@@ -191,7 +190,6 @@ const Managers = () => {
 
       setManagers(transformedData);
       setSearchTerm('');
-      setCurrentPage(1);
 
     } catch (error) {
       setManagers([]);
@@ -224,7 +222,6 @@ const Managers = () => {
     }
 
     setFilteredManagers(filtered);
-    setCurrentPage(1);
   }, [searchTerm, managers]);
 
   // Clear filters function
@@ -233,16 +230,8 @@ const Managers = () => {
   };
 
   // Pagination
-  const indexOfLastManager = currentPage * managersPerPage;
-  const indexOfFirstManager = indexOfLastManager - managersPerPage;
-  const currentManagers = filteredManagers.slice(indexOfFirstManager, indexOfLastManager);
-  const totalPages = Math.ceil(filteredManagers.length / managersPerPage);
-
-  const paginate = (pageNumber) => {
-    if (pageNumber > 0 && pageNumber <= totalPages) {
-      setCurrentPage(pageNumber);
-    }
-  };
+  const pager = usePagination(filteredManagers, { resetKeys: [searchTerm, managers] });
+  const currentManagers = pager.pageItems;
 
   const handleAddManager = () => {
     setEditingUser(null);
@@ -250,7 +239,21 @@ const Managers = () => {
   };
 
   // Asks for confirmation in a dialog; the removal itself is removeUserFromBuilding
-  const handleRemoveManagerRole = (user) => setRemoveTarget(user);
+  const handleRemoveManagerRole = async (user) => {
+    const ok = await confirm({
+      title: 'הסרת משתמש מהבניין',
+      message: `האם אתה בטוח שברצונך להסיר את ${user.FullName} מהבניין לחלוטין? (פעולה זו תסיר אותם מכל הדירות ומהבניין)`,
+      confirmLabel: 'הסר מהבניין',
+    });
+    if (!ok) return;
+    setRemoving(true);
+    try {
+      await removeUserFromBuilding(user);
+    } finally {
+      setRemoving(false);
+      setUserDetailsModal({ isOpen: false, user: null });
+    }
+  };
 
   const removeUserFromBuilding = async (user) => {
     try {
@@ -313,167 +316,89 @@ const Managers = () => {
   const emptyText = searchTerm ? 'לא נמצאו מנהלים התואמים לחיפוש' : 'אין מנהלים בבניין זה';
 
   return (
-    <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
-      {/* Title */}
-      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">משתמשים והרשאות</h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">משתמשים עם הרשאת ניהול לבניין (חברת ניהול)</p>
-        </div>
-        <button type="button" className={btnPrimary} onClick={handleAddManager} aria-label="הוסף מנהל חדש">
-          <Icon name="person_add" />
-          הוסף מנהל חדש
-        </button>
-      </div>
-
-      <section aria-label="סיכום" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-sm lg:gap-gutter-lg">
-        <KpiCard label='סה"כ מנהלים' value={totalManagers} icon="admin_panel_settings" tone="primary" sub="משתמשים עם הרשאת מנהל בלבד" />
-      </section>
-
-      {/* Users */}
-      <section className="flex flex-col gap-gutter-md md:gap-0 md:rounded-md md:bg-light-surface-container-lowest md:border md:border-light-outline-variant md:overflow-hidden">
-        <div className="md:p-gutter-lg md:border-b md:border-light-outline-variant flex items-center gap-gutter-sm">
-          <div className="relative flex-1 md:max-w-md">
-            <Icon name="search" className="text-light-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              placeholder="חיפוש לפי שם, דוא״ל, טלפון או דירה..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              aria-label="חיפוש מנהלים"
-              className={`${inputBase} pr-10`}
-            />
-          </div>
+    <>
+      <TablePage>
+        <TableToolbar
+          title="משתמשים והרשאות"
+          count={loading ? undefined : totalManagers}
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, דוא״ל, טלפון או דירה...' }}
+          actions={<Button icon="person_add" onClick={handleAddManager} aria-label="הוסף מנהל חדש">הוסף מנהל חדש</Button>}
+        >
           {searchTerm && (
             <button type="button" className={`${btnOutline} text-light-on-surface-variant`} onClick={clearFilters} title="נקה מסננים" aria-label="נקה כל המסננים">
               <Icon name="filter_alt_off" />
               <span className="hidden sm:inline">נקה</span>
             </button>
           )}
-        </div>
+        </TableToolbar>
 
-        {loading ? (
-          <div role="status" aria-live="polite" className="flex flex-col items-center justify-center gap-gutter-md py-section text-light-on-surface-variant max-md:rounded-md max-md:border max-md:border-light-outline-variant max-md:bg-light-surface-container-lowest">
-            <Spinner />
-            <p className="font-label text-label-lg">טוען מנהלים...</p>
-          </div>
-        ) : (
-          <>
-            {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-light-surface-container-low border-b border-light-outline-variant">
-                    {['שם מלא', 'דוא"ל', 'טלפון', 'דירה', 'תפקיד והרשאה', 'פעולות'].map(h => (
-                      <th key={h} scope="col" className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant whitespace-nowrap">{h}</th>
+        <TableCard footer={<PaginationFooter {...pager} unit="מנהלים" summary={loading ? null : 'משתמשים עם הרשאת מנהל בלבד'} />}>
+          {loading ? (
+            <>
+              {/* Desktop: table skeleton inside the card */}
+              <SkeletonLoader label="טוען מנהלים..." variant="table" columns={5} rows={Math.min(pager.pageSize, 10)} bare className="hidden md:flex" />
+              {/* Mobile: manager cards skeleton */}
+              <SkeletonLoader label="טוען מנהלים..." rows={4} bare className="md:hidden" />
+            </>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <table className={`${table.table} hidden md:table`}>
+                <thead className={table.thead}>
+                  <tr>
+                    {['שם מלא', 'דוא"ל', 'טלפון', 'דירה', 'תפקיד והרשאה'].map(h => (
+                      <th key={h} scope="col" className={table.th}>{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-light-outline-variant">
+                <tbody className={table.tbody}>
                   {currentManagers.length > 0 ? currentManagers.map((user, index) => (
                     <tr
                       key={`${user.UserID}-${user.Email}-${index}`}
-                      onClick={() => handleRowClick(user)}
-                      className="cursor-pointer hover:bg-light-surface-container-low/60 transition-colors duration-state-change"
+                      {...clickableRow(() => handleRowClick(user), `פרטי ${user.FullName}`)}
+                      className={table.tr}
                       title="לחץ לצפייה בפרטים"
                     >
-                      <td className="px-gutter-lg py-gutter-md font-label text-label-lg text-light-on-surface">{user.FullName}</td>
-                      <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface-variant" dir="ltr" style={{ textAlign: 'right' }}>{user.Email}</td>
-                      <td className="px-gutter-lg py-gutter-md font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>{user.Phone}</td>
-                      <td className="px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface-variant whitespace-nowrap">
+                      <td className={`${table.td} font-label text-label-lg text-light-on-surface`}>{user.FullName}</td>
+                      <td className={`${table.td} font-mono text-mono-md text-light-on-surface-variant`} dir="ltr" style={{ textAlign: 'right' }}>{user.Email}</td>
+                      <td className={`${table.td} font-mono text-mono-md text-light-on-surface-variant tabular-nums whitespace-nowrap`} dir="ltr" style={{ textAlign: 'right' }}>{user.Phone}</td>
+                      <td className={`${table.td} text-light-on-surface-variant whitespace-nowrap`}>
                         {user.ApartmentNumber && user.ApartmentNumber !== 'לא צוין' ? `דירה ${user.ApartmentNumber}` : '—'}
                       </td>
-                      <td className="px-gutter-lg py-gutter-md"><RolePills user={user} /></td>
-                      <td className="px-gutter-lg py-gutter-md" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-gutter-xs">
-                          <button type="button" className={iconButton} onClick={() => handleRowClick(user)} title="פרטים" aria-label={`פרטי ${user.FullName}`}>
-                            <Icon name="visibility" />
-                          </button>
-                          <button
-                            type="button"
-                            className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`}
-                            onClick={() => handleRemoveManagerRole(user)}
-                            title="הסרה מהבניין"
-                            aria-label={`הסרת ${user.FullName} מהבניין`}
-                          >
-                            <Icon name="person_remove" />
-                          </button>
-                        </div>
-                      </td>
+                      <td className={table.td}><RolePills user={user} /></td>
                     </tr>
                   )) : (
-                    <tr><td colSpan="6"><EmptyState icon={searchTerm ? 'search_off' : 'admin_panel_settings'} text={emptyText} /></td></tr>
+                    <tr><td colSpan="5"><EmptyState icon={searchTerm ? 'search_off' : 'admin_panel_settings'} text={emptyText} /></td></tr>
                   )}
                 </tbody>
               </table>
-            </div>
 
-            {/* Mobile cards */}
-            <div className="md:hidden flex flex-col gap-gutter-sm">
-              {currentManagers.length > 0 ? currentManagers.map((user, index) => (
-                <article key={`${user.UserID}-${user.Email}-${index}`} className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">
-                  <div className="flex items-center justify-between gap-gutter-sm">
-                    <button type="button" onClick={() => handleRowClick(user)} className="text-right font-label text-label-lg text-light-on-surface hover:text-light-primary truncate">
-                      {user.FullName}
-                    </button>
-                    <RolePills user={user} small />
-                  </div>
-                  <span className="font-mono text-label-sm text-light-on-surface-variant truncate" dir="ltr" style={{ textAlign: 'right' }}>{user.Email}</span>
-                  <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/60">
-                    <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums" dir="ltr">{user.Phone}</span>
-                    <button
-                      type="button"
-                      className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`}
-                      onClick={() => handleRemoveManagerRole(user)}
-                      title="הסרה מהבניין"
-                      aria-label={`הסרת ${user.FullName} מהבניין`}
-                    >
-                      <Icon name="person_remove" />
-                    </button>
-                  </div>
-                </article>
-              )) : (
-                <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest">
+              {/* Mobile cards */}
+              <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                {currentManagers.length > 0 ? currentManagers.map((user, index) => (
+                  <article
+                    key={`${user.UserID}-${user.Email}-${index}`}
+                    {...clickableRow(() => handleRowClick(user), `פרטי ${user.FullName}`)}
+                    className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-gutter-sm">
+                      <span className="font-label text-label-lg text-light-on-surface truncate">{user.FullName}</span>
+                      <RolePills user={user} small />
+                    </div>
+                    <span className="font-mono text-label-sm text-light-on-surface-variant truncate" dir="ltr" style={{ textAlign: 'right' }}>{user.Email}</span>
+                    <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/60">
+                      <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums" dir="ltr">{user.Phone}</span>
+                      <Icon name="chevron_left" className="text-light-on-surface-variant" />
+                    </div>
+                  </article>
+                )) : (
                   <EmptyState icon={searchTerm ? 'search_off' : 'admin_panel_settings'} text={emptyText} />
-                </div>
-              )}
-            </div>
-
-            {filteredManagers.length > 0 && (
-              <nav aria-label="ניווט בין עמודים" className="md:px-gutter-lg md:py-gutter-md md:border-t md:border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
-                <span className="font-label text-label-md text-light-on-surface-variant tabular-nums" aria-live="polite">
-                  מציג {indexOfFirstManager + 1}–{Math.min(indexOfLastManager, filteredManagers.length)} מתוך {filteredManagers.length} מנהלים
-                </span>
-                <div className="flex items-center gap-gutter-md">
-                  <div className="flex items-center gap-gutter-xs">
-                    <label htmlFor="results-per-page" className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">בעמוד:</label>
-                    <SearchableSelect
-                      id="results-per-page"
-                      value={managersPerPage}
-                      onChange={(e) => {
-                        setManagersPerPage(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                      mono
-                      className="w-[80px]"
-                    >
-                      <option value={5}>5</option>
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={20}>20</option>
-                    </SearchableSelect>
-                  </div>
-                  <div className="flex items-center gap-gutter-xs">
-                    <button type="button" onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1} className={iconButton} aria-label="עמוד קודם"><Icon name="chevron_right" /></button>
-                    <span className="font-mono text-label-md text-light-on-surface tabular-nums px-gutter-xs whitespace-nowrap">{currentPage} / {totalPages}</span>
-                    <button type="button" onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages} className={iconButton} aria-label="עמוד הבא"><Icon name="chevron_left" /></button>
-                  </div>
-                </div>
-              </nav>
-            )}
-          </>
-        )}
-      </section>
+                )}
+              </div>
+            </>
+          )}
+        </TableCard>
+      </TablePage>
 
       {/* Add form (modal) */}
       {showForm && (
@@ -484,46 +409,17 @@ const Managers = () => {
         />
       )}
 
-      {/* User details */}
+      {/* User card: details + removal from the building (was a row action) */}
       <UserDetailsModal
         isOpen={userDetailsModal.isOpen}
-        onClose={() => setUserDetailsModal({ isOpen: false, user: null })}
+        onClose={() => { if (!removing) setUserDetailsModal({ isOpen: false, user: null }); }}
         user={userDetailsModal.user}
         onRemove={handleRemoveManagerRole}
+        removing={removing}
       />
 
-      {/* Remove confirmation */}
-      {removeTarget && (
-        <Dialog
-          title="הסרת משתמש מהבניין"
-          subtitle={removeTarget.FullName}
-          icon="person_remove"
-          iconTone="error"
-          onClose={() => setRemoveTarget(null)}
-          footer={(
-            <>
-              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setRemoveTarget(null)}>ביטול</button>
-              <button
-                type="button"
-                className={`${btnDanger} flex-1 sm:flex-none`}
-                onClick={() => {
-                  const user = removeTarget;
-                  setRemoveTarget(null);
-                  removeUserFromBuilding(user);
-                }}
-              >
-                <Icon name="person_remove" />
-                הסר מהבניין
-              </button>
-            </>
-          )}
-        >
-          <p className="font-body text-body-md text-light-on-surface">
-            האם אתה בטוח שברצונך להסיר את {removeTarget.FullName} מהבניין לחלוטין? (פעולה זו תסיר אותם מכל הדירות ומהבניין)
-          </p>
-        </Dialog>
-      )}
-    </div>
+      {confirmDialog}
+    </>
   );
 };
 

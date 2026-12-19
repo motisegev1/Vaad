@@ -1,12 +1,22 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import styles from './VaadsMessages.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import Spinner from '../../components/ui/Spinner';
+import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { Dialog, Button } from '../../components/ui/kit';
 import {
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
+  TablePage,
+  TableToolbar,
+  SegmentedPills,
+  TableCard,
+  table,
+  clickableRow,
+  TableEmptyRow,
+  usePagination,
+  PaginationFooter,
+  useConfirm
+} from '../../components/ui/TablePage';
+import {
   MessageSquare,
   Calendar,
   Type,
@@ -17,13 +27,6 @@ import {
   CheckCircle,
   Clock,
   AlertCircle,
-  Edit3,
-  Trash2,
-  MessageCircle,
-  Share2,
-  MoreVertical,
-  ExternalLink,
-  Mail,
   Send
 } from 'lucide-react';
 import {
@@ -34,7 +37,6 @@ import {
   addAnswerToMessage,
   markMessagesAsRead
 } from '../../Fetch/fetchVaadsMessages';
-import { getUserBuildings } from '../../Fetch/fetchUser';
 import { useVaadsNotifications, NotificationDot } from '../../Pages/VaadsMessages/NotificationService';
 
 // WhatsApp Style Answers Viewer Dialog Component with Integrated Answer Input
@@ -286,6 +288,9 @@ const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser
                   type="button" // CHANGE FROM "submit" to "button"
                   className={styles.chatSendButton}
                   disabled={loading || !answerText.trim()}
+                  aria-busy={loading || undefined}
+                  aria-label={loading ? 'שולח תגובה...' : 'שלח תגובה'}
+                  title={loading ? 'שולח תגובה...' : undefined}
                   onClick={handleSendButtonClick} // USE THE NEW HANDLER
                   onTouchStart={(e) => {
                     // Prevent focus loss on mobile touch
@@ -297,7 +302,7 @@ const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser
                   }}
                 >
                   {loading ? (
-                    <div className={styles.sendingSpinner}></div>
+                    <Spinner size="sm" tone="onPrimary" decorative />
                   ) : (
                     <Send size={20} />
                   )}
@@ -315,24 +320,61 @@ const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser
   );
 };
 
-// Mobile Card Component
+// Answer count badge (red with a dot while there are new answers / the message is new)
+const AnswerCountBadge = ({ count, highlight, compact = false }) => (
+  <div
+    className={styles.answersCount}
+    title="תגובות"
+    style={{
+      position: 'relative',
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      padding: compact ? '6px 10px' : '8px 12px',
+      borderRadius: compact ? '6px' : '8px',
+      border: highlight ? '2px solid #dc3545' : '2px solid #e9ecef',
+      backgroundColor: highlight ? '#fff5f5' : '#f8f9fa',
+      transition: 'all 0.3s ease',
+      minWidth: compact ? '70px' : '80px',
+      justifyContent: 'center'
+    }}
+  >
+    <MessageSquare size={compact ? 14 : 16} color={highlight ? '#dc3545' : '#6c757d'} />
+    <span
+      className={styles.answerCountNumber}
+      style={{
+        fontWeight: highlight ? 'bold' : 'normal',
+        color: highlight ? '#dc3545' : '#495057',
+        fontSize: compact ? '13px' : '14px'
+      }}
+    >
+      {count}
+    </span>
+    {highlight && (
+      <NotificationDot
+        show={true}
+        size="small"
+        className={compact ? 'answer-notification-mobile' : 'answer-notification'}
+      />
+    )}
+  </div>
+);
+
+// Mobile Card Component (the whole card opens the message dialog)
 const VaadsMessageCard = ({
   message,
-  onEdit,
-  onDelete,
-  onWhatsAppShare,
-  onViewAnswers,
+  onOpen,
   formatDate,
-  loading,
   getStatusIcon,
   getStatusColor,
-  currentUser,
   newAnswerMessages,
-  newMessages,
   getAnswerCount,
   isNewMessage
 }) => (
-  <div className={`${styles.messageCard} ${isNewMessage(message.id) ? styles.newMessageCard : ''}`}>
+  <div
+    {...clickableRow(onOpen, `פתח הודעה ${message.headerMessage}`)}
+    className={`${styles.messageCard} ${isNewMessage(message.id) ? styles.newMessageCard : ''} cursor-pointer`}
+  >
     <div className={styles.cardHeader}>
       <div className={styles.cardTitle}>
         <MessageSquare size={18} className={styles.cardIcon} />
@@ -346,15 +388,6 @@ const VaadsMessageCard = ({
           {getStatusIcon(message.status)}
           {message.status || 'פעיל'}
         </span>
-        <ActionMenu
-          message={message}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onWhatsAppShare={onWhatsAppShare}
-          onViewAnswers={onViewAnswers}
-          loading={loading}
-          currentUser={currentUser}
-        />
       </div>
     </div>
 
@@ -387,47 +420,11 @@ const VaadsMessageCard = ({
       )}
 
       <div className={styles.cardRow}>
-        <MessageSquare size={16} />
-        <div
-          className={`${styles.answersCount} ${newAnswerMessages.has(message.id) ? styles.hasNewAnswers : ''
-            } ${isNewMessage(message.id) ? styles.newMessage : ''
-            }`}
-          onClick={() => onViewAnswers(message)}
-          title="לחץ לצפייה בתגובות"
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 10px',
-            borderRadius: '6px',
-            border: (newAnswerMessages.has(message.id) || isNewMessage(message.id)) ? '2px solid #dc3545' : '2px solid #e9ecef',
-            backgroundColor: (newAnswerMessages.has(message.id) || isNewMessage(message.id)) ? '#fff5f5' : '#f8f9fa',
-            cursor: 'pointer',
-            transition: 'all 0.3s ease',
-            minWidth: '70px',
-            justifyContent: 'center'
-          }}
-        >
-          <MessageSquare size={14} color={(newAnswerMessages.has(message.id) || isNewMessage(message.id)) ? '#dc3545' : '#6c757d'} />
-          <span
-            className={styles.answerCountNumber}
-            style={{
-              fontWeight: (newAnswerMessages.has(message.id) || isNewMessage(message.id)) ? 'bold' : 'normal',
-              color: (newAnswerMessages.has(message.id) || isNewMessage(message.id)) ? '#dc3545' : '#495057',
-              fontSize: '13px'
-            }}
-          >
-            {getAnswerCount(message.id)}
-          </span>
-          {(newAnswerMessages.has(message.id) || isNewMessage(message.id)) && (
-            <NotificationDot
-              show={true}
-              size="small"
-              className="answer-notification-mobile"
-            />
-          )}
-        </div>
+        <AnswerCountBadge
+          count={getAnswerCount(message.id)}
+          highlight={newAnswerMessages.has(message.id) || isNewMessage(message.id)}
+          compact
+        />
       </div>
     </div>
   </div>
@@ -613,11 +610,11 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
           <div className={styles.infoSection}>
             <div className={styles.infoItem}>
               <User size={16} />
-              <span>משתמש: {currentUser?.fullName || 'טוען...'}</span>
+              <span>משתמש: {currentUser?.fullName || <Spinner size="sm" label="טוען משתמש..." className="align-middle" />}</span>
             </div>
             <div className={styles.infoItem}>
               <Building size={16} />
-              <span>בניין: {currentBuilding?.address || 'טוען...'}</span>
+              <span>בניין: {currentBuilding?.address || <Spinner size="sm" label="טוען בניין..." className="align-middle" />}</span>
             </div>
           </div>
 
@@ -630,8 +627,11 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
             type="submit"
             className={styles.saveButton}
             disabled={loading || !currentUser?.userID || !currentBuilding?.buildingID}
+            aria-busy={loading || undefined}
+            style={loading ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'wait' } : undefined}
           >
-            {loading ? 'שומר...' : (message ? 'עדכן הודעה' : 'הוסף הודעה')}
+            {loading && <Spinner size="sm" tone="onPrimary" decorative />}
+            {loading ? (message ? 'שומר שינויים...' : 'מוסיף הודעה...') : (message ? 'עדכן הודעה' : 'הוסף הודעה')}
           </button>
           <button
             type="button"
@@ -647,97 +647,84 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
   );
 };
 
-// Action Menu Modal Component (replaces dropdown)
-const ActionMenu = ({
+// Record dialog: full message + every per-message action (view & answer, WhatsApp, and for the author edit / delete)
+const MessageDialog = ({
   message,
+  onClose,
   onEdit,
   onDelete,
   onWhatsAppShare,
   onViewAnswers,
+  formatDate,
+  getStatusIcon,
+  getStatusColor,
+  answerCount,
   loading,
+  deleting,
   currentUser
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-
   const canEditDelete = currentUser && message.user?.userID === currentUser.userID;
-
-  const actions = [
-    {
-      label: '💬 צפה והגב',
-      onClick: () => onViewAnswers(message),
-      disabled: loading
-    },
-    {
-      label: '📱 שתף WhatsApp',
-      onClick: () => onWhatsAppShare(message),
-      disabled: loading
-    }
-  ];
-
-  if (canEditDelete) {
-    actions.push(
-      {
-        label: '✏️ ערוך',
-        onClick: () => onEdit(message),
-        disabled: loading
-      },
-      {
-        label: '🗑️ מחק',
-        onClick: () => onDelete(message.id),
-        disabled: loading,
-        isDanger: true
-      }
-    );
-  }
-
-  const handleActionClick = (action) => {
-    if (!action.disabled) {
-      action.onClick();
-      setIsOpen(false);
-    }
-  };
+  const detail = (label, value) => (
+    <div className="flex flex-col gap-0.5 min-w-0">
+      <span className="font-label text-label-md text-light-on-surface-variant">{label}</span>
+      <span className="text-body-md text-light-on-surface break-words">{value}</span>
+    </div>
+  );
 
   return (
-    <>
-      <button
-        className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-        onClick={() => setIsOpen(true)}
-        disabled={loading}
-        aria-label="פתח תפריט פעולות"
-      >
-        <span>⋯</span>
-      </button>
-
-      {isOpen && createPortal(
-        <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-          <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.actionMenuHeader}>
-              <h3>פעולות</h3>
-              <button
-                className={styles.closeButton}
-                onClick={() => setIsOpen(false)}
-                aria-label="סגור"
-              >
-                ✕
-              </button>
-            </div>
-            <div className={styles.actionMenuContent}>
-              {actions.map((action, index) => (
-                <button
-                  key={index}
-                  className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                  onClick={() => handleActionClick(action)}
-                  disabled={action.disabled}
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
+    <Dialog
+      title={message.headerMessage}
+      subtitle={`נוצר: ${formatDate(message.createDate)}`}
+      icon="campaign"
+      onClose={onClose}
+      closeDisabled={deleting}
+      size="sm:max-w-lg"
+      footer={
+        <div className="w-full flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-gutter-sm">
+          {canEditDelete ? (
+            <Button
+              variant="danger"
+              icon="delete"
+              className="w-full sm:w-auto"
+              onClick={() => onDelete(message.id)}
+              disabled={loading}
+              loading={deleting}
+              loadingText="מוחק..."
+            >
+              מחיקה
+            </Button>
+          ) : <span className="hidden sm:block" />}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-gutter-sm">
+            <Button variant="outline" icon="share" className="w-full sm:w-auto" onClick={() => onWhatsAppShare(message)} disabled={loading}>
+              שתף WhatsApp
+            </Button>
+            {canEditDelete && (
+              <Button variant="outline" icon="edit" className="w-full sm:w-auto" onClick={() => onEdit(message)} disabled={loading}>
+                עריכה
+              </Button>
+            )}
+            <Button icon="forum" className="w-full sm:w-auto" onClick={() => onViewAnswers(message)} disabled={loading}>
+              צפה והגב ({answerCount})
+            </Button>
           </div>
-        </div>,
-        document.body
-      )}
-    </>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-gutter-md">
+        <p className="text-body-md text-light-on-surface whitespace-pre-wrap break-words">{message.description}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+          {detail('סטטוס', (
+            <span className={`${styles.statusBadge} ${styles[getStatusColor(message.status)]}`}>
+              {getStatusIcon(message.status)}
+              {message.status || 'פעיל'}
+            </span>
+          ))}
+          {detail('בניין', message.building?.address || 'לא צוין')}
+          {detail('נוצר על ידי', message.user?.fullName || 'לא צוין')}
+          {detail('תאריך עדכון', message.updatedDate ? formatDate(message.updatedDate) : '-')}
+        </div>
+      </div>
+    </Dialog>
   );
 };
 
@@ -747,12 +734,15 @@ const VaadsMessages = () => {
   const [filteredMessages, setFilteredMessages] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [messagesPerPage, setMessagesPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
   const [editingMessage, setEditingMessage] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Delete / answer request in flight (they also set `loading`, which the read-tracking effects rely on)
+  const [actionBusy, setActionBusy] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  // Message whose record dialog is open (looked up in `messages`, so live updates show up)
+  const [selectedMessageId, setSelectedMessageId] = useState(null);
+  const [confirmDelete, confirmDeleteDialog] = useConfirm();
 
   // Answers viewer state
   const [showAnswersViewer, setShowAnswersViewer] = useState(false);
@@ -773,13 +763,13 @@ const VaadsMessages = () => {
 
   // Statistics
   const totalMessages = messages.length;
+  const listLoading = loading && !actionBusy;
   const thisMonthMessages = messages.filter(m => {
     const messageDate = new Date(m.createDate);
     const now = new Date();
     return messageDate.getMonth() === now.getMonth() &&
       messageDate.getFullYear() === now.getFullYear();
   }).length;
-  const activeMessages = messages.filter(m => m.status === 'פעיל' || !m.status).length;
 
   // Load user data
   useEffect(() => {
@@ -1236,13 +1226,7 @@ const VaadsMessages = () => {
     }
 
     setFilteredMessages(filtered);
-    setCurrentPage(1);
   }, [searchTerm, statusFilter, messages]);
-
-  const clearFilters = () => {
-    setSearchTerm('');
-    setStatusFilter('');
-  };
 
   // MODIFIED: More intelligent marking as read - don't immediately mark if came from notification
   useEffect(() => {
@@ -1277,17 +1261,8 @@ const VaadsMessages = () => {
     }
   }, [loading, currentUser?.userID, messages.length, markAsRead]);
 
-  // Pagination
-  const indexOfLastMessage = currentPage * messagesPerPage;
-  const indexOfFirstMessage = indexOfLastMessage - messagesPerPage;
-  const currentMessages = filteredMessages.slice(indexOfFirstMessage, indexOfLastMessage);
-  const totalPages = Math.ceil(filteredMessages.length / messagesPerPage);
-
-  const paginate = (pageNumber) => {
-    if (pageNumber > 0 && pageNumber <= totalPages) {
-      setCurrentPage(pageNumber);
-    }
-  };
+  // Pagination (back to page 1 when the search / status change)
+  const pager = usePagination(filteredMessages, { initialPageSize: 25, resetKeys: [searchTerm, statusFilter] });
 
   // Function to mark message as read (remove from new messages/answers sets)
   const markMessageAsRead = useCallback((messageId) => {
@@ -1329,9 +1304,15 @@ const VaadsMessages = () => {
       return;
     }
 
-    if (window.confirm('האם אתה בטוח שברצונך למחוק הודעה זו?')) {
+    const confirmed = await confirmDelete({
+      title: 'מחיקת הודעה',
+      message: 'האם אתה בטוח שברצונך למחוק הודעה זו?',
+      confirmLabel: 'מחיקה'
+    });
+    if (confirmed) {
       try {
         setLoading(true);
+        setActionBusy({ type: 'delete', id });
         await deleteVaadsMessage(id);
         const updatedMessages = messages.filter(message => message.id !== id);
         setMessages(updatedMessages);
@@ -1348,6 +1329,7 @@ const VaadsMessages = () => {
         alert('שגיאה במחיקת ההודעה: ' + error.message);
       } finally {
         setLoading(false);
+        setActionBusy(null);
       }
     }
   };
@@ -1356,6 +1338,7 @@ const VaadsMessages = () => {
   const handleSubmitAnswer = async (answerText) => {
     try {
       setLoading(true);
+      setActionBusy({ type: 'answer', id: viewingAnswersMessage.id });
 
       const answerData = {
         answerText: answerText,
@@ -1399,6 +1382,7 @@ const VaadsMessages = () => {
       alert('שגיאה בהוספת התגובה: ' + error.message);
     } finally {
       setLoading(false);
+      setActionBusy(null);
     }
   };
 
@@ -1549,333 +1533,192 @@ const VaadsMessages = () => {
     );
   }
 
+  const emptyText = searchTerm || statusFilter
+    ? 'לא נמצאו הודעות התואמות למסננים שנבחרו'
+    : 'עדיין לא נוצרו הודעות משותפות';
+  const statusCount = (status) => messages.filter(m => (m.status || 'פעיל') === status).length;
+  const selectedMessage = selectedMessageId !== null ? messages.find(m => m.id === selectedMessageId) : null;
+
   return (
-    <div className={styles.container}>
-      {/* Header */}
-      <div className={styles.header}>
-        <div className={styles.headerContent}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
-            <h1>הודעות משותפות - כל הבניינים</h1>
-          </div>
-          <p>ניהול הודעות משותפות לכל הדיירים במערכת</p>
-        </div>
-
-        <div className={styles.stats}>
-          <div className={styles.statCard}>
-            <div className={styles.statIcon}>
-              <MessageSquare size={24} />
-            </div>
-            <div className={styles.statContent}>
-              <h3>סה"כ הודעות</h3>
-              <p>{totalMessages}</p>
-            </div>
-          </div>
-
-          <div className={styles.statCard}>
-            <div className={styles.statIcon}>
-              <Calendar size={24} />
-            </div>
-            <div className={styles.statContent}>
-              <h3>הודעות החודש</h3>
-              <p>{thisMonthMessages}</p>
-            </div>
-          </div>
-
-          <div className={styles.statCard}>
-            <div className={styles.statIcon}>
-              <CheckCircle size={24} />
-            </div>
-            <div className={styles.statContent}>
-              <h3>הודעות פעילות</h3>
-              <p>{activeMessages}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div className={styles.actions}>
-        <div className={styles.filters}>
-          <div className={styles.searchContainer}>
-            <Search size={20} className={styles.searchIcon} />
-            <input
-              type="text"
-              placeholder="חיפוש הודעות..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={styles.searchInput}
+    <>
+      <TablePage>
+        <TableToolbar
+          title="הודעות משותפות"
+          count={listLoading ? undefined : totalMessages}
+          search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש הודעות...' }}
+          filters={
+            <SegmentedPills
+              ariaLabel="סינון לפי סטטוס"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: '', label: 'הכל', count: totalMessages },
+                { value: 'פעיל', label: 'פעיל', count: statusCount('פעיל') },
+                { value: 'טיפול', label: 'בטיפול', count: statusCount('טיפול') },
+                { value: 'סגור', label: 'סגור', count: statusCount('סגור') },
+                { value: 'דחוי', label: 'דחוי', count: statusCount('דחוי') }
+              ]}
             />
-          </div>
+          }
+          actions={
+            <Button icon="add" onClick={handleAddMessage}>
+              הוסף הודעה
+            </Button>
+          }
+        />
 
-          <SearchableSelect
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="סינון לפי סטטוס"
-            className="min-w-[150px]"
-            triggerClassName="min-h-[44px]"
-          >
-            <option value="">כל הסטטוסים</option>
-            <option value="פעיל">פעיל</option>
-            <option value="טיפול">בטיפול</option>
-            <option value="סגור">סגור</option>
-            <option value="דחוי">דחוי</option>
-          </SearchableSelect>
+        <TableCard
+          footer={
+            <PaginationFooter
+              {...pager}
+              unit="הודעות"
+              summary={listLoading ? undefined : `${thisMonthMessages} הודעות החודש`}
+            />
+          }
+        >
+          {listLoading ? (
+            <SkeletonLoader label="טוען הודעות..." variant="table" columns={8} rows={8} bare />
+          ) : (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block">
+                <table className={table.table}>
+                  <thead className={table.thead}>
+                    <tr>
+                      <th className={table.th}>כותרת</th>
+                      <th className={table.th}>תיאור</th>
+                      <th className={table.th}>בניין</th>
+                      <th className={table.th}>נוצר על ידי</th>
+                      <th className={table.th}>סטטוס</th>
+                      <th className={table.th}>תגובות</th>
+                      <th className={table.th}>תאריך יצירה</th>
+                      <th className={table.th}>תאריך עדכון</th>
+                    </tr>
+                  </thead>
+                  <tbody className={table.tbody}>
+                    {pager.pageItems.length > 0 ? (
+                      pager.pageItems.map((message) => {
+                        const hasNewAnswers = newAnswerMessages.has(message.id);
+                        const isNew = isNewMessage(message.id);
 
-          {(searchTerm || statusFilter) && (
-            <button
-              className={styles.clearButton}
-              onClick={clearFilters}
-            >
-              נקה מסננים
-            </button>
-          )}
-        </div>
-
-        <button className={styles.addButton} onClick={handleAddMessage}>
-          <Plus size={20} />
-          הוסף הודעה חדשה
-        </button>
-      </div>
-
-      {/* Content */}
-      {loading ? (
-        <div className={styles.loadingContainer}>
-          <div className={styles.spinner}></div>
-          <p>טוען הודעות...</p>
-        </div>
-      ) : (
-        <>
-          {/* Desktop Table */}
-          <div className={styles.tableContainer}>
-            <table className={styles.tasksTable}>
-              <thead>
-                <tr>
-                  <th>כותרת</th>
-                  <th>תיאור</th>
-                  <th>בניין</th>
-                  <th>נוצר על ידי</th>
-                  <th>סטטוס</th>
-                  <th>תגובות</th>
-                  <th>תאריך יצירה</th>
-                  <th>תאריך עדכון</th>
-                  <th>פעולות</th>
-                </tr>
-              </thead>
-              <tbody>
-                {currentMessages.length > 0 ? (
-                  currentMessages.map((message) => {
-                    const hasNewAnswers = newAnswerMessages.has(message.id);
-                    const isNew = isNewMessage(message.id);
-
-                    return (
-                      <tr key={message.id} className={isNew ? styles.newMessageRow : ''}>
-                        <td className={styles.taskDescription}>
-                          <div className={styles.titleContent}>
-                            <Type size={16} className={styles.titleIcon} />
-                            <span>{message.headerMessage}</span>
-                            {isNew && (
-                              <span className={styles.newBadge}>חדש!</span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className={styles.taskDescription}>
-                          <span title={message.description}>
-                            {truncateText(message.description)}
-                          </span>
-                        </td>
-
-                        <td className={styles.taskUser}>
-                          <div className={styles.buildingContent}>
-                            <Building size={16} className={styles.buildingIcon} />
-                            <span>{message.building?.address || 'לא צוין'}</span>
-                          </div>
-                        </td>
-
-                        <td className={styles.taskUser}>
-                          <div className={styles.userContent}>
-                            <User size={16} className={styles.userIcon} />
-                            <span>{message.user?.fullName || 'לא צוין'}</span>
-                          </div>
-                        </td>
-
-                        <td>
-                          <span className={`${styles.statusBadge} ${styles[getStatusColor(message.status)]}`}>
-                            {getStatusIcon(message.status)}
-                            {message.status || 'פעיל'}
-                          </span>
-                        </td>
-
-                        <td>
-                          <div
-                            className={`${styles.answersCount} ${hasNewAnswers ? styles.hasNewAnswers : ''
-                              } ${isNew ? styles.newMessage : ''
-                              }`}
-                            onClick={() => handleViewAnswers(message)}
-                            title="לחץ לצפייה בתגובות"
-                            style={{
-                              position: 'relative',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '8px 12px',
-                              borderRadius: '8px',
-                              border: hasNewAnswers || isNew ? '2px solid #dc3545' : '2px solid #e9ecef',
-                              backgroundColor: hasNewAnswers || isNew ? '#fff5f5' : '#f8f9fa',
-                              cursor: 'pointer',
-                              transition: 'all 0.3s ease',
-                              minWidth: '80px',
-                              justifyContent: 'center'
-                            }}
+                        return (
+                          <tr
+                            key={message.id}
+                            {...clickableRow(() => setSelectedMessageId(message.id), `פתח הודעה ${message.headerMessage}`)}
+                            className={`${table.tr} ${isNew ? styles.newMessageRow : ''}`}
                           >
-                            <MessageSquare size={16} color={hasNewAnswers || isNew ? '#dc3545' : '#6c757d'} />
-                            <span
-                              className={styles.answerCountNumber}
-                              style={{
-                                fontWeight: hasNewAnswers || isNew ? 'bold' : 'normal',
-                                color: hasNewAnswers || isNew ? '#dc3545' : '#495057',
-                                fontSize: '14px'
-                              }}
-                            >
-                              {getAnswerCount(message.id)}
-                            </span>
-                            {(hasNewAnswers || isNew) && (
-                              <NotificationDot
-                                show={true}
-                                size="small"
-                                className="answer-notification"
-                              />
-                            )}
-                          </div>
-                        </td>
+                            <td className={`${table.td} font-semibold`}>
+                              <div className="flex items-center gap-gutter-xs">
+                                <Type size={16} className="shrink-0 text-light-on-surface-variant" />
+                                <span>{message.headerMessage}</span>
+                                {isNew && (
+                                  <span className={styles.newBadge}>חדש!</span>
+                                )}
+                              </div>
+                            </td>
 
-                        <td>{formatDate(message.createDate)}</td>
+                            <td className={`${table.td} max-w-[20rem]`}>
+                              <span title={message.description}>
+                                {truncateText(message.description)}
+                              </span>
+                            </td>
 
-                        <td>
-                          {message.updatedDate ? formatDate(message.updatedDate) : '-'}
-                        </td>
+                            <td className={table.td}>
+                              <div className="flex items-center gap-gutter-xs">
+                                <Building size={16} className="shrink-0 text-light-on-surface-variant" />
+                                <span>{message.building?.address || 'לא צוין'}</span>
+                              </div>
+                            </td>
 
-                        <td className={styles.actionsCell}>
-                          <ActionMenu
-                            message={message}
-                            onEdit={handleEditMessage}
-                            onDelete={handleDeleteMessage}
-                            onWhatsAppShare={handleWhatsAppShare}
-                            onViewAnswers={handleViewAnswers}
-                            loading={loading}
-                            currentUser={currentUser}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })
+                            <td className={table.td}>
+                              <div className="flex items-center gap-gutter-xs">
+                                <User size={16} className="shrink-0 text-light-on-surface-variant" />
+                                <span>{message.user?.fullName || 'לא צוין'}</span>
+                              </div>
+                            </td>
+
+                            <td className={table.td}>
+                              <span className={`${styles.statusBadge} ${styles[getStatusColor(message.status)]}`}>
+                                {getStatusIcon(message.status)}
+                                {message.status || 'פעיל'}
+                              </span>
+                            </td>
+
+                            <td className={table.td}>
+                              <AnswerCountBadge count={getAnswerCount(message.id)} highlight={hasNewAnswers || isNew} />
+                            </td>
+
+                            <td className={`${table.td} whitespace-nowrap tabular-nums`}>{formatDate(message.createDate)}</td>
+
+                            <td className={`${table.td} whitespace-nowrap tabular-nums`}>
+                              {message.updatedDate ? formatDate(message.updatedDate) : '-'}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <TableEmptyRow colSpan={8}>
+                        <div className="flex flex-col items-center gap-gutter-xs">
+                          <MessageSquare size={40} />
+                          <span className="font-label text-label-lg">{emptyText}</span>
+                          {!searchTerm && !statusFilter && (
+                            <span>לחץ על "הוסף הודעה" כדי ליצור את ההודעה הראשונה</span>
+                          )}
+                        </div>
+                      </TableEmptyRow>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Cards */}
+              <div className="md:hidden p-gutter-md flex flex-col gap-gutter-md">
+                {pager.pageItems.length > 0 ? (
+                  pager.pageItems.map((message) => (
+                    <VaadsMessageCard
+                      key={message.id}
+                      message={message}
+                      onOpen={() => setSelectedMessageId(message.id)}
+                      formatDate={formatDate}
+                      getStatusIcon={getStatusIcon}
+                      getStatusColor={getStatusColor}
+                      newAnswerMessages={newAnswerMessages}
+                      getAnswerCount={getAnswerCount}
+                      isNewMessage={isNewMessage}
+                    />
+                  ))
                 ) : (
-                  <tr>
-                    <td colSpan="9" className={styles.emptyState}>
-                      <div className={styles.emptyContent}>
-                        <MessageSquare size={48} className={styles.emptyIcon} />
-                        <h3>
-                          {searchTerm || statusFilter ?
-                            'לא נמצאו הודעות התואמות למסננים שנבחרו' :
-                            'עדיין לא נוצרו הודעות משותפות'}
-                        </h3>
-                        {!searchTerm && !statusFilter && (
-                          <p>לחץ על "הוסף הודעה חדשה" כדי ליצור את ההודעה הראשונה</p>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                  <div className={table.empty}>{emptyText}</div>
                 )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Cards */}
-          <div className={styles.mobileContainer}>
-            {currentMessages.length > 0 ? (
-              currentMessages.map((message) => (
-                <VaadsMessageCard
-                  key={message.id}
-                  message={message}
-                  onEdit={handleEditMessage}
-                  onDelete={handleDeleteMessage}
-                  onWhatsAppShare={handleWhatsAppShare}
-                  onViewAnswers={handleViewAnswers}
-                  formatDate={formatDate}
-                  loading={loading}
-                  getStatusIcon={getStatusIcon}
-                  getStatusColor={getStatusColor}
-                  currentUser={currentUser}
-                  newAnswerMessages={newAnswerMessages}
-                  newMessages={newMessages}
-                  getAnswerCount={getAnswerCount}
-                  isNewMessage={isNewMessage}
-                />
-              ))
-            ) : (
-              <div className={styles.emptyState}>
-                <div className={styles.emptyContent}>
-                  <MessageSquare size={48} className={styles.emptyIcon} />
-                  <h3>
-                    {searchTerm || statusFilter ?
-                      'לא נמצאו הודעות התואמות למסננים' :
-                      'אין הודעות'}
-                  </h3>
-                </div>
               </div>
-            )}
-          </div>
-
-          {/* Pagination */}
-          {filteredMessages.length > 0 && (
-            <div className={styles.pagination}>
-              <div className={styles.paginationInfo}>
-                מציג {indexOfFirstMessage + 1}-{Math.min(indexOfLastMessage, filteredMessages.length)} מתוך {filteredMessages.length} הודעות
-              </div>
-
-              <div className={styles.paginationControls}>
-                <button
-                  onClick={() => paginate(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className={styles.paginationButton}
-                >
-                  <ChevronRight size={20} />
-                </button>
-
-                <span className={styles.pageInfo}>
-                  עמוד {currentPage} מתוך {totalPages}
-                </span>
-
-                <button
-                  onClick={() => paginate(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className={styles.paginationButton}
-                >
-                  <ChevronLeft size={20} />
-                </button>
-              </div>
-
-              <div className={styles.resultsPerPage}>
-                <span>תוצאות בעמוד:</span>
-                <SearchableSelect
-                  value={messagesPerPage}
-                  onChange={(e) => {
-                    setMessagesPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  aria-label="הודעות בעמוד"
-                  mono
-                  className="w-[80px]"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={20}>20</option>
-                </SearchableSelect>
-              </div>
-            </div>
+            </>
           )}
-        </>
+        </TableCard>
+      </TablePage>
+
+      {/* Record dialog (row click) */}
+      {selectedMessage && (
+        <MessageDialog
+          message={selectedMessage}
+          onClose={() => setSelectedMessageId(null)}
+          onEdit={(message) => {
+            setSelectedMessageId(null);
+            handleEditMessage(message);
+          }}
+          onDelete={handleDeleteMessage}
+          onWhatsAppShare={handleWhatsAppShare}
+          onViewAnswers={(message) => {
+            setSelectedMessageId(null);
+            handleViewAnswers(message);
+          }}
+          formatDate={formatDate}
+          getStatusIcon={getStatusIcon}
+          getStatusColor={getStatusColor}
+          answerCount={getAnswerCount(selectedMessage.id)}
+          loading={loading}
+          deleting={actionBusy?.type === 'delete' && actionBusy.id === selectedMessage.id}
+          currentUser={currentUser}
+        />
       )}
 
       {/* Answers Viewer Dialog with Integrated Answer Input */}
@@ -1894,7 +1737,9 @@ const VaadsMessages = () => {
           onMarkAsRead={markMessageAsRead}
         />
       )}
-    </div>
+
+      {confirmDeleteDialog}
+    </>
   );
 };
 

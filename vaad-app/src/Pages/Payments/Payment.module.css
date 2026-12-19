@@ -7,7 +7,7 @@
 }
 
 :root {
-  --primary-color: #005C55;
+  --primary-color: #059669;
   --primary-dark: #3a5a8c;
   --primary-light: #6b8bc7;
   --secondary-color: #54b689;
@@ -37,7 +37,7 @@
 
 body {
   direction: rtl;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: var(--text-color);
   line-height: 1.6;
   min-height: 100vh;
@@ -413,7 +413,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border: none;
   border-radius: var(--border-radius-large);
@@ -443,18 +443,18 @@ body {
 
 .uploadButton:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(0, 92, 85, 0.4);
+  box-shadow: 0 8px 32px rgba(5, 150, 105, 0.4);
 }
 
 .buttonSecondary {
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
 }
 
 .buttonSecondary:hover {
   background: linear-gradient(135deg, #5a6fd8, #6b4190);
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(0, 92, 85, 0.4);
+  box-shadow: 0 8px 32px rgba(5, 150, 105, 0.4);
 }
 
 /* ========== מסננים מושפרים ========== */
@@ -1587,7 +1587,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border: none;
   border-radius: var(--border-radius-large);
@@ -1596,7 +1596,7 @@ body {
   font-weight: 500;
   cursor: pointer;
   transition: var(--transition);
-  box-shadow: 0 4px 20px rgba(0, 92, 85, 0.3);
+  box-shadow: 0 4px 20px rgba(5, 150, 105, 0.3);
   position: relative;
   overflow: hidden;
   white-space: nowrap;
@@ -1619,7 +1619,7 @@ body {
 
 .exportDropdownButton:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(0, 92, 85, 0.4);
+  box-shadow: 0 8px 32px rgba(5, 150, 105, 0.4);
 }
 
 .exportIcon {
@@ -1696,12 +1696,12 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #005C55 !important;
+  color: #059669 !important;
   font-weight: 600;
 }
 
 .uploadMenuItem:hover {
-  background: linear-gradient(135deg, rgba(0, 92, 85, 0.1), rgba(15, 118, 110, 0.1));
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.1), rgba(4, 120, 87, 0.1));
   color: #5a6fd8 !important;
 }
 
@@ -2123,7 +2123,7 @@ body {
   }
 
   body {
-    background: linear-gradient(#005C55, #005C55);
+    background: linear-gradient(#059669, #059669);
     padding: 10px;
   }
 
@@ -4387,7 +4387,7 @@ body {
   width: 56px !important;
   height: 56px !important;
   border-radius: 50% !important;
-  background: linear-gradient(#005C55, #005C55) !important;
+  background: linear-gradient(#059669, #059669) !important;
   color: white !important;
   border: none !important;
   box-shadow: 0 4px 16px rgba(74, 109, 167, 0.4) !important;
@@ -4509,7 +4509,7 @@ body {
 
 .mobileSearchField input:focus {
   outline: none;
-  border-color: #005C55;
+  border-color: #059669;
   box-shadow: 0 0 0 4px rgba(74, 109, 167, 0.1);
 }
 
@@ -4539,7 +4539,7 @@ body {
   width: 22px;
   height: 22px;
   cursor: pointer;
-  accent-color: #005C55;
+  accent-color: #059669;
 }
 
 .mobileCheckboxFilter span {
@@ -4568,7 +4568,7 @@ body {
 
 .mobileSearchApply {
   padding: 16px 24px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   border: none;
   border-radius: 16px;
   font-size: 16px;
@@ -4591,7 +4591,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 12px 20px;
-  background: linear-gradient(#005C55, #005C55);
+  background: linear-gradient(#059669, #059669);
   color: white;
   border: none;
   border-radius: 12px;

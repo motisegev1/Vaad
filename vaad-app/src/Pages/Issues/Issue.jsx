@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import styles from './Issue.module.css';
+import Spinner from '../../components/ui/Spinner';
 import { addIssue } from '../../Fetch/fetchIssue';
 
 const Issue = () => {
@@ -154,10 +155,12 @@ const Issue = () => {
 
           <button 
             type="submit" 
-            className={styles.submitButton}
+            className={`${styles.submitButton} inline-flex items-center justify-center gap-2`}
             disabled={isSubmitting}
+            aria-busy={isSubmitting || undefined}
           >
-            {isSubmitting ? 'שולח...' : 'שלח פניה'}
+            {isSubmitting && <Spinner size="sm" tone="onPrimary" decorative />}
+            {isSubmitting ? 'שולח פנייה...' : 'שלח פניה'}
           </button>
         </form>
       </div>

@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryButton, AuthPasswordToggle, authInputClass } from '../../components/auth/AuthShell';
 import { forgotPassword, verifyResetCode, resetPassword, resendVerificationCode } from '../../Fetch/fetchUser';
 import EmailVerification from './EmailVerification'; // Import the verification component
+import Spinner from '../../components/ui/Spinner';
 
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
@@ -12,6 +13,7 @@ const ForgotPassword = () => {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [resending, setResending] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [step, setStep] = useState('email'); // 'email', 'code', 'password'
@@ -222,6 +224,7 @@ const ForgotPassword = () => {
         setMessage('');
         setError('');
         setLoading(true);
+        setResending(true);
 
         try {
             const response = await forgotPassword(email.trim());
@@ -230,6 +233,7 @@ const ForgotPassword = () => {
             setError(error.message || 'שגיאה בשליחת קוד חדש. אנא נסה שוב.');
         } finally {
             setLoading(false);
+            setResending(false);
         }
     };
 
@@ -303,7 +307,7 @@ const ForgotPassword = () => {
                 <ol className="flex items-center gap-gutter-sm" aria-label="שלבי איפוס הסיסמה">
                     {['מייל', 'קוד אימות', 'סיסמה חדשה'].map((label, i) => (
                         <li key={label} className="flex items-center gap-gutter-sm" aria-current={i === stepIndex ? 'step' : undefined}>
-                            <span className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full font-label text-label-sm border ${i === stepIndex ? 'bg-light-primary text-light-on-primary border-light-primary' : i < stepIndex ? 'bg-light-surface-container text-light-primary border-light-primary/30' : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'}`}>
+                            <span className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full font-label text-label-sm border ${i === stepIndex ? 'bg-light-primary text-light-on-primary border-light-primary' : i < stepIndex ? 'bg-light-primary-soft text-light-on-primary-soft border-light-primary/30' : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'}`}>
                                 {i < stepIndex ? <AuthIcon name="check" className="!text-[14px]" /> : <span className="font-mono tabular-nums">{i + 1}</span>}
                                 {label}
                             </span>
@@ -333,8 +337,8 @@ const ForgotPassword = () => {
                     <AuthNotice tone="warning" icon="mark_email_unread" title="נדרש אימות כתובת מייל">
                         <p>כדי לאפס את הסיסמה, עליך קודם לאמת את כתובת המייל שלך.</p>
                         <div className="mt-gutter-sm flex flex-wrap gap-gutter-sm">
-                            <button type="button" onClick={handleResendVerification} disabled={loading} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md disabled:opacity-60">
-                                <AuthIcon name="refresh" className={`!text-[16px] ${loading ? 'animate-spin' : ''}`} />
+                            <button type="button" onClick={handleResendVerification} disabled={loading} aria-busy={loading || undefined} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md disabled:opacity-60 [&[aria-busy=true]:disabled]:opacity-90 [&[aria-busy=true]:disabled]:cursor-wait">
+                                {loading ? <Spinner size="sm" tone="onPrimary" decorative /> : <AuthIcon name="refresh" className="!text-[16px]" />}
                                 {loading ? 'שולח...' : 'שלח קוד אימות חדש'}
                             </button>
                             <button type="button" onClick={() => navigate('/', { state: { view: 'registry' } })} disabled={loading} className="inline-flex items-center px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-md">
@@ -387,13 +391,13 @@ const ForgotPassword = () => {
                                 required
                             />
                         </div>
-                        <AuthPrimaryButton icon="check_circle" loading={loading} loadingText="מאמת..." disabled={loading || resetCode.length !== 6}>
+                        <AuthPrimaryButton icon="check_circle" loading={loading && !resending} loadingText="מאמת קוד..." disabled={loading || resetCode.length !== 6}>
                             אמת קוד
                         </AuthPrimaryButton>
                         <div className="flex items-center justify-between gap-gutter-sm">
-                            <button type="button" onClick={handleResendCode} disabled={loading} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline disabled:opacity-60">
-                                <AuthIcon name="refresh" className="!text-[16px]" />
-                                שלח קוד חדש
+                            <button type="button" onClick={handleResendCode} disabled={loading} aria-busy={resending || undefined} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline disabled:opacity-60 [&[aria-busy=true]:disabled]:opacity-90 [&[aria-busy=true]:disabled]:cursor-wait">
+                                {resending ? <Spinner size="sm" decorative /> : <AuthIcon name="refresh" className="!text-[16px]" />}
+                                {resending ? 'שולח קוד...' : 'שלח קוד חדש'}
                             </button>
                             <button type="button" onClick={handleGoBack} disabled={loading} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">
                                 <AuthIcon name="arrow_forward" className="!text-[16px]" />

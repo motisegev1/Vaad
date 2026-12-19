@@ -1,5 +1,6 @@
 import React from 'react';
 import BrandIcon from '../ui/BrandIcon';
+import Spinner from '../ui/Spinner';
 
 /**
  * Shared split-screen shell for the auth screens (register, email verification,
@@ -63,7 +64,7 @@ export default function AuthShell({ chip, mobileSubtitle, topAction, onBrandClic
                     <header className="hidden lg:flex items-center justify-between gap-gutter-md">
                         <Brand subtitle="ניהול ועד בית חכם" onClick={onBrandClick} />
                         {chip && (
-                            <span className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">{chip}</span>
+                            <span className="px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">{chip}</span>
                         )}
                     </header>
 
@@ -143,7 +144,7 @@ export function AuthFieldIcon({ name }) {
 export function AuthNotice({ tone, icon, title, children }) {
     const tones = {
         error: 'bg-light-error-container text-light-on-error-container border-light-error/30',
-        success: 'bg-light-surface-container text-light-primary border-light-primary/30',
+        success: 'bg-light-primary-soft text-light-on-primary-soft border-light-primary/30',
         warning: 'bg-[#FFF4E5] text-[#7A4B00] border-[#F5C26B]',
         info: 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant',
     };
@@ -162,7 +163,7 @@ export function AuthHero({ icon, title, text }) {
     return (
         <div className="flex flex-col gap-gutter-md">
             {icon && (
-                <div className="w-12 h-12 lg:w-14 lg:h-14 rounded-md lg:rounded-lg bg-light-surface-container text-light-primary flex items-center justify-center border border-light-outline-variant">
+                <div className="w-12 h-12 lg:w-14 lg:h-14 rounded-md lg:rounded-lg bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center border border-light-outline-variant">
                     <AuthIcon name={icon} className="!text-[24px] lg:!text-[28px]" />
                 </div>
             )}
@@ -174,14 +175,22 @@ export function AuthHero({ icon, title, text }) {
     );
 }
 
-export function AuthPrimaryButton({ icon, loading, loadingText, children, ...rest }) {
+export function AuthPrimaryButton({ icon, loading, loadingText, children, disabled, ...rest }) {
     return (
         <button
             type="submit"
             {...rest}
-            className="w-full py-gutter-md px-gutter-xl rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-sm hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={disabled || loading}
+            aria-busy={loading || undefined}
+            className="w-full py-gutter-md px-gutter-xl rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-sm hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90"
         >
-            <AuthIcon name={loading ? 'progress_activity' : icon} className={`!text-[20px] ${loading ? 'animate-spin' : ''}`} />
+            {loading ? (
+                <span className="inline-flex items-center justify-center w-5 h-5 shrink-0">
+                    <Spinner size="sm" tone="onPrimary" decorative />
+                </span>
+            ) : (
+                <AuthIcon name={icon} className="!text-[20px]" />
+            )}
             <span>{loading ? loadingText : children}</span>
         </button>
     );

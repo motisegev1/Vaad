@@ -1,6 +1,7 @@
 // components/ProtectedRoute.jsx - Route protection with role-based access
 import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import Spinner from '../components/ui/Spinner';
 
 const ProtectedRoute = ({ 
     children, 
@@ -21,9 +22,8 @@ const ProtectedRoute = ({
     // Show loading spinner while checking authentication
     if (isLoading) {
         return (
-            <div className="loading-container">
-                <div className="loading-spinner"></div>
-                <p>טוען...</p>
+            <div dir="rtl" className="min-h-screen w-full flex items-center justify-center bg-light-background dark:bg-dark-background">
+                <Spinner />
             </div>
         );
     }

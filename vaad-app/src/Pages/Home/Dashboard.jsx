@@ -3,10 +3,11 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
-import { Calendar, RefreshCw, Mail, MessageSquare, X } from 'lucide-react';
+import { Calendar, Mail, MessageSquare, X } from 'lucide-react';
 import { sendWhatsAppReminder } from '../../Fetch/fetchWhatsAppNotification';
 import styles from './Dashboard.module.css';
 import DashboardView from './DashboardView';
+import Spinner from '../../components/ui/Spinner';
 
 // Import fetch functions
 import { getUsersByUserId, getListUsers } from '../../Fetch/fetchUser';
@@ -20,7 +21,8 @@ import { getLatestBank } from '../../Fetch/fetchBank';
 
 
 // Import whatsapp functions
-import { sendWhatsAppMessage, createDebtMessage, createSummaryReport, createSummaryReportWithPhones } from '../../utils/whatsappUtils';
+import { sendWhatsAppMessage, createDebtMessage, createSummaryReportWithPhones } from '../../utils/whatsappUtils';
+import DebtReportShareDialog from '../../components/reports/DebtReportShareDialog';
 
 // Utility function for safe date parsing
 const safeParseDate = (dateValue, fallback = null) => {
@@ -368,10 +370,15 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
                         className={`${styles.modalButton} ${styles.modalButtonSecondary} ${usersWithEmail.length === 0 ? 'disabled' : ''}`}
                         onClick={handleSendEmailReminder}
                         disabled={isSendingEmailReminder || usersWithEmail.length === 0}
+                        aria-busy={isSendingEmailReminder || undefined}
+                        style={isSendingEmailReminder ? { cursor: 'wait', gap: '0.5rem' } : undefined}
                         title={usersWithEmail.length === 0 ? 'אין כתובות אימייל' : `שלח אימייל ל-${usersWithEmail.length} דיירים`}
                     >
                         {isSendingEmailReminder ? (
-                            <RefreshCw size={16} className={styles.rotating} />
+                            <>
+                                <Spinner size="sm" tone="onPrimary" decorative />
+                                <span>שולח...</span>
+                            </>
                         ) : (
                             <Mail size={16} />
                         )}
@@ -406,6 +413,7 @@ export default function Dashboard({ userData }) {
     const [usersLength, setUsersLength] = useState(0);
     const [buildingData, setBuildingData] = useState(null);
     const [buildingAddress, setBuildingAddress] = useState(null);
+    const [isDebtReportOpen, setIsDebtReportOpen] = useState(false);
     const [vaadMonthlyData, setVaadMonthlyData] = useState({});
     const [currentMonthIncome, setCurrentMonthIncome] = useState(0);
     const [currentMonthExpenses, setCurrentMonthExpenses] = useState(0);
@@ -413,7 +421,8 @@ export default function Dashboard({ userData }) {
     const [currentBankBalance, setCurrentBankBalance] = useState(null);
 
     // Loading and modal states
-    const [isDashboardLoading, setIsDashboardLoading] = useState(false);
+    const [isDashboardLoading, setIsDashboardLoading] = useState(true);
+    const [hasDashboardLoaded, setHasDashboardLoaded] = useState(false);
     const [selectedUnpaidApartment, setSelectedUnpaidApartment] = useState(null);
     const [isUnpaidModalOpen, setIsUnpaidModalOpen] = useState(false);
     const [reminderNotification, setReminderNotification] = useState(null);
@@ -800,6 +809,7 @@ export default function Dashboard({ userData }) {
         } catch (error) {
         } finally {
             setIsDashboardLoading(false);
+            setHasDashboardLoaded(true);
         }
     };
 
@@ -833,8 +843,8 @@ export default function Dashboard({ userData }) {
         setTimeout(() => setReminderNotification(null), 5000);
     };
 
-    // Send WhatsApp summary report
-    const sendWhatsAppSummaryReport = async () => {
+    // WhatsApp debt report: generated as a PNG card and shared as an image (see DebtReportShareDialog).
+    const sendWhatsAppSummaryReport = () => {
         if (!unpaidApartments || unpaidApartments.length === 0) {
             setReminderNotification({
                 type: 'success',
@@ -843,49 +853,7 @@ export default function Dashboard({ userData }) {
             setTimeout(() => setReminderNotification(null), 3000);
             return;
         }
-
-        try {
-            // Extract bank data from buildingData for the report
-            const bankData = {
-                accountNumber: buildingData?.data?.accountNumber || buildingData?.accountNumber || buildingData?.AccountNumber || '',
-                bankNumber: buildingData?.data?.bankNumber || buildingData?.bankNumber || buildingData?.BankNumber || '',
-                bankName: buildingData?.data?.bankName || buildingData?.bankName || buildingData?.BankName || '',
-                bankAccountName: buildingData?.data?.bankAccountName || buildingData?.bankAccountName || buildingData?.BankAccountName || ''
-            };
-            
-            // Create the summary report using the utility function
-            const message = createSummaryReport(unpaidApartments, buildingData, bankData);
-
-            // Send WhatsApp message (no phone number = user chooses contact)
-            const whatsappTab = sendWhatsAppMessage(message, null);
-
-            // Show result to user
-            if (!whatsappTab) {
-                setReminderNotification({
-                    type: 'error',
-                    message: '❌ חלון WhatsApp נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.'
-                });
-            } else {
-                const totalUnpaidApartments = unpaidApartments.length;
-                const totalDebt = unpaidApartments.reduce((sum, apt) =>
-                    sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 500))), 0
-                );
-
-                setReminderNotification({
-                    type: 'success',
-                    message: `📱 נפתח WhatsApp עם דוח חובות מפורט של ${totalUnpaidApartments} דירות (סה"כ ₪${totalDebt.toLocaleString()})`
-                });
-            }
-
-            setTimeout(() => setReminderNotification(null), 5000);
-
-        } catch (error) {
-            setReminderNotification({
-                type: 'error',
-                message: '❌ שגיאה ביצירת דוח WhatsApp'
-            });
-            setTimeout(() => setReminderNotification(null), 3000);
-        }
+        setIsDebtReportOpen(true);
     };
 
     // Send WhatsApp summary report with phone numbers
@@ -900,14 +868,6 @@ export default function Dashboard({ userData }) {
         }
 
         try {
-            // Extract bank data from buildingData for the report
-            const bankData = {
-                accountNumber: buildingData?.data?.accountNumber || buildingData?.accountNumber || buildingData?.AccountNumber || '',
-                bankNumber: buildingData?.data?.bankNumber || buildingData?.bankNumber || buildingData?.BankNumber || '',
-                bankName: buildingData?.data?.bankName || buildingData?.bankName || buildingData?.BankName || '',
-                bankAccountName: buildingData?.data?.bankAccountName || buildingData?.bankAccountName || buildingData?.BankAccountName || ''
-            };
-            
             // Create the summary report with phone numbers using the utility function
             const message = createSummaryReportWithPhones(unpaidApartments, buildingData, bankData);
 
@@ -972,6 +932,14 @@ export default function Dashboard({ userData }) {
     }, [isWhatsappDropdownOpen]);
 
     const buildingCreateDate = buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate;
+    // Bank details of the building (shown in the debt reports)
+    const bankData = {
+        accountNumber: buildingData?.data?.accountNumber || buildingData?.accountNumber || buildingData?.AccountNumber || '',
+        bankNumber: buildingData?.data?.bankNumber || buildingData?.bankNumber || buildingData?.BankNumber || '',
+        bankName: buildingData?.data?.bankName || buildingData?.bankName || buildingData?.BankName || '',
+        bankAccountName: buildingData?.data?.bankAccountName || buildingData?.bankAccountName || buildingData?.BankAccountName || ''
+    };
+
     const buildingAddressText = [
         buildingAddress?.buildingAddress || buildingAddress?.address,
         buildingAddress?.addressNumber,
@@ -1002,6 +970,7 @@ export default function Dashboard({ userData }) {
 
             <DashboardView
                 isLoading={isDashboardLoading}
+                isInitialLoading={isDashboardLoading && !hasDashboardLoaded}
                 activeSince={buildingCreateDate ? safeParseDate(buildingCreateDate) : null}
                 subtitleParts={[
                     buildingData?.data?.bankName || buildingData?.bankName || buildingData?.BankName,
@@ -1025,6 +994,7 @@ export default function Dashboard({ userData }) {
                     onOpenTasks: () => navigate('/app/tasks'),
                     onOpenEvents: () => navigate('/app/events'),
                     onOpenPayments: () => navigate('/app/payments'),
+                    onOpenDebtors: () => navigate('/app/payments', { state: { unpaidOnly: true } }),
                     onRecordPayment: () => navigate('/app/payments'),
                     onApartmentClick: handleUnpaidApartmentClick,
                     onTaskClick: handleTaskDoubleClick,
@@ -1039,6 +1009,16 @@ export default function Dashboard({ userData }) {
                     wrapperClassName: styles.whatsappDropdown,
                 }}
             />
+
+            {/* WhatsApp debt report as an image */}
+            {isDebtReportOpen && (
+                <DebtReportShareDialog
+                    apartments={unpaidApartments}
+                    buildingName={buildingAddressText}
+                    bank={bankData}
+                    onClose={() => setIsDebtReportOpen(false)}
+                />
+            )}
 
             {/* Unpaid Details Modal */}
             <UnpaidDetailsModal

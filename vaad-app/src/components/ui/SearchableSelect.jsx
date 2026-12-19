@@ -30,6 +30,9 @@ function optionsFromChildren(children, group) {
         label,
         disabled: !!child.props.disabled,
         group,
+        description: child.props['data-description'],
+        keywords: child.props['data-keywords'],
+        selectedLabel: child.props['data-selected-label'],
       });
     }
   });
@@ -42,6 +45,12 @@ const normalize = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
  * Dropdown with an inner search box. Drop-in replacement for <select>:
  * accepts the same <option> children (or an `options` array of {value, label, disabled, group})
  * and calls onChange(e) with e.target.value as a string, like a native select.
+ *
+ * Optional per option (object fields, or data-description / data-keywords / data-selected-label on <option>):
+ *   description   - a second, smaller line under the label (makes the row a two-line row)
+ *   keywords      - extra text the search box matches (e.g. apartment / floor)
+ *   selectedLabel - the text shown in the closed field after choosing (defaults to label)
+ * See utils/tenantOption.js for tenant rows.
  */
 export default function SearchableSelect({
   value,
@@ -89,7 +98,13 @@ export default function SearchableSelect({
   const filtered = useMemo(() => {
     const q = normalize(query);
     if (!q) return options;
-    return options.filter((o) => normalize(o.label).includes(q) || (o.group && normalize(o.group).includes(q)));
+    return options.filter(
+      (o) =>
+        normalize(o.label).includes(q) ||
+        (o.group && normalize(o.group).includes(q)) ||
+        (o.description && normalize(o.description).includes(q)) ||
+        (o.keywords && normalize(o.keywords).includes(q))
+    );
   }, [options, query]);
 
   const close = useCallback(() => {
@@ -100,6 +115,7 @@ export default function SearchableSelect({
   const { popoverStyle } = useAnchoredPopover(wrapperRef, popoverRef, open, close, {
     matchWidth: true,
     minWidth: 180,
+    gap: 6,
   });
 
   const openMenu = () => {
@@ -199,9 +215,12 @@ export default function SearchableSelect({
     }
   };
 
+  // Open / focused: emerald border + soft halo instead of a heavy outline.
   const borderClass = invalid
-    ? 'border-light-error dark:border-dark-error'
-    : 'border-light-outline-variant hover:border-light-primary dark:border-dark-outline-variant dark:hover:border-dark-primary';
+    ? 'border-light-error focus-visible:ring-2 focus-visible:ring-light-error/15 dark:border-dark-error'
+    : open
+      ? 'border-light-primary ring-2 ring-light-primary/15 dark:border-dark-primary'
+      : 'border-light-outline-variant hover:border-light-outline focus-visible:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/15 dark:border-dark-outline-variant';
   const isPlaceholder = !selected || stringValue === '';
   const activeId = activeIndex >= 0 ? `${listId}-opt-${activeIndex}` : undefined;
 
@@ -224,15 +243,15 @@ export default function SearchableSelect({
         aria-labelledby={ariaLabelledBy}
         aria-describedby={ariaDescribedBy}
         aria-invalid={invalid || undefined}
-        className={`w-full ${size === 'sm' ? 'min-h-[30px] px-gutter-sm py-gutter-xs' : 'min-h-[38px] px-gutter-md py-gutter-sm'} rounded border ${borderClass} bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm text-right ${mono ? 'font-mono tabular-nums' : 'font-body'} ${size === 'sm' ? 'text-label-lg' : 'text-body-md'} transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-60 disabled:cursor-not-allowed dark:bg-dark-surface-container-lowest ${triggerClassName}`}
+        className={`w-full ${size === 'sm' ? 'min-h-[30px] px-gutter-sm py-gutter-xs' : 'min-h-[38px] px-3 py-2'} rounded-md border ${borderClass} bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm text-right ${mono ? 'font-mono tabular-nums' : 'font-body'} text-sm outline-none transition-[border-color,box-shadow] duration-150 disabled:opacity-60 disabled:cursor-not-allowed dark:bg-dark-surface-container-lowest ${triggerClassName}`}
       >
         <span
           className={`truncate ${isPlaceholder ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant' : 'text-light-on-surface dark:text-dark-on-surface'}`}
         >
-          {selected ? selected.label || placeholder : placeholder}
+          {selected ? selected.selectedLabel || selected.label || placeholder : placeholder}
         </span>
         <span
-          className={`material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0 transition-transform duration-state-change dark:text-dark-on-surface-variant ${open ? 'rotate-180' : ''}`}
+          className={`material-symbols-outlined text-[18px] shrink-0 transition-transform duration-150 ${open ? 'rotate-180 text-light-primary dark:text-dark-primary' : 'text-light-on-surface-muted dark:text-dark-on-surface-variant'}`}
           aria-hidden="true"
         >
           expand_more
@@ -259,10 +278,10 @@ export default function SearchableSelect({
             dir="rtl"
             style={popoverStyle}
             onKeyDown={handleMenuKeyDown}
-            className="tw rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg overflow-hidden font-body dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
+            className="tw rounded-lg border border-light-outline-variant bg-light-surface-container-lowest shadow-lg overflow-hidden font-body dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
           >
             {showSearch && (
-              <div className="p-gutter-xs border-b border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+              <div className="p-1.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
                 <div className="relative">
                   <span
                     className="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute right-2.5 top-1/2 -translate-y-1/2 dark:text-dark-on-surface-variant"
@@ -282,7 +301,7 @@ export default function SearchableSelect({
                     placeholder={searchPlaceholder}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    className="w-full pr-8 pl-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest dark:text-dark-on-surface"
+                    className="w-full pr-8 pl-gutter-sm py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-sm text-light-on-surface placeholder:text-light-on-surface-muted outline-none focus:border-light-primary focus:bg-light-surface-container-lowest focus:ring-2 focus:ring-light-primary/15 dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest dark:text-dark-on-surface"
                   />
                 </div>
               </div>
@@ -295,10 +314,10 @@ export default function SearchableSelect({
               tabIndex={-1}
               aria-activedescendant={showSearch ? undefined : activeId}
               aria-label={ariaLabel}
-              className="max-h-60 overflow-y-auto py-gutter-xs focus:outline-none"
+              className="max-h-60 overflow-y-auto overscroll-contain scroll-smooth p-1.5 space-y-0.5 focus:outline-none"
             >
               {filtered.length === 0 && (
-                <div className="px-gutter-md py-gutter-sm text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <div className="px-3 py-2 text-sm text-light-on-surface-muted dark:text-dark-on-surface-variant">
                   {noResultsText}
                 </div>
               )}
@@ -310,19 +329,24 @@ export default function SearchableSelect({
                     <div
                       key={`g-${option.group}-${index}`}
                       role="presentation"
-                      className="px-gutter-md pt-gutter-sm pb-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      className="px-3 pt-gutter-sm pb-gutter-xs font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-variant"
                     >
                       {option.group}
                     </div>
                   ) : null;
                 lastGroup = option.group;
+                const rich = !!option.description;
                 const stateClass = option.disabled
                   ? 'text-light-outline-variant cursor-not-allowed dark:text-dark-outline-variant'
-                  : isSelected
-                    ? 'bg-light-surface-container text-light-primary dark:bg-dark-surface-container dark:text-dark-primary'
+                  : rich
+                    ? isSelected || isActive
+                      ? 'bg-light-primary-soft dark:bg-dark-surface-container'
+                      : 'hover:bg-light-primary-soft dark:hover:bg-dark-surface-container-low'
+                    : isSelected
+                    ? 'bg-light-primary-soft text-light-on-primary-soft font-semibold dark:bg-dark-surface-container dark:text-dark-primary'
                     : isActive
                       ? 'bg-light-surface-container-low text-light-on-surface dark:bg-dark-surface-container-low dark:text-dark-on-surface'
-                      : 'text-light-on-surface hover:bg-light-surface-container-low dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low';
+                      : 'text-[#334155] hover:bg-light-surface-container-low hover:text-light-on-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low';
                 return (
                   <React.Fragment key={`${String(option.value)}-${index}`}>
                     {groupHeader}
@@ -335,14 +359,23 @@ export default function SearchableSelect({
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => !option.disabled && setActiveIndex(index)}
                       onClick={() => choose(option)}
-                      className={`w-full px-gutter-md py-gutter-xs flex items-center justify-between gap-gutter-sm text-right text-body-md cursor-pointer ${mono ? 'font-mono tabular-nums' : ''} ${isActive && isSelected ? 'ring-1 ring-inset ring-light-primary' : ''} ${stateClass}`}
+                      className={`w-full px-3 py-2 rounded-md flex items-center justify-between gap-2 text-right text-sm cursor-pointer transition-colors duration-150 ${mono ? 'font-mono tabular-nums' : ''} ${stateClass}`}
                     >
-                      <span className="truncate">{option.label || placeholder}</span>
-                      {isSelected && (
-                        <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+                      {rich ? (
+                        <span className="flex flex-col gap-0.5 min-w-0">
+                          <span className="truncate font-semibold text-light-on-surface dark:text-dark-on-surface">{option.label || placeholder}</span>
+                          <span className="truncate text-xs leading-4 tabular-nums text-light-on-surface-muted dark:text-dark-on-surface-variant">{option.description}</span>
+                        </span>
+                      ) : (
+                        <span className="truncate">{option.label || placeholder}</span>
+                      )}
+                      {isSelected ? (
+                        <span className="material-symbols-outlined text-[18px] shrink-0 text-light-primary dark:text-dark-primary" aria-hidden="true">
                           check
                         </span>
-                      )}
+                      ) : rich && isActive ? (
+                        <span className="w-2 h-2 shrink-0 ml-[5px] rounded-full bg-light-primary dark:bg-dark-primary" aria-hidden="true" />
+                      ) : null}
                     </div>
                   </React.Fragment>
                 );

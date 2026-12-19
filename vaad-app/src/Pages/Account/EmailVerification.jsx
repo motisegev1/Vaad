@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { verifyEmail, resendVerificationCode, completeRegistration } from '../../Fetch/fetchUser';
 import AuthShell, { AuthIcon, AuthNotice, AuthHero, AuthPrimaryButton } from '../../components/auth/AuthShell';
+import Spinner from '../../components/ui/Spinner';
 
 export default function EmailVerification({ 
     email: propEmail, 
@@ -390,9 +391,10 @@ export default function EmailVerification({
                         type="button"
                         onClick={handleResendCode}
                         disabled={timeLeft > 0 || isResending || busy}
-                        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline disabled:text-light-on-surface-variant disabled:no-underline disabled:cursor-not-allowed"
+                        aria-busy={isResending || undefined}
+                        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline disabled:text-light-on-surface-variant disabled:no-underline disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait"
                     >
-                        <AuthIcon name="refresh" className={`!text-[16px] ${isResending ? 'animate-spin' : ''}`} />
+                        {isResending ? <Spinner size="sm" decorative /> : <AuthIcon name="refresh" className="!text-[16px]" />}
                         <span>{isResending ? 'שולח...' : 'שלח קוד חדש'}</span>
                     </button>
                     {timeLeft > 0 && (

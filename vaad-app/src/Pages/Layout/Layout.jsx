@@ -1,5 +1,5 @@
 // components/Layout/Layout.jsx - FIXED SUBSCRIPTION LOGIC
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -7,11 +7,13 @@ import { useTranslation } from '../../translations/translations';
 import {
     X, Users, CreditCard, CheckSquare,
     Calendar, Bell, Settings, Home, HelpCircle,
-    Building, ChevronDown, MessageSquare, Shield, AlertTriangle, Info, Clock,
+    Building, MessageSquare, Shield, AlertTriangle, Info, Clock,
     History, Receipt, FileText, Zap, BarChart3, Landmark
 } from 'lucide-react';
 import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
+import Spinner from '../../components/ui/Spinner';
+import { useAnchoredPopover } from '../../components/ui/useAnchoredPopover';
 import InstallMenuItem from '../../pwa/InstallMenuItem';
 import { getUserBuildings } from '../../Fetch/fetchBuilding';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
@@ -381,9 +383,32 @@ const getBuildingDisplayAddress = (building) => {
 };
 
 // 🔥 FIXED BuildingDropdown Component with Correct Unpaid Building Detection
+// Same look as components/ui/SearchableSelect (trigger).
+const BD_TRIGGER = 'w-full min-w-[260px] max-w-[450px] min-h-[38px] px-3 py-2 rounded-md border bg-light-surface-container-lowest flex items-center gap-2 text-sm text-light-on-surface font-body outline-none transition-[border-color,box-shadow] duration-150';
+
 const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isLoading, hasNoAccess, subscriptions = [], t, bypassSubscriptionCheck = false }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [showPaymentAlert, setShowPaymentAlert] = useState(null);
+    const [activeIndex, setActiveIndex] = useState(-1);
+    const wrapperRef = useRef(null);
+    const triggerRef = useRef(null);
+    const menuRef = useRef(null);
+    const listRef = useRef(null);
+    const menuId = useId();
+    const closeMenu = useCallback(() => setIsOpen(false), []);
+    // Portal + fixed position: never clipped by the top bar / drawer; closes on outside click and Escape.
+    const { popoverStyle } = useAnchoredPopover(wrapperRef, menuRef, isOpen, closeMenu, { matchWidth: true, minWidth: 300, gap: 6 });
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const t = setTimeout(() => listRef.current?.focus(), 0);
+        return () => clearTimeout(t);
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen || activeIndex < 0) return;
+        listRef.current?.querySelector(`[data-index="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+    }, [activeIndex, isOpen]);
     const navigate = useNavigate();
 
     const selectedBuilding = buildings.find(b => b.buildingID === selectedBuildingId);
@@ -464,10 +489,10 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
     // Show no access message
     if (hasNoAccess) {
         return (
-            <div className={styles.buildingDropdown}>
-                <div className={styles.buildingDropdownButton} style={{ cursor: 'not-allowed', opacity: 0.6 }}>
-                    <AlertTriangle size={16} />
-                    <span>{t('noPermissions')}</span>
+            <div className="tw w-full">
+                <div className={`${BD_TRIGGER} border-light-outline-variant opacity-60 cursor-not-allowed`}>
+                    <AlertTriangle size={16} className="shrink-0 text-light-error" />
+                    <span className="truncate">{t('noPermissions')}</span>
                 </div>
             </div>
         );
@@ -476,21 +501,66 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
     // Check if there are mixed payment statuses using the CORRECT function
     const unpaidBuildings = buildings.filter(building => isBuildingExpired(building, subscriptions, bypassSubscriptionCheck));
     const hasUnpaidBuildings = unpaidBuildings.length > 0;
+    const canOpen = !isLoading && buildings.length > 1;
 
-    const buttonClass = hasUnpaidBuildings ?
-        `${styles.buildingDropdownButton} ${styles.mixedPaymentStatus}` :
-        styles.buildingDropdownButton;
+    const openMenu = () => {
+        if (!canOpen) return;
+        const idx = buildings.findIndex(b => b.buildingID === selectedBuildingId);
+        setActiveIndex(idx >= 0 ? idx : 0);
+        setIsOpen(true);
+    };
+
+    const handleTriggerKeyDown = (e) => {
+        if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+            e.preventDefault();
+            openMenu();
+        }
+    };
+
+    const handleMenuKeyDown = (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            setActiveIndex(i => (i + delta + buildings.length) % buildings.length);
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (buildings[activeIndex]) handleBuildingSelect(buildings[activeIndex]);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeMenu();
+            triggerRef.current?.focus();
+        } else if (e.key === 'Tab') {
+            closeMenu();
+        }
+    };
+
+    const borderClass = isOpen
+        ? 'border-light-primary ring-2 ring-light-primary/15'
+        : hasUnpaidBuildings
+            ? 'border-light-error/50 hover:border-light-error focus-visible:ring-2 focus-visible:ring-light-error/15'
+            : 'border-light-outline-variant hover:border-light-outline focus-visible:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/15';
 
     return (
-        <div className={styles.buildingDropdown}>
+        <div ref={wrapperRef} className="tw w-full">
             <button
-                className={buttonClass}
-                onClick={() => setIsOpen(!isOpen)}
-                disabled={isLoading || buildings.length <= 1}
+                ref={triggerRef}
+                type="button"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? menuId : undefined}
+                aria-label="בחירת בניין"
+                className={`${BD_TRIGGER} ${borderClass} disabled:cursor-default`}
+                onClick={() => (isOpen ? closeMenu() : openMenu())}
+                onKeyDown={handleTriggerKeyDown}
+                disabled={!canOpen}
+                aria-busy={isLoading || undefined}
                 title={hasUnpaidBuildings ? "יש בניינים שדורשים תשלום" : "בחר בניין"}
             >
-                <Building size={16} />
-                <span>
+                {isLoading
+                    ? <Spinner size="sm" decorative className="flex-none" />
+                    : <span className="material-symbols-outlined text-[18px] shrink-0 text-light-primary" aria-hidden="true">apartment</span>}
+                <span className="flex-1 min-w-0 truncate text-right">
                     {selectedBuilding
                         ? getBuildingDisplayAddress(selectedBuilding)
                         : isLoading
@@ -500,70 +570,77 @@ const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isL
                                 : t('selectBuilding')
                     }
                 </span>
-                {buildings.length > 1 && <ChevronDown size={16} className={isOpen ? styles.rotated : ''} />}
+                {hasUnpaidBuildings && <span className="w-2 h-2 shrink-0 rounded-full bg-light-error" aria-label="יש בניינים שדורשים תשלום" />}
+                {buildings.length > 1 && (
+                    <span className={`material-symbols-outlined text-[18px] shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-180 text-light-primary' : 'text-light-on-surface-muted'}`} aria-hidden="true">expand_more</span>
+                )}
             </button>
 
-            {isOpen && buildings.length > 1 && (
-                <div className={styles.buildingDropdownMenu}>
-                    {buildings.map((building) => {
-                        const isExpired = isBuildingExpired(building, subscriptions, bypassSubscriptionCheck);
-                        const isSelected = building.buildingID === selectedBuildingId;
-                        const displayAddress = getBuildingDisplayAddress(building);
+            {isOpen && canOpen && createPortal(
+                <div
+                    ref={menuRef}
+                    data-ui-popover=""
+                    dir="rtl"
+                    style={popoverStyle}
+                    onKeyDown={handleMenuKeyDown}
+                    className="tw rounded-lg border border-light-outline-variant bg-light-surface-container-lowest shadow-lg overflow-hidden font-body"
+                >
+                    <div ref={listRef} id={menuId} role="listbox" tabIndex={-1} aria-label="בניינים" aria-activedescendant={activeIndex >= 0 ? `${menuId}-opt-${activeIndex}` : undefined} className="max-h-72 overflow-y-auto overscroll-contain p-1.5 space-y-0.5 focus:outline-none">
+                        {buildings.map((building, index) => {
+                            const isExpired = isBuildingExpired(building, subscriptions, bypassSubscriptionCheck);
+                            const isSelected = building.buildingID === selectedBuildingId;
+                            const isActive = index === activeIndex;
+                            const displayAddress = getBuildingDisplayAddress(building);
+                            const stateClass = isSelected
+                                ? 'bg-light-primary-soft text-light-on-primary-soft'
+                                : isActive
+                                    ? 'bg-light-surface-container-low text-light-on-surface'
+                                    : 'text-[#334155] hover:bg-light-surface-container-low hover:text-light-on-surface';
 
-
-                        return (
-                            <div key={building.buildingID} className={styles.buildingDropdownItemWrapper}>
+                            return (
                                 <div
-                                    className={`${styles.buildingDropdownItem} ${isSelected ? styles.selected : ''} ${isExpired ? styles.unpaidBuilding : ''}`}
+                                    key={building.buildingID}
+                                    id={`${menuId}-opt-${index}`}
+                                    data-index={index}
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onMouseEnter={() => setActiveIndex(index)}
                                     onClick={() => handleBuildingSelect(building)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            handleBuildingSelect(building);
-                                        }
-                                    }}
-                                    role="button"
-                                    tabIndex={0}
                                     title={isExpired ? 'לחץ לתשלום עבור בניין זה' : 'לחץ לבחירת בניין'}
+                                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm text-right cursor-pointer transition-colors duration-150 ${stateClass}`}
                                 >
-                                    <div className={styles.buildingInfo}>
-                                        <div className={styles.buildingAddressRow}>
-                                            <div className={styles.buildingAddress}>
-                                                {displayAddress}
-                                            </div>
-                                            <div className={styles.buildingLabelsContainer}>
-                                                {/* 🔥 FIXED: This is the key part - showing the unpaid label and button */}
-                                                {isExpired && (
-                                                    <>
-                                                        <span className={styles.unpaidLabel}>לא שולם</span>
-                                                        <button
-                                                            className={styles.paymentAlertButton}
-                                                            onClick={(e) => {
-                                                                handlePaymentClick(building, e);
-                                                            }}
-                                                            title="לחץ לתשלום"
-                                                        >
-                                                            <CreditCard size={12} />
-                                                        </button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
-                                        <div className={styles.buildingDetails}>
-                                            {building.city} • {building.numApartments} דירות • {building.numFloors} קומות
-                                            {building.userRoles && (
-                                                <div className={styles.userRoles}>
-                                                    {building.userRoles.isManager === "כן" && <span className={styles.roleTag}>מנהל</span>}
-                                                    {building.userRoles.isVaad === "כן" && <span className={styles.roleTag}>חבר ועד</span>}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
+                                    <span className="flex flex-col gap-0.5 min-w-0">
+                                        <span className={`truncate ${isSelected ? 'font-semibold' : 'font-medium'}`}>{displayAddress}</span>
+                                        <span className="flex flex-wrap items-center gap-1.5 text-xs leading-4 text-light-on-surface-muted tabular-nums">
+                                            <span>{building.city} • {building.numApartments} דירות • {building.numFloors} קומות</span>
+                                            {building.userRoles?.isManager === "כן" && <span className="px-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant">מנהל</span>}
+                                            {building.userRoles?.isVaad === "כן" && <span className="px-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant">חבר ועד</span>}
+                                        </span>
+                                    </span>
+                                    <span className="flex items-center gap-1.5 shrink-0">
+                                        {isExpired && (
+                                            <>
+                                                <span className="px-2 py-0.5 rounded-full bg-light-error-container text-light-on-error-container text-xs font-semibold">לא שולם</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => handlePaymentClick(building, e)}
+                                                    title="לחץ לתשלום"
+                                                    aria-label={`תשלום עבור ${displayAddress}`}
+                                                    className="inline-flex items-center justify-center w-7 h-7 rounded-md text-light-error hover:bg-light-error-container"
+                                                >
+                                                    <CreditCard size={14} />
+                                                </button>
+                                            </>
+                                        )}
+                                        {isSelected && <span className="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">check</span>}
+                                    </span>
                                 </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                            );
+                        })}
+                    </div>
+                </div>,
+                document.body
             )}
 
             {/* Payment Alert Card Modal */}
@@ -1427,7 +1504,7 @@ const Layout = ({ userData, onLogout }) => {
                 label: 'קריאות שירות',
                 icon: null,
                 path: '/app/service-calls',
-                color: '#005C55',
+                color: '#059669',
                 requiresAccess: true
             },
             {
@@ -1597,7 +1674,7 @@ const Layout = ({ userData, onLogout }) => {
         <nav aria-label="ניווט ראשי" className="flex flex-col gap-gutter-lg">
             {groupedNav.filter(g => g.items.length).map(group => (
                 <div key={group.label} className="flex flex-col gap-gutter-xs">
-                    <span className="px-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">{group.label}</span>
+                    <span className="px-gutter-sm font-label text-label-md text-light-on-sidebar/70 dark:text-dark-on-surface-variant">{group.label}</span>
                     {group.items.map(item => (
                         <button
                             key={item.id}
@@ -1607,7 +1684,7 @@ const Layout = ({ userData, onLogout }) => {
                             className={`w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary ${
                                 isActive(item)
                                     ? 'bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary'
-                                    : 'text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-low dark:hover:text-dark-on-surface'
+                                    : 'text-light-on-sidebar hover:bg-light-sidebar-hover hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-low dark:hover:text-dark-on-surface'
                             }`}
                         >
                             {navIcon(item)}
@@ -1673,10 +1750,10 @@ const Layout = ({ userData, onLogout }) => {
 
             {/* Desktop: persistent right sidebar */}
             {!isMobile && (
-                <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-light-surface-container-lowest border-l border-light-outline-variant font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
+                <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-light-sidebar border-l border-light-sidebar-border font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
                     <div className="shrink-0 p-gutter-lg pb-gutter-md">{brand}</div>
                     <div className="flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-lg">{navList}</div>
-                    <div className="shrink-0 p-gutter-lg border-t border-light-outline-variant dark:border-dark-outline-variant">{logoutButton}</div>
+                    <div className="shrink-0 p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant">{logoutButton}</div>
                 </aside>
             )}
 
@@ -1684,16 +1761,16 @@ const Layout = ({ userData, onLogout }) => {
             {isMobile && sidebarOpen && (
                 <div role="dialog" aria-modal="true" aria-label="תפריט צידי" className="tw fixed inset-0 z-[1000] font-body">
                     <div className="absolute inset-0 bg-light-inverse-surface/40" onClick={() => setSidebarOpen(false)} />
-                    <aside className="absolute top-0 right-0 h-full w-72 max-w-[85vw] flex flex-col bg-light-surface-container-lowest border-l border-light-outline-variant shadow-lg dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
-                        <div className="flex items-center justify-between gap-gutter-sm p-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">
+                    <aside className="absolute top-0 right-0 h-full w-72 max-w-[85vw] flex flex-col bg-light-sidebar border-l border-light-sidebar-border shadow-lg dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
+                        <div className="flex items-center justify-between gap-gutter-sm p-gutter-lg border-b border-light-sidebar-border dark:border-dark-outline-variant">
                             {brand}
                             <button type="button" className={iconButton} onClick={() => setSidebarOpen(false)} aria-label="סגור תפריט">
                                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
                             </button>
                         </div>
-                        <div className="p-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">{buildingSelector}</div>
+                        <div className="p-gutter-lg border-b border-light-sidebar-border dark:border-dark-outline-variant">{buildingSelector}</div>
                         <div className="flex-1 overflow-y-auto p-gutter-lg">{navList}</div>
-                        <div className="p-gutter-lg border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+                        <div className="p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
                             <InstallMenuItem />
                             {logoutButton}
                         </div>
@@ -1817,9 +1894,9 @@ const Layout = ({ userData, onLogout }) => {
                                     title="פרופיל"
                                     className={`flex items-center gap-gutter-sm text-right ${isMobile ? '' : 'pr-gutter-md border-r border-light-outline-variant dark:border-dark-outline-variant'}`}
                                 >
-                                    <span className="w-9 h-9 rounded-full overflow-hidden bg-light-surface-container text-light-primary flex items-center justify-center font-headline text-label-lg shrink-0 dark:bg-dark-surface-container dark:text-dark-primary">
+                                    <span className="w-9 h-9 rounded-full overflow-hidden bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center font-headline text-label-lg shrink-0 dark:bg-dark-surface-container dark:text-dark-primary">
                                         {isLoadingProfilePic ? (
-                                            <span className="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">progress_activity</span>
+                                            <Spinner size="sm" decorative />
                                         ) : userProfilePicture ? (
                                             <img
                                                 src={userProfilePicture}

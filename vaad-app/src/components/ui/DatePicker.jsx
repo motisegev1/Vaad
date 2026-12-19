@@ -239,7 +239,7 @@ export default function DatePicker({
     const base = 'h-9 w-full rounded font-mono text-mono-md tabular-nums transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary';
     if (isOutOfRange(cell.iso)) return `${base} text-light-outline-variant cursor-not-allowed dark:text-dark-outline-variant`;
     if (cell.iso === isoValue) return `${base} bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary`;
-    if (cell.iso === today) return `${base} border border-light-primary bg-light-surface-container text-light-primary dark:border-dark-primary dark:bg-dark-surface-container dark:text-dark-primary`;
+    if (cell.iso === today) return `${base} border border-light-primary bg-light-primary-soft text-light-on-primary-soft dark:border-dark-primary dark:bg-dark-surface-container dark:text-dark-primary`;
     if (cell.outside) return `${base} text-light-secondary hover:bg-light-surface-container-low dark:text-dark-secondary dark:hover:bg-dark-surface-container-low`;
     return `${base} text-light-on-surface hover:bg-light-surface-container dark:text-dark-on-surface dark:hover:bg-dark-surface-container`;
   };
