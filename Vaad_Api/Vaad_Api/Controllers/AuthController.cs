@@ -221,8 +221,16 @@ public class AuthController : ControllerBase
                 claimsList.Add(new Claim("isTenant", "לא"));
             }
 
-            // **Prevent login for users without Manager or Vaad role**
-            if (!claimsList.Any(c => c.Type == "isManager" && c.Value == "כן") &&
+            // System admin (Admin:Emails in config) - used by the vaad-admin app and the "Admin" policy
+            var isAdmin = IsAdminEmail(existingUser.Email);
+            if (isAdmin)
+            {
+                claimsList.Add(new Claim("isAdmin", "true"));
+            }
+
+            // **Prevent login for users without Manager or Vaad role** (admins may log in without one)
+            if (!isAdmin &&
+                !claimsList.Any(c => c.Type == "isManager" && c.Value == "כן") &&
                 !claimsList.Any(c => c.Type == "isVaad" && c.Value == "כן"))
             {
                 return Unauthorized(new { message = "אין לך הרשאות להתחבר למערכת." });
@@ -260,6 +268,7 @@ public class AuthController : ControllerBase
                         ismanager = primaryBuilding?.GetType().GetProperty("isManager").GetValue(primaryBuilding).ToString() ?? "לא",
                         isvaad = primaryBuilding?.GetType().GetProperty("isVaad").GetValue(primaryBuilding).ToString() ?? "לא",
                         istenant = primaryBuilding?.GetType().GetProperty("isTenant").GetValue(primaryBuilding).ToString() ?? "לא",
+                        isAdmin,
                         // All buildings with their specific roles
                         buildings = userBuildings
                     }
@@ -1334,6 +1343,12 @@ public class AuthController : ControllerBase
                 claimsList.Add(new Claim("buildingId", primaryBuildingId.ToString()));
             }
 
+            // Keep the admin claim on refresh (re-checked against config, so removing an email revokes it)
+            if (IsAdminEmail(existingUser.Email))
+            {
+                claimsList.Add(new Claim("isAdmin", "true"));
+            }
+
             var claims = claimsList.ToArray();
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -1358,6 +1373,14 @@ public class AuthController : ControllerBase
         {
             return StatusCode(500, new { message = "Error refreshing token: " + ex.Message });
         }
+    }
+
+    // Admin emails come from configuration (Admin:Emails), never from the client.
+    private bool IsAdminEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return false;
+        var adminEmails = _config.GetSection("Admin:Emails").Get<string[]>() ?? Array.Empty<string>();
+        return adminEmails.Any(e => string.Equals(e?.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     private string GenerateVerificationCode()

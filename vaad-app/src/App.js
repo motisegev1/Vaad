@@ -34,7 +34,6 @@ import SubscriptionPayment from './Pages/Billing/SubscriptionPayment';
 
 // Protected pages
 import Dashboard from './Pages/Home/Dashboard';
-import AdminDashboard from './Pages/Admin/AdminDashboard';
 import UsersManagement from './Pages/Users/UsersManagement';
 import ManagersManagement from './Pages/Managers/ManagersManagement';
 import ManagementCompany from './Pages/ManagementCompany/ManagementCompany';
@@ -468,43 +467,29 @@ export const useNotifications = () => {
   return context;
 };
 
-// Optional: Create a minimal admin layout component
-const AdminLayout = ({ children, userData, onLogout }) => {
-  return (
-    <div className="admin-layout">
-      {/* Optional: Add admin-specific header/navigation */}
-      <header className="admin-header" style={{
-        background: '#1e293b',
-        color: 'white',
-        padding: '1rem',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center'
-      }}>
-        <h1>Admin Panel</h1>
-        <div>
-          <span>Welcome, {userData?.name || userData?.email}</span>
-          <button
-            onClick={onLogout}
-            style={{
-              marginLeft: '1rem',
-              padding: '0.5rem 1rem',
-              background: '#dc2626',
-              color: 'white',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer'
-            }}
-          >
-            Logout
-          </button>
-        </div>
-      </header>
-      <main className="admin-content">
-        {children}
-      </main>
-    </div>
-  );
+// The admin system moved to its own app (vaad-admin), served at /admin/.
+// Old links (#/admin, #/app/admin, #/app/admin-dashboard?tab=...) open the matching admin page there.
+// Production: /admin/ (IIS child app). Local dev: REACT_APP_ADMIN_URL in .env.development (vaad-admin on port 3001).
+const ADMIN_URL = process.env.REACT_APP_ADMIN_URL || '/admin/';
+
+const ADMIN_TAB_PATHS = {
+  dashboard: '/',
+  buildings: '/buildings',
+  suppliers: '/suppliers',
+  users: '/users',
+  'payment-history': '/payment-history',
+  'billing-dashboard': '/billing',
+  'payment-form': '/payment-form',
+  'subscription-history': '/subscriptions',
+};
+
+const AdminRedirect = () => {
+  const location = useLocation();
+  useEffect(() => {
+    const tab = new URLSearchParams(location.search).get('tab') || 'dashboard';
+    window.location.replace(`${ADMIN_URL}#${ADMIN_TAB_PATHS[tab] || '/'}`);
+  }, [location.search]);
+  return <FullScreenLoader />;
 };
 
 // Enhanced Layout Wrapper with Notifications and CORRECT Subscription Monitoring
@@ -639,42 +624,12 @@ function AppContent() {
     return enhancedTokenManager.validateSession() && isLoggedIn;
   };
 
-  // Helper function to check if user is admin
-  const isAdmin = () => {
-    return userData?.email === 'motisegev1@gmail.com';
-  };
-
   // Protected Route component
   const ProtectedRoute = ({ children }) => {
     if (isLoading) {
       return <FullScreenLoader />;
     }
     return isAuthenticated() ? children : <Navigate to="/" replace />;
-  };
-
-  // Admin Route component - requires both authentication and admin privileges
-  const AdminRoute = ({ children, useLayout = false }) => {
-    if (isLoading) {
-      return <FullScreenLoader />;
-    }
-
-    if (!isAuthenticated()) {
-      return <Navigate to="/" replace />;
-    }
-
-    if (!isAdmin()) {
-      return <Navigate to="/app/dashboard" replace />;
-    }
-
-    if (useLayout) {
-      return (
-        <AdminLayout userData={userData} onLogout={handleLogout}>
-          {children}
-        </AdminLayout>
-      );
-    }
-
-    return children;
   };
 
   // 🔥 UPDATED: Handle logout with proper navigation
@@ -731,15 +686,8 @@ function AppContent() {
             }
           />
 
-          {/* DIRECT ADMIN ROUTE */}
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute useLayout={true}>
-                <AdminDashboard userData={userData} />
-              </AdminRoute>
-            }
-          />
+          {/* Admin system: separate app at /admin/ (vaad-admin) */}
+          <Route path="/admin/*" element={<AdminRedirect />} />
 
           {/* Individual public routes redirect to landing page */}
           <Route path="/login" element={<Navigate to="/" replace state={{ view: 'login' }} />} />
@@ -797,25 +745,9 @@ function AppContent() {
             <Route path="dashboard" element={<Dashboard userData={userData} />} />
             <Route path="reports" element={<Reports />} />
 
-            {/* Keep the old admin route for backward compatibility */}
-            <Route
-              path="admin"
-              element={
-                <AdminRoute>
-                  <AdminDashboard userData={userData} />
-                </AdminRoute>
-              }
-            />
-
-            {/* New admin dashboard route */}
-            <Route
-              path="admin-dashboard"
-              element={
-                <AdminRoute>
-                  <AdminDashboard userData={userData} />
-                </AdminRoute>
-              }
-            />
+            {/* Old admin links -> vaad-admin (/admin/) */}
+            <Route path="admin" element={<AdminRedirect />} />
+            <Route path="admin-dashboard" element={<AdminRedirect />} />
 
             <Route path="users" element={<UsersManagement />} />
             <Route path="managers" element={<ManagersManagement />} />

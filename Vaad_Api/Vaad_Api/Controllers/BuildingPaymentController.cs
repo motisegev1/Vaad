@@ -9,7 +9,7 @@ using VaadReact.Server.Models;
 
 namespace Vaad_Api.Controllers
 {
-    [Authorize]
+    [Authorize(Policy = "AdminOnly")] // vaad-admin only (system billing of buildings)
     [ApiController]
     [Route("api/[controller]")]
     public class BuildingPaymentController : ControllerBase

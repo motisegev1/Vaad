@@ -819,7 +819,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        [Authorize(Policy = "ManagerOnly")]
+        [Authorize(Policy = "AdminOnly")] // vaad-admin only: every user in the system
         [HttpGet("GetAllUsers")]
         public async Task<ActionResult<IEnumerable<object>>> GetAllUsers()
         {

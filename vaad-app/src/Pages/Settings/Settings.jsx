@@ -7,7 +7,6 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import SendDashboardUrlComponent from '../ExternalPage/SendDashboardUrl';
 import EditBuilding from '../Building/EditBuilding';
-//import AdminDashboard from '../Admin/AdminDashboard';
 import styles from './Settings.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';

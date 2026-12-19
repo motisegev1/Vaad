@@ -1857,22 +1857,6 @@ export const validateExcelUsersData = (usersData) => {
   };
 };
 
-// Get all users for admin dashboard (with email verification and building info)
-export const getAllUsersAdmin = async () => {
-  try {
-    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/Users/GetAllUsers`);
-    
-    if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData || `HTTP error! status: ${response.status}`);
-    }
-    
-    return await response.json();
-  } catch (error) {
-    throw error;
-  }
-};
-
 // Add user as manager to building (manager only endpoint)
 export const addUserManager = async (userData) => {
   try {

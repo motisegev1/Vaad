@@ -7,8 +7,8 @@ import { useTranslation } from '../../translations/translations';
 import {
     X, Users, CreditCard, CheckSquare,
     Calendar, Bell, Settings, Home, HelpCircle,
-    Building, MessageSquare, Shield, AlertTriangle, Info, Clock,
-    History, Receipt, FileText, Zap, BarChart3, Landmark
+    MessageSquare, Shield, AlertTriangle, Info, Clock,
+    Zap, BarChart3, Landmark
 } from 'lucide-react';
 import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
@@ -17,7 +17,6 @@ import { useAnchoredPopover } from '../../components/ui/useAnchoredPopover';
 import InstallMenuItem from '../../pwa/InstallMenuItem';
 import { getUserBuildings } from '../../Fetch/fetchBuilding';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
-import { getAdminDashboard } from '../../Fetch/fetchBuildingPayment';
 import { getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { hasUnreadMessages, markMessagesAsRead } from '../../Fetch/fetchVaadsMessages';
 import { isTrialBypassUser } from '../../utils/trialBypass';
@@ -821,22 +820,6 @@ const Layout = ({ userData, onLogout }) => {
     // Sub-menu state
     const [expandedMenus, setExpandedMenus] = useState(new Set());
 
-    // Settings dropdown state
-    const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
-    const [selectedSettingsTab, setSelectedSettingsTab] = useState(null);
-
-    // Keep admin sub-menu expanded when navigating between admin pages
-    useEffect(() => {
-        if (location.pathname.startsWith('/app/admin-dashboard')) {
-            // Always ensure sub-menu is expanded when on admin dashboard pages
-            setExpandedMenus(prev => {
-                if (!prev.has('admin-dashboard')) {
-                    return new Set([...prev, 'admin-dashboard']);
-                }
-                return prev; // Already expanded, keep it
-            });
-        }
-    }, [location.pathname]);
 
     // Profile picture state with simplified caching
     const [userProfilePicture, setUserProfilePicture] = useState(null);
@@ -852,13 +835,30 @@ const Layout = ({ userData, onLogout }) => {
         try {
             setIsLoadingSubscriptions(true);
 
-            // Use the AdminDashboard API which has the correct subscription data
-            const adminDashboard = await getAdminDashboard();
-            
-            if (adminDashboard && adminDashboard.buildingPaymentStatuses) {
-                // Convert AdminDashboard format to the format expected by Layout
-                const subscriptionResults = adminDashboard.buildingPaymentStatuses.map(buildingStatus => {
-                    // Create subscription object from AdminDashboard data
+            // Only the user's own buildings (the admin-only dashboard endpoint is not available to clients)
+            const buildingStatuses = await Promise.all(availableBuildings.map(async (b) => {
+                const buildingId = Number(b.buildingID ?? b.buildingId);
+                let sub = null;
+                try {
+                    const res = await getBuildingSubscription(buildingId);
+                    sub = res?.data || null;
+                } catch {
+                    sub = null; // no subscription row (404) -> "Unknown", as before
+                }
+                return {
+                    buildingId,
+                    address: b.address,
+                    city: b.city,
+                    addressNumber: b.addressNumber ?? '',
+                    trialStartDate: sub?.trialStartDate,
+                    trialEndDate: sub?.trialEndDate,
+                    nextPaymentDue: sub?.nextPaymentDue,
+                    subscriptionStatus: sub?.status || 'Unknown'
+                };
+            }));
+
+            if (buildingStatuses.length > 0) {
+                const subscriptionResults = buildingStatuses.map(buildingStatus => {
                     const subscriptionData = {
                         trialStartDate: buildingStatus.trialStartDate,
                         trialEndDate: buildingStatus.trialEndDate,
@@ -875,7 +875,7 @@ const Layout = ({ userData, onLogout }) => {
                             buildingID: buildingStatus.buildingId,
                             address: buildingStatus.address,
                             city: buildingStatus.city,
-                            addressNumber: buildingStatus.addressNumber.toString()
+                            addressNumber: String(buildingStatus.addressNumber ?? '')
                         },
                         subscription: {
                             subscription: subscriptionData, // Nested structure expected by isBuildingExpired
@@ -1337,76 +1337,16 @@ const Layout = ({ userData, onLogout }) => {
         loadUserBuildings();
     }, []);
 
-    // Helper function to check if user is admin
+    // System admin: the token carries isAdmin="true" (set by the API from Admin:Emails).
+    // The admin system itself is a separate app at /admin/ (vaad-admin).
     const isAdmin = () => {
-        return userData?.email === 'motisegev1@gmail.com';
+        try {
+            const token = sessionStorage.getItem('token') || localStorage.getItem('token');
+            return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).isAdmin === 'true';
+        } catch {
+            return false;
+        }
     };
-
-    // Settings menu items for admin
-    const getSettingsMenuItems = () => {
-        if (!isAdmin()) return [];
-
-        return [
-            {
-                id: 'admin-dashboard-overview',
-                label: 'דשבורד כללי',
-                icon: <span style={{fontSize: '18px'}}>₪</span>,
-                path: '/app/admin-dashboard?tab=dashboard',
-                color: '#3b82f6'
-            },
-            {
-                id: 'admin-buildings',
-                label: 'ניהול בניינים',
-                icon: <Building size={18} />,
-                path: '/app/admin-dashboard?tab=buildings',
-                color: '#10b981'
-            },
-            {
-                id: 'admin-suppliers',
-                label: 'ניהול ספקים',
-                icon: <Users size={18} />,
-                path: '/app/admin-dashboard?tab=suppliers',
-                color: '#f59e0b'
-            },
-            {
-                id: 'admin-users',
-                label: 'ניהול משתמשים',
-                icon: <Users size={18} />,
-                path: '/app/admin-dashboard?tab=users',
-                color: '#8b5cf6'
-            },
-            {
-                id: 'admin-payment-history',
-                label: 'היסטוריית תשלומים',
-                icon: <History size={18} />,
-                path: '/app/admin-dashboard?tab=payment-history',
-                color: '#f97316'
-            },
-            {
-                id: 'admin-billing',
-                label: 'לוח בקרה חיוב',
-                icon: <CreditCard size={18} />,
-                path: '/app/admin-dashboard?tab=billing-dashboard',
-                color: '#06b6d4'
-            },
-            {
-                id: 'admin-payment-form',
-                label: 'טופס תשלום',
-                icon: <Receipt size={18} />,
-                path: '/app/admin-dashboard?tab=payment-form',
-                color: '#84cc16'
-            },
-            {
-                id: 'admin-subscription-history',
-                label: 'היסטוריית מנויים',
-                icon: <FileText size={18} />,
-                path: '/app/admin-dashboard?tab=subscription-history',
-                color: '#ec4899'
-            }
-        ];
-    };
-
-    const settingsMenuItems = getSettingsMenuItems();
 
     // Menu items for authenticated users
     const getFilteredMenuItems = () => {
@@ -1577,34 +1517,8 @@ const Layout = ({ userData, onLogout }) => {
         }
     };
 
-    const handleSubMenuItemClick = (path, e) => {
-        e.preventDefault();
-        e.stopPropagation(); // Prevent event bubbling that might close the menu
-        
-        // Ensure admin sub-menu stays expanded before navigation
-        setExpandedMenus(prev => new Set([...prev, 'admin-dashboard']));
-        
-        // Navigate after ensuring menu state is preserved
-        setTimeout(() => {
-            navigate(path);
-        }, 0);
-        
-        if (isMobile) {
-            setSidebarOpen(false);
-        }
-    };
-
     const handleUserProfileClick = () => {
         navigate('/app/profile');
-        if (isMobile) {
-            setSidebarOpen(false);
-        }
-    };
-
-    const handleSettingsMenuClick = (menuItem) => {
-        setSelectedSettingsTab(menuItem.id);
-        setIsSettingsDropdownOpen(false);
-        navigate(menuItem.path);
         if (isMobile) {
             setSidebarOpen(false);
         }
@@ -1839,52 +1753,16 @@ const Layout = ({ userData, onLogout }) => {
                                 {hasNewMessages && <span className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary" />}
                             </button>
 
-                            {/* System management (admin only) */}
+                            {/* System management (admin only): separate app */}
                             {isAdmin() && (
-                                <>
-                                    <button
-                                        type="button"
-                                        className={iconButton}
-                                        onClick={() => setIsSettingsDropdownOpen(!isSettingsDropdownOpen)}
-                                        title="ניהול מערכת"
-                                        aria-label="ניהול מערכת"
-                                    >
-                                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
-                                    </button>
-
-                                    {isSettingsDropdownOpen && createPortal(
-                                        <div className={styles.settingsModalOverlay} onClick={() => setIsSettingsDropdownOpen(false)}>
-                                            <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
-                                                <div className={styles.settingsModalHeader}>
-                                                    <h3>ניהול מערכת</h3>
-                                                    <button
-                                                        className={styles.settingsCloseButton}
-                                                        onClick={() => setIsSettingsDropdownOpen(false)}
-                                                        aria-label="סגור"
-                                                    >
-                                                        ✕
-                                                    </button>
-                                                </div>
-                                                <div className={styles.settingsModalContent}>
-                                                    {settingsMenuItems.map((item) => (
-                                                        <button
-                                                            key={item.id}
-                                                            className={`${styles.settingsMenuItem} ${selectedSettingsTab === item.id ? styles.settingsMenuItemActive : ''}`}
-                                                            onClick={() => handleSettingsMenuClick(item)}
-                                                            style={{ '--item-color': item.color }}
-                                                        >
-                                                            <div className={styles.settingsMenuItemIcon}>
-                                                                {item.icon}
-                                                            </div>
-                                                            <span className={styles.settingsMenuItemLabel}>{item.label}</span>
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>,
-                                        document.body
-                                    )}
-                                </>
+                                <a
+                                    href={process.env.REACT_APP_ADMIN_URL || '/admin/'}
+                                    className={iconButton}
+                                    title="ניהול מערכת"
+                                    aria-label="ניהול מערכת"
+                                >
+                                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+                                </a>
                             )}
 
                             {userData && (
