@@ -25,6 +25,7 @@ namespace Vaad_Api.Controllers
         }
 
         // GET: api/Supplier
+        [Authorize(Policy = "AdminOnly")] // vaad-admin only
         [HttpGet]
         public async Task<ActionResult<PagedResult<SupplierDTO>>> GetSuppliers(
             [FromQuery] int page = 1,
@@ -124,6 +125,7 @@ namespace Vaad_Api.Controllers
         }
 
         // POST: api/Supplier
+        [Authorize(Policy = "AdminOnly")] // vaad-admin only
         [HttpPost]
         public async Task<ActionResult<SupplierDTO>> CreateSupplier(SupplierCreateDTO createDto)
         {
@@ -172,6 +174,7 @@ namespace Vaad_Api.Controllers
         }
 
         // PUT: api/Supplier/5
+        [Authorize(Policy = "AdminOnly")] // vaad-admin only
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateSupplier(int id, SupplierCreateDTO updateDto)
         {
@@ -211,6 +214,7 @@ namespace Vaad_Api.Controllers
         }
 
         // DELETE: api/Supplier/5
+        [Authorize(Policy = "AdminOnly")] // vaad-admin only
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteSupplier(int id)
         {

@@ -1,0 +1,24 @@
+/* vaad-admin - Tailwind with the vaad-app design tokens (see tailwind.config.js) */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    @apply bg-light-background text-light-on-surface font-body text-body-md antialiased;
+  }
+  input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}

@@ -159,6 +159,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("VaadOnly", policy =>
         policy.RequireClaim("isVaad", "כן"));
 
+    // ✅ System admin only (vaad-admin app). The claim is issued by AuthController for emails in Admin:Emails.
+    options.AddPolicy("AdminOnly", policy =>
+        policy.RequireClaim("isAdmin", "true"));
+
     // ✅ Tenant portal only (token from api/auth/tenant-login)
     options.AddPolicy(TenantAuth.Policy, policy =>
     {
@@ -178,6 +182,8 @@ builder.Services.AddCors(options =>
             "http://localhost:5000",
             "https://localhost:3000",
             "http://localhost:3000",
+            "https://localhost:3001", // vaad-admin (npm start)
+            "http://localhost:3001",
             "https://bildiapp.com",
             "http://bildiapp.com",
             "https://www.bildiapp.com",
@@ -238,6 +244,8 @@ var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "https://new.bildiapp.com",
     "https://localhost:3000",
     "http://localhost:3000",
+    "https://localhost:3001", // vaad-admin (npm start)
+    "http://localhost:3001",
     "https://localhost:5000",
     "http://localhost:5000"
 };

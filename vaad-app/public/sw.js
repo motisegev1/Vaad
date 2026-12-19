@@ -8,7 +8,7 @@
  *
  * Bump VERSION to drop every cache from an older version.
  */
-const VERSION = 'bildi-v3';
+const VERSION = 'bildi-v4';
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const SHELL_FILES = ['/', '/index.html', '/manifest.json', '/logo192.png', '/logo512.png'];
@@ -54,6 +54,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return; // API server, fonts, etc.
   if (url.pathname.startsWith('/api/')) return;
   if (url.pathname === '/sw.js') return;
+  // The admin system (vaad-admin) is a separate app under /admin/: never cache it or serve the client shell for it.
+  if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstPage(request));
