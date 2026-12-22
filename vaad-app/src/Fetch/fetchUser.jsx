@@ -1,6 +1,8 @@
 // fetchUser.jsx - Enhanced with separate update functions for different contexts
 import React from "react";
 import { authenticatedFetchWithRefresh, enhancedTokenManager } from '../utils/enhancedTokenManager';
+import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { visitorHeaders } from '../utils/siteAnalytics';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -8,11 +10,11 @@ const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 const publicFetch = async (url, options = {}) => {
   try {
     const response = await fetch(url, {
+      ...options,
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
       },
-      ...options,
     });
     return response;
   } catch (error) {
@@ -30,15 +32,6 @@ const convertToHebrewBoolean = (value) => {
   return 'לא'; // Default to 'לא'
 };
 
-// Helper function to convert role array to Hebrew boolean strings
-const convertRolesToHebrewBooleans = (roles) => {
-  const rolesArray = Array.isArray(roles) ? roles : [];
-  return {
-    IsManager: rolesArray.includes('manager') ? 'כן' : 'לא',
-    IsVaad: rolesArray.includes('vaad') ? 'כן' : 'לא',
-    IsTenant: rolesArray.includes('tenant') ? 'כן' : 'לא'
-  };
-};
 
 
 export const getListUsersExternalDashboard = async (buildingId) => {
@@ -46,10 +39,7 @@ export const getListUsersExternalDashboard = async (buildingId) => {
 
     const response = await fetch(`${API_URL}/api/users/GetUsersExternalDashboard/${buildingId}`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
+      headers: dashboardReadHeaders(),
     });
 
 
@@ -427,18 +417,9 @@ export const updateUserProfile = async (userData) => {
       throw new Error('נדרש לפחות אמצעי קשר אחד - דוא"ל או טלפון');
     }
 
-    // Convert role array to Hebrew boolean strings if roles are provided
-    let roleData = {};
-    if (userData.role && Array.isArray(userData.role)) {
-      roleData = convertRolesToHebrewBooleans(userData.role);
-    } else {
-      // Use existing boolean values if provided
-      roleData = {
-        IsManager: convertToHebrewBoolean(userData.IsManager),
-        IsVaad: convertToHebrewBoolean(userData.IsVaad),
-        IsTenant: convertToHebrewBoolean(userData.IsTenant)
-      };
-    }
+    // Own profile: roles are never sent - they are changed only by the building's managers / vaad (UserForm)
+    // and the server ignores them for a user editing himself.
+    const roleData = {};
 
     const cleanedData = {
       UserID: userData.UserID,
@@ -610,112 +591,36 @@ export const deleteUser = async (userId, buildingId = null) => {
 };
 
 /**
- * Remove user from specific apartment or all apartments in building (FALLBACK VERSION)
+ * Remove a user from a specific apartment (or from all apartments in the building).
+ * Soft delete on the server: a manager / vaad member stays in the building with their role,
+ * a plain tenant with no other apartment is also detached from the building.
  * @param {number} userId - User ID
- * @param {number} buildingId - Building ID  
- * @param {number} apartmentId - Apartment ID (optional)
+ * @param {number} buildingId - Building ID
+ * @param {number} apartmentId - Apartment ID (optional; omitted = all apartments in the building)
  * @returns {Promise<Object>} - API response
  */
 export const removeUserFromApartment = async (userId, buildingId, apartmentId = null) => {
-  try {
-    // Try the new endpoint first
+  const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/RemoveUserFromApartment`, {
+    method: 'DELETE',
+    body: JSON.stringify({
+      UserID: userId,
+      BuildingID: buildingId,
+      ...(apartmentId && { ApartmentID: apartmentId })
+    })
+  });
+
+  if (!response.ok) {
+    let message = response.status === 403 ? 'אין לך הרשאה להסיר דיירים בבניין זה' : 'שגיאה בהסרת המשתמש מהדירה';
     try {
-      const requestData = {
-        UserID: userId,
-        BuildingID: buildingId,
-        ...(apartmentId && { ApartmentID: apartmentId })
-      };
-
-      const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/RemoveUserFromApartment`, {
-        method: 'DELETE',
-        body: JSON.stringify(requestData)
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        return result;
-      }
-    } catch (newEndpointError) {
+      const data = await response.json();
+      if (data?.message) message = data.message;
+    } catch {
+      // keep the default message
     }
-
-    // Fallback: Get user details first to check roles
-    let userDetails;
-    try {
-      userDetails = await getUserByIdDetails(userId, buildingId);
-    } catch (error) {
-      console.warn('Could not get user details, proceeding with basic removal');
-    }
-
-    const isManager = userDetails?.IsManager === 'כן';
-    const isVaad = userDetails?.IsVaad === 'כן';
-
-    if (apartmentId) {
-      // Removing from specific apartment - need to update tenant status intelligently
-      if (userDetails && (isManager || isVaad)) {
-        // Manager or Vaad member - update to remove tenant status but keep other roles
-        const updateData = {
-          UserID: userId,
-          FullName: userDetails.FullName,
-          Email: userDetails.Email,
-          Phone: userDetails.Phone,
-          BuildingId: buildingId,
-          ApartmentID: null, // Remove apartment association
-          ApartmentNumber: null,
-          FloorNumber: userDetails.FloorNumber,
-          RelationshipType: userDetails.RelationshipType,
-          VaadMonthly: userDetails.VaadMonthly,
-          IsManager: userDetails.IsManager,
-          IsVaad: userDetails.IsVaad,
-          IsTenant: 'לא' // No longer a tenant
-        };
-
-        const result = await updateUserForManagement(updateData);
-        
-        return {
-          message: `המשתמש הוסר מהדירה אך נשאר בבניין כ${isManager && isVaad ? 'מנהל וחבר ועד' : isManager ? 'מנהל' : 'חבר ועד'}`,
-          removedFromBuilding: false,
-          stillInBuilding: true,
-          isTenant: 'לא',
-          userID: userId,
-          apartmentID: apartmentId
-        };
-      }
-    }
-
-    // Fallback to existing endpoint for complete removal
-    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/DeAssociateUserAppartment`, {
-      method: 'DELETE',
-      body: JSON.stringify({ UserID: userId })
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      let errorMessage = 'שגיאה בהסרת המשתמש מהדירה';
-
-      try {
-        const errorJson = JSON.parse(errorText);
-        errorMessage = errorJson.message || errorMessage;
-      } catch (parseError) {
-        errorMessage = errorText || `שגיאת שרת: ${response.status}`;
-      }
-
-      throw new Error(errorMessage);
-    }
-
-    const result = await response.json();
-    // Transform response to match expected format
-    return {
-      message: 'המשתמש הוסר מהדירה בהצלחה',
-      removedFromBuilding: true, // Existing endpoint removes completely
-      stillInBuilding: false,
-      isTenant: 'לא',
-      userID: userId,
-      apartmentID: apartmentId
-    };
-  } catch (error) {
-    console.error('removeUserFromApartment error:', error);
-    throw error;
+    throw new Error(message);
   }
+
+  return response.json();
 };
 
 
@@ -1082,26 +987,6 @@ export const executeUserDeletionAction = async (action, userId, buildingId, apar
 };
 
 
-export const deAssociateUserAppartment = async (userId) => {
-  console.warn('deAssociateUserAppartment is deprecated, use removeUserFromApartment instead');
-  try {
-    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/DeAssociateUserAppartment`, {
-      method: 'DELETE',
-      body: JSON.stringify({ UserID: userId })
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.message || 'Failed to delete user');
-    }
-
-    return await response.json();
-  } catch (error) {
-    throw error;
-  }
-};
-
-
 /**
  * Batch user deletion operations
  * @param {Array} userActions - Array of {userId, action, buildingId, apartmentId}
@@ -1239,6 +1124,7 @@ export const completeRegistration = async (email) => {
   try {
     const response = await publicFetch(`${API_URL}/api/auth/complete-registration`, {
       method: 'POST',
+      headers: visitorHeaders(), // links this browser's anonymous site visits to the new account (SiteAnalytics)
       body: JSON.stringify({ email }),
     });
 
@@ -1259,6 +1145,7 @@ export const loginUser = async (credentials) => {
   try {
     const response = await publicFetch(`${API_URL}/api/auth/login`, {
       method: 'POST',
+      headers: visitorHeaders(),
       body: JSON.stringify(credentials)
     });
 

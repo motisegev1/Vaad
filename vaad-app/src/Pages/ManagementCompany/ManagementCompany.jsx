@@ -3,8 +3,9 @@ import { getListManagementCompanies, deleteManagementCompany } from '../../Fetch
 import ManagementCompanyForm from './ManagementCompanyForm';
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
-import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnOutline, menuItem } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useConfirm } from '../../components/ui/TablePage';
+import { Icon, EmptyState, Button, SkeletonLoader, btnOutline } from '../../components/ui/kit';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 
 // Active / inactive pill (display only; status is changed in the edit dialog)
 const StatusPill = ({ company, small = false }) => (
@@ -41,9 +42,7 @@ const ManagementCompany = () => {
   const [editingCompany, setEditingCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
-  const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [confirm, confirmDialog] = useConfirm();
   const [errorPopup, setErrorPopup] = useState({
     isOpen: false,
     title: '',
@@ -102,7 +101,7 @@ const ManagementCompany = () => {
     } catch (error) {
       setCompanies([]);
       if (error.message !== 'NETWORK_ERROR') {
-        alert('שגיאה בטעינת חברות הניהול: ' + error.message);
+        toast.error('שגיאה בטעינת חברות הניהול', error.message);
       }
     } finally {
       setLoading(false);
@@ -191,6 +190,7 @@ const ManagementCompany = () => {
   const pager = usePagination(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies] });
   const currentCompanies = pager.pageItems;
   const currentPage = pager.page;
+  const lazy = useLazyList(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies] });
 
   // Clear filters function
   const clearFilters = () => {
@@ -210,7 +210,7 @@ const ManagementCompany = () => {
       const dataToExport = exportAllPages ? filteredCompanies : currentCompanies;
 
       if (dataToExport.length === 0) {
-        alert('אין נתונים לייצוא');
+        toast.info('אין נתונים לייצוא');
         return;
       }
 
@@ -259,13 +259,13 @@ const ManagementCompany = () => {
       // Save file
       XLSX.writeFile(wb, filename);
 
-      alert(exportAllPages 
-        ? `יוצא בהצלחה! ${dataToExport.length} חברות ניהול`
-        : `יוצא בהצלחה! ${dataToExport.length} חברות ניהול (עמוד ${currentPage})`
+      toast.success('הייצוא הושלם', exportAllPages
+        ? `${dataToExport.length} חברות ניהול`
+        : `${dataToExport.length} חברות ניהול (עמוד ${currentPage})`
       );
 
     } catch (error) {
-      alert('שגיאה בייצוא הקובץ: ' + error.message);
+      toast.error('שגיאה בייצוא הקובץ', error.message);
     } finally {
       setIsExporting(false);
     }
@@ -291,17 +291,17 @@ const ManagementCompany = () => {
       setCompanies(updatedCompanies);
     } catch (error) {
       if (error.message !== 'NETWORK_ERROR') {
-        alert('שגיאה במחיקת חברת הניהול: ' + error.message);
+        toast.error('שגיאה במחיקת חברת הניהול', error.message);
       }
     }
   };
 
   // Delete from inside the edit dialog (with confirmation)
   const requestDelete = async (company) => {
-    const ok = await confirm({
+    const ok = await confirmAction({
       title: 'מחיקת חברת ניהול',
       message: `${company.Name || 'חברת הניהול'} — האם אתה בטוח שברצונך למחוק חברת ניהול זו?`,
-      confirmLabel: 'מחק',
+      confirmLabel: 'מחק חברה',
     });
     if (!ok) return;
     setDeleting(true);
@@ -381,23 +381,19 @@ const ManagementCompany = () => {
           )}
           actions={(
             <>
-              {primaryCompany?.Phone && (
-                <a href={telHref(primaryCompany.Phone)} className={btnOutline} title={primaryCompany.Name}>
-                  <Icon name="call" className="text-light-primary" />
-                  פנה לחברת הניהול
-                </a>
-              )}
-              <Button
-                variant="outline"
-                icon={isExporting ? undefined : 'download'}
-                loading={isExporting}
-                loadingText="מייצא..."
-                onClick={() => setIsExportDropdownOpen(true)}
-                disabled={filteredCompanies.length === 0}
-              >
-                ייצא לאקסל
-              </Button>
               <Button icon="add" onClick={handleAddCompany}>הוסף חברת ניהול</Button>
+              <ToolbarMenu
+                busy={isExporting}
+                groups={[
+                  [
+                    { key: 'export-all', icon: 'download', label: 'ייצוא הכל לאקסל', meta: filteredCompanies.length, onSelect: () => exportToExcel(true), disabled: isExporting || filteredCompanies.length === 0 },
+                    { key: 'export-page', icon: 'description', label: 'ייצוא העמוד הנוכחי', meta: currentCompanies.length, onSelect: () => exportToExcel(false), disabled: isExporting || currentCompanies.length === 0, desktopOnly: true },
+                  ],
+                  [
+                    primaryCompany?.Phone && { key: 'call', icon: 'call', label: 'פנה לחברת הניהול', onSelect: () => { window.location.href = telHref(primaryCompany.Phone); } },
+                  ],
+                ]}
+              />
             </>
           )}
         >
@@ -409,7 +405,7 @@ const ManagementCompany = () => {
           )}
         </TableToolbar>
 
-        <TableCard footer={<PaginationFooter {...pager} unit="חברות ניהול" summary={loading ? null : `פעילות: ${activeCompanies} • לא פעילות: ${inactiveCompanies}`} />}>
+        <TableCard footer={<PaginationFooter {...pager} unit="חברות ניהול" summary={loading ? null : `פעילות: ${activeCompanies} • לא פעילות: ${inactiveCompanies}`} desktopOnly />}>
           {loading ? (
             <>
               <SkeletonLoader label="טוען חברות ניהול..." variant="table" columns={6} rows={5} bare className="hidden md:flex" />
@@ -447,8 +443,8 @@ const ManagementCompany = () => {
               </table>
 
               {/* Mobile cards */}
-              <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
-                {currentCompanies.length > 0 ? currentCompanies.map((company, index) => (
+              <div className="md:hidden w-full overflow-x-hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                {lazy.visibleItems.length > 0 ? lazy.visibleItems.map((company, index) => (
                   <article
                     key={`${company.ManagementCompanyID || index}-${index}`}
                     {...clickableRow(() => handleEditCompany(company), `עריכת ${company.Name || 'חברת ניהול'}`)}
@@ -468,6 +464,7 @@ const ManagementCompany = () => {
                 )) : (
                   <EmptyState icon={hasFilters ? 'search_off' : 'shield_person'} text={emptyText} />
                 )}
+                <LazyListFooter {...lazy} />
               </div>
             </>
           )}
@@ -485,34 +482,6 @@ const ManagementCompany = () => {
           deleting={deleting}
         />
       )}
-
-      {/* Export options */}
-      {isExportDropdownOpen && (
-        <Dialog title="ייצוא לאקסל" subtitle="בחר אילו חברות לייצא" icon="table_view" onClose={() => setIsExportDropdownOpen(false)}>
-          <div className="flex flex-col gap-gutter-xs">
-            <button
-              type="button"
-              className={`${menuItem} py-gutter-md`}
-              onClick={() => { exportToExcel(false); setIsExportDropdownOpen(false); }}
-              disabled={isExporting || currentCompanies.length === 0}
-            >
-              <Icon name="description" className="text-light-primary" />
-              ייצא עמוד נוכחי ({currentCompanies.length} חברות)
-            </button>
-            <button
-              type="button"
-              className={`${menuItem} py-gutter-md`}
-              onClick={() => { exportToExcel(true); setIsExportDropdownOpen(false); }}
-              disabled={isExporting || filteredCompanies.length === 0}
-            >
-              <Icon name="library_books" className="text-light-primary" />
-              ייצא את כל הנתונים ({filteredCompanies.length} חברות)
-            </button>
-          </div>
-        </Dialog>
-      )}
-
-      {confirmDialog}
 
       <ErrorPopup
         isOpen={errorPopup.isOpen}

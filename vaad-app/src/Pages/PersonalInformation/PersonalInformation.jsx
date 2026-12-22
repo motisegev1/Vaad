@@ -1,1045 +1,517 @@
-import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
-import styles from './PersonalInformation.module.css';
-import SearchableSelect from '../../components/ui/SearchableSelect';
-import { CompactPager } from '../../components/ui/TablePage';
-import Spinner from '../../components/ui/Spinner';
-import SkeletonLoader from '../../components/ui/SkeletonLoader';
+// Pages/PersonalInformation/PersonalInformation.jsx - #/app/personal-information → "כספת מידע לבניין"
+// Passwords, key locations, entry codes and operating procedures of the building, for the vaad / managers only
+// (the server enforces it). Category pills + search, cards in 2 columns on desktop / 1 on mobile.
+// A card shows a credentials box (show / hide / copy) only when the item has a user name or password.
+// API: Fetch/fetchPersonalInformation (Category: access | security | network | procedures, UpdatedDate).
+// Above the items: the fixed "ביטוח מבנה וצד ג׳" card (InsuranceCard). Navigating here with state { focus: 'insurance' }
+// (bell / dashboard banner) scrolls to it and highlights it; { focus: 'insurance', edit: true } also opens its editor.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import InsuranceCard from './InsuranceCard';
+import { Button, Dialog, EmptyState, Icon, SkeletonLoader, btnOutline, inputBase } from '../../components/ui/kit';
+import { SegmentedPills, TableSearch, LazyListFooter, useLazyList } from '../../components/ui/TablePage';
+import { confirmAction, toast } from '../../components/ui/feedback';
 import {
   addPersonalInformation,
-  updatePersonalInformation,
   deletePersonalInformation,
-  getPersonalInformation
+  getPersonalInformation,
+  updatePersonalInformation,
 } from '../../Fetch/fetchPersonalInformation';
-import { Edit, Trash, Eye, EyeOff } from 'lucide-react';
 
-export default function PersonalInformation({ buildingId = 1 }) {
-  const location = useLocation();
-  const isInitialLoad = useRef(true);
-  const loadingRef = useRef(false);
-
-  const [personalInfoList, setPersonalInfoList] = useState([]);
-  const [filteredPersonalInfo, setFilteredPersonalInfo] = useState([]);
-  const [searchTerm, setSearchTerm] = useState("");
-  // Mobile sort dropdown is controlled so it shows the chosen option.
-  const [mobileSortKey, setMobileSortKey] = useState('');
-  const [showNewForm, setShowNewForm] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [activeBuildingId, setActiveBuildingId] = useState(buildingId);
-  const [currentUserId, setCurrentUserId] = useState(null);
-  const [newPersonalInfo, setNewPersonalInfo] = useState({
-    Subject: "",
-    LongDetail: "",
-    UserName: "",
-    Password: "",
-    BuildingID: buildingId,
-    UserID: null
-  });
-  const [itemsPerPage, setItemsPerPage] = useState(6);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'ascending' });
-  const [isMobile, setIsMobile] = useState(false);
-  const [showPasswords, setShowPasswords] = useState({});
-  const [selectedListFormat, setSelectedListFormat] = useState(null); // 'numbered' or 'bulleted' or null
-  const [listCounter, setListCounter] = useState(1);
-
-  // CONSOLIDATED INITIALIZATION
-  useEffect(() => {
-
-    const initializeComponent = async () => {
-      try {
-        const checkMobile = () => setIsMobile(window.innerWidth <= 768);
-        checkMobile();
-        window.addEventListener('resize', checkMobile);
-
-        const userData = JSON.parse(localStorage.getItem('user'));
-        const currentBuildingId = userData?.buildingId || buildingId;
-        const userId = userData?.userId;
-        
-        setActiveBuildingId(currentBuildingId);
-        setCurrentUserId(userId);
-        setNewPersonalInfo(prev => ({ 
-          ...prev, 
-          BuildingID: currentBuildingId,
-          UserID: userId 
-        }));
-
-        setTimeout(() => {
-          loadPersonalInformation(currentBuildingId);
-        }, 100);
-
-        const handleBuildingChange = () => {
-          const newUserData = JSON.parse(localStorage.getItem('user'));
-          const newBuildingId = newUserData?.buildingId;
-          const newUserId = newUserData?.userId;
-
-          if (newBuildingId && newBuildingId !== currentBuildingId) {
-            setActiveBuildingId(newBuildingId);
-            setCurrentUserId(newUserId);
-            setNewPersonalInfo(prev => ({ 
-              ...prev, 
-              BuildingID: newBuildingId,
-              UserID: newUserId 
-            }));
-            loadPersonalInformation(newBuildingId);
-          }
-        };
-
-        window.addEventListener('buildingChanged', handleBuildingChange);
-        window.addEventListener('userDataChanged', handleBuildingChange);
-
-        return () => {
-          window.removeEventListener('resize', checkMobile);
-          window.removeEventListener('buildingChanged', handleBuildingChange);
-          window.removeEventListener('userDataChanged', handleBuildingChange);
-        };
-
-      } catch (error) {
-        setError('שגיאה באתחול הרכיב');
-      }
-    };
-
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false;
-      initializeComponent();
-    }
-  }, []);
-
-  // FILTERING EFFECT
-  useEffect(() => {
-
-    let results = [...personalInfoList];
-
-    if (searchTerm.trim()) {
-      const searchLower = searchTerm.toLowerCase();
-      results = results.filter(item => {
-        const subject = (item.Subject || item.subject || "").toString().toLowerCase();
-        const longDetail = (item.LongDetail || item.longDetail || "").toString().toLowerCase();
-        const userName = (item.UserName || item.userName || "").toString().toLowerCase();
-        const id = (item.Id || item.id || "").toString().toLowerCase();
-
-        return subject.includes(searchLower) ||
-          longDetail.includes(searchLower) ||
-          userName.includes(searchLower) ||
-          id.includes(searchLower);
-      });
-    }
-
-    setFilteredPersonalInfo(results);
-    setCurrentPage(1);
-  }, [personalInfoList, searchTerm]);
-
-  // ESC KEY HANDLING
-  useEffect(() => {
-    const handleEscKey = (event) => {
-      if (event.key === 'Escape') {
-        closeModal();
-      }
-    };
-
-    if (showNewForm || editingItem) {
-      document.addEventListener('keydown', handleEscKey);
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleEscKey);
-      document.body.style.overflow = 'unset';
-    };
-  }, [showNewForm, editingItem]);
-
-  // LOAD PERSONAL INFORMATION FUNCTION
-  const loadPersonalInformation = async (buildingIdToUse = activeBuildingId) => {
-    if (!buildingIdToUse) {
-      return;
-    }
-
-    if (loadingRef.current) {
-      return;
-    }
-
-    try {
-      loadingRef.current = true;
-      setLoading(true);
-      setError("");
-
-
-      const response = await getPersonalInformation(buildingIdToUse);
-
-      if (response.success) {
-        const personalInfoData = response.personalInformation || [];
-        setPersonalInfoList(personalInfoData);
-        setError("");
-      } else {
-        const errorMsg = "שגיאה בטעינת המידע האישי: " + (response.message || "שגיאה לא ידועה");
-        setError(errorMsg);
-      }
-    } catch (err) {
-      const errorMsg = "שגיאה בטעינת המידע האישי: " + err.message;
-      setError(errorMsg);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
-  };
-
-  // Handle form input changes
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    const itemData = editingItem ? editingItem : newPersonalInfo;
-    const setItemData = editingItem ? setEditingItem : setNewPersonalInfo;
-
-    setItemData({ ...itemData, [name]: value });
-  };
-
-  // Handle text formatting for LongDetail
-  const handleTextFormatting = (formatType) => {
-    // Toggle selection - if same format clicked, deselect it
-    if (selectedListFormat === formatType) {
-      setSelectedListFormat(null);
-      setListCounter(1);
-      return;
-    }
-    
-    // Set new format and reset counter
-    setSelectedListFormat(formatType);
-    setListCounter(2); // Start at 2 because we'll insert 1. immediately
-    
-    const textareaRef = document.querySelector('textarea[name="LongDetail"]');
-    if (!textareaRef) return;
-
-    const start = textareaRef.selectionStart;
-    const end = textareaRef.selectionEnd;
-    const currentText = textareaRef.value;
-    const selectedText = currentText.substring(start, end);
-
-    let newText = '';
-    let cursorPosition = start;
-
-    if (formatType === 'numbered') {
-      if (selectedText) {
-        // If text is selected, convert each line to numbered list
-        const lines = selectedText.split('\n');
-        const numberedLines = lines.map((line, index) => {
-          const trimmedLine = line.trim();
-          if (trimmedLine) {
-            return `${index + 1}. ${trimmedLine}`;
-          }
-          return line;
-        });
-        newText = currentText.substring(0, start) + numberedLines.join('\n') + currentText.substring(end);
-        cursorPosition = start + numberedLines.join('\n').length;
-      } else {
-        // If no text selected, add numbered item at cursor position
-        const beforeCursor = currentText.substring(0, start);
-        const afterCursor = currentText.substring(start);
-        
-        // Check if we're at the beginning of a line or need a new line
-        const needsNewLine = beforeCursor.length > 0 && !beforeCursor.endsWith('\n');
-        const prefix = needsNewLine ? '\n' : '';
-        
-        // Use 1. for the first item when clicking the button
-        const insertion = `${prefix}1. `;
-        newText = beforeCursor + insertion + afterCursor;
-        cursorPosition = start + insertion.length;
-      }
-    } else if (formatType === 'bulleted') {
-      if (selectedText) {
-        // If text is selected, convert each line to bulleted list
-        const lines = selectedText.split('\n');
-        const bulletedLines = lines.map(line => {
-          const trimmedLine = line.trim();
-          if (trimmedLine) {
-            return `• ${trimmedLine}`;
-          }
-          return line;
-        });
-        newText = currentText.substring(0, start) + bulletedLines.join('\n') + currentText.substring(end);
-        cursorPosition = start + bulletedLines.join('\n').length;
-      } else {
-        // If no text selected, add bullet point at cursor position
-        const beforeCursor = currentText.substring(0, start);
-        const afterCursor = currentText.substring(start);
-        
-        // Check if we're at the beginning of a line or need a new line
-        const needsNewLine = beforeCursor.length > 0 && !beforeCursor.endsWith('\n');
-        const prefix = needsNewLine ? '\n' : '';
-        
-        const insertion = `${prefix}• `;
-        newText = beforeCursor + insertion + afterCursor;
-        cursorPosition = start + insertion.length;
-      }
-    }
-
-    // Update the state
-    const itemData = editingItem ? editingItem : newPersonalInfo;
-    const setItemData = editingItem ? setEditingItem : setNewPersonalInfo;
-    setItemData({ ...itemData, LongDetail: newText });
-
-    // Focus textarea and set cursor position
-    setTimeout(() => {
-      textareaRef.focus();
-      textareaRef.setSelectionRange(cursorPosition, cursorPosition);
-    }, 0);
-  };
-
-  // Handle Enter key in textarea for automatic list continuation
-  const handleTextareaKeyDown = (e) => {
-    if (e.key === 'Enter' && selectedListFormat) {
-      e.preventDefault();
-      
-      const textarea = e.target;
-      const start = textarea.selectionStart;
-      const currentText = textarea.value;
-      const beforeCursor = currentText.substring(0, start);
-      const afterCursor = currentText.substring(start);
-      
-      let newLine = '\n';
-      
-      if (selectedListFormat === 'numbered') {
-        newLine += `${listCounter}. `;
-        setListCounter(listCounter + 1);
-      } else if (selectedListFormat === 'bulleted') {
-        newLine += '• ';
-      }
-      
-      const newText = beforeCursor + newLine + afterCursor;
-      
-      // Update the state
-      const itemData = editingItem ? editingItem : newPersonalInfo;
-      const setItemData = editingItem ? setEditingItem : setNewPersonalInfo;
-      setItemData({ ...itemData, LongDetail: newText });
-      
-      // Set cursor position after the new list item
-      setTimeout(() => {
-        textarea.focus();
-        const newPosition = start + newLine.length;
-        textarea.setSelectionRange(newPosition, newPosition);
-      }, 0);
-    }
-  };
-
-  // Format text for display (convert formatting to JSX)
-  const formatTextForDisplay = (text) => {
-    if (!text) return null;
-
-    const lines = text.split('\n');
-    const formattedElements = [];
-    let currentList = null;
-    let currentListType = null;
-
-    lines.forEach((line, index) => {
-      const trimmedLine = line.trim();
-      
-      // Check for numbered list item (1. 2. 3. etc.)
-      const numberedMatch = trimmedLine.match(/^(\d+)\.\s*(.+)$/);
-      // Check for bullet point item
-      const bulletMatch = trimmedLine.match(/^[•·]\s*(.+)$/);
-      
-      if (numberedMatch) {
-        const [, number, content] = numberedMatch;
-        
-        // If we're not in a numbered list, start one
-        if (currentListType !== 'numbered') {
-          // Close previous list if exists
-          if (currentList) {
-            formattedElements.push(
-              <ol key={`list-${formattedElements.length}`} className={styles.formattedNumberedList}>
-                {currentList}
-              </ol>
-            );
-          }
-          currentList = [];
-          currentListType = 'numbered';
-        }
-        
-        currentList.push(
-          <li key={`item-${index}`} className={styles.formattedListItem}>
-            {content}
-          </li>
-        );
-      } else if (bulletMatch) {
-        const [, content] = bulletMatch;
-        
-        // If we're not in a bulleted list, start one
-        if (currentListType !== 'bulleted') {
-          // Close previous list if exists
-          if (currentList) {
-            if (currentListType === 'numbered') {
-              formattedElements.push(
-                <ol key={`list-${formattedElements.length}`} className={styles.formattedNumberedList}>
-                  {currentList}
-                </ol>
-              );
-            } else {
-              formattedElements.push(
-                <ul key={`list-${formattedElements.length}`} className={styles.formattedBulletList}>
-                  {currentList}
-                </ul>
-              );
-            }
-          }
-          currentList = [];
-          currentListType = 'bulleted';
-        }
-        
-        currentList.push(
-          <li key={`item-${index}`} className={styles.formattedListItem}>
-            {content}
-          </li>
-        );
-      } else {
-        // Close current list if we have one
-        if (currentList && currentList.length > 0) {
-          if (currentListType === 'numbered') {
-            formattedElements.push(
-              <ol key={`list-${formattedElements.length}`} className={styles.formattedNumberedList}>
-                {currentList}
-              </ol>
-            );
-          } else {
-            formattedElements.push(
-              <ul key={`list-${formattedElements.length}`} className={styles.formattedBulletList}>
-                {currentList}
-              </ul>
-            );
-          }
-          currentList = null;
-          currentListType = null;
-        }
-        
-        // Add regular paragraph (if not empty)
-        if (trimmedLine) {
-          formattedElements.push(
-            <p key={`para-${index}`} className={styles.formattedParagraph}>
-              {trimmedLine}
-            </p>
-          );
-        } else if (line === '') {
-          // Add line break for empty lines
-          formattedElements.push(<br key={`br-${index}`} />);
-        }
-      }
-    });
-    
-    // Close any remaining list
-    if (currentList && currentList.length > 0) {
-      if (currentListType === 'numbered') {
-        formattedElements.push(
-          <ol key={`list-${formattedElements.length}`} className={styles.formattedNumberedList}>
-            {currentList}
-          </ol>
-        );
-      } else {
-        formattedElements.push(
-          <ul key={`list-${formattedElements.length}`} className={styles.formattedBulletList}>
-            {currentList}
-          </ul>
-        );
-      }
-    }
-    
-    return formattedElements.length > 0 ? formattedElements : text;
-  };
-
-  // Toggle password visibility
-  const togglePasswordVisibility = (itemId) => {
-    setShowPasswords(prev => ({
-      ...prev,
-      [itemId]: !prev[itemId]
-    }));
-  };
-
-  // Clear filters function
-  const clearFilters = () => {
-    setSearchTerm('');
-  };
-
-  // Close modal function
-  const closeModal = () => {
-    setShowNewForm(false);
-    setEditingItem(null);
-    setNewPersonalInfo({
-      Subject: "",
-      LongDetail: "",
-      UserName: "",
-      Password: "",
-      BuildingID: activeBuildingId,
-      UserID: currentUserId
-    });
-  };
-
-  // Handle modal backdrop click
-  const handleBackdropClick = (e) => {
-    if (e.target === e.currentTarget) {
-      closeModal();
-    }
-  };
-
-  // Validate personal information data
-  const validatePersonalInfoData = (personalInfoData) => {
-    if (!personalInfoData.Subject?.trim()) {
-      return "נושא המידע האישי הוא שדה חובה";
-    }
-    if (personalInfoData.Subject?.length > 50) {
-      return "נושא המידע האישי לא יכול להיות ארוך מ-50 תווים";
-    }
-    return null;
-  };
-
-  // Add new personal information
-  const handleAddPersonalInfo = async () => {
-    const validationError = validatePersonalInfoData(newPersonalInfo);
-    if (validationError) {
-      alert(validationError);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setSaving(true);
-      setError("");
-
-      const personalInfoToAdd = {
-        ...newPersonalInfo,
-        BuildingID: activeBuildingId,
-        UserID: currentUserId
-      };
-
-      const response = await addPersonalInformation(personalInfoToAdd);
-      if (response.success) {
-        await loadPersonalInformation(activeBuildingId);
-        closeModal();
-        alert("המידע האישי נוסף בהצלחה");
-      } else {
-        setError("שגיאה בהוספת המידע האישי: " + (response.message || "שגיאה לא ידועה"));
-      }
-    } catch (err) {
-      setError("שגיאה בהוספת המידע האישי: " + err.message);
-    } finally {
-      setLoading(false);
-      setSaving(false);
-    }
-  };
-
-  // Update existing personal information
-  const handleUpdatePersonalInfo = async () => {
-    const validationError = validatePersonalInfoData(editingItem);
-    if (validationError) {
-      alert(validationError);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setSaving(true);
-      setError("");
-
-      const response = await updatePersonalInformation(editingItem);
-      if (response.success) {
-        await loadPersonalInformation(activeBuildingId);
-        closeModal();
-        alert("המידע האישי עודכן בהצלחה");
-      } else {
-        setError("שגיאה בעדכון המידע האישי: " + (response.message || "שגיאה לא ידועה"));
-      }
-    } catch (err) {
-      setError("שגיאה בעדכון המידע האישי: " + err.message);
-    } finally {
-      setLoading(false);
-      setSaving(false);
-    }
-  };
-
-  // Delete personal information
-  const handleDeletePersonalInfo = async (id) => {
-    if (!window.confirm("האם אתה בטוח שברצונך למחוק את המידע האישי?")) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError("");
-      const response = await deletePersonalInformation({ Id: id });
-      if (response.success) {
-        await loadPersonalInformation(activeBuildingId);
-        alert("המידע האישי נמחק בהצלחה");
-      } else {
-        setError("שגיאה במחיקת המידע האישי: " + (response.message || "שגיאה לא ידועה"));
-      }
-    } catch (err) {
-      setError("שגיאה במחיקת המידע האישי: " + err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Start editing personal information
-  const startEditPersonalInfo = (item) => {
-    const itemWithCorrectCase = {
-      Id: item.Id || item.id,
-      Subject: item.Subject || item.subject || "",
-      LongDetail: item.LongDetail || item.longDetail || "",
-      UserName: item.UserName || item.userName || "",
-      Password: item.Password || item.password || "",
-      BuildingID: item.BuildingID || item.buildingID || activeBuildingId,
-      UserID: item.UserID || item.userID || currentUserId
-    };
-
-    setEditingItem(itemWithCorrectCase);
-    setShowNewForm(false);
-  };
-
-  // Sort personal information
-  const requestSort = (key) => {
-    let direction = 'ascending';
-    if (sortConfig.key === key && sortConfig.direction === 'ascending') {
-      direction = 'descending';
-    }
-    setSortConfig({ key, direction });
-
-    setFilteredPersonalInfo(prevItems => {
-      return [...prevItems].sort((a, b) => {
-        const aValue = a[key] || a[key.toLowerCase()] || "";
-        const bValue = b[key] || b[key.toLowerCase()] || "";
-
-        if (aValue < bValue) {
-          return direction === 'ascending' ? -1 : 1;
-        }
-        if (aValue > bValue) {
-          return direction === 'ascending' ? 1 : -1;
-        }
-        return 0;
-      });
-    });
-  };
-
-  // Pagination calculations
-  const totalPages = Math.ceil(filteredPersonalInfo.length / itemsPerPage);
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentItems = filteredPersonalInfo.slice(indexOfFirstItem, indexOfLastItem);
-
-  // Change page
-  const paginate = (pageNumber) => setCurrentPage(pageNumber);
-
-  // Format date for display
-  const formatDate = (dateString) => {
-    if (!dateString) return "";
-    try {
-      return new Date(dateString).toLocaleDateString('he-IL');
-    } catch {
-      return dateString;
-    }
-  };
-
-  // Action Menu Modal Component
-  const ActionMenu = ({ item, onEdit, onDelete, loading }) => {
-    const [isOpen, setIsOpen] = useState(false);
-
-    const actions = [
-      {
-        label: '✏️ ערוך',
-        onClick: () => onEdit(item),
-        disabled: loading
-      },
-      {
-        label: '🗑️ מחק',
-        onClick: () => onDelete(item.Id || item.id),
-        disabled: loading,
-        isDanger: true
-      }
-    ];
-
-    const handleActionClick = (action) => {
-      if (!action.disabled) {
-        action.onClick();
-        setIsOpen(false);
-      }
-    };
-
-    return (
-      <>
+export const VAULT_CATEGORIES = [
+  { id: 'access', label: 'מפתחות וגישה', icon: 'key', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { id: 'security', label: 'מצלמות ואבטחה', icon: 'videocam', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
+  { id: 'network', label: 'אינטרנט ותקשורת', icon: 'wifi', tone: 'bg-violet-50 text-violet-800 border-violet-200' },
+  { id: 'procedures', label: 'נהלים וקודים', icon: 'menu_book', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+];
+const OTHER = { id: '', label: 'כללי', icon: 'info', tone: 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant' };
+const categoryOf = (id) => VAULT_CATEGORIES.find((c) => c.id === id) || OTHER;
+
+const EMPTY_FORM = { Id: null, Category: 'access', Subject: '', LongDetail: '', withCredentials: false, UserName: '', Password: '' };
+
+const readUser = () => {
+  try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; }
+};
+
+const formatDate = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) || d.getFullYear() <= 1970 ? '' : d.toLocaleDateString('he-IL');
+};
+
+// One item from the server, whatever the casing
+const normalize = (x) => ({
+  id: x.Id ?? x.id,
+  category: x.Category ?? x.category ?? '',
+  subject: x.Subject ?? x.subject ?? '',
+  detail: x.LongDetail ?? x.longDetail ?? '',
+  userName: x.UserName ?? x.userName ?? '',
+  password: x.Password ?? x.password ?? '',
+  createDate: x.CreateDate ?? x.createDate,
+  updatedDate: x.UpdatedDate ?? x.updatedDate,
+});
+
+// Detail text → clean lines; list markers typed by the old editor ("1.", ".1", "•", "-") are dropped
+const detailLines = (text) =>
+  (text || '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:\d+\s*[.)]|\.\s*\d+|[•·*-])\s*/, '').trim())
+    .filter(Boolean);
+
+async function copyText(label, value) {
+  try {
+    await navigator.clipboard.writeText(String(value));
+    toast.success('הועתק', label);
+  } catch {
+    toast.error('ההעתקה נכשלה', 'אפשר לסמן את הטקסט ולהעתיק ידנית');
+  }
+}
+
+function CredentialRow({ label, value, secret = false }) {
+  const [shown, setShown] = useState(!secret);
+  return (
+    <div className="flex items-center gap-gutter-sm min-w-0">
+      <span className="w-20 shrink-0 font-label text-label-md text-light-on-surface-variant">{label}</span>
+      <span className="flex-1 min-w-0 font-mono text-[14px] truncate select-all" dir="ltr" aria-label={shown ? undefined : `${label} מוסתר`}>
+        {shown ? value : '•'.repeat(Math.min(Math.max(value.length, 6), 12))}
+      </span>
+      {secret && (
         <button
-          className={`${styles.actionMenuTrigger} ${loading ? styles.disabled : ''}`}
-          onClick={() => setIsOpen(true)}
-          disabled={loading}
-          aria-label="פתח תפריט פעולות"
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setShown((s) => !s); }}
+          aria-label={shown ? `הסתר ${label}` : `הצג ${label}`}
+          aria-pressed={shown}
+          className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-high"
         >
-          <span>⋯</span>
+          <Icon name={shown ? 'visibility_off' : 'visibility'} className="text-[18px]" />
         </button>
+      )}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); copyText(label, value); }}
+        aria-label={`העתק ${label}`}
+        className="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container-low"
+      >
+        <Icon name="content_copy" className="text-[14px]" />
+        העתק
+      </button>
+    </div>
+  );
+}
 
-        {isOpen && createPortal(
-          <div className={styles.modalOverlay} onClick={() => setIsOpen(false)}>
-            <div className={styles.actionMenuModal} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.actionMenuHeader}>
-                <h3>פעולות</h3>
-                <button
-                  className={styles.closeButton}
-                  onClick={() => setIsOpen(false)}
-                  aria-label="סגור"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className={styles.actionMenuContent}>
-                {actions.map((action, index) => (
-                  <button
-                    key={index}
-                    className={`${styles.actionMenuItem} ${action.isDanger ? styles.dangerAction : ''} ${action.disabled ? styles.disabled : ''}`}
-                    onClick={() => handleActionClick(action)}
-                    disabled={action.disabled}
-                  >
-                    {action.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-      </>
-    );
-  };
-
-  // Statistics
-  const totalItems = personalInfoList.length;
-
-  // Render personal information cards
-  const renderPersonalInfoCards = () => {
-    if (currentItems.length === 0) {
-      return (
-        <div className={styles.emptyState}>
-          {searchTerm ? 'לא נמצא מידע אישי התואם לחיפוש' : 'אין מידע אישי'}
-        </div>
-      );
-    }
-
-    return (
-      <div className={styles.cardsContainer}>
-        <div className={styles.cardsGrid}>
-          {currentItems.map((item, index) => (
-            <div key={item.Id || item.id || `item-${index}`} className={styles.dataCard}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitle}>
-                  <span className={styles.cardIcon}>#</span>
-                  <span>{item.Subject || item.subject}</span>
-                </div>
-                <div className={styles.cardHeaderActions}>
-                  <ActionMenu
-                    item={item}
-                    onEdit={startEditPersonalInfo}
-                    onDelete={handleDeletePersonalInfo}
-                    loading={loading}
-                  />
-                </div>
-              </div>
-
-              <div className={styles.cardBody}>
-                <div className={styles.cardInfo}>
-                  <span className={styles.infoLabel}>תאריך יצירה:</span>
-                  <span className={styles.infoValue}>{formatDate(item.CreateDate || item.createDate)}</span>
-                </div>
-
-                {(item.LongDetail || item.longDetail) && (
-                  <div className={styles.cardInfo}>
-                    <span className={styles.infoLabel}>פרטים:</span>
-                    <div className={styles.infoValue}>
-                      <div className={styles.formattedContent}>
-                        {formatTextForDisplay(item.LongDetail || item.longDetail)}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {(item.UserName || item.userName) && (
-                  <div className={styles.cardInfo}>
-                    <span className={styles.infoLabel}>שם משתמש:</span>
-                    <span className={styles.infoValue}>{item.UserName || item.userName}</span>
-                  </div>
-                )}
-
-                {(item.Password || item.password) && (
-                  <div className={styles.cardInfo}>
-                    <span className={styles.infoLabel}>סיסמה:</span>
-                    <div className={styles.passwordContainer}>
-                      <span className={styles.infoValue}>
-                        {showPasswords[item.Id || item.id] 
-                          ? (item.Password || item.password) 
-                          : '•'.repeat((item.Password || item.password || '').length)
-                        }
-                      </span>
-                      <button
-                        className={styles.passwordToggle}
-                        onClick={() => togglePasswordVisibility(item.Id || item.id)}
-                        title={showPasswords[item.Id || item.id] ? 'הסתר סיסמה' : 'הצג סיסמה'}
-                      >
-                        {showPasswords[item.Id || item.id] ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  // Render modal content
-  const renderModal = () => {
-    if (!showNewForm && !editingItem) return null;
-
-    return (
-      <div className={styles.modalOverlay} onClick={handleBackdropClick}>
-        <div className={styles.modalContent}>
-          {/* Modal Header */}
-          <div className={styles.modalHeader}>
-            <h3>{editingItem ? "עריכת מידע אישי" : "הוספת מידע אישי חדש"}</h3>
-            <button className={styles.modalCloseButton} onClick={closeModal} type="button">
-              ✕
-            </button>
-          </div>
-
-          {/* Error Message */}
-          {error && (
-            <div className={styles.errorMessage}>
-              {error}
-            </div>
+function VaultCard({ item, onEdit }) {
+  const cat = categoryOf(item.category);
+  const lines = detailLines(item.detail);
+  const date = formatDate(item.updatedDate || item.createDate);
+  const hasCredentials = !!(item.userName || item.password);
+  return (
+    <article className="min-w-0 flex flex-col gap-gutter-sm p-gutter-lg rounded-xl border border-light-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low dark:border-dark-outline-variant">
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <span className={`inline-flex items-center gap-1 h-6 px-2.5 rounded-full border font-label text-label-sm ${cat.tone}`}>
+          <Icon name={cat.icon} className="text-[14px]" />
+          {cat.label}
+        </span>
+        <div className="flex items-center gap-1 text-light-on-surface-variant">
+          {date && (
+            <span className="font-label text-label-sm" title={item.updatedDate ? 'עודכן' : 'נוצר'}>
+              {item.updatedDate ? 'עודכן' : 'נוצר'} {date}
+            </span>
           )}
-
-          {/* Modal Body */}
-          <div className={styles.modalBody}>
-            <div className={styles.formGrid}>
-              <div className={styles.formGroup}>
-                <label>נושא: *</label>
-                <input
-                  type="text"
-                  name="Subject"
-                  value={editingItem ? editingItem.Subject || "" : newPersonalInfo.Subject}
-                  onChange={handleInputChange}
-                  placeholder="הכנס נושא (עד 50 תווים)"
-                  maxLength={50}
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>פרטים נוספים:</label>
-                <div className={styles.textareaContainer}>
-                  <div className={styles.formattingButtons}>
-                    <button
-                      type="button"
-                      className={`${styles.formatButton} ${selectedListFormat === 'numbered' ? styles.formatButtonActive : ''}`}
-                      onClick={() => handleTextFormatting('numbered')}
-                      title="הוסף רשימה ממוספרת"
-                    >
-                      <span className={styles.formatIcon}>1.</span>
-                      רשימה ממוספרת
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.formatButton} ${selectedListFormat === 'bulleted' ? styles.formatButtonActive : ''}`}
-                      onClick={() => handleTextFormatting('bulleted')}
-                      title="הוסף רשימה עם תבליטים"
-                    >
-                      <span className={styles.formatIcon}>•</span>
-                      רשימה מנוקדת
-                    </button>
-                  </div>
-                  <textarea
-                    name="LongDetail"
-                    value={editingItem ? editingItem.LongDetail || "" : newPersonalInfo.LongDetail}
-                    onChange={handleInputChange}
-                    onKeyDown={handleTextareaKeyDown}
-                    placeholder="הכנס פרטים נוספים&#10;&#10;השתמש בכפתורי העיצוב למעלה ליצירת רשימות"
-                    rows={6}
-                  />
-                </div>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>שם משתמש:</label>
-                <input
-                  type="text"
-                  name="UserName"
-                  value={editingItem ? editingItem.UserName || "" : newPersonalInfo.UserName}
-                  onChange={handleInputChange}
-                  placeholder="הכנס שם משתמש"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck="false"
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label>סיסמה:</label>
-                <input
-                  type="password"
-                  name="Password"
-                  value={editingItem ? editingItem.Password || "" : newPersonalInfo.Password}
-                  onChange={handleInputChange}
-                  placeholder="הכנס סיסמה"
-                  autoComplete="new-password"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck="false"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Modal Footer */}
-          <div className={styles.modalFooter}>
-            <button
-              className={styles.saveButton}
-              onClick={editingItem ? handleUpdatePersonalInfo : handleAddPersonalInfo}
-              disabled={loading}
-              aria-busy={saving || undefined}
-              type="button"
-            >
-              {saving && <Spinner size="sm" tone="onPrimary" decorative />}
-              {saving ? "שומר שינויים..." : (editingItem ? "עדכן מידע" : "הוסף מידע")}
-            </button>
-
-            <button
-              className={styles.cancelButton}
-              onClick={closeModal}
-              disabled={loading}
-              type="button"
-            >
-              ביטול
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onEdit(item)}
+            aria-label={`עריכת ${item.subject}`}
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-light-surface-container-high"
+          >
+            <Icon name="edit" className="text-[18px]" />
+          </button>
         </div>
       </div>
-    );
+
+      <h2 className="font-title text-title-md break-words">{item.subject}</h2>
+
+      {lines.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {lines.map((line, i) => (
+            // eslint-disable-next-line react/no-array-index-key
+            <li key={i} className="flex items-start gap-gutter-xs font-body text-body-md break-words">
+              <span aria-hidden="true" className="mt-[9px] w-1.5 h-1.5 shrink-0 rounded-full bg-light-primary/60" />
+              <span className="min-w-0">{line}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {hasCredentials && (
+        <div className="mt-auto flex flex-col gap-gutter-xs p-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
+          <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant">
+            <Icon name="lock" className="text-[14px]" />
+            פרטי גישה
+          </span>
+          {item.userName && <CredentialRow label="שם משתמש" value={item.userName} />}
+          {item.password && <CredentialRow label="סיסמה / קוד" value={item.password} secret />}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function VaultDialog({ initial, saving, onClose, onSave, onDelete }) {
+  const [form, setForm] = useState(initial);
+  const [errors, setErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
+  const isEdit = !!initial.Id;
+
+  const set = (key) => (e) => {
+    const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    setForm((f) => ({ ...f, [key]: value }));
+    if (errors[key]) setErrors((x) => ({ ...x, [key]: undefined }));
   };
+
+  const submit = (e) => {
+    e.preventDefault();
+    const found = {};
+    if (!form.Subject.trim()) found.Subject = 'יש להזין נושא';
+    else if (form.Subject.trim().length > 50) found.Subject = 'עד 50 תווים';
+    if (!form.LongDetail.trim()) found.LongDetail = 'יש להזין פירוט, מיקום או הוראות הפעלה';
+    if (form.withCredentials && !form.UserName.trim() && !form.Password) found.UserName = 'יש להזין שם משתמש או סיסמה, או לבטל את הסימון';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    onSave(form);
+  };
+
+  const footer = (
+    <div className="flex flex-wrap items-center gap-gutter-sm w-full">
+      <Button type="submit" form="vault-form" icon="save" loading={saving} loadingText="שומר...">
+        {isEdit ? 'שמירת שינויים' : 'הוספה לכספת'}
+      </Button>
+      <button type="button" className={btnOutline} onClick={onClose} disabled={saving}>ביטול</button>
+      {isEdit && (
+        <Button variant="danger" icon="delete" onClick={() => onDelete(form)} disabled={saving} className="ms-auto">מחיקה</Button>
+      )}
+    </div>
+  );
 
   return (
-    <div className={styles.personalInformationContainer}>
-      {/* Header with Statistics */}
-      <div className={styles.header}>
-        <h1>ניהול מידע אישי</h1>
-        <div className={styles.stats}>
-          <div className={styles.statCard}>
-            <div>
-              <h3>סה"כ פריטים</h3>
-              <p className={styles.statValue}>{totalItems}</p>
+    <Dialog
+      title={isEdit ? 'עריכת מידע בכספת' : 'הוספת מידע לבניין'}
+      subtitle="נשמר בכספת הבניין וזמין לחברי הוועד בלבד"
+      icon="lock"
+      onClose={onClose}
+      closeDisabled={saving}
+      size="sm:max-w-lg"
+      footer={footer}
+    >
+      <form id="vault-form" onSubmit={submit} noValidate className="flex flex-col gap-gutter-md">
+        <fieldset className="flex flex-col gap-gutter-xs">
+          <legend className="font-label text-label-lg mb-gutter-xs">קטגוריה</legend>
+          <div className="grid grid-cols-2 gap-gutter-xs">
+            {VAULT_CATEGORIES.map((c) => {
+              const active = form.Category === c.id;
+              return (
+                <label
+                  key={c.id}
+                  className={`flex items-center gap-gutter-xs h-11 px-gutter-sm rounded-md border cursor-pointer font-label text-label-md transition-colors ${
+                    active ? 'border-light-primary bg-light-primary-soft text-light-on-primary-soft' : 'border-light-outline-variant hover:bg-light-surface-container-low'
+                  }`}
+                >
+                  <input type="radio" name="vault-category" value={c.id} checked={active} onChange={set('Category')} className="sr-only" />
+                  <Icon name={c.icon} className="text-[18px]" />
+                  {c.label}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="vault-subject" className="font-label text-label-lg">
+            נושא / שם הפריט<span className="text-light-error" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id="vault-subject" type="text" maxLength={50} value={form.Subject} onChange={set('Subject')} disabled={saving}
+            placeholder="לדוגמה: ארון תקשורת בלובי"
+            aria-invalid={!!errors.Subject} aria-describedby={errors.Subject ? 'vault-subject-error' : undefined}
+            className={`${inputBase} ${errors.Subject ? 'border-light-error' : ''}`}
+          />
+          {errors.Subject && <span id="vault-subject-error" className="font-label text-label-md text-light-error">{errors.Subject}</span>}
+        </div>
+
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="vault-detail" className="font-label text-label-lg">
+            פירוט, מיקום או הוראות הפעלה<span className="text-light-error" aria-hidden="true"> *</span>
+          </label>
+          <textarea
+            id="vault-detail" rows={5} value={form.LongDetail} onChange={set('LongDetail')} disabled={saving}
+            placeholder={'לדוגמה:\nהמפתח לארון התקשורת נמצא בתיבת המפתחות בחדר האשפה, קוד 1234.\nכל שורה תוצג כפריט נפרד ברשימה.'}
+            aria-invalid={!!errors.LongDetail} aria-describedby={errors.LongDetail ? 'vault-detail-error' : 'vault-detail-hint'}
+            className={`${inputBase} h-auto py-gutter-sm leading-relaxed resize-y ${errors.LongDetail ? 'border-light-error' : ''}`}
+          />
+          {errors.LongDetail
+            ? <span id="vault-detail-error" className="font-label text-label-md text-light-error">{errors.LongDetail}</span>
+            : <span id="vault-detail-hint" className="font-label text-label-md text-light-on-surface-variant">כל שורה תוצג כפריט נפרד בכרטיס.</span>}
+        </div>
+
+        <label className="flex items-start gap-gutter-sm cursor-pointer p-gutter-sm rounded-md border border-light-outline-variant">
+          <input
+            type="checkbox" checked={form.withCredentials} onChange={set('withCredentials')} disabled={saving}
+            className="mt-0.5 w-5 h-5 shrink-0 accent-[#005C55] cursor-pointer"
+          />
+          <span className="flex flex-col">
+            <span className="font-label text-label-lg">הוסף שם משתמש וסיסמה</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">אופציונלי: למצלמות, ראוטר, אפליקציה</span>
+          </span>
+        </label>
+
+        {form.withCredentials && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="vault-user" className="font-label text-label-lg">שם משתמש</label>
+              <input
+                id="vault-user" type="text" dir="ltr" value={form.UserName} onChange={set('UserName')} disabled={saving}
+                autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck="false"
+                aria-invalid={!!errors.UserName}
+                className={`${inputBase} text-right ${errors.UserName ? 'border-light-error' : ''}`}
+              />
             </div>
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="vault-pass" className="font-label text-label-lg">סיסמה / קוד</label>
+              <div className="relative">
+                <input
+                  id="vault-pass" type={showPassword ? 'text' : 'password'} dir="ltr" value={form.Password} onChange={set('Password')} disabled={saving}
+                  autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck="false"
+                  className={`${inputBase} text-right pl-10`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}
+                  aria-pressed={showPassword}
+                  className="absolute left-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-high"
+                >
+                  <Icon name={showPassword ? 'visibility_off' : 'visibility'} className="text-[18px]" />
+                </button>
+              </div>
+            </div>
+            {errors.UserName && <span className="sm:col-span-2 font-label text-label-md text-light-error">{errors.UserName}</span>}
+          </div>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+export default function PersonalInformation() {
+  const [buildingId, setBuildingId] = useState(() => readUser()?.buildingId || null);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [category, setCategory] = useState('all');
+  const [search, setSearch] = useState('');
+  const [dialog, setDialog] = useState(null); // form initial values
+  const [saving, setSaving] = useState(false);
+  const loadSeq = useRef(0);
+
+  // Deep link to the insurance card (from the notification bell / dashboard banner)
+  const location = useLocation();
+  const navigate = useNavigate();
+  const insuranceRef = useRef(null);
+  const [insuranceFocus, setInsuranceFocus] = useState(null); // null | { edit: boolean }
+  const [insuranceHighlight, setInsuranceHighlight] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.focus !== 'insurance') return undefined;
+    setInsuranceFocus({ edit: !!location.state.edit });
+    setInsuranceHighlight(true);
+    // Consume the state so a refresh / back does not jump again
+    navigate(location.pathname, { replace: true, state: null });
+    return undefined;
+  }, [location.state, location.pathname, navigate]);
+
+  useEffect(() => {
+    if (!insuranceHighlight) return undefined;
+    const scroll = setTimeout(() => {
+      insuranceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      insuranceRef.current?.focus({ preventScroll: true });
+    }, 50);
+    const unhighlight = setTimeout(() => setInsuranceHighlight(false), 2500);
+    return () => { clearTimeout(scroll); clearTimeout(unhighlight); };
+  }, [insuranceHighlight]);
+
+  const onInsuranceEditorOpened = useCallback(() => setInsuranceFocus(null), []);
+
+  const load = useCallback(async (id = buildingId) => {
+    if (!id) { setLoading(false); setError('לא נבחר בניין'); return; }
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await getPersonalInformation(id);
+      if (seq !== loadSeq.current) return;
+      if (!res?.success) throw new Error(res?.message || 'שגיאה לא ידועה');
+      setItems((res.personalInformation || []).map(normalize));
+    } catch (err) {
+      if (seq !== loadSeq.current) return;
+      setError(/403/.test(err.message) ? 'הכספת זמינה לחברי הוועד ולמנהלי הבניין בלבד.' : `לא הצלחנו לטעון את הכספת: ${err.message}`);
+      setItems([]);
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
+    }
+  }, [buildingId]);
+
+  useEffect(() => { load(buildingId); }, [buildingId, load]);
+
+  useEffect(() => {
+    const onChange = () => {
+      const next = readUser()?.buildingId || null;
+      setBuildingId((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('buildingChanged', onChange);
+    window.addEventListener('userDataChanged', onChange);
+    return () => {
+      window.removeEventListener('buildingChanged', onChange);
+      window.removeEventListener('userDataChanged', onChange);
+    };
+  }, []);
+
+  const counts = useMemo(() => {
+    const c = { all: items.length };
+    VAULT_CATEGORIES.forEach((cat) => { c[cat.id] = items.filter((i) => i.category === cat.id).length; });
+    return c;
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((i) =>
+      (category === 'all' || i.category === category) &&
+      (!q || [i.subject, i.detail, i.userName, categoryOf(i.category).label].some((v) => (v || '').toLowerCase().includes(q))));
+  }, [items, category, search]);
+
+  const lazy = useLazyList(filtered, { step: 24, resetKeys: [category, search, items] });
+
+  const openNew = () => setDialog({ ...EMPTY_FORM, Category: category !== 'all' ? category : 'access' });
+  const openEdit = (item) => setDialog({
+    Id: item.id,
+    Category: item.category || 'procedures',
+    Subject: item.subject,
+    LongDetail: item.detail,
+    withCredentials: !!(item.userName || item.password),
+    UserName: item.userName,
+    Password: item.password,
+  });
+
+  const save = async (form) => {
+    const user = readUser();
+    const payload = {
+      Id: form.Id || undefined,
+      Category: form.Category,
+      Subject: form.Subject.trim(),
+      LongDetail: form.LongDetail.trim(),
+      UserName: form.withCredentials ? form.UserName.trim() : '',
+      Password: form.withCredentials ? form.Password : '',
+      BuildingID: buildingId,
+      UserID: user?.userId,
+    };
+    setSaving(true);
+    try {
+      const res = form.Id ? await updatePersonalInformation(payload) : await addPersonalInformation(payload);
+      if (!res?.success) throw new Error(res?.message || 'שגיאה לא ידועה');
+      setDialog(null);
+      toast.success(form.Id ? 'הפריט עודכן' : 'הפריט נוסף לכספת', payload.Subject);
+      await load();
+    } catch (err) {
+      toast.error('השמירה נכשלה', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (form) => {
+    const ok = await confirmAction({
+      title: 'מחיקת פריט מהכספת',
+      message: `"${form.Subject}" יימחק מכספת הבניין.`,
+      confirmLabel: 'מחק פריט',
+    });
+    if (!ok) return;
+    setSaving(true);
+    try {
+      const res = await deletePersonalInformation({ Id: form.Id });
+      if (!res?.success) throw new Error(res?.message || 'שגיאה לא ידועה');
+      setDialog(null);
+      toast.success('הפריט נמחק מהכספת');
+      await load();
+    } catch (err) {
+      toast.error('המחיקה נכשלה', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const pills = [
+    { value: 'all', label: 'הכל', count: counts.all },
+    ...VAULT_CATEGORIES.map((c) => ({ value: c.id, label: c.label, count: counts[c.id] })),
+  ];
+
+  return (
+    <div className="tw w-full min-w-0 flex flex-col gap-gutter-md sm:gap-gutter-lg font-body text-light-on-surface dark:text-dark-on-surface" dir="rtl">
+      <header className="flex flex-col gap-gutter-md">
+        <div className="flex items-start justify-between gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs min-w-0">
+            <h1 className="flex items-center gap-gutter-sm font-headline text-title-lg sm:text-headline-md">
+              <Icon name="lock" className="text-[24px] sm:text-[26px] text-light-primary" />
+              כספת מידע לבניין
+            </h1>
+            <p className="font-body text-body-md text-light-on-surface-variant">
+              סיסמאות שמורות, מיקומי מפתחות, קודי כניסה ונהלי תפעול של הבניין — גישה מהירה לחברי הוועד בלבד
+            </p>
+          </div>
+          <Button icon="add" onClick={openNew} disabled={!buildingId} className="shrink-0">
+            <span className="hidden sm:inline">הוספת מידע</span>
+            <span className="sm:hidden">הוספה</span>
+          </Button>
+        </div>
+        <div className="flex flex-col md:flex-row md:items-center gap-gutter-sm">
+          <TableSearch value={search} onChange={setSearch} placeholder="חיפוש בכספת..." className="md:w-72" />
+          <div className="-mx-gutter-md px-gutter-md md:mx-0 md:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <SegmentedPills ariaLabel="קטגוריה" options={pills} value={category} onChange={setCategory} />
           </div>
         </div>
-      </div>
+      </header>
 
-      {error && !showNewForm && !editingItem && (
-        <div className={styles.errorMessage}>
-          {error}
-        </div>
+      {buildingId && (
+        <InsuranceCard
+          key={buildingId}
+          ref={insuranceRef}
+          buildingId={buildingId}
+          highlight={insuranceHighlight}
+          openEditor={!!insuranceFocus?.edit}
+          onEditorOpened={onInsuranceEditorOpened}
+        />
       )}
 
-      {/* Actions and Filters */}
-      <div className={styles.actions}>
-        <div className={styles.filtersContainer}>
-          <div className={styles.searchBar}>
-            <input
-              type="text"
-              placeholder="חיפוש מידע אישי..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-
-          {searchTerm && (
-            <button
-              className={styles.clearFiltersButton}
-              onClick={clearFilters}
-              title="נקה מסננים"
-            >
-              נקה
-            </button>
-          )}
+      {loading ? (
+        <SkeletonLoader label="טוען את כספת הבניין..." variant="cards" rows={4} />
+      ) : error ? (
+        <div role="alert" className="flex flex-col items-start gap-gutter-sm p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg">
+          <span className="inline-flex items-center gap-gutter-xs"><Icon name="error" className="text-[20px]" />{error}</span>
+          <button type="button" className="underline font-label text-label-md" onClick={() => load()}>נסו שוב</button>
         </div>
-
-        <button
-          className={styles.addButton}
-          onClick={() => {
-            setShowNewForm(true);
-          }}
-          disabled={loading}
-        >
-          מידע אישי חדש +
-        </button>
-      </div>
-
-      {/* Mobile Sort Options */}
-      {isMobile && (
-        <div className={styles.mobileSortContainer}>
-          <label>מיון לפי:</label>
-          <SearchableSelect
-            value={mobileSortKey}
-            onChange={(e) => {
-              setMobileSortKey(e.target.value);
-              requestSort(e.target.value);
-            }}
-            aria-label="מיון לפי"
-            className="flex-1"
-          >
-            <option value="">בחר מיון</option>
-            <option value="Subject">נושא</option>
-            <option value="CreateDate">תאריך יצירה</option>
-          </SearchableSelect>
-        </div>
-      )}
-
-      {/* Personal Information Display */}
-      {loading && !saving ? (
-        <SkeletonLoader label="טוען מידע אישי..." variant="cards" rows={6} />
+      ) : filtered.length === 0 ? (
+        <EmptyState icon={items.length ? 'search_off' : 'lock'} text={items.length ? 'לא נמצאו פריטים תואמים' : 'הכספת ריקה. אפשר להוסיף מיקום מפתח, קוד כניסה או פרטי גישה למצלמות.'}>
+          {!items.length && <Button icon="add" onClick={openNew}>הוספת מידע לבניין</Button>}
+        </EmptyState>
       ) : (
-        renderPersonalInfoCards()
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+            {lazy.visibleItems.map((item) => <VaultCard key={item.id} item={item} onEdit={openEdit} />)}
+          </div>
+          <LazyListFooter {...lazy} />
+        </>
       )}
 
-      {/* Pagination */}
-      {filteredPersonalInfo.length > 0 && (
-        <div className={styles.pagination}>
-          <div className={styles.paginationControls}>
-            <CompactPager page={currentPage} totalPages={totalPages} pageSize={itemsPerPage} total={filteredPersonalInfo.length} onPageChange={paginate} disabled={loading} />
-          </div>
-
-          <div className={styles.resultsPerPage}>
-            <span>פריטים בעמוד:</span>
-            <SearchableSelect
-              value={itemsPerPage}
-              onChange={(e) => {
-                setItemsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              disabled={loading}
-              aria-label="פריטים בעמוד"
-              mono
-              className="w-[80px]"
-            >
-              <option value={6}>6</option>
-              <option value={12}>12</option>
-              <option value={24}>24</option>
-            </SearchableSelect>
-          </div>
-
-          <div className={styles.totalInfo}>
-            מציג {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, filteredPersonalInfo.length)} מתוך {filteredPersonalInfo.length} פריטים
-          </div>
-        </div>
+      {dialog && (
+        <VaultDialog initial={dialog} saving={saving} onClose={() => !saving && setDialog(null)} onSave={save} onDelete={remove} />
       )}
-
-      {/* Modal */}
-      {renderModal()}
     </div>
   );
 }

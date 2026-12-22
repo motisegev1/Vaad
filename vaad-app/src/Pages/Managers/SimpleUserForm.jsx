@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Icon, Dialog, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { addUserManager } from '../../Fetch/fetchUser';
+import { toast } from '../../components/ui/feedback';
 
 const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   const [formData, setFormData] = useState({
     FullName: '',
     Email: '',
     Phone: '',
-    PasswordHash: '',
     IsManager: 'כן',  // Default to manager for new users
     IsVaad: 'לא',
     IsTenant: 'כן'     // Default to tenant for new users
@@ -111,7 +111,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
       const buildingId = getBuildingId();
       
       if (!buildingId) {
-        alert('לא נמצא מזהה בניין');
+        toast.error('לא נמצא מזהה בניין');
         setLoading(false);
         return;
       }
@@ -121,21 +121,13 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
         BuildingId: buildingId
       };
 
-      // If password is empty, don't send it (backend will generate)
-      if (!payload.PasswordHash) {
-        delete payload.PasswordHash;
-      }
-
       const data = await addUserManager(payload);
 
       // Show success message
-      let successMessage = data.message || 'המשתמש נוסף בהצלחה';
-      
-      if (data.TemporaryPassword) {
-        successMessage += `\n\nסיסמה זמנית: ${data.TemporaryPassword}\n\nאנא שמור את הסיסמה ושלח אותה למשתמש`;
-      }
+      const successMessage = data.message || 'המשתמש נוסף בהצלחה';
 
-      alert(successMessage);
+      // No password: a new manager / vaad member sets one through "שכחתי סיסמה" (explained in the welcome e-mail)
+      toast.success(successMessage, 'כדי להיכנס, המשתמש יגדיר סיסמה דרך "שכחתי סיסמה" בדף הכניסה');
 
       // Trigger refresh event
       window.dispatchEvent(new Event('userDataChanged'));
@@ -145,7 +137,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
 
     } catch (error) {
       console.error('Error adding user:', error);
-      alert(error.message || 'שגיאה בהוספת המשתמש');
+      toast.error('שגיאה בהוספת המשתמש', error.message);
     } finally {
       setLoading(false);
     }
@@ -206,12 +198,6 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
           <FieldError name="Phone" />
         </div>
 
-        <div className="flex flex-col gap-gutter-xs">
-          <label htmlFor="PasswordHash" className={labelClass}>סיסמה (אופציונלי)</label>
-          <input type="password" id="PasswordHash" name="PasswordHash" value={formData.PasswordHash} onChange={handleInputChange} placeholder="השאר ריק ליצירת סיסמה אוטומטית" disabled={loading}
-            autoComplete="new-password" className={fieldInput('PasswordHash')} />
-          <span className="font-label text-label-sm text-light-on-surface-variant">אם לא תוזן סיסמה, המערכת תיצור סיסמה זמנית אוטומטית</span>
-        </div>
 
         <div className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-start gap-gutter-sm">
           <Icon name="admin_panel_settings" className="text-light-primary text-[20px]" />

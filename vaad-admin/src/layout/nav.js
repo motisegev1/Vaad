@@ -1,23 +1,47 @@
-// Admin sections: one route each (they were ?tab= values in the old screen).
+// Main admin navigation.
 export const NAV = [
-  { path: '/', label: 'דשבורד כללי', icon: 'dashboard' },
+  { path: '/', label: 'דשבורד וגבייה', icon: 'dashboard' },
   { path: '/buildings', label: 'ניהול בניינים', icon: 'apartment' },
-  { path: '/suppliers', label: 'ניהול ספקים', icon: 'handyman' },
+  { path: '/vendors', label: 'ניהול ספקים', icon: 'handyman' },
   { path: '/users', label: 'ניהול משתמשים', icon: 'group' },
-  { path: '/payment-history', label: 'היסטוריית תשלומים', icon: 'history' },
-  { path: '/billing', label: 'לוח בקרה חיוב', icon: 'credit_card' },
-  { path: '/payment-form', label: 'טופס תשלום', icon: 'receipt_long' },
-  { path: '/subscriptions', label: 'היסטוריית מנויים', icon: 'description' },
+  { path: '/issues', label: 'פניות', icon: 'support_agent' },
 ];
+
+// Secondary link (sidebar footer / mobile drawer), not part of the main menu.
+export const SECONDARY_NAV = [
+  { path: '/audit-log', label: 'היסטוריית שינויים', icon: 'manage_history' },
+  { path: '/visitors', label: 'ביקורים באתר', icon: 'travel_explore' },
+];
+
+// Title of the mobile top bar for the current path.
+export function navTitle(pathname) {
+  if (/^\/buildings\/[^/]+/.test(pathname)) return 'כרטיס בניין';
+  const all = [...NAV, ...SECONDARY_NAV];
+  const item = all.find((n) => (n.path === '/' ? pathname === '/' : pathname.startsWith(n.path)));
+  return item?.label || 'ניהול מערכת';
+}
+
+// Old admin screens that now live in the building card (?tab=) or the dashboard.
+// With ?building=ID they open that building's card on the matching tab; without one, the dashboard.
+export const LEGACY_BILLING_ROUTES = {
+  '/payment-history': { tab: 'history', fallback: '/?view=matrix' },
+  '/billing': { tab: 'billing', fallback: '/' },
+  '/payment-form': { tab: 'billing', fallback: '/' },
+  '/subscriptions': { tab: 'history', fallback: '/' },
+};
 
 // Old vaad-app links (/#/app/admin-dashboard?tab=...) -> new paths
 export const LEGACY_TAB_PATHS = {
   dashboard: '/',
   buildings: '/buildings',
-  suppliers: '/suppliers',
+  suppliers: '/vendors',
+  vendors: '/vendors',
   users: '/users',
-  'payment-history': '/payment-history',
-  'billing-dashboard': '/billing',
-  'payment-form': '/payment-form',
-  'subscription-history': '/subscriptions',
+  'payment-history': '/?view=matrix',
+  'billing-dashboard': '/',
+  'payment-form': '/',
+  'subscription-history': '/',
+  'audit-log': '/audit-log',
+  visitors: '/visitors',
+  issues: '/issues',
 };

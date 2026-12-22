@@ -22,17 +22,91 @@ namespace Vaad_Api.Controllers
         private readonly IPhoneNumberService _phoneNumberService;
         private readonly ILoggerService _loggerService;
         private readonly INationalIdService _nationalIdService;
+        private readonly IBuildingAccess _access;
         
         public UsersController(ApplicationDbContext context, IPhoneNumberService phoneNumberService, ILoggerService loggerService,
-            INationalIdService nationalIdService)
+            INationalIdService nationalIdService, IBuildingAccess access)
         {
             _context = context;
             _phoneNumberService = phoneNumberService;
             _loggerService = loggerService;
             _nationalIdService = nationalIdService;
+            _access = access;
+        }
+
+        private const string UserForbiddenMessage = "אין לך הרשאה לצפות בפרטי משתמש זה";
+
+        private bool IsAdminCaller => User.FindFirst("isAdmin")?.Value == "true";
+
+        // True when the caller is a system admin, or an active manager / vaad member of at least one building the user
+        // is active in (for reads about a user - his details, his delete dependencies).
+        private async Task<bool> ManagesAnyUserBuildingAsync(int userId)
+        {
+            if (IsAdminCaller) return true;
+            if (CurrentUserId is not int callerId) return false;
+            var userBuildingIds = await _context.UserBuildings.Where(ub => ub.UserID == userId && ub.IsActive).Select(ub => ub.BuildingID)
+                .Concat(_context.UserApartments.Where(ua => ua.UserID == userId && ua.IsActive && ua.BuildingID != null).Select(ua => ua.BuildingID!.Value))
+                .Distinct()
+                .ToListAsync();
+            if (userBuildingIds.Count == 0) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == callerId && ub.IsActive &&
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
+                                                              userBuildingIds.Contains(ub.BuildingID));
         }
 
         private const string InvalidNationalIdMessage = "מספר תעודת הזהות אינו תקין";
+        private const string StaffEmailRequiredMessage = "חבר ועד או מנהל חייב כתובת דוא\"ל לכניסה למערכת";
+
+        // E-mail is optional for residents: null/whitespace becomes "" (the column is not nullable).
+        private static string NormalizeEmail(string email) => (email ?? "").Trim();
+
+        private int? CurrentUserId => int.TryParse(User.FindFirst("userId")?.Value, out var id) ? id : null;
+
+        // True when the caller is a system admin, or an active manager / vaad member of the building.
+        private async Task<bool> CanManageBuildingUsersAsync(int buildingId)
+        {
+            if (User.FindFirst("isAdmin")?.Value == "true") return true;
+            if (CurrentUserId is not int userId) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+        }
+
+        // Deleting a user touches every building he belongs to, so the caller must manage all of them
+        // (a system admin may delete anyone). A user with no building at all can be deleted by an admin only.
+        private async Task<bool> CanDeleteUserAsync(Users user)
+        {
+            if (User.FindFirst("isAdmin")?.Value == "true") return true;
+            var buildingIds = user.UserBuildings.Where(ub => ub.IsActive).Select(ub => ub.BuildingID)
+                .Concat(user.UserApartments.Where(ua => ua.IsActive && ua.BuildingID.HasValue).Select(ua => ua.BuildingID!.Value))
+                .Distinct()
+                .ToList();
+            if (buildingIds.Count == 0) return false;
+            foreach (var buildingId in buildingIds)
+            {
+                if (!await CanManageBuildingUsersAsync(buildingId)) return false;
+            }
+            return true;
+        }
+
+        // True when the caller (admin, or manager / vaad of EVERY building the user is active in) may change the
+        // user's own account data - e-mail, password, national ID. A user in no building: allowOrphan decides.
+        private async Task<bool> ManagesAllUserBuildingsAsync(int userId, bool allowOrphan)
+        {
+            if (User.FindFirst("isAdmin")?.Value == "true") return true;
+            var buildingIds = await _context.UserBuildings.Where(ub => ub.UserID == userId && ub.IsActive).Select(ub => ub.BuildingID)
+                .Concat(_context.UserApartments.Where(ua => ua.UserID == userId && ua.IsActive && ua.BuildingID != null).Select(ua => ua.BuildingID!.Value))
+                .Distinct()
+                .ToListAsync();
+            if (buildingIds.Count == 0) return allowOrphan;
+            foreach (var buildingId in buildingIds)
+            {
+                if (!await CanManageBuildingUsersAsync(buildingId)) return false;
+            }
+            return true;
+        }
+
+        private const string DeleteUserForbiddenMessage =
+            "אין לך הרשאה למחוק משתמש זה. המשתמש משויך לבניין שאינו בניהולך - ניתן להסיר אותו מהבניין שלך בלבד";
 
         // Returns false when a national ID was sent but is not a valid Israeli ID.
         private bool IsNationalIdInputValid(UserAddUpdateDTO dto) =>
@@ -72,6 +146,11 @@ namespace Vaad_Api.Controllers
                 
                 Users user = new Users();
                 user = await _context.Users.FirstOrDefaultAsync(x => x.Email == email);
+                // Only the user himself (or a system admin) - otherwise the endpoint would tell who is registered
+                if (!IsAdminCaller && (user == null || user.UserID != CurrentUserId))
+                {
+                    return StatusCode(403, new { message = UserForbiddenMessage });
+                }
                 if (user != null)
                 {
                     await _loggerService.LogInfoAsync("UsersController", "GetUserByEmail", $"User found for email: {email}");
@@ -98,6 +177,12 @@ namespace Vaad_Api.Controllers
             {
                 await _loggerService.LogInfoAsync("UsersController", "GetUserById", $"Getting user by ID: {userID}");
                 
+                // The user himself, a system admin, or a manager / vaad member of one of the user's buildings
+                if (CurrentUserId != userID && !await ManagesAnyUserBuildingAsync(userID))
+                {
+                    return StatusCode(403, new { message = UserForbiddenMessage });
+                }
+
                 Users user = new Users();
                 user = await _context.Users.FirstOrDefaultAsync(x => x.UserID == userID);
                 if (user != null)
@@ -125,6 +210,12 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                // Resident list (phones, e-mails) only for the building's managers / vaad members and admins
+                if (!await CanManageBuildingUsersAsync(buildingId))
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לצפות בדיירי בניין זה" });
+                }
+
                 var usersWithApartments = await _context.Users
                    .Include(u => u.UserApartments.Where(ua => ua.IsActive == true && ua.BuildingID == buildingId))
                        .ThenInclude(ua => ua.Apartment)
@@ -211,20 +302,26 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return NotFound(new { message = $"UsersController GetUsers: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return NotFound(new { message = "UsersController GetUsers" });
             }
         }
 
         /// <summary>
         /// Get users with dynamically selected custom columns from related tables
         /// </summary>
-        // TODO: Re-enable [Authorize] after testing
-        // [Authorize]
+        [Authorize]
         [HttpGet("GetUsersWithCustomColumns/{buildingId}")]
         public async Task<ActionResult<IEnumerable<object>>> GetUsersWithCustomColumns(int buildingId)
         {
             try
             {
+                // Resident list (phones, e-mails, bank details) only for the building's managers / vaad members and admins
+                if (!await CanManageBuildingUsersAsync(buildingId))
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לצפות בדיירי בניין זה" });
+                }
+
                 await _loggerService.LogInfoAsync("UsersController", "GetUsersWithCustomColumns", $"Getting users with custom columns for building: {buildingId}");
 
                 var usersWithData = await _context.Users
@@ -409,7 +506,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("UsersController", "GetUsersWithCustomColumns", ex, $"BuildingID: {buildingId}");
-                return StatusCode(500, new { message = $"Internal server error occurred while getting users with custom columns: {ex.Message}" });
+                return StatusCode(500, new { message = "Internal server error occurred while getting users with custom columns" });
             }
         }
 
@@ -419,6 +516,12 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                // A user's building links (roles) - the user himself or a system admin
+                if (CurrentUserId != userId && !IsAdminCaller)
+                {
+                    return StatusCode(403, new { message = UserForbiddenMessage });
+                }
+
                 var listUsers = await _context.UserBuildings.Where(x => x.UserID == userId).ToListAsync();
                 return Ok(listUsers);
             }
@@ -454,12 +557,51 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "המשתמש לא נמצא במערכת" });
                 }
 
-                var existingUserWithEmail = await _context.Users
-                    .FirstOrDefaultAsync(u => u.Email == _users.Email && u.UserID != _users.UserID);
-
-                if (existingUserWithEmail != null)
+                // Who may change what:
+                //   the user himself - own name, phone, e-mail, password, ID (never his roles or building/apartment links);
+                //   a system admin, or an active manager / vaad member of BuildingId - users of that building incl. roles.
+                var isAdmin = User.FindFirst("isAdmin")?.Value == "true";
+                var isSelf = CurrentUserId == user.UserID;
+                var canManageBuilding = _users.BuildingId.HasValue && await CanManageBuildingUsersAsync(_users.BuildingId.Value);
+                if (!isSelf)
                 {
-                    return BadRequest(new { message = "כתובת דוא\"ל זו כבר קיימת במערכת" });
+                    var targetInBuilding = _users.BuildingId.HasValue &&
+                        (user.UserBuildings.Any(ub => ub.BuildingID == _users.BuildingId) ||
+                         user.UserApartments.Any(ua => ua.BuildingID == _users.BuildingId));
+                    if (!canManageBuilding || (!isAdmin && !targetInBuilding))
+                    {
+                        return StatusCode(403, new { message = "אין לך הרשאה לעדכן משתמש זה" });
+                    }
+                }
+
+                // E-mail is optional for residents; an empty one never clashes with another user
+                _users.Email = NormalizeEmail(_users.Email);
+                if (_users.Email.Length > 0)
+                {
+                    var existingUserWithEmail = await _context.Users
+                        .FirstOrDefaultAsync(u => u.Email == _users.Email && u.UserID != _users.UserID);
+
+                    if (existingUserWithEmail != null)
+                    {
+                        return BadRequest(new { message = "כתובת דוא\"ל זו כבר קיימת במערכת" });
+                    }
+                }
+                else
+                {
+                    // Managers and vaad members log in with their e-mail, so they must keep one
+                    bool Yes(string v) => v == "כן";
+                    var rolesChangeHere = canManageBuilding && _users.BuildingId.HasValue;
+                    var staffHere = rolesChangeHere &&
+                        (Yes(_users.IsManager) || Yes(_users.IsVaad) ||
+                         user.UserBuildings.Any(ub => ub.IsActive && ub.BuildingID == _users.BuildingId &&
+                             ((_users.IsManager == null && Yes(ub.IsManager)) || (_users.IsVaad == null && Yes(ub.IsVaad)))));
+                    var staffElsewhere = user.UserBuildings.Any(ub => ub.IsActive &&
+                        (!rolesChangeHere || ub.BuildingID != _users.BuildingId) &&
+                        (Yes(ub.IsManager) || Yes(ub.IsVaad)));
+                    if (staffHere || staffElsewhere)
+                    {
+                        return BadRequest(new { message = StaffEmailRequiredMessage });
+                    }
                 }
 
                 if (!string.IsNullOrEmpty(_users.Phone) && _users.Phone != "000-0000000")
@@ -483,8 +625,8 @@ namespace Vaad_Api.Controllers
                     user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(_users.PasswordHash);
                 }
 
-                // Update building-specific roles in UserBuildings table
-                if (_users.BuildingId.HasValue)
+                // Update building-specific roles in UserBuildings table (managers / vaad / admin only - not from the profile)
+                if (_users.BuildingId.HasValue && canManageBuilding)
                 {
                     var userBuildingRelation = await _context.UserBuildings
                         .FirstOrDefaultAsync(ub => ub.UserID == user.UserID &&
@@ -493,10 +635,10 @@ namespace Vaad_Api.Controllers
 
                     if (userBuildingRelation != null)
                     {
-                        // Update building-specific roles
-                        userBuildingRelation.IsManager = _users.IsManager ?? "לא";
-                        userBuildingRelation.IsVaad = _users.IsVaad ?? "לא";
-                        userBuildingRelation.IsTenant = _users.IsTenant ?? "לא";
+                        // Update building-specific roles (a role that was not sent keeps its value)
+                        userBuildingRelation.IsManager = _users.IsManager ?? userBuildingRelation.IsManager;
+                        userBuildingRelation.IsVaad = _users.IsVaad ?? userBuildingRelation.IsVaad;
+                        userBuildingRelation.IsTenant = _users.IsTenant ?? userBuildingRelation.IsTenant;
                         _context.UserBuildings.Update(userBuildingRelation);
                     }
                     else
@@ -523,8 +665,8 @@ namespace Vaad_Api.Controllers
                 string tenantName = null;
                 string tenantPhone = null;
 
-                // Handle apartment relationships
-                if (_users.ApartmentID.HasValue && _users.BuildingId.HasValue)
+                // Handle apartment relationships (managers / vaad / admin only)
+                if (_users.ApartmentID.HasValue && _users.BuildingId.HasValue && canManageBuilding)
                 {
                     var targetBuilding = await _context.Buildings.FirstOrDefaultAsync(x => x.BuildingID == _users.BuildingId);
                     if (targetBuilding == null)
@@ -552,7 +694,7 @@ namespace Vaad_Api.Controllers
                             existingApartmentRelation.ApartmentID = _users.ApartmentID.Value;
                         }
 
-                        existingApartmentRelation.RelationshipType = _users.RelationshipType == "בעלים" ? "בעלים" : "שוכר";
+                        existingApartmentRelation.RelationshipType = _users.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
                         existingApartmentRelation.VaadMonthly = _users.VaadMonthly;
                         // Update OwnerName and OwnerPhone
                         existingApartmentRelation.OwnerName = _users.OwnerName;
@@ -572,7 +714,7 @@ namespace Vaad_Api.Controllers
                         {
                             UserID = user.UserID,
                             ApartmentID = _users.ApartmentID.Value,
-                            RelationshipType = _users.RelationshipType == "בעלים" ? "בעלים" : "שוכר",
+                            RelationshipType = _users.RelationshipType == "שוכר" ? "שוכר" : "בעלים",
                             BuildingID = _users.BuildingId.Value,
                             StartDate = DateTime.Now,
                             IsActive = true,
@@ -658,7 +800,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"UsersController UpdateUser: Error {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "UsersController UpdateUser: Error" });
             }
         }
 
@@ -672,6 +815,11 @@ namespace Vaad_Api.Controllers
                     string.IsNullOrEmpty(_user.Phone) || !_user.BuildingId.HasValue)
                 {
                     return BadRequest(new { message = "חסרים נתונים חובה (שם מלא, אימייל, טלפון, מזהה בניין)" });
+                }
+
+                if (!await CanManageBuildingUsersAsync(_user.BuildingId.Value))
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לנהל משתמשים בבניין זה" });
                 }
 
                 // Clean phone number if provided
@@ -700,6 +848,9 @@ namespace Vaad_Api.Controllers
                 {
                     existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Phone == _user.Phone);
                 }
+
+                // A previously deleted user with the same email / phone is restored instead of creating a duplicate
+                existingUser ??= await _context.ReviveDeletedUserAsync(_user.Email, _user.Phone);
 
                 // Check if user already has relationship with this building
                 if (existingUser != null)
@@ -735,8 +886,9 @@ namespace Vaad_Api.Controllers
                 }
                 else
                 {
-                    // User exists - optionally update password if provided
-                    if (!string.IsNullOrEmpty(_user.PasswordHash))
+                    // User exists - his login details change only if the caller manages every building he belongs to
+                    // (otherwise a manager could take over a user of another building by adding him by phone)
+                    if (!string.IsNullOrEmpty(_user.PasswordHash) && await ManagesAllUserBuildingsAsync(tempUser.UserID, allowOrphan: true))
                     {
                         tempUser.Email = _user.Email;
                         tempUser.FullName = _user.FullName;
@@ -779,7 +931,7 @@ namespace Vaad_Api.Controllers
                                 "לא צוין", // No apartment
                                 buildingNumber,
                                 "חבר בניין", // Building member
-                                temporaryPassword,
+                                _user.IsManager == "כן" || _user.IsVaad == "כן",
                                 buildingAddress
                             );
                         }
@@ -808,14 +960,14 @@ namespace Vaad_Api.Controllers
                     Message = isNewUser ?
                         "המשתמש נוצר בהצלחה ונוסף לבניין" :
                         "המשתמש הקיים נוסף לבניין בהצלחה",
-                    TemporaryPassword = isNewUser ? temporaryPassword : null
                 };
 
                 return Ok(response);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"UsersController AddUserToBuildingOnly: Error {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "UsersController AddUserToBuildingOnly: Error" });
             }
         }
 
@@ -914,7 +1066,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"UsersController GetAllUsers: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "UsersController GetAllUsers" });
             }
         }
 
@@ -993,10 +1146,26 @@ namespace Vaad_Api.Controllers
         {
             try
             {
-                if (string.IsNullOrEmpty(_user.Email) || string.IsNullOrEmpty(_user.FullName) ||
-                    string.IsNullOrEmpty(_user.Phone) || string.IsNullOrEmpty(_user.PasswordHash))
+                if (string.IsNullOrEmpty(_user.FullName) || string.IsNullOrEmpty(_user.Phone))
                 {
-                    return BadRequest(new { message = "חסרים נתונים חובה" });
+                    return BadRequest(new { message = "חסרים נתונים חובה (שם מלא וטלפון)" });
+                }
+
+                // E-mail is optional for residents, but managers / vaad members log in with it
+                _user.Email = NormalizeEmail(_user.Email);
+                var makesStaff = _user.IsManager == "כן" || _user.IsVaad == "כן";
+
+                // Residents without e-mail never log in with a password - store a random one (new users only)
+                var passwordProvided = !string.IsNullOrEmpty(_user.PasswordHash);
+                if (!passwordProvided)
+                {
+                    _user.PasswordHash = GenerateTemporaryPassword();
+                }
+
+                var isAdminCaller = User.FindFirst("isAdmin")?.Value == "true";
+                if (_user.BuildingId.HasValue ? !await CanManageBuildingUsersAsync(_user.BuildingId.Value) : !isAdminCaller)
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לנהל משתמשים בבניין זה" });
                 }
 
                 if (!IsNationalIdInputValid(_user))
@@ -1014,13 +1183,23 @@ namespace Vaad_Api.Controllers
                     _user.Phone = "000-0000000";
                 }
 
-                // get user by email first
-                var existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == _user.Email);
+                // get user by email first (an empty e-mail must not match the many users without one)
+                var existingUser = _user.Email.Length > 0
+                    ? await _context.Users.FirstOrDefaultAsync(u => u.Email == _user.Email)
+                    : null;
 
                 // if user not exist try to get by phone number
                 if (existingUser == null && _user.Phone != "000-0000000")
                 {
                     existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Phone == _user.Phone);
+                }
+
+                // A previously deleted user with the same email / phone is restored instead of creating a duplicate
+                existingUser ??= await _context.ReviveDeletedUserAsync(_user.Email, _user.Phone);
+
+                if (makesStaff && _user.Email.Length == 0 && string.IsNullOrWhiteSpace(existingUser?.Email))
+                {
+                    return BadRequest(new { message = StaffEmailRequiredMessage });
                 }
 
                 // Check if user already exists in this building with this apartment
@@ -1034,7 +1213,7 @@ namespace Vaad_Api.Controllers
 
                     if (existingUserApartment != null)
                     {
-                        existingUserApartment.RelationshipType = _user.RelationshipType == "בעלים" ? "בעלים" : "שוכר";
+                        existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
                         existingUserApartment.VaadMonthly = _user.VaadMonthly;
                         existingUserApartment.IsActive = true;
                         // Update OwnerName and OwnerPhone
@@ -1077,10 +1256,16 @@ namespace Vaad_Api.Controllers
                 }
                 else
                 {
-                    // User exists - optionally update password if provided and different
-                    if (!string.IsNullOrEmpty(_user.PasswordHash))
+                    // User exists - his login details change only if the caller manages every building he belongs to
+                    // (otherwise a manager could take over a user of another building by adding him by phone)
+                    if (passwordProvided && await ManagesAllUserBuildingsAsync(tempUser.UserID, allowOrphan: true))
                     {
-                        tempUser.Email = _user.Email;
+                        // Keep the existing e-mail when none was sent, or when another user already has the new one
+                        if (_user.Email.Length > 0 && _user.Email != tempUser.Email &&
+                            !await _context.Users.AnyAsync(u => u.Email == _user.Email && u.UserID != tempUser.UserID))
+                        {
+                            tempUser.Email = _user.Email;
+                        }
                         // Only update password if it's different (you might want to add more validation here)
                         tempUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(_user.PasswordHash);
                         _context.Users.Update(tempUser);
@@ -1088,10 +1273,13 @@ namespace Vaad_Api.Controllers
                     }
                 }
 
-                if (ApplyNationalId(tempUser, _user))
+                // An existing user's stored national ID (his tenant-portal login) is replaced only by whoever manages all his buildings
+                if ((existingUser == null || tempUser.NationalIdHash == null || await ManagesAllUserBuildingsAsync(tempUser.UserID, allowOrphan: true))
+                    && ApplyNationalId(tempUser, _user))
                 {
                     await _context.SaveChangesAsync();
                 }
+                _user.NationalId = null;
 
                 string apartmentNumber = null;
                 int? apartmentId = null;
@@ -1130,7 +1318,7 @@ namespace Vaad_Api.Controllers
                             {
                                 UserID = tempUser.UserID,
                                 ApartmentID = apartment.ApartmentID,
-                                RelationshipType = _user.RelationshipType == "בעלים" ? "בעלים" : "שוכר",
+                                RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים",
                                 BuildingID = _user.BuildingId,
                                 VaadMonthly = _user.VaadMonthly,
                                 StartDate = DateTime.Now,
@@ -1152,7 +1340,7 @@ namespace Vaad_Api.Controllers
                         else
                         {
                             // Update existing apartment relationship
-                            existingUserApartment.RelationshipType = _user.RelationshipType == "בעלים" ? "בעלים" : "שוכר";
+                            existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
                             existingUserApartment.VaadMonthly = _user.VaadMonthly;
                             existingUserApartment.IsActive = true;
                             // Update OwnerName and OwnerPhone
@@ -1245,7 +1433,7 @@ namespace Vaad_Api.Controllers
                                 apartmentNumber ?? "לא צוין",
                                 buildingNumber,
                                 _user.RelationshipType,
-                                temporaryPassword,
+                                _user.IsManager == "כן" || _user.IsVaad == "כן",
                                 buildingAddress
                             );
                         }
@@ -1295,7 +1483,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"UsersController AddUser: Error {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "UsersController AddUser: Error" });
             }
         }
 
@@ -1314,6 +1503,19 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { message = "לא נמצאו נתוני משתמשים להעלאה" });
                 }
 
+                // Every row goes into a building the caller manages (manager / vaad of it, or admin)
+                if (_users.Any(u => !u.BuildingId.HasValue))
+                {
+                    return BadRequest(new { message = "לכל שורה בקובץ חייב להיות בניין" });
+                }
+                foreach (var buildingId in _users.Select(u => u.BuildingId!.Value).Distinct())
+                {
+                    if (!await CanManageBuildingUsersAsync(buildingId))
+                    {
+                        return StatusCode(403, new { message = "אין לך הרשאה לנהל משתמשים בבניין זה" });
+                    }
+                }
+
                 // Process each user individually
                 foreach (var _user in _users)
                 {
@@ -1321,6 +1523,10 @@ namespace Vaad_Api.Controllers
 
                     try
                     {
+                        // Excel import adds residents only - management roles are given in the user form
+                        _user.IsManager = "לא";
+                        _user.IsVaad = "לא";
+
                         // Validate required fields
                         if (string.IsNullOrEmpty(_user.FullName))
                         {
@@ -1360,13 +1566,18 @@ namespace Vaad_Api.Controllers
                             _user.Phone = "000-0000000";
                         }
 
-                        // Check if user already exists by email or phone
-                        var existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == _user.Email);
+                        // Check if user already exists by email or phone (an empty e-mail must not match users without one)
+                        var existingUser = string.IsNullOrWhiteSpace(_user.Email)
+                            ? null
+                            : await _context.Users.FirstOrDefaultAsync(u => u.Email == _user.Email);
 
                         if (existingUser == null && !string.IsNullOrEmpty(_user.Phone) && _user.Phone != "000-0000000")
                         {
                             existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Phone == _user.Phone);
                         }
+
+                        // A previously deleted user with the same email / phone is restored instead of creating a duplicate
+                        existingUser ??= await _context.ReviveDeletedUserAsync(_user.Email, _user.Phone);
 
                         // FIXED: Check if user exists and is already associated with THIS SPECIFIC APARTMENT
                         if (existingUser != null && _user.BuildingId.HasValue && _user.ApartmentID.HasValue)
@@ -1461,10 +1672,13 @@ namespace Vaad_Api.Controllers
                             await _context.SaveChangesAsync(); // Save to get UserID
                         }
 
-                        if (ApplyNationalId(tempUser, _user))
+                        // An existing user's stored national ID (his tenant-portal login) is replaced only by whoever manages all his buildings
+                        if ((isNewUser || tempUser.NationalIdHash == null || await ManagesAllUserBuildingsAsync(tempUser.UserID, allowOrphan: true))
+                            && ApplyNationalId(tempUser, _user))
                         {
                             await _context.SaveChangesAsync();
                         }
+                        _user.NationalId = null;
 
                         string apartmentNumber = null;
                         int? apartmentId = null;
@@ -1504,7 +1718,7 @@ namespace Vaad_Api.Controllers
                                     {
                                         UserID = tempUser.UserID,
                                         ApartmentID = apartment.ApartmentID,
-                                        RelationshipType = _user.RelationshipType == "בעלים" ? "בעלים" : "שוכר",
+                                        RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים",
                                         BuildingID = _user.BuildingId,
                                         VaadMonthly = _user.VaadMonthly ?? 0,
                                         StartDate = DateTime.Now,
@@ -1525,7 +1739,7 @@ namespace Vaad_Api.Controllers
                                 {
                                     // Reactivate existing apartment relationship
                                     existingUserApartment.IsActive = true;
-                                    existingUserApartment.RelationshipType = _user.RelationshipType == "בעלים" ? "בעלים" : "שוכר";
+                                    existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
                                     existingUserApartment.VaadMonthly = _user.VaadMonthly ?? 0;
                                     existingUserApartment.OwnerName = _user.OwnerName;
                                     existingUserApartment.OwnerPhone = _user.OwnerPhone;
@@ -1584,8 +1798,9 @@ namespace Vaad_Api.Controllers
                             {
                                 // Reactivate existing building relationship
                                 existingUserBuilding.IsActive = true;
-                                existingUserBuilding.IsManager = existingUserBuilding.IsManager ?? "לא";
-                                existingUserBuilding.IsVaad = existingUserBuilding.IsVaad ?? "לא";
+                                // Re-activated from an import: resident only (a former manager does not get his role back)
+                                existingUserBuilding.IsManager = "לא";
+                                existingUserBuilding.IsVaad = "לא";
                                 existingUserBuilding.IsTenant = _user.IsTenant ?? "כן";
                                 existingUserBuilding.CreatedDate = DateTime.UtcNow;
                                 existingUserBuilding.EndDate = null;
@@ -1624,7 +1839,6 @@ namespace Vaad_Api.Controllers
                             BuildingId = _user.BuildingId,
                             FloorNumber = _user.FloorNumber,
                             PasswordGenerated = isNewUser, // True if new user was created
-                            TemporaryPassword = isNewUser ? temporaryPassword : null, // Only return for new users
                             IsExistingUser = !isNewUser, // Flag to indicate if user already existed
                             OwnerName = ownerName,
                             OwnerPhone = ownerPhone,
@@ -1664,9 +1878,10 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
+                Console.Error.WriteLine(ex);
                 return BadRequest(new
                 {
-                    message = $"UsersController AddUsersFromExcel: Error {ex.Message}",
+                    message = "UsersController AddUsersFromExcel: Error",
                     totalProcessed = processedCount,
                     successCount = successResults.Count,
                     errorCount = errorResults.Count,
@@ -1701,6 +1916,11 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "המשתמש לא נמצא במערכת" });
                 }
 
+                if (!await CanDeleteUserAsync(userToDelete))
+                {
+                    return StatusCode(403, new { message = DeleteUserForbiddenMessage });
+                }
+
                 // Check for payment history and other critical data
                 var canDelete = await CanUserBeDeleted(deleteUserRequest.UserID.Value);
                 if (!canDelete.CanDelete)
@@ -1731,7 +1951,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"UsersController DeleteUser: Error {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "UsersController DeleteUser: Error" });
             }
         }
 
@@ -1744,6 +1965,11 @@ namespace Vaad_Api.Controllers
                 if (!request.UserID.HasValue || !request.BuildingID.HasValue)
                 {
                     return BadRequest(new { message = "נדרש מזהה משתמש ומזהה בניין" });
+                }
+
+                if (!await CanManageBuildingUsersAsync(request.BuildingID.Value))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = "אין לך הרשאה לנהל דיירים בבניין זה" });
                 }
 
                 var user = await _context.Users
@@ -1885,7 +2111,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"RemoveUserFromApartment Error: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "RemoveUserFromApartment Error" });
             }
         }
 
@@ -1898,6 +2125,11 @@ namespace Vaad_Api.Controllers
                 if (!request.UserID.HasValue || !request.BuildingID.HasValue)
                 {
                     return BadRequest(new { message = "נדרש מזהה משתמש ומזהה בניין" });
+                }
+
+                if (!await CanManageBuildingUsersAsync(request.BuildingID.Value))
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לשנות תפקידים בבניין זה" });
                 }
 
                 var userBuildingRole = await _context.UserBuildings
@@ -1937,7 +2169,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"RemoveManagerRole Error: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "RemoveManagerRole Error" });
             }
         }
 
@@ -1955,6 +2188,11 @@ namespace Vaad_Api.Controllers
                 if (userToDelete == null)
                 {
                     return NotFound(new { message = "המשתמש לא נמצא במערכת" });
+                }
+
+                if (!await CanDeleteUserAsync(userToDelete))
+                {
+                    return StatusCode(403, new { message = DeleteUserForbiddenMessage });
                 }
 
                 // Soft delete: Deactivate user relationships but keep the user record
@@ -1988,7 +2226,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"UsersController SoftDeleteUser: Error {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "UsersController SoftDeleteUser: Error" });
             }
         }
 
@@ -2037,7 +2276,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return (false, $"שגיאה בבדיקת תלויות: {ex.Message}", new List<string>());
+                Console.Error.WriteLine(ex);
+                return (false, "שגיאה בבדיקת תלויות", new List<string>());
             }
         }
 
@@ -2048,6 +2288,11 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await ManagesAnyUserBuildingAsync(userId))
+                {
+                    return StatusCode(403, new { message = UserForbiddenMessage });
+                }
+
                 var result = await CanUserBeDeleted(userId);
 
                 return Ok(new
@@ -2060,43 +2305,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"שגיאה בבדיקת תלויות: {ex.Message}" });
-            }
-        }
-
-        [Authorize]
-        [HttpDelete("DeAssociateUserAppartment")]
-        public async Task<ActionResult> DeAssociateUserAppartment([FromBody] UserAddUpdateDTO deleteUserRequest)
-        {
-            try
-            {
-                var userToDelete = await _context.Users
-                    .Include(u => u.UserApartments)
-                    .Include(u => u.UserBuildings)
-                    .FirstOrDefaultAsync(x => x.UserID == deleteUserRequest.UserID);
-
-                if (userToDelete == null)
-                {
-                    return NotFound(new { message = "המשתמש לא נמצא במערכת" });
-                }
-
-                if (userToDelete.UserApartments != null && userToDelete.UserApartments.Any())
-                {
-                    _context.UserApartments.RemoveRange(userToDelete.UserApartments);
-                }
-
-                if (userToDelete.UserBuildings != null && userToDelete.UserBuildings.Any())
-                {
-                    _context.UserBuildings.RemoveRange(userToDelete.UserBuildings);
-                }
-
-                await _context.SaveChangesAsync();
-
-                return Ok(new { message = "המשתמש הוסר מהדירה בהצלחה", deletedUserId = deleteUserRequest.UserID });
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { message = $"UsersController DeleteUser: Error {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "שגיאה בבדיקת תלויות" });
             }
         }
 
@@ -2110,6 +2320,11 @@ namespace Vaad_Api.Controllers
                 if (!request.UserID.HasValue || !request.BuildingID.HasValue)
                 {
                     return BadRequest(new { message = "נדרש מזהה משתמש ומזהה בניין" });
+                }
+
+                if (!await CanManageBuildingUsersAsync(request.BuildingID.Value))
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לנהל משתמשים בבניין זה" });
                 }
 
                 // Find the UserBuilding relationship
@@ -2148,7 +2363,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"RemoveUserFromBuilding Error: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "RemoveUserFromBuilding Error" });
             }
         }
 
@@ -2159,6 +2375,12 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                // The user himself, or a manager / vaad member of that building (or an admin)
+                if (CurrentUserId != userId && !await CanManageBuildingUsersAsync(buildingId))
+                {
+                    return StatusCode(403, new { message = UserForbiddenMessage });
+                }
+
                 var userBuildingRole = await _context.UserBuildings
                     .Where(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive)
                     .Select(ub => new
@@ -2180,7 +2402,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"GetUserBuildingRole Error: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "GetUserBuildingRole Error" });
             }
         }
 
@@ -2191,8 +2414,23 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                // The user himself and system admins see every building of the user. A manager / vaad member sees only
+                // the user's links to buildings he manages (the users screen reads the role in the current building).
+                var seeAll = CurrentUserId == userId || User.FindFirst("isAdmin")?.Value == "true";
+                List<int>? managed = null;
+                if (!seeAll)
+                {
+                    if (CurrentUserId is not int callerId) return Unauthorized();
+                    managed = await _context.UserBuildings
+                        .Where(ub => ub.UserID == callerId && ub.IsActive && (ub.IsManager == "כן" || ub.IsVaad == "כן"))
+                        .Select(ub => ub.BuildingID)
+                        .ToListAsync();
+                    if (managed.Count == 0) return StatusCode(403, new { message = "אין לך הרשאה לצפות בבניינים של משתמש זה" });
+                }
+
                 var userBuildings = await _context.UserBuildings
                     .Where(ub => ub.UserID == userId && ub.IsActive)
+                    .Where(ub => managed == null || managed.Contains(ub.BuildingID))
                     .Include(ub => ub.Building)
                     .Select(ub => new
                     {
@@ -2210,15 +2448,23 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = $"GetUserBuildings Error: {ex.Message}" });
+                Console.Error.WriteLine(ex);
+                return BadRequest(new { message = "GetUserBuildings Error" });
             }
         }
 
+        // Public external dashboard: a signed dashboard token for the building, or a staff JWT of the building.
+        // The token alone gets names and apartment numbers only; e-mail and phone (used to send reminders) are
+        // returned only to the building's staff. Owner / tenant contact details and the national ID never go out here.
+        [AllowAnonymous]
         [HttpGet("GetUsersExternalDashboard/{buildingId}")]
         public async Task<ActionResult<IEnumerable<object>>> GetUsersExternalDashboard(int buildingId)
         {
             try
             {
+                if (!await _access.CanReadBuildingAsync(HttpContext, buildingId)) return _access.Forbidden();
+                var includeContacts = await _access.CanManageAsync(User, buildingId);
+
                 var buildingExists = await _context.Buildings
                     .AnyAsync(b => b.BuildingID == buildingId);
 
@@ -2236,31 +2482,13 @@ namespace Vaad_Api.Controllers
                     {
                         userID = u.UserID,
                         fullName = u.FullName,
-                        email = u.Email, // Consider removing for privacy
-                        phone = u.Phone, // Consider removing for privacy
+                        email = includeContacts ? u.Email : null,
+                        phone = includeContacts ? u.Phone : null,
                         apartmentNumber = u.UserApartments
                             .Where(ua => ua.IsActive == true && ua.BuildingID == buildingId)
                             .Select(ua => ua.Apartment.Number)
                             .FirstOrDefault(),
-                        buildingID = buildingId,
-                        // Add OwnerName and OwnerPhone to external dashboard
-                        ownerName = u.UserApartments
-                            .Where(ua => ua.IsActive == true && ua.BuildingID == buildingId)
-                            .Select(ua => ua.OwnerName)
-                            .FirstOrDefault(),
-                        ownerPhone = u.UserApartments
-                            .Where(ua => ua.IsActive == true && ua.BuildingID == buildingId)
-                            .Select(ua => ua.OwnerPhone)
-                            .FirstOrDefault(),
-                        // Add TenantName and TenantPhone to external dashboard
-                        tenantName = u.UserApartments
-                            .Where(ua => ua.IsActive == true && ua.BuildingID == buildingId)
-                            .Select(ua => ua.TenantName)
-                            .FirstOrDefault(),
-                        tenantPhone = u.UserApartments
-                            .Where(ua => ua.IsActive == true && ua.BuildingID == buildingId)
-                            .Select(ua => ua.TenantPhone)
-                            .FirstOrDefault()
+                        buildingID = buildingId
                     })
                     .ToListAsync();
 
@@ -2288,6 +2516,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "מזהה בניין לא תקין" });
                 }
+
+                if (!await CanManageBuildingUsersAsync(request.BuildingId)) return _access.Forbidden();
 
                 if (request.Amount <= 0)
                 {

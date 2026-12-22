@@ -1,4 +1,5 @@
 import React from "react";
+import { dashboardReadHeaders } from '../utils/dashboardToken';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -6,10 +7,7 @@ export const getMessages = async (buildingId) => {
     try {
         const response = await fetch(`${API_URL}/api/Message/GetMessages/${buildingId}`, {
             method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}` // Add if you use JWT tokens
-            }
+            headers: dashboardReadHeaders()
         });
 
         if (!response.ok) {

@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { clearSession, decodeToken, getStoredUser, getToken, isAdminToken, isTokenExpired } from '../api/http';
 import { loginUser } from '../api';
+import { broadcastLogout } from '../hooks/useIdleLogout';
 
 // Session state for the admin app. The session is shared with vaad-app (same origin, same `token` key).
 // status: 'anonymous' (no valid token) | 'forbidden' (logged in, not an admin) | 'admin'
@@ -20,6 +21,8 @@ function readSession() {
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(readSession);
+  // Why the user was logged out (idle timer / another tab), shown on the login page
+  const [sessionMessage, setSessionMessage] = useState('');
 
   const refresh = useCallback(() => setSession(readSession()), []);
 
@@ -37,17 +40,30 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     await loginUser({ email, password });
+    setSessionMessage('');
     const next = readSession();
     setSession(next);
     return next;
   }, []);
 
   const logout = useCallback(() => {
+    broadcastLogout('manual'); // the user's other tabs (admin and client) log out too
     clearSession();
     setSession({ status: 'anonymous', user: null });
   }, []);
 
-  const value = useMemo(() => ({ ...session, login, logout }), [session, login, logout]);
+  // Session ended by useIdleLogout (idle / "התנתק עכשיו" / another tab); the hook already told the other tabs
+  const endSession = useCallback((reason) => {
+    clearSession();
+    setSessionMessage({
+      idle: 'נותקת מהמערכת עקב חוסר פעילות של יותר מ־10 דקות. יש להתחבר מחדש.',
+      'other-tab-idle': 'נותקת מהמערכת עקב חוסר פעילות של יותר מ־10 דקות. יש להתחבר מחדש.',
+      'other-tab': 'התנתקת מהמערכת בחלון אחר.',
+    }[reason] || 'התנתקת מהמערכת.');
+    setSession({ status: 'anonymous', user: null });
+  }, []);
+
+  const value = useMemo(() => ({ ...session, sessionMessage, login, logout, endSession }), [session, sessionMessage, login, logout, endSession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

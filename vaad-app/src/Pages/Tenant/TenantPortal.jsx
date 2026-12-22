@@ -7,6 +7,8 @@ import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader'
 import InstallBanner from '../../pwa/InstallBanner';
 import { HEBREW_MONTHS } from '../../components/ui/DatePicker';
 import { tenantSession } from '../../utils/tenantSession';
+import useIdleLogout, { TENANT_KEYS, broadcastLogout } from '../../hooks/useIdleLogout';
+import IdleLogoutDialog from '../../components/IdleLogoutDialog';
 import { createTenantServiceCall, getTenantServiceCalls, getTenantSummary } from '../../Fetch/fetchTenant';
 import {
   SERVICE_CALL_CATEGORIES, SERVICE_CALL_STATUS, URGENCY, formatDate, formatIls, isOpenStatus,
@@ -280,6 +282,19 @@ export default function TenantPortal() {
     return () => window.removeEventListener('tenantSessionExpired', onExpired);
   }, [navigate]);
 
+  // Auto-logout after 10 minutes without activity (60-second warning), synced across the tenant's tabs.
+  // The tenant token cannot be refreshed; "הישאר מחובר" only restarts the timer (the token itself lasts 12 hours).
+  const endSession = useCallback((reason) => {
+    tenantSession.clear();
+    const message = {
+      idle: 'נותקת מהמערכת עקב חוסר פעילות של יותר מ־10 דקות. יש להתחבר מחדש.',
+      'other-tab-idle': 'נותקת מהמערכת עקב חוסר פעילות של יותר מ־10 דקות. יש להתחבר מחדש.',
+      'other-tab': 'התנתקת מהמערכת בחלון אחר.',
+    }[reason] || 'התנתקת מהמערכת.';
+    navigate('/', { replace: true, state: { view: 'login', message } });
+  }, [navigate]);
+  const idle = useIdleLogout({ enabled: active, onLogout: endSession, ...TENANT_KEYS });
+
   const loadSummary = useCallback(async () => {
     setLoadingSummary(true);
     setSummaryError('');
@@ -340,9 +355,11 @@ export default function TenantPortal() {
   const tenantLabel = `${tenantName}${aptNumber ? ` (דירה ${aptNumber})` : ''}`;
 
   const logout = () => {
+    broadcastLogout('manual', TENANT_KEYS.logoutKey); // the tenant's other tabs log out too
     tenantSession.clear();
     navigate('/', { replace: true });
   };
+
 
   const openNewCall = () => {
     setCallsTab('new');
@@ -386,7 +403,7 @@ export default function TenantPortal() {
             <div className="flex items-center gap-2.5 shrink-0">
               <BrandIcon size={36} />
               <span className="flex flex-col leading-tight">
-                <span className="font-headline text-title-md">בילדי</span>
+                <span className="font-headline text-title-md">וועד AI</span>
                 <span className="text-label-sm text-light-on-surface-variant">פורטל דייר אישי</span>
               </span>
             </div>
@@ -610,6 +627,10 @@ export default function TenantPortal() {
           </div>
         </section>
       </main>
+
+      {idle.warning && (
+        <IdleLogoutDialog secondsLeft={idle.secondsLeft} totalSeconds={idle.totalSeconds} onStay={idle.stay} onLogout={idle.logoutNow} />
+      )}
 
       {/* Mobile quick action */}
       <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 p-3 bg-light-surface-container-lowest border-t border-light-outline-variant">

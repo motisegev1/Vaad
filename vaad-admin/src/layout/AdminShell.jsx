@@ -3,7 +3,10 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import BrandIcon from '../components/ui/BrandIcon';
 import { Icon } from '../components/ui/kit';
 import { useAuth } from '../auth/AuthContext';
-import { NAV } from './nav';
+import { NAV, SECONDARY_NAV, navTitle } from './nav';
+import useIdleLogout from '../hooks/useIdleLogout';
+import IdleLogoutDialog from '../components/IdleLogoutDialog';
+import { refreshSession } from '../api/http';
 
 const linkClass = ({ isActive }) =>
   `flex items-center gap-gutter-sm px-gutter-md min-h-[40px] rounded-md font-label text-label-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 ${
@@ -28,17 +31,28 @@ function Brand() {
     <div className="flex items-center gap-gutter-sm min-w-0">
       <BrandIcon size={32} />
       <div className="flex flex-col leading-tight min-w-0">
-        <span className="font-headline text-title-lg">בילדי</span>
+        <span className="font-headline text-title-lg">וועד AI</span>
         <span className="font-label text-label-sm text-light-on-surface-variant">ניהול מערכת</span>
       </div>
     </div>
   );
 }
 
-function UserBox() {
+const secondaryLinkClass = ({ isActive }) =>
+  `flex items-center gap-gutter-sm px-gutter-md min-h-[36px] rounded-md font-label text-label-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 ${
+    isActive ? 'bg-light-primary-soft text-light-on-primary-soft' : 'text-light-on-surface-variant hover:bg-light-sidebar-hover hover:text-light-on-sidebar'
+  }`;
+
+function UserBox({ onNavigate }) {
   const { user, logout } = useAuth();
   return (
     <div className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-sidebar-border">
+      {SECONDARY_NAV.map((item) => (
+        <NavLink key={item.path} to={item.path} className={secondaryLinkClass} onClick={onNavigate}>
+          <Icon name={item.icon} className="text-[18px]" />
+          <span className="truncate">{item.label}</span>
+        </NavLink>
+      ))}
       <div className="flex flex-col min-w-0 px-gutter-xs">
         <span className="font-label text-label-lg truncate">{user?.fullName || 'מנהל מערכת'}</span>
         {user?.email && <span dir="ltr" className="font-mono text-label-sm text-light-on-surface-variant truncate text-right">{user.email}</span>}
@@ -58,7 +72,9 @@ function UserBox() {
 export default function AdminShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const location = useLocation();
-  const current = NAV.find((n) => (n.path === '/' ? location.pathname === '/' : location.pathname.startsWith(n.path)));
+  const { endSession } = useAuth();
+  // Auto-logout after 10 minutes without activity (60-second warning), synced with the other tabs
+  const idle = useIdleLogout({ enabled: true, onLogout: endSession, onStayActive: refreshSession });
 
   useEffect(() => { setDrawerOpen(false); }, [location.pathname]);
   useEffect(() => {
@@ -88,7 +104,7 @@ export default function AdminShell() {
               </button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto"><NavList onNavigate={() => setDrawerOpen(false)} /></div>
-            <UserBox />
+            <UserBox onNavigate={() => setDrawerOpen(false)} />
           </aside>
           <button type="button" aria-label="סגור תפריט" className="flex-1 bg-light-inverse-surface/50" onClick={() => setDrawerOpen(false)} />
         </div>
@@ -100,13 +116,16 @@ export default function AdminShell() {
           <button type="button" aria-label="פתח תפריט" onClick={() => setDrawerOpen(true)} className="w-10 h-10 inline-flex items-center justify-center rounded border border-light-outline-variant">
             <Icon name="menu" className="text-[22px]" />
           </button>
-          <span className="font-title text-title-lg truncate">{current?.label || 'ניהול מערכת'}</span>
+          <span className="font-title text-title-lg truncate">{navTitle(location.pathname)}</span>
         </header>
 
         <main className="flex-1 min-h-0 overflow-y-auto flex flex-col p-gutter-md sm:p-gutter-xl">
           <Outlet />
         </main>
       </div>
+      {idle.warning && (
+        <IdleLogoutDialog secondsLeft={idle.secondsLeft} totalSeconds={idle.totalSeconds} onStay={idle.stay} onLogout={idle.logoutNow} />
+      )}
     </div>
   );
 }

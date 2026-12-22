@@ -30,4 +30,11 @@
     <Folder Include="Migrations\" />
   </ItemGroup>
 
+  <!-- The server keeps its own appsettings (production connection string, JWT key, email keys):
+       publish never outputs them, so copying the publish folder to the server can't overwrite them.
+       Local runs (dotnet run / F5) still read them from the project folder. -->
+  <ItemGroup>
+    <Content Update="appsettings.json;appsettings.*.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>

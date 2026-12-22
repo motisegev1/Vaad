@@ -2,12 +2,15 @@
 using Microsoft.AspNetCore.Mvc;
 using VaadReact.Server.Data;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 using Vaad_Api.Services;
 
 namespace Vaad_Api.Controllers
 {
+    // Files live under ImagesRoot\{subFolder}\{MMYYYY}\{generated name}. Every path that comes from a client is
+    // resolved and must stay inside ImagesRoot, and reading / deleting a file needs rights on the building of the
+    // record (expense / payment / task / profile) that references it.
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
@@ -16,6 +19,16 @@ namespace Vaad_Api.Controllers
         private readonly ApplicationDbContext _context;
         private readonly ILogger<UploadImageController> _logger;
         private readonly ILoggerService _loggerService;
+
+        private const string ImagesRoot = @"c:\images";
+
+        // Sub-folders the clients use; anything else is stored under "general"
+        private static readonly HashSet<string> AllowedSubFolders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "general", "receipts", "expenses", "tasks", "profiles", "documents", "payments", "events", "messages", "notifications", "users"
+        };
+
+        private static readonly string[] AllowedUploadExtensions = { ".jpg", ".jpeg", ".png", ".gif", ".pdf" };
 
         public UploadImageController(ApplicationDbContext context, ILogger<UploadImageController> logger, ILoggerService loggerService)
         {
@@ -30,10 +43,9 @@ namespace Vaad_Api.Controllers
             public int BuildingId { get; set; }
             public string? Description { get; set; }
             public string? SubFolder { get; set; } = "general"; // "receipts", "expenses", "general", "profiles"
-            public int? UserId { get; set; } // Add UserId for profile pictures
+            public int? UserId { get; set; } // Profile pictures: must be the caller (admins may set anyone's)
         }
 
-        // NEW: Save email content as file
         public class SaveEmailContentRequest
         {
             public string EmailContent { get; set; } = string.Empty;
@@ -45,67 +57,150 @@ namespace Vaad_Api.Controllers
             public string? Description { get; set; }
         }
 
+        /* ---------- access helpers ---------- */
+
+        private bool IsAdmin => User.FindFirst("isAdmin")?.Value == "true";
+        private int? CurrentUserId => int.TryParse(User.FindFirst("userId")?.Value, out var id) ? id : null;
+
+        private async Task<bool> CanManageBuildingAsync(int buildingId)
+        {
+            if (IsAdmin) return true;
+            if (CurrentUserId is not int userId) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+        }
+
+        private ObjectResult Forbidden() => StatusCode(403, new { success = false, message = "אין לך הרשאה לקובץ זה" });
+
+        private static string SafeSubFolder(string? subFolder, string fallback) =>
+            !string.IsNullOrWhiteSpace(subFolder) && AllowedSubFolders.Contains(subFolder.Trim()) ? subFolder.Trim().ToLowerInvariant() : fallback;
+
+        // Only letters, digits, '-' and '_' survive in a client-supplied name part
+        private static string SafeNamePart(string? value) =>
+            Regex.Replace(value ?? "", @"[^A-Za-z0-9_\-]", "").Trim('-', '_');
+
+        // The full path, or null when it is empty or points outside ImagesRoot (e.g. "..\" or another drive)
+        private static string? ResolveInsideRoot(string? filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath)) return null;
+            try
+            {
+                var root = Path.GetFullPath(ImagesRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var full = Path.GetFullPath(Path.IsPathRooted(filePath) ? filePath : Path.Combine(ImagesRoot, filePath));
+                return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // May the caller read (or delete) this file? Decided by the records that reference it:
+        //   expense / payment / task -> manager or vaad of that building;
+        //   profile picture -> anyone signed in may view it, only its owner (or an admin) may delete it;
+        //   referenced by nothing (just uploaded, not saved yet) -> any signed-in staff user.
+        private async Task<bool> CanAccessFileAsync(string requestedPath, string fullPath, bool forDelete)
+        {
+            if (IsAdmin) return true;
+            var paths = new[] { requestedPath, fullPath }.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            var buildingIds = new List<int>();
+            buildingIds.AddRange(await _context.Expenses
+                .Where(e => e.ReceiptImageURL != null && paths.Contains(e.ReceiptImageURL))
+                .Select(e => e.BuildingID).ToListAsync());
+            buildingIds.AddRange(await _context.Tasks
+                .Where(t => t.TaskImageURL != null && t.BuildingID != null && paths.Contains(t.TaskImageURL))
+                .Select(t => t.BuildingID!.Value).ToListAsync());
+            buildingIds.AddRange(await _context.Payments
+                .Where(p => (p.ReceiptFilePath != null && paths.Contains(p.ReceiptFilePath)) ||
+                            (p.EmailFilePath != null && paths.Contains(p.EmailFilePath)))
+                .Join(_context.Apartments, p => p.ApartmentID, a => a.ApartmentID, (p, a) => a.BuildingID)
+                .ToListAsync());
+
+            var profileOwners = await _context.Users
+                .Where(u => u.ProfileImagePath != null && paths.Contains(u.ProfileImagePath))
+                .Select(u => u.UserID).ToListAsync();
+
+            if (buildingIds.Count == 0 && profileOwners.Count == 0)
+            {
+                return true; // not referenced by any record
+            }
+
+            foreach (var buildingId in buildingIds.Distinct())
+            {
+                if (await CanManageBuildingAsync(buildingId)) return true;
+            }
+
+            if (profileOwners.Count > 0)
+            {
+                return !forDelete || (CurrentUserId is int me && profileOwners.Contains(me));
+            }
+
+            return false;
+        }
+
+        private static string GetContentType(string filePath)
+        {
+            var extension = Path.GetExtension(filePath).ToLowerInvariant();
+
+            if (extension == ".jpg" || extension == ".jpeg") return "image/jpeg";
+            if (extension == ".png") return "image/png";
+            if (extension == ".gif") return "image/gif";
+            if (extension == ".pdf") return "application/pdf";
+            if (extension == ".html") return "text/html";
+
+            return "application/octet-stream";
+        }
+
+        // Stored e-mail HTML is shown in a sandbox (no scripts, own origin), so it can never act as the app
+        private void AddSafeViewHeaders(string filePath)
+        {
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            if (Path.GetExtension(filePath).Equals(".html", StringComparison.OrdinalIgnoreCase))
+            {
+                Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src * data:; style-src 'unsafe-inline'";
+            }
+        }
+
+        /* ---------- endpoints ---------- */
+
         [HttpPost("SaveEmailContent")]
         public async Task<IActionResult> SaveEmailContent([FromBody] SaveEmailContentRequest request)
         {
             try
             {
-                _logger.LogInformation("SaveEmailContent called with BuildingId: {BuildingId}, SubFolder: {SubFolder}, PaymentId: {PaymentId}",
-                    request.BuildingId, request.SubFolder, request.PaymentId);
-
                 if (string.IsNullOrEmpty(request.EmailContent))
                 {
-                    _logger.LogWarning("No email content provided in request");
                     return BadRequest(new { success = false, message = "Email content is required" });
                 }
 
                 if (request.BuildingId <= 0)
                 {
-                    _logger.LogWarning("Invalid buildingId in request: {BuildingId}", request.BuildingId);
                     return BadRequest(new { success = false, message = "Valid buildingId is required" });
                 }
 
-                // Generate folder structure - Updated to use C: drive
+                if (!await CanManageBuildingAsync(request.BuildingId))
+                {
+                    return Forbidden();
+                }
+
                 var now = DateTime.Now;
                 var monthlyFolder = $"{now.Month:D2}{now.Year}"; // Format: 012025, 022025, etc.
-                var baseImagePath = @"c:\images"; // Updated to C: drive
-                var subFolder = request.SubFolder ?? "receipts";
-                var fullFolderPath = Path.Combine(baseImagePath, subFolder, monthlyFolder);
+                var subFolder = SafeSubFolder(request.SubFolder, "receipts");
+                var fullFolderPath = Path.Combine(ImagesRoot, subFolder, monthlyFolder);
+                Directory.CreateDirectory(fullFolderPath);
 
-                _logger.LogInformation("Target folder: {FolderPath}", fullFolderPath);
-
-                // Create directory if it doesn't exist
-                if (!Directory.Exists(fullFolderPath))
-                {
-                    _logger.LogInformation("Creating directory: {FolderPath}", fullFolderPath);
-                    Directory.CreateDirectory(fullFolderPath);
-                    _logger.LogInformation("Directory created successfully: {FolderPath}", fullFolderPath);
-                }
-
-                // Generate unique filename
+                // The name is always generated here; a client name only contributes safe characters
                 var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                var fileName = request.FileName;
-
-                if (string.IsNullOrEmpty(fileName))
-                {
-                    var identifier = !string.IsNullOrEmpty(request.PaymentId) ? $"payment_{request.PaymentId}" :
-                                   !string.IsNullOrEmpty(request.ReferenceNumber) ? $"ref_{request.ReferenceNumber}" :
-                                   "email";
-                    fileName = $"{identifier}_{timestamp}.html";
-                }
-                else if (!fileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
-                {
-                    fileName += ".html";
-                }
-
+                var requestedName = SafeNamePart(Path.GetFileNameWithoutExtension(request.FileName ?? ""));
+                var identifier = requestedName.Length > 0 ? requestedName
+                    : !string.IsNullOrEmpty(SafeNamePart(request.PaymentId)) ? $"payment_{SafeNamePart(request.PaymentId)}"
+                    : !string.IsNullOrEmpty(SafeNamePart(request.ReferenceNumber)) ? $"ref_{SafeNamePart(request.ReferenceNumber)}"
+                    : "email";
+                var fileName = $"{identifier}_{timestamp}.html";
                 var filePath = Path.Combine(fullFolderPath, fileName);
 
-                _logger.LogInformation("Saving email content to: {FilePath}", filePath);
-
-                // Save email content as HTML file
                 await System.IO.File.WriteAllTextAsync(filePath, request.EmailContent, Encoding.UTF8);
-
-                _logger.LogInformation("Email content saved successfully: {FilePath}", filePath);
 
                 return Ok(new
                 {
@@ -113,11 +208,11 @@ namespace Vaad_Api.Controllers
                     message = "Email content saved successfully",
                     data = new
                     {
-                        fileName = fileName,
-                        filePath = filePath,
+                        fileName,
+                        filePath,
                         fileSize = Encoding.UTF8.GetBytes(request.EmailContent).Length,
-                        monthlyFolder = monthlyFolder,
-                        subFolder = subFolder,
+                        monthlyFolder,
+                        subFolder,
                         buildingId = request.BuildingId,
                         relativePath = Path.Combine(subFolder, monthlyFolder, fileName),
                         paymentId = request.PaymentId,
@@ -128,13 +223,8 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error saving email content");
-                _loggerService.LogErrorAsync("UploadImageController", "UploadAndSaveEmailContent", ex);
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
+                await _loggerService.LogErrorAsync("UploadImageController", "SaveEmailContent", ex);
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -147,135 +237,87 @@ namespace Vaad_Api.Controllers
         {
             try
             {
-                _logger.LogInformation("AddImage called with model - buildingId: {BuildingId}, SubFolder: {SubFolder}, UserId: {UserId}",
-                    request.BuildingId, request.SubFolder, request.UserId);
-                _logger.LogInformation("File info - Name: {FileName}, Size: {FileSize}",
-                    request.File?.FileName, request.File?.Length);
-
                 if (request.File == null || request.File.Length == 0)
                 {
-                    _logger.LogWarning("No file provided in request");
                     return BadRequest(new { success = false, message = "No file provided" });
                 }
 
                 if (request.BuildingId <= 0)
                 {
-                    _logger.LogWarning("Invalid buildingId in request: {BuildingId}", request.BuildingId);
                     return BadRequest(new { success = false, message = "Valid buildingId is required" });
                 }
 
-                _logger.LogInformation("Processing file: {FileName}, Size: {FileSize}, BuildingId: {BuildingId}",
-                    request.File.FileName, request.File.Length, request.BuildingId);
+                var subFolder = SafeSubFolder(request.SubFolder, "general");
+                var isProfile = subFolder == "profiles";
 
-                // Basic file validation
-                var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".pdf" };
-                var fileExtension = Path.GetExtension(request.File.FileName).ToLowerInvariant();
-
-                if (!allowedExtensions.Contains(fileExtension))
+                // Profile picture: your own (an admin may set anyone's). Any other file: a building you manage.
+                int? profileUserId = null;
+                if (isProfile)
                 {
-                    _logger.LogWarning("Invalid file type: {Extension}", fileExtension);
+                    profileUserId = request.UserId ?? CurrentUserId;
+                    if (profileUserId == null || (!IsAdmin && profileUserId != CurrentUserId))
+                    {
+                        return Forbidden();
+                    }
+                }
+                else if (!await CanManageBuildingAsync(request.BuildingId))
+                {
+                    return Forbidden();
+                }
+
+                var fileExtension = Path.GetExtension(request.File.FileName).ToLowerInvariant();
+                if (!AllowedUploadExtensions.Contains(fileExtension))
+                {
                     return BadRequest(new { success = false, message = "Invalid file type. Allowed: jpg, jpeg, png, gif, pdf" });
                 }
 
-                // Check file size (10MB limit for general files, 5MB for profiles)
-                var maxFileSize = request.SubFolder == "profiles" ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
+                // 10MB limit for general files, 5MB for profiles
+                var maxFileSize = isProfile ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
                 if (request.File.Length > maxFileSize)
                 {
-                    var maxSizeMB = maxFileSize / (1024 * 1024);
-                    _logger.LogWarning("File too large: {FileSize}, Max: {MaxSize}", request.File.Length, maxFileSize);
-                    return BadRequest(new { success = false, message = $"File size exceeds {maxSizeMB}MB limit" });
+                    return BadRequest(new { success = false, message = $"File size exceeds {maxFileSize / (1024 * 1024)}MB limit" });
                 }
 
-                // Generate folder structure - Updated to use C: drive
                 var now = DateTime.Now;
-                var monthlyFolder = $"{now.Month:D2}{now.Year}"; // Format: 012025, 022025, etc.
-                var baseImagePath = @"c:\images"; // Updated to C: drive
-                var subFolder = request.SubFolder ?? "general";
-                var fullFolderPath = Path.Combine(baseImagePath, subFolder, monthlyFolder);
+                var monthlyFolder = $"{now.Month:D2}{now.Year}";
+                var fullFolderPath = Path.Combine(ImagesRoot, subFolder, monthlyFolder);
+                Directory.CreateDirectory(fullFolderPath);
 
-                _logger.LogInformation("Target folder: {FolderPath}", fullFolderPath);
-
-                // Create directory if it doesn't exist (including all parent directories)
-                if (!Directory.Exists(fullFolderPath))
-                {
-                    _logger.LogInformation("Creating directory structure: {FolderPath}", fullFolderPath);
-                    try
-                    {
-                        Directory.CreateDirectory(fullFolderPath);
-                        _logger.LogInformation("Directory structure created successfully: {FolderPath}", fullFolderPath);
-                    }
-                    catch (Exception dirEx)
-                    {
-                        _logger.LogError(dirEx, "Failed to create directory: {FolderPath}", fullFolderPath);
-                        throw new Exception($"Failed to create directory structure: {dirEx.Message}");
-                    }
-                }
-
-                // Generate unique filename with user identifier for profiles
+                // Unique, server-generated name (the random part keeps two uploads in the same second apart)
                 var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                var fileName = request.SubFolder == "profiles" && request.UserId.HasValue
-                    ? $"profile_user_{request.UserId}_{timestamp}{fileExtension}"
-                    : $"{subFolder}_{timestamp}{fileExtension}";
-
+                var random = Guid.NewGuid().ToString("N")[..8];
+                var fileName = isProfile
+                    ? $"profile_user_{profileUserId}_{timestamp}_{random}{fileExtension}"
+                    : $"{subFolder}_{timestamp}_{random}{fileExtension}";
                 var filePath = Path.Combine(fullFolderPath, fileName);
 
-                _logger.LogInformation("Saving file to: {FilePath}", filePath);
-
-                // Save file
-                try
+                using (var stream = new FileStream(filePath, FileMode.CreateNew))
                 {
-                    using (var stream = new FileStream(filePath, FileMode.Create))
-                    {
-                        await request.File.CopyToAsync(stream);
-                    }
-                    _logger.LogInformation("File saved successfully: {FilePath}", filePath);
-                }
-                catch (Exception fileEx)
-                {
-                    _logger.LogError(fileEx, "Failed to save file: {FilePath}", filePath);
-                    throw new Exception($"Failed to save file: {fileEx.Message}");
+                    await request.File.CopyToAsync(stream);
                 }
 
-                // If this is a profile picture, update the user's ProfileImagePath in the database
-                if (request.SubFolder == "profiles" && request.UserId.HasValue)
+                if (isProfile)
                 {
                     try
                     {
-                        _logger.LogInformation("Updating user {UserId} profile image path to: {FilePath}", request.UserId, filePath);
-
-                        var user = await _context.Users.FirstOrDefaultAsync(u => u.UserID == request.UserId.Value);
+                        var user = await _context.Users.FirstOrDefaultAsync(u => u.UserID == profileUserId);
                         if (user != null)
                         {
-                            // Delete old profile picture if it exists
-                            if (!string.IsNullOrEmpty(user.ProfileImagePath) && System.IO.File.Exists(user.ProfileImagePath))
+                            // Delete the old picture - only when it is inside the images folder
+                            var oldPath = ResolveInsideRoot(user.ProfileImagePath);
+                            if (oldPath != null && System.IO.File.Exists(oldPath))
                             {
-                                try
-                                {
-                                    System.IO.File.Delete(user.ProfileImagePath);
-                                    _logger.LogInformation("Old profile picture deleted: {OldPath}", user.ProfileImagePath);
-                                }
-                                catch (Exception deleteEx)
-                                {
-                                    _logger.LogWarning(deleteEx, "Failed to delete old profile picture: {OldPath}", user.ProfileImagePath);
-                                }
+                                try { System.IO.File.Delete(oldPath); }
+                                catch (Exception deleteEx) { _logger.LogWarning(deleteEx, "Failed to delete old profile picture"); }
                             }
 
-                            // Update user with new profile image path
                             user.ProfileImagePath = filePath;
-                            _context.Users.Update(user);
                             await _context.SaveChangesAsync();
-
-                            _logger.LogInformation("User profile image path updated successfully for user {UserId}", request.UserId);
-                        }
-                        else
-                        {
-                            _logger.LogWarning("User not found with ID: {UserId}", request.UserId);
                         }
                     }
                     catch (Exception dbEx)
                     {
                         _logger.LogError(dbEx, "Error updating user profile image path in database");
-                        // Don't fail the entire operation, just log the error
                     }
                 }
 
@@ -285,27 +327,22 @@ namespace Vaad_Api.Controllers
                     message = "File uploaded successfully",
                     data = new
                     {
-                        fileName = fileName,
-                        filePath = filePath,
+                        fileName,
+                        filePath,
                         fileSize = request.File.Length,
-                        monthlyFolder = monthlyFolder,
-                        subFolder = subFolder,
+                        monthlyFolder,
+                        subFolder,
                         buildingId = request.BuildingId,
                         relativePath = Path.Combine(subFolder, monthlyFolder, fileName),
-                        userId = request.UserId
+                        userId = profileUserId
                     }
                 });
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error uploading image with model");
-                _loggerService.LogErrorAsync("UploadImageController", "UploadImageWithModel", ex, $"Building ID: {request?.BuildingId}");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
+                _logger.LogError(ex, "Error uploading image");
+                await _loggerService.LogErrorAsync("UploadImageController", "AddImage", ex, $"Building ID: {request?.BuildingId}");
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -314,39 +351,33 @@ namespace Vaad_Api.Controllers
         {
             try
             {
-                _logger.LogInformation("DeleteImage called with FilePath: {FilePath}, UserId: {UserId}",
-                    request?.FilePath, request?.UserId);
-
                 if (request == null || string.IsNullOrEmpty(request.FilePath))
                 {
                     return BadRequest(new { success = false, message = "File path is required" });
                 }
 
-                // Delete the physical file
-                if (System.IO.File.Exists(request.FilePath))
+                var fullPath = ResolveInsideRoot(request.FilePath);
+                if (fullPath == null)
                 {
-                    System.IO.File.Delete(request.FilePath);
-                    _logger.LogInformation("File deleted: {FilePath}", request.FilePath);
+                    return BadRequest(new { success = false, message = "Invalid file path" });
                 }
 
-                // If this is a profile picture deletion, update the user record
-                if (request.UserId.HasValue)
+                if (!await CanAccessFileAsync(request.FilePath, fullPath, forDelete: true))
                 {
-                    try
-                    {
-                        var user = await _context.Users.FirstOrDefaultAsync(u => u.UserID == request.UserId.Value);
-                        if (user != null && user.ProfileImagePath == request.FilePath)
-                        {
-                            user.ProfileImagePath = null;
-                            _context.Users.Update(user);
-                            await _context.SaveChangesAsync();
-                            _logger.LogInformation("User profile image path cleared for user {UserId}", request.UserId);
-                        }
-                    }
-                    catch (Exception dbEx)
-                    {
-                        _logger.LogError(dbEx, "Error clearing user profile image path in database");
-                    }
+                    return Forbidden();
+                }
+
+                if (System.IO.File.Exists(fullPath))
+                {
+                    System.IO.File.Delete(fullPath);
+                }
+
+                // A profile picture: clear it from its owner's record
+                var owner = await _context.Users.FirstOrDefaultAsync(u => u.ProfileImagePath == request.FilePath || u.ProfileImagePath == fullPath);
+                if (owner != null)
+                {
+                    owner.ProfileImagePath = null;
+                    await _context.SaveChangesAsync();
                 }
 
                 return Ok(new { success = true, message = "File deleted successfully" });
@@ -354,13 +385,8 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting image");
-                _loggerService.LogErrorAsync("UploadImageController", "DeleteImage", ex, $"File name: {request.FilePath}");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
+                await _loggerService.LogErrorAsync("UploadImageController", "DeleteImage", ex);
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -369,39 +395,33 @@ namespace Vaad_Api.Controllers
         {
             try
             {
-                _logger.LogInformation("GetImage called with FilePath: {FilePath}", filePath);
-
-                if (string.IsNullOrEmpty(filePath))
+                var fullPath = ResolveInsideRoot(filePath);
+                if (fullPath == null)
                 {
-                    return BadRequest(new { success = false, message = "File path is required" });
+                    return BadRequest(new { success = false, message = "Invalid file path" });
                 }
 
-                if (!System.IO.File.Exists(filePath))
+                if (!System.IO.File.Exists(fullPath))
                 {
-                    _logger.LogWarning("File not found: {FilePath}", filePath);
                     return NotFound(new { success = false, message = "File not found" });
                 }
 
-                var fileBytes = await System.IO.File.ReadAllBytesAsync(filePath);
-                var contentType = GetContentType(filePath);
-                var fileName = Path.GetFileName(filePath);
+                if (!await CanAccessFileAsync(filePath, fullPath, forDelete: false))
+                {
+                    return Forbidden();
+                }
 
-                _logger.LogInformation("Returning file: {FileName}, Size: {Size}", fileName, fileBytes.Length);
+                var fileBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+                var fileName = Path.GetFileName(fullPath);
+                AddSafeViewHeaders(fullPath);
 
-                // Set proper headers for download
-                Response.Headers.Add("Content-Disposition", $"attachment; filename=\"{fileName}\"");
-
-                return File(fileBytes, contentType, fileName);
+                // File(..., fileName) sends it as an attachment (download)
+                return File(fileBytes, GetContentType(fullPath), fileName);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error retrieving image");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
+                _logger.LogError(ex, "Error getting image");
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -410,304 +430,39 @@ namespace Vaad_Api.Controllers
         {
             try
             {
-                _logger.LogInformation("ViewImage called with FilePath: {FilePath}", filePath);
-
-                if (string.IsNullOrEmpty(filePath))
+                var fullPath = ResolveInsideRoot(filePath);
+                if (fullPath == null)
                 {
-                    return BadRequest(new { success = false, message = "File path is required" });
+                    return BadRequest(new { success = false, message = "Invalid file path" });
                 }
 
-                if (!System.IO.File.Exists(filePath))
+                if (!System.IO.File.Exists(fullPath))
                 {
-                    _logger.LogWarning("File not found: {FilePath}", filePath);
                     return NotFound(new { success = false, message = "File not found" });
                 }
 
-                var fileBytes = await System.IO.File.ReadAllBytesAsync(filePath);
-                var contentType = GetContentType(filePath);
+                if (!await CanAccessFileAsync(filePath, fullPath, forDelete: false))
+                {
+                    return Forbidden();
+                }
 
-                _logger.LogInformation("Returning file for view: {FilePath}, Size: {Size}", filePath, fileBytes.Length);
+                var fileBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+                AddSafeViewHeaders(fullPath);
 
-                // Return file for inline viewing (not download)
-                return File(fileBytes, contentType);
+                // Inline viewing (not download)
+                return File(fileBytes, GetContentType(fullPath));
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error viewing image");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
-        }
-
-        [HttpPost("CreateFolderImage")]
-        public async Task<IActionResult> CreateFolderImage([FromBody] CreateFolderRequest request)
-        {
-            try
-            {
-                _logger.LogInformation("CreateFolderImage called with SubFolder: {SubFolder}, TargetDate: {TargetDate}",
-                    request.SubFolder, request.TargetDate);
-
-                var now = request.TargetDate ?? DateTime.Now;
-                var monthlyFolder = $"{now.Month:D2}{now.Year}"; // Updated format
-                var baseImagePath = @"d:\images"; // Updated to D: drive
-                var subFolder = request.SubFolder ?? "general";
-                var folderPath = Path.Combine(baseImagePath, subFolder, monthlyFolder);
-
-                _logger.LogInformation("Target folder: {FolderPath}", folderPath);
-
-                try
-                {
-                    if (!Directory.Exists(folderPath))
-                    {
-                        Directory.CreateDirectory(folderPath);
-                        _logger.LogInformation("Folder created: {FolderPath}", folderPath);
-                    }
-                    else
-                    {
-                        _logger.LogInformation("Folder already exists: {FolderPath}", folderPath);
-                    }
-                }
-                catch (Exception dirEx)
-                {
-                    _logger.LogError(dirEx, "Failed to create folder: {FolderPath}", folderPath);
-                    throw new Exception($"Failed to create folder structure: {dirEx.Message}");
-                }
-
-                return Ok(new
-                {
-                    success = true,
-                    message = "Folder operation completed",
-                    folderPath = folderPath,
-                    folderName = monthlyFolder,
-                    subFolder = subFolder,
-                    exists = Directory.Exists(folderPath)
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error creating folder");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
-            }
-        }
-
-        [HttpGet("GetFolderContents")]
-        public async Task<IActionResult> GetFolderContents([FromQuery] string? folderName = null, [FromQuery] string? subFolder = null)
-        {
-            try
-            {
-                _logger.LogInformation("GetFolderContents called with folderName: {FolderName}, subFolder: {SubFolder}",
-                    folderName, subFolder);
-
-                string folderPath;
-                var baseImagePath = @"d:\images"; // Updated to D: drive
-                var targetSubFolder = subFolder ?? "general";
-
-                if (string.IsNullOrEmpty(folderName))
-                {
-                    // Get current month folder
-                    var now = DateTime.Now;
-                    var monthlyFolder = $"{now.Month:D2}{now.Year}"; // Updated format
-                    folderPath = Path.Combine(baseImagePath, targetSubFolder, monthlyFolder);
-                }
-                else
-                {
-                    folderPath = Path.Combine(baseImagePath, targetSubFolder, folderName);
-                }
-
-                _logger.LogInformation("Looking for folder: {FolderPath}", folderPath);
-
-                if (!Directory.Exists(folderPath))
-                {
-                    _logger.LogWarning("Folder not found: {FolderPath}", folderPath);
-                    return NotFound(new { success = false, message = "Folder not found" });
-                }
-
-                var files = Directory.GetFiles(folderPath)
-                    .Select(filePath => new
-                    {
-                        fileName = Path.GetFileName(filePath),
-                        filePath = filePath,
-                        fileSize = new FileInfo(filePath).Length,
-                        createdDate = System.IO.File.GetCreationTime(filePath),
-                        extension = Path.GetExtension(filePath),
-                        relativePath = Path.GetRelativePath(baseImagePath, filePath)
-                    })
-                    .OrderByDescending(f => f.createdDate)
-                    .ToList();
-
-                _logger.LogInformation("Found {FileCount} files in folder: {FolderPath}", files.Count, folderPath);
-
-                return Ok(new
-                {
-                    success = true,
-                    folderPath = folderPath,
-                    folderName = Path.GetFileName(folderPath),
-                    subFolder = targetSubFolder,
-                    fileCount = files.Count,
-                    files = files
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting folder contents");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
-            }
-        }
-
-        [HttpGet("GetAllFolders")]
-        public async Task<IActionResult> GetAllFolders([FromQuery] string? subFolder = null)
-        {
-            try
-            {
-                _logger.LogInformation("GetAllFolders called for subFolder: {SubFolder}", subFolder);
-
-                var baseImagePath = @"d:\images"; // Updated to D: drive
-                var targetSubFolder = subFolder ?? "general";
-                var searchPath = Path.Combine(baseImagePath, targetSubFolder);
-
-                if (!Directory.Exists(searchPath))
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(searchPath);
-                        _logger.LogInformation("Created base directory: {SearchPath}", searchPath);
-                    }
-                    catch (Exception dirEx)
-                    {
-                        _logger.LogError(dirEx, "Failed to create base directory: {SearchPath}", searchPath);
-                        throw new Exception($"Failed to create base directory: {dirEx.Message}");
-                    }
-                }
-
-                var folders = Directory.GetDirectories(searchPath)
-                    .Select(folderPath => new
-                    {
-                        folderName = Path.GetFileName(folderPath),
-                        folderPath = folderPath,
-                        createdDate = Directory.GetCreationTime(folderPath),
-                        fileCount = Directory.GetFiles(folderPath).Length,
-                        subFolder = targetSubFolder
-                    })
-                    .OrderByDescending(f => f.createdDate)
-                    .ToList();
-
-                _logger.LogInformation("Found {FolderCount} folders in base path", folders.Count);
-
-                return Ok(new
-                {
-                    success = true,
-                    basePath = searchPath,
-                    subFolder = targetSubFolder,
-                    folderCount = folders.Count,
-                    folders = folders
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting all folders");
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error",
-                    error = ex.Message
-                });
-            }
-        }
-
-        // Test endpoint for folder creation
-        [HttpGet("TestFolder")]
-        public IActionResult TestFolder()
-        {
-            try
-            {
-                var now = DateTime.Now;
-                var monthlyFolder = $"{now.Month:D2}{now.Year}"; // Updated format
-                var baseImagePath = @"d:\images"; // Updated to D: drive
-                var folderPath = Path.Combine(baseImagePath, "general", monthlyFolder);
-
-                // Test folder creation
-                bool folderCreated = false;
-                string creationMessage = "";
-
-                if (!Directory.Exists(folderPath))
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(folderPath);
-                        folderCreated = true;
-                        creationMessage = "Folder created successfully";
-                    }
-                    catch (Exception ex)
-                    {
-                        creationMessage = $"Failed to create folder: {ex.Message}";
-                    }
-                }
-                else
-                {
-                    creationMessage = "Folder already exists";
-                }
-
-                return Ok(new
-                {
-                    message = "Folder test completed",
-                    currentDate = now,
-                    monthlyFolder = monthlyFolder,
-                    baseImagePath = baseImagePath,
-                    fullPath = folderPath,
-                    baseExists = Directory.Exists(baseImagePath),
-                    fullExists = Directory.Exists(folderPath),
-                    folderCreated = folderCreated,
-                    creationMessage = creationMessage
-                });
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new
-                {
-                    error = ex.Message,
-                    stackTrace = ex.StackTrace
-                });
-            }
-        }
-
-        private string GetContentType(string filePath)
-        {
-            var extension = Path.GetExtension(filePath).ToLowerInvariant();
-
-            if (extension == ".jpg" || extension == ".jpeg") return "image/jpeg";
-            if (extension == ".png") return "image/png";
-            if (extension == ".gif") return "image/gif";
-            if (extension == ".pdf") return "application/pdf";
-            if (extension == ".html") return "text/html";
-
-            return "application/octet-stream";
         }
     }
 
     public class DeleteImageRequest
     {
         public string FilePath { get; set; } = string.Empty;
-        public int? UserId { get; set; } // Add UserId for profile picture deletions
-    }
-
-    public class CreateFolderRequest
-    {
-        public string? CustomFolderName { get; set; }
-        public DateTime? TargetDate { get; set; }
-        public string? SubFolder { get; set; } = "general"; // "receipts", "expenses", "general", "profiles"
+        public int? UserId { get; set; } // Ignored: a profile picture's owner comes from the database
     }
 }

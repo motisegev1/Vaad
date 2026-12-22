@@ -9,6 +9,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Vaad_Api.Middleware;
 using Vaad_Api.Services;
 using VaadReact.Server.Data;
 
@@ -46,9 +47,11 @@ builder.Services.Configure<RouteOptions>(options =>
     options.LowercaseQueryStrings = false;
 });
 
+// The DbContext reads the caller (userId / buildingId claims) for soft delete + change history
+builder.Services.AddHttpContextAccessor();
+
 // Database context WITH RETRY LOGIC (keeping your existing config)
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-Console.WriteLine($"🔧 Current Connection String: {connectionString}");
 Console.WriteLine($"🔧 Environment: {builder.Environment.EnvironmentName}");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -74,6 +77,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Services (keeping your existing services)
 builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
 builder.Services.AddHostedService<SubscriptionBackgroundService>();
+builder.Services.AddScoped<IPaymentReminderService, PaymentReminderService>();
+builder.Services.AddScoped<ISubscriptionMonthsService, SubscriptionMonthsService>();
+builder.Services.AddHostedService<PaymentReminderBackgroundService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPhoneNumberService, PhoneNumberService>();
@@ -85,6 +91,12 @@ builder.Services.AddMemoryCache();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"message\":\"יותר מדי ניסיונות. אנא נסה שוב בעוד כמה דקות.\"}", cancellationToken);
+    };
     options.AddPolicy(TenantAuth.LoginRateLimitPolicy, httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -92,6 +104,28 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0
+            }));
+
+    // Staff login / register / password reset / verification codes: per client IP
+    options.AddPolicy(AuthRateLimit.Policy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            AuthRateLimit.ClientKey(httpContext),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = AuthRateLimit.PermitLimit,
+                Window = AuthRateLimit.Window,
+                QueueLimit = 0
+            }));
+
+    // Anonymous site-visit tracking (SiteAnalyticsController.Track): per client IP
+    options.AddPolicy(SiteAnalytics.RateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            AuthRateLimit.ClientKey(httpContext),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
 });
@@ -118,16 +152,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
-            OnAuthenticationFailed = context =>
-            {
-                Console.WriteLine($"JWT Authentication Failed: {context.Exception.Message}");
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = context =>
-            {
-                Console.WriteLine("JWT Token validated successfully");
-                return Task.CompletedTask;
-            }
+            // A password change rotates the user's security stamp; older tokens are rejected here
+            OnTokenValidated = UserSecurityStamp.ValidateAsync
         };
     })
     // Tenant portal tokens: same issuer/key, different audience. Not accepted by the default scheme.
@@ -149,11 +175,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 // Authorization (keeping your existing config)
 builder.Services.AddScoped<IAuthorizationHandler, ManagerAuthorizationHandler>();
+// Per-building access checks + external dashboard tokens (see Services/BuildingAccessService.cs)
+builder.Services.AddScoped<IBuildingAccess, BuildingAccessService>();
+builder.Services.AddSingleton<IVaultCrypto, VaultCrypto>();
 builder.Services.AddAuthorization(options =>
 {
-    // ✅ Manager only
+    // ✅ Manager, committee member (vaad) or system admin — see ManagerAuthorizationHandler
     options.AddPolicy("ManagerOnly", policy =>
-        policy.RequireClaim("isManager", "כן"));
+        policy.AddRequirements(new ManagerRequirement()));
 
     // ✅ Vaad only
     options.AddPolicy("VaadOnly", policy =>
@@ -188,7 +217,11 @@ builder.Services.AddCors(options =>
             "http://bildiapp.com",
             "https://www.bildiapp.com",
             "http://www.bildiapp.com",
-            "https://new.bildiapp.com"
+            "https://new.bildiapp.com",
+            "https://vaad-ai.co.il",
+            "http://vaad-ai.co.il",
+            "https://www.vaad-ai.co.il",
+            "http://www.vaad-ai.co.il"
         )
         .AllowAnyMethod()
         .AllowAnyHeader()
@@ -227,6 +260,10 @@ try
             await context.Database.MigrateAsync();
             Console.WriteLine("Migrations applied successfully!");
         }
+
+        // Building vault: encrypt passwords that are still stored as plain text (idempotent)
+        var encrypted = await VaultCrypto.EncryptLegacyAsync(context, scope.ServiceProvider.GetRequiredService<IVaultCrypto>());
+        if (encrypted > 0) Console.WriteLine($"Vault: encrypted {encrypted} stored password(s)");
     }
 }
 catch (Exception ex)
@@ -242,6 +279,10 @@ var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "https://www.bildiapp.com",
     "http://www.bildiapp.com",
     "https://new.bildiapp.com",
+    "https://vaad-ai.co.il",
+    "http://vaad-ai.co.il",
+    "https://www.vaad-ai.co.il",
+    "http://www.vaad-ai.co.il",
     "https://localhost:3000",
     "http://localhost:3000",
     "https://localhost:3001", // vaad-admin (npm start)
@@ -258,7 +299,8 @@ app.Use(async (context, next) =>
     {
         context.Response.Headers["Access-Control-Allow-Origin"] = origin;
         context.Response.Headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH";
-        context.Response.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Accept";
+        // X-Dashboard-Token: public external dashboard; X-Visitor-Id: anonymous site-visit tracking (SiteAnalytics)
+        context.Response.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Accept, X-Dashboard-Token, X-Visitor-Id";
         context.Response.Headers["Access-Control-Allow-Credentials"] = "true";
         context.Response.Headers["Vary"] = "Origin";
     }
@@ -308,6 +350,9 @@ app.Use(async (context, next) =>
 // ✅ SIMPLIFIED: Authentication setup
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Hard paywall: locked buildings (subscription not paid) get 402 on their data (Middleware/BuildingAccessMiddleware.cs)
+app.UseBuildingAccessControl();
 
 // ✅ REMOVED: Complex custom routing that was interfering
 // Just let the controller handle it normally

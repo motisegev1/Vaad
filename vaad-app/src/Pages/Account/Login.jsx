@@ -43,7 +43,7 @@ export default function Login({
 
     // Subscription-related state
     const [subscriptionExpired, setSubscriptionExpired] = useState(false);
-    const [expiredBuildingId, setExpiredBuildingId] = useState(null);
+    const [expiredBuildingId] = useState(null);
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -191,6 +191,11 @@ export default function Login({
             }
 
 
+            // The server's lock state (with the grace days) is the one the API enforces
+            if (typeof subscriptionData.isLocked === 'boolean') {
+                isExpired = subscriptionData.isLocked;
+            }
+
             return {
                 isExpired,
                 subscription: subscriptionData,
@@ -320,19 +325,10 @@ export default function Login({
             // Store subscription info for later use in Layout
             localStorage.setItem('buildingSubscriptions', JSON.stringify(subscriptionResults.allResults));
 
-            // Allow login if at least one building is paid
+            // No paid building: sign in anyway - the app shows only the lock screen (hard paywall) for the
+            // building until its payment is approved (App.js LayoutWrapper + the API's 402)
             if (!subscriptionResults.hasAnyPaidBuilding) {
-
-                // Store user temporarily with remember me preference
-                enhancedTokenManager.setUserData({
-                    ...data.user,
-                    selectedBuilding: authorizedBuildings[0] // Default to first building for payment
-                }, formData.rememberMe);
-
-                setSubscriptionExpired(true);
-                setExpiredBuildingId(authorizedBuildings[0].buildingId);
-                setError(t('trialExpiredAllBuildings'));
-                setIsLoading(false);
+                completeLogin(data.user, authorizedBuildings[0]);
                 return;
             }
 
@@ -583,7 +579,7 @@ export default function Login({
         <div className="flex items-center gap-3">
             <BrandIcon size={40} />
             <div className="flex flex-col">
-                <span className={`font-headline text-title-lg ${light ? 'text-light-on-primary' : 'text-light-on-surface'}`}>בילדי</span>
+                <span className={`font-headline text-title-lg ${light ? 'text-light-on-primary' : 'text-light-on-surface'}`}>וועד AI</span>
                 <span className={`font-label text-label-md ${light ? 'text-light-inverse-on-surface' : 'text-light-on-surface-variant'}`}>ניהול ועד בית חכם</span>
             </div>
         </div>
@@ -624,7 +620,7 @@ export default function Login({
                 <section className="w-full max-w-md mx-auto py-4 lg:py-8 flex flex-col gap-6">
                     <div className="flex flex-col gap-2">
                         <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">
-                            <span className="hidden lg:inline">ברוכים הבאים לבילדי</span>
+                            <span className="hidden lg:inline">ברוכים הבאים לוועד AI</span>
                             <span className="lg:hidden">כניסה למערכת</span>
                         </h2>
                         <p className="text-body-md lg:text-body-lg text-light-on-surface-variant">
@@ -781,7 +777,7 @@ export default function Login({
                 </section>
 
                 <footer className="flex items-center justify-between gap-3 text-light-on-surface-variant pt-4 border-t border-light-outline-variant text-label-md">
-                    <span>© {new Date().getFullYear()} בילדי — ניהול ועד בית</span>
+                    <span>© {new Date().getFullYear()} וועד AI — ניהול ועד בית</span>
                     <span className="inline-flex items-center gap-1 text-light-primary">
                         <Icon name="lock" className="!text-[14px]" />
                         חיבור מאובטח

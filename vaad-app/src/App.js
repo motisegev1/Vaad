@@ -31,6 +31,7 @@ import Login from './Pages/Account/Login';
 import Register from './Pages/Account/Registry';
 import ForgotPassword from './Pages/Account/ForgotPassword';
 import SubscriptionPayment from './Pages/Billing/SubscriptionPayment';
+import SubscriptionLocked from './Pages/Billing/SubscriptionLocked';
 
 // Protected pages
 import Dashboard from './Pages/Home/Dashboard';
@@ -57,6 +58,20 @@ import ExternalTaskPage from './Pages/ExternalTaskPage/ExternalTaskPage';
 import PersonalInformation from './Pages/PersonalInformation/PersonalInformation';
 import AddBuilding from './Pages/Building/AddBuilding';
 import Spinner, { SpinnerBlock } from './components/ui/Spinner';
+import { FeedbackHost } from './components/ui/feedback';
+import useIdleLogout, { broadcastLogout } from './hooks/useIdleLogout';
+import IdleLogoutDialog from './components/IdleLogoutDialog';
+
+// System admin: the token carries isAdmin="true" (set by the API from Admin:Emails)
+const isAdminToken = () => {
+  try {
+    const token = sessionStorage.getItem('token') || localStorage.getItem('token');
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).isAdmin === 'true';
+  } catch {
+    return false;
+  }
+};
+
 
 // Full-screen bootstrap loader (session check, lazy route chunks outside the app shell).
 const FullScreenLoader = () => (
@@ -68,21 +83,37 @@ const FullScreenLoader = () => (
 // Development-only preview of the shared UI components (dropped from production builds).
 const TenantPortal = React.lazy(() => import('./Pages/Tenant/TenantPortal'));
 const ServiceCalls = React.lazy(() => import('./Pages/ServiceCalls/ServiceCalls'));
+const ChangeHistory = React.lazy(() => import('./Pages/History/ChangeHistory'));
 const UiPreview =
   process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/UiPreview')) : null;
 const DashboardPreview =
   process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/DashboardPreview')) : null;
 
+// Hard paywall: the API answers 402 (code "subscription_locked") on the data of a building whose subscription is
+// locked (Vaad_Api Middleware/BuildingAccessMiddleware.cs). Any such answer re-checks the subscription, which then
+// swaps the app for the lock screen (see LayoutWrapper).
+const SUBSCRIPTION_LOCKED_EVENT = 'subscriptionLocked';
+if (typeof window !== 'undefined' && window.fetch && !window.__vaadPaywallFetch) {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const response = await nativeFetch(...args);
+    if (response.status === 402) window.dispatchEvent(new CustomEvent(SUBSCRIPTION_LOCKED_EVENT));
+    return response;
+  };
+  window.__vaadPaywallFetch = true;
+}
+
 // Create Notification Context
 const NotificationContext = createContext();
 
 // Enhanced subscription monitoring hook with CORRECT logic
-const useSubscriptionMonitoring = (userData, onLogout) => {
+const useSubscriptionMonitoring = (userData) => {
   const [subscriptionStatus, setSubscriptionStatus] = useState(null);
   const [lastCheck, setLastCheck] = useState(null);
   const [showWarning, setShowWarning] = useState(false);
   const [warningMessage, setWarningMessage] = useState('');
   const [isNavigating, setIsNavigating] = useState(false);
+  const [checked, setChecked] = useState(false); // first check done (the app waits for it, so locked data never flashes)
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -90,9 +121,11 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
   const checkSubscription = useCallback(async (showNotifications = false) => {
     if (!userData?.buildingId || isNavigating) return;
 
-    // Bypass trial/subscription expiration checks entirely for whitelisted emails
-    if (isTrialBypassUser(userData?.email)) {
+    // Bypass trial/subscription expiration checks entirely for whitelisted emails,
+    // and for system admins (they enter any building, including blocked ones, to help it)
+    if (isTrialBypassUser(userData?.email) || isAdminToken()) {
       setSubscriptionStatus({ isExpired: false, subscription: null });
+      setChecked(true);
       return;
     }
 
@@ -194,6 +227,12 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
         }
       }
 
+      // The server's lock state (SubscriptionRules.IsLocked, with the grace days) is the one the API enforces
+      if (typeof subscriptionData.isLocked === 'boolean') {
+        isExpired = subscriptionData.isLocked;
+        if (isExpired) warningType = 'expired';
+      }
+
       const status = {
         isExpired,
         subscription: subscriptionData,
@@ -213,44 +252,9 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
       setLastCheck(currentDate);
 
 
-      // Handle different subscription states
+      // Locked: LayoutWrapper shows the lock screen (no data pages, no navigation) until the payment is approved
       if (isExpired) {
-
-        // Don't redirect if user is already in payment flow
-        const currentPath = location.pathname;
-        if (currentPath.includes('subscription-payment') ||
-          currentPath.includes('payments') ||
-          currentPath === '/' ||
-          currentPath === '' ||
-          isNavigating) {
-          return;
-        }
-
-        console.log('🔥 SUBSCRIPTION EXPIRED - LOGGING OUT USER');
-        console.log('Expired subscription details:', status.details);
-        console.log('Building ID:', userData.buildingId);
-        console.log('User will be logged out and redirected to landing page');
-        
-        // Store information about expired subscription for landing page
-        localStorage.setItem('tempUser', JSON.stringify({
-          selectedBuilding: {
-            buildingId: userData.buildingId,
-            buildingName: userData.buildingName || 'הבניין שלך'
-          },
-          fromLogin: true,
-          subscriptionExpired: true
-        }));
-        
-        // Force logout when subscription is expired
-        setIsNavigating(true);
-        onLogout(); // This will clear auth and redirect to landing page
-        
-        // Set expiration message in localStorage for landing page
-        localStorage.setItem('subscriptionExpiredMessage', 'תקופת המנוי הסתיימה. יש לבחור תוכנית תשלום חדשה כדי להמשיך.');
-        
-        setTimeout(() => setIsNavigating(false), 2000);
-        return;
-
+        setShowWarning(false);
       } else if (showNotifications) {
         // Show warnings based on warning type
         if (warningType === 'critical') {
@@ -273,9 +277,12 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
       }
 
     } catch (error) {
+      // Could not check (network): keep the last known state; the API still blocks a locked building
       setSubscriptionStatus(prev => prev ? { ...prev, error: error.message } : null);
+    } finally {
+      setChecked(true);
     }
-  }, [userData?.buildingId, navigate, location.pathname, isNavigating]);
+  }, [userData?.buildingId, userData?.email, isNavigating, showWarning]);
 
   // Manual function to go to payment
   const goToPayment = useCallback(() => {
@@ -313,7 +320,7 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
     if (userData?.buildingId && !isNavigating) {
       const initialTimeout = setTimeout(() => {
         checkSubscription(false);
-      }, 500);
+      }, 0);
 
       const frequentInterval = setInterval(() => {
         if (!isNavigating) {
@@ -345,6 +352,21 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
       return () => clearTimeout(timeout);
     }
   }, [location.pathname, checkSubscription, userData?.buildingId, isNavigating]);
+
+  // The API refused a request with 402: re-check now (shows the lock screen)
+  useEffect(() => {
+    const onLocked = () => checkSubscription(false);
+    window.addEventListener(SUBSCRIPTION_LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(SUBSCRIPTION_LOCKED_EVENT, onLocked);
+  }, [checkSubscription]);
+
+  // While locked: re-check every minute, so access opens soon after the payment is approved
+  const isLocked = !!subscriptionStatus?.isExpired;
+  useEffect(() => {
+    if (!isLocked) return undefined;
+    const timer = setInterval(() => checkSubscription(false), 60 * 1000);
+    return () => clearInterval(timer);
+  }, [isLocked, checkSubscription]);
 
   // Check when user becomes active again
   useEffect(() => {
@@ -379,6 +401,9 @@ const useSubscriptionMonitoring = (userData, onLogout) => {
 
   return {
     subscriptionStatus,
+    checked,
+    isLocked,
+    recheck: () => checkSubscription(false),
     lastCheck,
     showWarning,
     warningMessage,
@@ -493,11 +518,50 @@ const AdminRedirect = () => {
 };
 
 // Enhanced Layout Wrapper with Notifications and CORRECT Subscription Monitoring
-const LayoutWrapper = ({ userData, onLogout, children }) => {
+const LayoutWrapper = ({ userData, onLogout, onSessionEnd, children }) => {
   const notifications = useNotifications();
 
+  // Auto-logout after 10 minutes without activity (60-second warning), synced across tabs
+  const idle = useIdleLogout({
+    enabled: true,
+    onLogout: onSessionEnd,
+    onStayActive: () => enhancedTokenManager.validateAndRefreshToken(),
+  });
+
   // Monitor subscription status with CORRECT monitoring
-  const subscriptionMonitoring = useSubscriptionMonitoring(userData, onLogout);
+  const subscriptionMonitoring = useSubscriptionMonitoring(userData);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { isLocked, checked } = subscriptionMonitoring;
+
+  // Locked: every app URL shows the lock screen at #/app/locked; once access is back, out of it to the dashboard
+  useEffect(() => {
+    if (isLocked && location.pathname !== '/app/locked') navigate('/app/locked', { replace: true });
+    else if (!isLocked && checked && location.pathname === '/app/locked') navigate('/app/dashboard', { replace: true });
+  }, [isLocked, checked, location.pathname, navigate]);
+
+  if (userData?.buildingId && !checked) return <FullScreenLoader />;
+
+  if (isLocked) {
+    return (
+      <>
+        {idle.warning && (
+          <IdleLogoutDialog
+            secondsLeft={idle.secondsLeft}
+            totalSeconds={idle.totalSeconds}
+            onStay={idle.stay}
+            onLogout={idle.logoutNow}
+          />
+        )}
+        <SubscriptionLocked
+          userData={userData}
+          onLogout={onLogout}
+          onCheckAccess={subscriptionMonitoring.recheck}
+          subscription={subscriptionMonitoring.subscriptionStatus?.subscription}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -509,6 +573,15 @@ const LayoutWrapper = ({ userData, onLogout, children }) => {
           warningMessage={subscriptionMonitoring.warningMessage}
           onGoToPayment={subscriptionMonitoring.goToPayment}
           onDismiss={subscriptionMonitoring.dismissWarning}
+        />
+      )}
+
+      {idle.warning && (
+        <IdleLogoutDialog
+          secondsLeft={idle.secondsLeft}
+          totalSeconds={idle.totalSeconds}
+          onStay={idle.stay}
+          onLogout={idle.logoutNow}
         />
       )}
 
@@ -634,10 +707,27 @@ function AppContent() {
 
   // 🔥 UPDATED: Handle logout with proper navigation
   const handleLogout = () => {
+    broadcastLogout('manual'); // the user's other open tabs log out too
     enhancedTokenManager.clearAuth();
     setIsLoggedIn(false);
     setUserData(null);
     navigate('/', { replace: true });
+  };
+
+  // Session ended by the idle timer (useIdleLogout) or by a logout in another tab: back to the login form with a note.
+  // The hook already told the other tabs.
+  const SESSION_END_MESSAGES = {
+    idle: 'נותקת מהמערכת עקב חוסר פעילות של יותר מ־10 דקות. יש להתחבר מחדש.',
+    'other-tab-idle': 'נותקת מהמערכת עקב חוסר פעילות של יותר מ־10 דקות. יש להתחבר מחדש.',
+    'other-tab': 'התנתקת מהמערכת בחלון אחר.',
+    manual: 'התנתקת מהמערכת.',
+  };
+  const handleSessionEnd = (reason) => {
+    enhancedTokenManager.clearAuth();
+    setIsLoggedIn(false);
+    setUserData(null);
+    // '/login' redirects to the landing page's login view; go there directly so the message survives
+    navigate('/', { replace: true, state: { view: 'login', message: SESSION_END_MESSAGES[reason] || SESSION_END_MESSAGES.manual } });
   };
 
   // 🔥 UPDATED: Handle successful login
@@ -737,7 +827,7 @@ function AppContent() {
             path="/app"
             element={
               <ProtectedRoute>
-                <LayoutWrapper userData={userData} onLogout={handleLogout} />
+                <LayoutWrapper userData={userData} onLogout={handleLogout} onSessionEnd={handleSessionEnd} />
               </ProtectedRoute>
             }
           >
@@ -763,6 +853,14 @@ function AppContent() {
                 </React.Suspense>
               }
             />
+            <Route
+              path="history"
+              element={
+                <React.Suspense fallback={<SpinnerBlock label="טוען היסטוריית שינויים..." />}>
+                  <ChangeHistory />
+                </React.Suspense>
+              }
+            />
             <Route path="events" element={<Event />} />
             <Route path="payments" element={<Payment />} />
             <Route path="expenses" element={<Expenses />} />
@@ -777,6 +875,7 @@ function AppContent() {
             <Route path="add-building" element={<AddBuilding />} />
             <Route path="external" element={<ExtDashboard />} />
             <Route path="subscription-payment" element={<SubscriptionPayment />} />
+            <Route path="locked" element={<Navigate to="/app/dashboard" replace />} />
           </Route>
 
           {/* Convenience redirects */}
@@ -806,6 +905,7 @@ function App() {
           <Router>
             <AppContent />
           </Router>
+          <FeedbackHost />
         </ErrorProvider>
       </DarkModeProvider>
     </LanguageProvider>

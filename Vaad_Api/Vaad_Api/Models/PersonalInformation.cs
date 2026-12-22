@@ -18,6 +18,12 @@ namespace Vaad_Api.Models
    
         public string LongDetail { get; set; }
 
+        // Building vault category: access | security | network | procedures (null = older items without a category)
+        [StringLength(30)]
+        public string? Category { get; set; }
+
+        public DateTime? UpdatedDate { get; set; }
+
         public string? UserName { get; set; }
         public string? Password { get; set; }
 

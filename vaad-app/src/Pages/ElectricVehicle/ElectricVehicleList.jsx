@@ -8,7 +8,8 @@ import {
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnOutline } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useConfirm } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 
 const ElectricVehicleList = () => {
   const navigate = useNavigate();
@@ -22,7 +23,6 @@ const ElectricVehicleList = () => {
   const [buildingId, setBuildingId] = useState(null);
   const [selected, setSelected] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [confirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     // Get buildingId from localStorage
@@ -108,15 +108,13 @@ const ElectricVehicleList = () => {
       const whatsappResult = sendWhatsAppMessage(message, phoneNumber);
 
       if (whatsappResult) {
-        setTimeout(() => {
-          alert(`✅ הודעת WhatsApp נוצרה בהצלחה!\n\n📱 WhatsApp נפתח לשליחה ל${consumption.userName} (${phoneNumber})`);
-        }, 500);
+        toast.success('הודעת WhatsApp נוצרה', `WhatsApp נפתח לשליחה ל${consumption.userName} (${phoneNumber})`);
       } else {
-        alert('⚠️ לא ניתן לפתוח WhatsApp. בדוק הגדרות הדפדפן.');
+        toast.error('לא ניתן לפתוח WhatsApp', 'בדוק את הגדרות הדפדפן.');
       }
     } catch (error) {
       console.error('❌ WhatsApp Share Error:', error);
-      alert(`❌ שגיאה ביצירת הודעת WhatsApp: ${error.message}`);
+      toast.error('שגיאה ביצירת הודעת WhatsApp', error.message);
     }
   };
 
@@ -167,14 +165,15 @@ const ElectricVehicleList = () => {
   };
 
   const pager = usePagination(filteredConsumptions, { resetKeys: [searchTerm, filterMonth, filterYear, showOnlyUnpaid] });
+  const lazy = useLazyList(filteredConsumptions, { resetKeys: [searchTerm, filterMonth, filterYear, showOnlyUnpaid] });
   const rowLabel = (c) => `פתיחת רשומה: דירה ${c.apartmentNumber} • ${c.userName} • ${formatDate(c.date)}`;
 
   // Delete from inside the record dialog (with confirmation)
   const requestDelete = async (consumption) => {
-    const ok = await confirm({
+    const ok = await confirmAction({
       title: 'מחיקת רשומה',
       message: `דירה ${consumption.apartmentNumber} • ${consumption.userName} • ${formatDate(consumption.date)} — האם אתה בטוח שברצונך למחוק רשומה זו?`,
-      confirmLabel: 'מחק',
+      confirmLabel: 'מחק רשומה',
     });
     if (!ok) return;
     setDeleting(true);
@@ -259,7 +258,7 @@ const ElectricVehicleList = () => {
           </div>
         )}
 
-        <TableCard footer={<PaginationFooter {...pager} summary={footerSummary} />}>
+        <TableCard footer={<PaginationFooter {...pager} summary={footerSummary} desktopOnly />}>
           {loading ? (
             <>
               <SkeletonLoader label="טוען נתוני צריכת חשמל..." variant="table" columns={9} rows={6} bare className="hidden md:flex" />
@@ -299,8 +298,9 @@ const ElectricVehicleList = () => {
                 </tbody>
               </table>
 
-              <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
-                {pager.pageItems.map((consumption) => (
+              <div className="md:hidden w-full overflow-x-hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                <div className="text-label-md font-label text-light-on-surface-variant">{footerSummary}</div>
+                {lazy.visibleItems.map((consumption) => (
                   <article
                     key={consumption.id}
                     {...clickableRow(() => setSelected(consumption), rowLabel(consumption))}
@@ -323,6 +323,7 @@ const ElectricVehicleList = () => {
                     </div>
                   </article>
                 ))}
+                <LazyListFooter {...lazy} />
               </div>
             </>
           )}
@@ -365,8 +366,6 @@ const ElectricVehicleList = () => {
           </div>
         </Dialog>
       )}
-
-      {confirmDialog}
     </>
   );
 };

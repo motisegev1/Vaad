@@ -5,6 +5,7 @@ import { Plus, X, Upload, Camera, Trash, Eye, Check } from 'lucide-react';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { toast } from '../../components/ui/feedback';
 
 const ExpensesModal = ({
   isOpen,
@@ -205,7 +206,7 @@ const ExpensesModal = ({
                       );
 
                       if (hasEmptyChecks) {
-                        alert('אנא מלא את כל פרטי הצ\'קים הקיימים לפני הוספת צ\'ק חדש');
+                        toast.info('אנא מלא את כל פרטי הצ\'קים הקיימים לפני הוספת צ\'ק חדש');
                         return;
                       }
 

@@ -1,6 +1,6 @@
 # vaad-admin: Bildi system administration
 
-A separate React app for system admins, served at **`https://bildiapp.com/admin/`**.
+A separate React app for system admins, served at **`https://vaad-ai.co.il/admin/`**.
 It uses the same API and the same login as the client app (`vaad-app`) and the same design system (Tailwind + `src/components/ui`).
 
 ## Who can access it

@@ -1,7 +1,19 @@
 // Fetch/fetchWhatsAppNotification.js
 // Fixed to match C# controller property names
 
+import { enhancedTokenManager } from '../utils/enhancedTokenManager';
+
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
+
+// The building the reminder is sent for: the caller's value, else the building the user works in now
+const currentBuildingId = (buildingId) => {
+  if (buildingId) return buildingId;
+  try {
+    return enhancedTokenManager.getUserData()?.buildingId || null;
+  } catch {
+    return null;
+  }
+};
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
@@ -33,7 +45,8 @@ export const sendWhatsAppReminderSingle = async (tenantData) => {
             BuildingNumber: tenantData.buildingNumber || '', // ✅ FIXED: PascalCase
             UnpaidMonths: tenantData.unpaidMonths || [], // ✅ FIXED: PascalCase
             MonthsUnpaidCount: tenantData.monthsUnpaidCount, // ✅ FIXED: PascalCase
-            EstimatedAmount: tenantData.estimatedAmount // ✅ FIXED: PascalCase
+            EstimatedAmount: tenantData.estimatedAmount, // ✅ FIXED: PascalCase
+            BuildingId: currentBuildingId(tenantData.buildingId) // server checks the caller manages it and the phone is a resident's
         };
 
 
@@ -94,7 +107,8 @@ export const sendWhatsAppReminder = async (apartmentData) => {
                 buildingNumber: apartmentData.buildingNumber || '', 
                 unpaidMonths: apartmentData.unpaidMonths || [],
                 monthsUnpaidCount: apartmentData.monthsUnpaidCount,
-                estimatedAmount: apartmentData.totalDebt || (apartmentData.vaadMonthly * apartmentData.monthsUnpaidCount)
+                estimatedAmount: apartmentData.totalDebt || (apartmentData.vaadMonthly * apartmentData.monthsUnpaidCount),
+                buildingId: apartmentData.buildingId
             };
 
             const result = await sendWhatsAppReminderSingle(tenantData);
@@ -179,159 +193,6 @@ export const getWhatsAppAccountInfo = async () => {
         return {
             success: false,
             error: err.message
-        };
-    }
-};
-
-// Add this to your fetchWhatsAppNotification.jsx
-
-/**
- * Get all phone numbers associated with your WhatsApp Business Account
- * @returns {Promise<Object>} - List of phone numbers and their IDs
- */
-export const getWhatsAppPhoneNumbers = async () => {
-    try {
-        const accessToken = process.env.REACT_APP_META_ACCESS_TOKEN || 
-                          'EACPMeOsB8EEBPHyhjO1jq9Dcuf7VsCythGqG26Ss2ijEK41vxAJZCmp378Oq0q2ui9S0ze5M9GSRDVKnRtcAgORmLZBRP3lzGtbvEI1klPw7YGVpIyghZBQNq3Qo5VwMSy1VhKOinonXeqmQtNmW58xM6FlGUwKb7HGnC9YTf8bNBfqWN7wcuqCfBg1imxCY8yAZByz6QkGTZBtbKQmRBFMeuWpWHVKk3qeYZBtE4ZD';
-        
-        const businessAccountId = '2241214809666836';
-        const apiVersion = 'v21.0';
-
-
-        const response = await fetch(
-            `https://graph.facebook.com/${apiVersion}/${businessAccountId}/phone_numbers`,
-            {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`,
-                    'Content-Type': 'application/json'
-                }
-            }
-        );
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`HTTP ${response.status}: ${errorText}`);
-        }
-
-        const result = await response.json();
-
-        return {
-            success: true,
-            data: result,
-            message: 'Phone numbers retrieved successfully'
-        };
-    } catch (error) {
-        return {
-            success: false,
-            error: error.message,
-            message: 'Failed to fetch phone numbers'
-        };
-    }
-};
-
-/**
- * Get details of a specific phone number
- * @param {string} phoneNumberId - The phone number ID to check
- * @returns {Promise<Object>} - Phone number details
- */
-export const getPhoneNumberDetails = async (phoneNumberId) => {
-    try {
-        const accessToken = process.env.REACT_APP_META_ACCESS_TOKEN || 
-                          'EACPMeOsB8EEBPHyhjO1jq9Dcuf7VsCythGqG26Ss2ijEK41vxAJZCmp378Oq0q2ui9S0ze5M9GSRDVKnRtcAgORmLZBRP3lzGtbvEI1klPw7YGVpIyghZBQNq3Qo5VwMSy1VhKOinonXeqmQtNmW58xM6FlGUwKb7HGnC9YTf8bNBfqWN7wcuqCfBg1imxCY8yAZByz6QkGTZBtbKQmRBFMeuWpWHVKk3qeYZBtE4ZD';
-        
-        const apiVersion = 'v21.0';
-
-
-        const response = await fetch(
-            `https://graph.facebook.com/${apiVersion}/${phoneNumberId}`,
-            {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`,
-                    'Content-Type': 'application/json'
-                }
-            }
-        );
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`HTTP ${response.status}: ${errorText}`);
-        }
-
-        const result = await response.json();
-
-        return {
-            success: true,
-            data: result,
-            message: 'Phone number details retrieved successfully'
-        };
-    } catch (error) {
-        return {
-            success: false,
-            error: error.message,
-            message: 'Failed to fetch phone number details'
-        };
-    }
-};
-
-/**
- * Test access token permissions
- * @returns {Promise<Object>} - Token information
- */
-export const testAccessTokenPermissions = async () => {
-    try {
-        const accessToken = process.env.REACT_APP_META_ACCESS_TOKEN || 
-                          'EACPMeOsB8EEBPHyhjO1jq9Dcuf7VsCythGqG26Ss2ijEK41vxAJZCmp378Oq0q2ui9S0ze5M9GSRDVKnRtcAgORmLZBRP3lzGtbvEI1klPw7YGVpIyghZBQNq3Qo5VwMSy1VhKOinonXeqmQtNmW58xM6FlGUwKb7HGnC9YTf8bNBfqWN7wcuqCfBg1imxCY8yAZByz6QkGTZBtbKQmRBFMeuWpWHVKk3qeYZBtE4ZD';
-        
-
-        // Test 1: Get token info
-        const tokenResponse = await fetch(
-            `https://graph.facebook.com/v21.0/me?access_token=${accessToken}`,
-            {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            }
-        );
-
-        if (!tokenResponse.ok) {
-            const errorText = await tokenResponse.text();
-            throw new Error(`Token test failed: ${errorText}`);
-        }
-
-        const tokenResult = await tokenResponse.json();
-
-        // Test 2: Check token permissions
-        const permissionsResponse = await fetch(
-            `https://graph.facebook.com/v21.0/me/permissions?access_token=${accessToken}`,
-            {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            }
-        );
-
-        let permissions = null;
-        if (permissionsResponse.ok) {
-            permissions = await permissionsResponse.json();
-        }
-
-        return {
-            success: true,
-            data: {
-                tokenInfo: tokenResult,
-                permissions: permissions
-            },
-            message: 'Access token is valid'
-        };
-    } catch (error) {
-        return {
-            success: false,
-            error: error.message,
-            message: 'Access token test failed'
         };
     }
 };

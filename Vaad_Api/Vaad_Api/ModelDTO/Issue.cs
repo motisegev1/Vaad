@@ -32,6 +32,41 @@ namespace Vaad_Api.ModelDTO
 
         // Optional: Status tracking
         public IssueStatus Status { get; set; } = IssueStatus.Open;
+
+        // Help request from inside the app (null for the public contact form)
+        [StringLength(30)]
+        public string? Category { get; set; } // technical | billing | operational | suggestion
+
+        [StringLength(10)]
+        public string? Urgency { get; set; } // normal | urgent
+
+        public int? UserId { get; set; }
+
+        public int? BuildingId { get; set; }
+
+        // Optional screenshot / file, stored under c:\images\issues (not served publicly)
+        [StringLength(300)]
+        public string? AttachmentPath { get; set; }
+
+        [StringLength(200)]
+        public string? AttachmentName { get; set; }
+    }
+
+    public static class IssueOptions
+    {
+        public static readonly Dictionary<string, string> Categories = new()
+        {
+            ["technical"] = "תקלה טכנית",
+            ["billing"] = "חיוב ומנוי",
+            ["operational"] = "שאלה תפעולית",
+            ["suggestion"] = "הצעה לשיפור",
+        };
+
+        public static readonly Dictionary<string, string> Urgencies = new()
+        {
+            ["normal"] = "רגילה",
+            ["urgent"] = "דחופה",
+        };
     }
 
     public enum IssueStatus

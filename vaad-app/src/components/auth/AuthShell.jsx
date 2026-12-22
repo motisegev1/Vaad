@@ -36,14 +36,14 @@ function Brand({ compact = false, subtitle, onClick }) {
         <>
             <BrandIcon size={compact ? 32 : 40} />
             <div className="flex flex-col text-right">
-                <span className={`font-headline ${compact ? 'text-title-md leading-tight' : 'text-title-lg'} text-light-on-surface`}>בילדי</span>
+                <span className={`font-headline ${compact ? 'text-title-md leading-tight' : 'text-title-lg'} text-light-on-surface`}>וועד AI</span>
                 <span className={`font-label ${compact ? 'text-label-sm' : 'text-label-md'} text-light-on-surface-variant`}>{subtitle}</span>
             </div>
         </>
     );
     const cls = `flex items-center ${compact ? 'gap-gutter-sm' : 'gap-gutter-md'}`;
     return onClick
-        ? <button type="button" onClick={onClick} className={cls} aria-label="בילדי - דף הבית">{content}</button>
+        ? <button type="button" onClick={onClick} className={cls} aria-label="וועד AI - דף הבית">{content}</button>
         : <div className={cls}>{content}</div>;
 }
 
@@ -55,6 +55,8 @@ function Brand({ compact = false, subtitle, onClick }) {
  * @param showcase       { chip, title, text, features: [{ icon, label }] }
  * @param width          max width class of the form column
  */
+const backButtonClass = 'inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-md hover:bg-light-surface-container hover:border-light-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0 transition-colors';
+
 export default function AuthShell({ chip, mobileSubtitle, topAction, onBrandClick, showcase, width = 'max-w-md', footerEnd, children }) {
     return (
         <div className="tw min-h-screen bg-light-surface text-light-on-surface font-body antialiased" dir="rtl">
@@ -63,16 +65,25 @@ export default function AuthShell({ chip, mobileSubtitle, topAction, onBrandClic
                     {/* Desktop header */}
                     <header className="hidden lg:flex items-center justify-between gap-gutter-md">
                         <Brand subtitle="ניהול ועד בית חכם" onClick={onBrandClick} />
-                        {chip && (
-                            <span className="px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">{chip}</span>
-                        )}
+                        <div className="flex items-center gap-gutter-sm">
+                            {chip && (
+                                <span className="px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">{chip}</span>
+                            )}
+                            {topAction && (
+                                <button type="button" onClick={topAction.onClick} className={backButtonClass}>
+                                    <span className="material-symbols-outlined text-[18px] leading-none" aria-hidden="true">arrow_forward</span>
+                                    {topAction.label}
+                                </button>
+                            )}
+                        </div>
                     </header>
 
                     {/* Mobile header */}
                     <header className="lg:hidden sticky top-0 z-20 bg-light-surface-container-lowest px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
                         <Brand compact subtitle={mobileSubtitle || chip} onClick={onBrandClick} />
                         {topAction && (
-                            <button type="button" onClick={topAction.onClick} className="font-label text-label-md text-light-primary hover:underline shrink-0">
+                            <button type="button" onClick={topAction.onClick} className={backButtonClass}>
+                                <span className="material-symbols-outlined text-[18px] leading-none" aria-hidden="true">arrow_forward</span>
                                 {topAction.mobileLabel || topAction.label}
                             </button>
                         )}
@@ -83,12 +94,8 @@ export default function AuthShell({ chip, mobileSubtitle, topAction, onBrandClic
                     </section>
 
                     <footer className="mx-gutter-lg lg:mx-0 mb-gutter-lg lg:mb-0 flex items-center justify-between gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
-                        <span className="font-label text-label-sm text-light-on-surface-variant">© {new Date().getFullYear()} בילדי — ניהול ועד בית. כל הזכויות שמורות</span>
-                        {footerEnd !== undefined ? footerEnd : topAction ? (
-                            <button type="button" onClick={topAction.onClick} className="hidden lg:inline font-label text-label-sm text-light-primary hover:underline shrink-0">
-                                {topAction.label}
-                            </button>
-                        ) : null}
+                        <span className="font-label text-label-sm text-light-on-surface-variant">© {new Date().getFullYear()} וועד AI — ניהול ועד בית. כל הזכויות שמורות</span>
+                        {footerEnd !== undefined ? footerEnd : null}
                     </footer>
                 </main>
 

@@ -1,3 +1,4 @@
+import { dashboardReadHeaders } from '../utils/dashboardToken';
 // API functions for bank status management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -215,10 +216,7 @@ export const getLatestBankExternal = async (buildingId) => {
 
     const response = await fetch(`${API_URL}/api/Bank/external/latest/${buildingId}`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-        // No Authorization header for external dashboard
-      }
+      headers: dashboardReadHeaders()
     });
 
     if (!response.ok) {

@@ -17,10 +17,13 @@ import {
     TableEmptyRow,
     usePagination,
     PaginationFooter,
-    useConfirm
+    useLazyList,
+    LazyListFooter,
+    ToolbarMenu
 } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import { sendInvitations } from '../../Fetch/fetchSendInvitations';
-import { getEventsWithApprovalCounts, syncAllEventApprovalCounts } from '../../Fetch/fetchApprovalCounts';
+import { getEventsWithApprovalCounts, syncAllEventApprovalCounts, getEventApprovalLink } from '../../Fetch/fetchApprovalCounts';
 import { getUserData } from '../../utils/getUserData';
 import {
     Calendar as CalendarIcon,
@@ -174,9 +177,6 @@ const Event = () => {
     const [buildingId, setBuildingId] = useState('');
     // Event whose record dialog is open (looked up in `events`, so refreshed counts show up live)
     const [selectedEventId, setSelectedEventId] = useState(null);
-    // Non-destructive confirmation (sync / send invitations): { title, message, confirmLabel, icon, resolve }
-    const [actionConfirm, setActionConfirm] = useState(null);
-    const [confirmDelete, confirmDeleteDialog] = useConfirm();
 
     // Handle navigation from Dashboard
     useEffect(() => {
@@ -304,6 +304,8 @@ const Event = () => {
     }, [events]);
 
     const pager = usePagination(filteredEvents, { initialPageSize: 25, resetKeys: [searchTerm, statusFilter] });
+    // Mobile (below md): cards load 50 at a time on scroll instead of paging
+    const lazy = useLazyList(filteredEvents, { resetKeys: [searchTerm, statusFilter] });
 
     const loadEvents = async (buildingIdToUse = buildingId) => {
         if (!buildingIdToUse) {
@@ -315,7 +317,7 @@ const Event = () => {
             const eventList = await listEvents(buildingIdToUse);
             setEvents(eventList);
         } catch (error) {
-            alert('טעינת האירועים נכשלה');
+            toast.error('טעינת האירועים נכשלה', error.message);
         } finally {
             setLoading(false);
         }
@@ -354,34 +356,20 @@ const Event = () => {
         }
     };
 
-    // Promise-based confirmation for non-destructive actions (sync / invitations)
-    const askConfirm = (opts) => new Promise(resolve => setActionConfirm({ ...opts, resolve }));
-    const finishConfirm = (result) => {
-        actionConfirm?.resolve(result);
-        setActionConfirm(null);
-    };
 
-
-    const handleWhatsAppShare = (event) => {
+    const handleWhatsAppShare = async (event) => {
         const apiUrl = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
-        // Encrypt the building ID for security (same as email invitations)
-        // You'll need to add an encryption function or call an API endpoint to get encrypted buildingId
+        // The public approval page only accepts links signed by the server for this event
+        let linkInfo;
+        try {
+            linkInfo = await getEventApprovalLink(event.id);
+        } catch (error) {
+            toast.error('יצירת קישור האישור נכשלה', error.message);
+            return;
+        }
 
-        // Option A: Call an endpoint to get encrypted buildingId
-        const getEncryptedBuildingId = async () => {
-            try {
-                const response = await fetch(`${apiUrl}/api/Approvers/EncryptBuildingId?buildingId=${buildingId}`);
-                const result = await response.json();
-                return result.encryptedBuildingId;
-            } catch (error) {
-                return buildingId; // fallback to plain ID
-            }
-        };
-
-        // For now, using the phone approval endpoint with plain buildingId
-        // but you could modify this to use encrypted ID
-        const approvalLink = `${apiUrl}/api/Approvers/ApproveEventWithPhone?buildingId=${encodeURIComponent(buildingId)}&eventName=${encodeURIComponent(event.name)}&dateTime=${encodeURIComponent(event.date + ' ' + event.time)}`;
+        const approvalLink = `${apiUrl}/api/Approvers/ApproveEventWithPhone?buildingId=${encodeURIComponent(linkInfo.buildingId)}&eventName=${encodeURIComponent(linkInfo.eventName)}&dateTime=${encodeURIComponent(linkInfo.dateTime)}&sig=${encodeURIComponent(linkInfo.sig)}`;
 
         const message = `🎉 הזמנה לאירוע: ${event.name}
 
@@ -431,10 +419,11 @@ ${approvalLink}
     const handleSyncApprovalCounts = async () => {
         if (!buildingId) return;
 
-        const ok = await askConfirm({
+        const ok = await confirmAction({
+            tone: 'primary',
             title: 'סנכרון מאשרים',
             message: 'לסנכרן את מספר המאשרים של כל האירועים? הפעולה תעדכן את מסד הנתונים.',
-            confirmLabel: 'סנכרון',
+            confirmLabel: 'סנכרן מאשרים',
             icon: 'sync'
         });
         if (ok) {
@@ -443,13 +432,13 @@ ${approvalLink}
                 const result = await syncAllEventApprovalCounts(parseInt(buildingId));
 
                 if (result.success) {
-                    alert(`סונכרנו בהצלחה ${result.updatedCount} אירועים מתוך ${result.totalEvents}.`);
+                    toast.success('הסנכרון הושלם', `סונכרנו ${result.updatedCount} אירועים מתוך ${result.totalEvents}.`);
                     loadEvents();
                 } else {
-                    alert(`סנכרון המאשרים נכשל: ${result.message}`);
+                    toast.error('סנכרון המאשרים נכשל', result.message);
                 }
             } catch (error) {
-                alert(`סנכרון המאשרים נכשל: ${error.message}`);
+                toast.error('סנכרון המאשרים נכשל', error.message);
             } finally {
                 setBusyAction(null);
             }
@@ -485,20 +474,20 @@ ${approvalLink}
     };
 
     const handleDelete = async (event) => {
-        const ok = await confirmDelete({
+        const ok = await confirmAction({
             title: 'מחיקת אירוע',
             message: `האירוע "${event.name}" יימחק לצמיתות.`,
-            confirmLabel: 'מחיקה'
+            confirmLabel: 'מחק אירוע'
         });
         if (ok) {
             setBusyAction({ type: 'delete', id: event.id, label: 'מוחק...' });
             try {
                 await deleteEvent(event.id);
                 setSelectedEventId(null);
-                alert('האירוע נמחק בהצלחה!');
+                toast.success('האירוע נמחק בהצלחה');
                 loadEvents();
             } catch (error) {
-                alert('מחיקת האירוע נכשלה');
+                toast.error('מחיקת האירוע נכשלה', error.message);
             } finally {
                 setBusyAction(null);
             }
@@ -506,10 +495,11 @@ ${approvalLink}
     };
 
     const handleSendInvitations = async (event) => {
-        const ok = await askConfirm({
+        const ok = await confirmAction({
+            tone: 'primary',
             title: 'שליחת הזמנות',
             message: `לשלוח הזמנות לאירוע "${event.name}" לכל הדיירים בבניין?`,
-            confirmLabel: 'שליחה',
+            confirmLabel: 'שלח הזמנות',
             icon: 'mail'
         });
         if (ok) {
@@ -522,12 +512,12 @@ ${approvalLink}
                 );
 
                 if (result.success) {
-                    alert(`ההזמנות נשלחו בהצלחה! נשלחו ${result.sentCount} מתוך ${result.totalCount} מיילים.`);
+                    toast.success('ההזמנות נשלחו בהצלחה', `נשלחו ${result.sentCount} מתוך ${result.totalCount} מיילים.`);
                 } else {
-                    alert(`שליחת ההזמנות נכשלה: ${result.message}`);
+                    toast.error('שליחת ההזמנות נכשלה', result.message);
                 }
             } catch (error) {
-                alert(`שליחת ההזמנות נכשלה: ${error.message}`);
+                toast.error('שליחת ההזמנות נכשלה', error.message);
             } finally {
                 setBusyAction(null);
             }
@@ -576,36 +566,21 @@ ${approvalLink}
                     }
                     actions={
                         <>
-                            <Button
-                                variant="outline"
-                                icon="refresh"
-                                onClick={refreshApprovalCounts}
-                                disabled={isBusy}
-                                loading={busyAction?.type === 'refresh'}
-                                loadingText={busyAction?.label}
-                                title="רענן מספר מאשרים"
-                            >
-                                רענן מאשרים
-                            </Button>
-                            <Button
-                                variant="outline"
-                                icon="sync"
-                                onClick={handleSyncApprovalCounts}
-                                disabled={isBusy}
-                                loading={busyAction?.type === 'sync'}
-                                loadingText={busyAction?.label}
-                                title="סנכרן כל האישורים"
-                            >
-                                סנכרן הכל
-                            </Button>
                             <Button icon="add" onClick={handleAddEvent} disabled={isBusy}>
                                 הוסף אירוע
                             </Button>
+                            <ToolbarMenu
+                                busy={busyAction?.type === 'refresh' || busyAction?.type === 'sync'}
+                                groups={[[
+                                    { key: 'refresh', icon: 'refresh', label: 'רענן מספר מאשרים', onSelect: refreshApprovalCounts, disabled: isBusy },
+                                    { key: 'sync', icon: 'sync', label: 'סנכרן את כל האישורים', onSelect: handleSyncApprovalCounts, disabled: isBusy }
+                                ]]}
+                            />
                         </>
                     }
                 />
 
-                <TableCard footer={<PaginationFooter {...pager} unit="אירועים" />}>
+                <TableCard footer={<PaginationFooter {...pager} unit="אירועים" desktopOnly />}>
                     {loading ? (
                         <SkeletonLoader label="טוען אירועים..." variant="table" columns={7} rows={8} bare />
                     ) : (
@@ -678,8 +653,8 @@ ${approvalLink}
                             {/* Mobile Cards View */}
                             <div className="md:hidden p-gutter-md">
                                 <div className={styles.cardsGrid}>
-                                    {pager.pageItems.length > 0 ? (
-                                        pager.pageItems.map((event) => (
+                                    {lazy.visibleItems.length > 0 ? (
+                                        lazy.visibleItems.map((event) => (
                                             <EventCard
                                                 key={event.id}
                                                 event={event}
@@ -691,6 +666,7 @@ ${approvalLink}
                                         <div className={table.empty}>{emptyText}</div>
                                     )}
                                 </div>
+                                {lazy.visibleItems.length > 0 && <LazyListFooter {...lazy} />}
                             </div>
                         </>
                     )}
@@ -709,26 +685,6 @@ ${approvalLink}
                     getStatusClass={getStatusClass}
                 />
             )}
-
-            {actionConfirm && (
-                <Dialog
-                    title={actionConfirm.title}
-                    icon={actionConfirm.icon}
-                    onClose={() => finishConfirm(false)}
-                    footer={
-                        <div className="w-full flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
-                            <Button variant="outline" className="w-full sm:w-auto" onClick={() => finishConfirm(false)}>ביטול</Button>
-                            <Button icon={actionConfirm.icon} className="w-full sm:w-auto" onClick={() => finishConfirm(true)} autoFocus>
-                                {actionConfirm.confirmLabel}
-                            </Button>
-                        </div>
-                    }
-                >
-                    <p className="text-body-md text-light-on-surface-variant">{actionConfirm.message}</p>
-                </Dialog>
-            )}
-
-            {confirmDeleteDialog}
         </>
     );
 };

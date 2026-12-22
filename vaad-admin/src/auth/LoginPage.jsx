@@ -9,7 +9,7 @@ function AuthCard({ children }) {
       <div className="w-full max-w-sm flex flex-col gap-gutter-xl p-gutter-xl rounded-lg border border-light-outline-variant bg-light-surface-container-lowest shadow-sm">
         <div className="flex flex-col items-center gap-gutter-sm text-center">
           <BrandIcon size={48} />
-          <h1 className="font-headline text-headline-md">בילדי · ניהול מערכת</h1>
+          <h1 className="font-headline text-headline-md">וועד AI · ניהול מערכת</h1>
         </div>
         {children}
       </div>
@@ -18,7 +18,7 @@ function AuthCard({ children }) {
 }
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionMessage } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -42,6 +42,12 @@ export function LoginPage() {
     <AuthCard>
       <form onSubmit={submit} className="flex flex-col gap-gutter-lg" noValidate>
         <p className="text-center text-light-on-surface-variant">כניסה למנהלי מערכת בלבד</p>
+        {sessionMessage && !error && (
+          <div role="status" className="flex items-start gap-gutter-xs p-gutter-md rounded-md bg-amber-50 text-amber-900 border border-amber-200 font-label text-label-lg">
+            <Icon name="timer_off" />
+            <span>{sessionMessage}</span>
+          </div>
+        )}
         <label className="flex flex-col gap-gutter-xs">
           <span className="font-label text-label-lg">אימייל</span>
           <input type="email" dir="ltr" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputBase} text-left`} />

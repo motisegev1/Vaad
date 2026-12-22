@@ -1,8 +1,11 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Text;
 using System.Text.Json;
 using Vaad_Api.Models;
+using Vaad_Api.Services;
+using VaadReact.Server.Data;
 
 namespace Vaad_Api.Controllers
 {
@@ -13,15 +16,43 @@ namespace Vaad_Api.Controllers
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _configuration;
         private readonly ILogger<MetaWhatsAppController> _logger;
+        private readonly ApplicationDbContext _context;
+        private readonly IBuildingAccess _access;
 
         public MetaWhatsAppController(
             IHttpClientFactory httpClientFactory,
             IConfiguration configuration,
-            ILogger<MetaWhatsAppController> logger)
+            ILogger<MetaWhatsAppController> logger,
+            ApplicationDbContext context,
+            IBuildingAccess access)
         {
             _httpClientFactory = httpClientFactory;
             _configuration = configuration;
             _logger = logger;
+            _context = context;
+            _access = access;
+        }
+
+        // True when the phone belongs to a resident of the building (user phone, or an apartment's owner / tenant phone)
+        private async Task<bool> IsBuildingPhoneAsync(int buildingId, string phone)
+        {
+            var target = CleanPhoneNumber(phone);
+            if (string.IsNullOrEmpty(target)) return false;
+
+            var userPhones = await _context.UserBuildings
+                .Where(ub => ub.BuildingID == buildingId && ub.IsActive)
+                .Select(ub => ub.User.Phone)
+                .ToListAsync();
+            var apartmentPhones = await _context.UserApartments
+                .Where(ua => ua.BuildingID == buildingId && ua.IsActive)
+                .Select(ua => new { ua.OwnerPhone, ua.TenantPhone })
+                .ToListAsync();
+
+            return userPhones
+                .Concat(apartmentPhones.Select(p => p.OwnerPhone))
+                .Concat(apartmentPhones.Select(p => p.TenantPhone))
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Any(p => CleanPhoneNumber(p) == target);
         }
 
         [Authorize]
@@ -35,6 +66,17 @@ namespace Vaad_Api.Controllers
                 if (request == null)
                 {
                     return BadRequest(new { success = false, message = "Request body is required" });
+                }
+
+                // Reminders go only from a building's managers / vaad (or an admin) to that building's residents
+                if (!request.BuildingId.HasValue || request.BuildingId.Value <= 0)
+                {
+                    return BadRequest(new { success = false, message = "מזהה בניין חסר" });
+                }
+                if (!await _access.CanManageAsync(User, request.BuildingId.Value)) return _access.Forbidden();
+                if (string.IsNullOrEmpty(request.Phone) || !await IsBuildingPhoneAsync(request.BuildingId.Value, request.Phone))
+                {
+                    return BadRequest(new { success = false, message = "מספר הטלפון אינו שייך לדייר בבניין זה" });
                 }
 
                 // Meta WhatsApp Cloud API Configuration
@@ -159,12 +201,12 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Internal server error",
-                    error = ex.Message
+                    message = "Internal server error"
                 });
             }
         }
 
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet("whatsapp/account-info")]
         public async Task<IActionResult> GetWhatsAppAccountInfo()
         {
@@ -213,12 +255,12 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Internal server error",
-                    error = ex.Message
+                    message = "Internal server error"
                 });
             }
         }
 
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet("whatsapp/templates")]
         public async Task<IActionResult> GetWhatsAppTemplates()
         {
@@ -264,8 +306,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Internal server error",
-                    error = ex.Message
+                    message = "Internal server error"
                 });
             }
         }
@@ -301,6 +342,7 @@ namespace Vaad_Api.Controllers
     public class WhatsAppPaymentReminderRequest : PaymentReminderRequest
     {
         public string Phone { get; set; }
+        public int? BuildingId { get; set; } // the building the reminder is sent for (caller must manage it)
     }
 
     public class UnifiedPaymentReminderRequest : PaymentReminderRequest

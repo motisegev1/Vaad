@@ -1,973 +1,461 @@
-// Pages/Profile/Profile.jsx
-import React, { useState, useEffect, useRef } from 'react';
-import { User, Mail, Phone, Home, Calendar, Save, X, Edit3, Camera, Upload, Trash } from 'lucide-react';
-import { getCurrentProfile, updateUserProfile, getUserBuildings, updateUserBuilding } from '../../Fetch/fetchUser';
-import { uploadProfilePicture, deleteProfilePicture, getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
+// Pages/Profile/Profile.jsx - #/app/profile ("מידע אישי")
+// Identity hero card (monogram or photo, name, role, building, join date, edit / save / cancel), then two balanced
+// columns: "פרטים אישיים ויצירת קשר" (editable) and "שיוך לבניין וחשבון" (read only; 2x2 grid on mobile).
+// Roles are shown only: they are changed by the building's managers / vaad (users screen), and the server ignores
+// role fields when a user updates himself.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Icon, SkeletonLoader, inputBase } from '../../components/ui/kit';
+import { toast } from '../../components/ui/feedback';
+import { getCurrentProfile, getUserBuildings, updateUserProfile } from '../../Fetch/fetchUser';
+import { deleteProfilePicture, getProfilePictureAsBlob, uploadProfilePicture } from '../../Fetch/fetchUploadImage';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager';
-import styles from './Profile.module.css';
-import Spinner from '../../components/ui/Spinner';
-import SkeletonLoader from '../../components/ui/SkeletonLoader';
 
-const Profile = ({ userData }) => {
-    const [isEditing, setIsEditing] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isSaving, setIsSaving] = useState(false);
-    const [error, setError] = useState(null);
-    const [userBuildingId, setUserBuildingId] = useState(null);
-
-    // Profile picture upload states
-    const [isUploadingProfilePic, setIsUploadingProfilePic] = useState(false);
-    const [isRemovingProfilePic, setIsRemovingProfilePic] = useState(false);
-    const [profilePicturePreview, setProfilePicturePreview] = useState(null);
-
-    const [profileData, setProfileData] = useState({
-        fullName: '',
-        email: '',
-        phone: '',
-        buildingAddress: '',
-        buildingCity: '',
-        joinDate: '',
-        role: [],
-        userID: '',
-        profilePicture: '',
-        profileImagePath: '' // Updated field name to match database
-    });
-    const [formData, setFormData] = useState({ ...profileData });
-
-    // File upload refs
-    const profilePicFileRef = useRef(null);
-    const profilePicCameraRef = useRef(null);
-
-    // Role options for multiselect
-    const roleOptions = [
-        { value: 'tenant', label: 'דייר', dbField: 'IsTenant' },
-        { value: 'vaad', label: 'חבר ועד', dbField: 'IsVaad' },
-        { value: 'manager', label: 'מנהל', dbField: 'IsManager' }
-    ];
-
-    useEffect(() => {
-        loadUserProfile();
-    }, [userData]);
-
-    // Add event listener for user data changes - FIXED to prevent infinite loop
-    useEffect(() => {
-        const handleUserDataChange = (event) => {
-            // Only reload if we're not currently saving AND the event didn't come from this component
-            if (!isSaving && !event.detail?.fromProfile) {
-                loadUserProfile();
-            }
-        };
-
-        window.addEventListener('userDataChanged', handleUserDataChange);
-
-        return () => {
-            window.removeEventListener('userDataChanged', handleUserDataChange);
-        };
-    }, [isSaving]);
-
-    // Helper function to parse combined address
-    const parseAddress = (fullAddress) => {
-        if (!fullAddress) return { street: '', number: '', city: '' };
-
-        const parts = fullAddress.split(',');
-        if (parts.length === 2) {
-            const streetPart = parts[0].trim();
-            const city = parts[1].trim();
-
-            const streetWords = streetPart.split(' ');
-            const lastWord = streetWords[streetWords.length - 1];
-
-            if (/^\d+$/.test(lastWord)) {
-                const street = streetWords.slice(0, -1).join(' ');
-                return { street, number: lastWord, city };
-            } else {
-                return { street: streetPart, number: '', city };
-            }
-        }
-
-        return { street: fullAddress, number: '', city: '' };
-    };
-
-    // Helper function to determine roles from database fields OR localStorage
-    const determineRolesFromDbFields = (userBuilding, localUserData = {}) => {
-        const roles = [];
-
-        // Check building data first
-        if (userBuilding) {
-            // Check for Manager role - handle different formats
-            if (userBuilding.IsManager === 'כן' || userBuilding.isManager === 'כן' || 
-                userBuilding.IsManager === true || userBuilding.isManager === true ||
-                userBuilding.IsManager === 'true' || userBuilding.isManager === 'true') {
-                roles.push('manager');
-            }
-            // Check for Vaad role - handle different formats  
-            if (userBuilding.IsVaad === 'כן' || userBuilding.isVaad === 'כן' ||
-                userBuilding.IsVaad === true || userBuilding.isVaad === true ||
-                userBuilding.IsVaad === 'true' || userBuilding.isVaad === 'true') {
-                roles.push('vaad');
-            }
-            // Check for Tenant role - handle different formats
-            if (userBuilding.IsTenant === 'כן' || userBuilding.isTenant === 'כן' ||
-                userBuilding.IsTenant === true || userBuilding.isTenant === true ||
-                userBuilding.IsTenant === 'true' || userBuilding.isTenant === 'true') {
-                roles.push('tenant');
-            }
-        }
-
-        // If no roles found in building data, check localStorage
-        if (roles.length === 0 && localUserData) {
-            if (localUserData.ismanager === 'כן' || localUserData.isManager === 'כן' ||
-                localUserData.userRoles?.isManager === 'כן') {
-                roles.push('manager');
-            }
-            if (localUserData.isvaad === 'כן' || localUserData.isVaad === 'כן' ||
-                localUserData.userRoles?.isVaad === 'כן') {
-                roles.push('vaad');
-            }
-            if (localUserData.istenant === 'כן' || localUserData.isTenant === 'כן' ||
-                localUserData.userRoles?.isTenant === 'כן') {
-                roles.push('tenant');
-            }
-        }
-
-        return roles.length > 0 ? roles : ['tenant']; // Default to tenant if no roles
-    };
-
-    // Helper function to get role labels (for display)
-    const getRoleLabels = (roleValues) => {
-        if (!Array.isArray(roleValues)) return 'דייר';
-        const labels = roleValues.map(roleValue => {
-            const role = roleOptions.find(option => option.value === roleValue);
-            return role ? role.label : '';
-        }).filter(label => label);
-        return labels.length > 0 ? labels.join(', ') : 'דייר';
-    };
-
-    // Profile picture upload handlers - UPDATED TO USE UTILITY FUNCTIONS
-    const handleProfilePictureUpload = async (event) => {
-        const file = event.target.files[0];
-        if (!file) return;
-
-        const userData = enhancedTokenManager.getUserData();
-        const currentBuildingId = userData?.buildingId;
-        const userId = userData?.userId || profileData.userID;
-
-        if (currentBuildingId === null || currentBuildingId === undefined) {
-            alert('שגיאה: לא נמצא מזהה בניין. אנא התחבר מחדש.');
-            return;
-        }
-
-        if (!userId) {
-            alert('שגיאה: לא נמצא מזהה משתמש. אנא התחבר מחדש.');
-            return;
-        }
-
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'];
-        if (!allowedTypes.includes(file.type)) {
-            alert('סוג קובץ לא נתמך. אנא בחר תמונה (JPG, PNG, GIF).');
-            return;
-        }
-
-        const maxSize = 5 * 1024 * 1024; // 5MB for profile pictures
-        if (file.size > maxSize) {
-            alert('הקובץ גדול מדי. גודל מקסימלי: 5MB');
-            return;
-        }
-
-        setIsUploadingProfilePic(true);
-
-        try {
-            const uploadResult = await uploadProfilePicture(file, currentBuildingId, userId);
-
-            if (uploadResult.success) {
-                const base64 = await convertFileToBase64(file);
-
-                setFormData(prev => ({
-                    ...prev,
-                    profilePicture: base64,
-                    profileImagePath: uploadResult.data.filePath
-                }));
-
-                setProfilePicturePreview(base64);
-
-                // UPDATED: Dispatch specific profile picture update event
-                window.dispatchEvent(new CustomEvent('profilePictureUpdated', {
-                    detail: {
-                        profilePictureUpdated: true,
-                        newImagePath: uploadResult.data.filePath,
-                        newBase64: base64
-                    }
-                }));
-
-                alert('תמונת פרופיל הועלתה בהצלחה!');
-            } else {
-                throw new Error(uploadResult.message || 'Upload failed');
-            }
-
-        } catch (error) {
-            if (error.message.includes('401')) {
-                alert('שגיאה באימות. אנא התחבר מחדש.');
-            } else {
-                alert('שגיאה בהעלאת תמונת הפרופיל: ' + error.message);
-            }
-        } finally {
-            setIsUploadingProfilePic(false);
-        }
-    };
-
-
-
-    const handleProfilePictureCamera = async (event) => {
-        const file = event.target.files[0];
-        if (!file) return;
-
-        const userData = enhancedTokenManager.getUserData();
-        const currentBuildingId = userData?.buildingId;
-        const userId = userData?.userId || profileData.userID;
-
-        if (currentBuildingId === null || currentBuildingId === undefined) {
-            alert('שגיאה: לא נמצא מזהה בניין. אנא התחבר מחדש.');
-            return;
-        }
-
-        if (!userId) {
-            alert('שגיאה: לא נמצא מזהה משתמש. אנא התחבר מחדש.');
-            return;
-        }
-
-        setIsUploadingProfilePic(true);
-
-        try {
-            const uploadResult = await uploadProfilePicture(file, currentBuildingId, userId);
-
-            if (uploadResult.success) {
-                const base64 = await convertFileToBase64(file);
-
-                setFormData(prev => ({
-                    ...prev,
-                    profilePicture: base64,
-                    profileImagePath: uploadResult.data.filePath
-                }));
-
-                setProfilePicturePreview(base64);
-
-                // UPDATED: Dispatch specific profile picture update event
-                window.dispatchEvent(new CustomEvent('profilePictureUpdated', {
-                    detail: {
-                        profilePictureUpdated: true,
-                        newImagePath: uploadResult.data.filePath,
-                        newBase64: base64
-                    }
-                }));
-
-                alert('תמונת פרופיל נצולמה והועלתה בהצלחה!');
-            } else {
-                throw new Error(uploadResult.message || 'Upload failed');
-            }
-
-        } catch (error) {
-            if (error.message.includes('401')) {
-                alert('שגיאה באימות. אנא התחבר מחדש.');
-            } else {
-                alert('שגיאה בצילום תמונת הפרופיל: ' + error.message);
-            }
-        } finally {
-            setIsUploadingProfilePic(false);
-        }
-    };
-
-    const convertFileToBase64 = (file) => {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = (error) => reject(error);
-            reader.readAsDataURL(file);
-        });
-    };
-
-
-    const removeProfilePicture = async () => {
-        if (formData.profileImagePath) {
-            setIsRemovingProfilePic(true);
-            try {
-                const userData = enhancedTokenManager.getUserData();
-                const userId = userData?.userId || profileData.userID;
-
-                await deleteProfilePicture(formData.profileImagePath, userId);
-            } catch (error) {
-            } finally {
-                setIsRemovingProfilePic(false);
-            }
-        }
-
-        setFormData(prev => ({
-            ...prev,
-            profilePicture: '',
-            profileImagePath: ''
-        }));
-
-        setProfilePicturePreview(null);
-
-        // UPDATED: Dispatch specific profile picture update event for removal
-        window.dispatchEvent(new CustomEvent('profilePictureUpdated', {
-            detail: {
-                profilePictureUpdated: true,
-                removed: true
-            }
-        }));
-
-        if (profilePicFileRef.current) profilePicFileRef.current.value = '';
-        if (profilePicCameraRef.current) profilePicCameraRef.current.value = '';
-    };
-
-
-    const loadUserProfile = async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            // Get user data from enhancedTokenManager first
-            let localUserData = enhancedTokenManager.getUserData() || {};
-
-            // Fetch additional profile data from API if needed
-            let apiProfileData = {};
-            if (userData?.email || localUserData.email) {
-                try {
-                    const email = userData?.email || localUserData.email;
-                    apiProfileData = await getCurrentProfile({ email });
-                } catch (apiError) {
-                }
-            }
-
-            // Get building information for address display only
-            let buildingAddress = '';
-            let buildingCity = '';
-            let currentUserBuildingId = null;
-            let userRoles = ['tenant'];
-
-            try {
-                if (localUserData.userId) {
-                    const buildings = await getUserBuildings(localUserData.userId);
-                if (buildings && buildings.length > 0) {
-                    const currentBuilding = buildings.find(b => 
-                        b.buildingId === localUserData.buildingId || 
-                        b.buildingID === localUserData.buildingId
-                    ) || buildings[0];
-
-                    // Parse address for display
-                    const rawAddress = currentBuilding.address || currentBuilding.Address || '';
-                    const parsedAddress = parseAddress(rawAddress);
-
-                    buildingAddress = parsedAddress.street && parsedAddress.number
-                        ? `${parsedAddress.street} ${parsedAddress.number}`
-                        : (currentBuilding.street || currentBuilding.Street || 'לא הוגדר');
-
-                    buildingCity = parsedAddress.city || currentBuilding.city || currentBuilding.City || 'לא הוגדר';
-
-                    currentUserBuildingId = currentBuilding.userBuildingId ||
-                        currentBuilding.userBuildingID ||
-                        currentBuilding.UserBuildingID ||
-                        currentBuilding.id;
-
-                    // Debug: Log the current building data to understand the structure
-                    console.log('Profile.jsx - Current building data:', currentBuilding);
-                    
-                    // Determine roles from database fields + localStorage fallback
-                    userRoles = determineRolesFromDbFields(currentBuilding, localUserData);
-                    console.log('Profile.jsx - Determined roles:', userRoles);
-                }
-                } else {
-                }
-            } catch (buildingError) {
-
-                // Fallback to localStorage building data
-                if (localUserData.selectedBuildingInfo || localUserData.currentBuilding) {
-                    const fallbackBuilding = localUserData.selectedBuildingInfo || {};
-                    const currentBuilding = localUserData.currentBuilding || {};
-
-                    const addressToParse = currentBuilding.address || '';
-                    const parsedAddress = parseAddress(addressToParse);
-
-                    buildingAddress = parsedAddress.street && parsedAddress.number
-                        ? `${parsedAddress.street} ${parsedAddress.number}`
-                        : (fallbackBuilding.address || 'לא הוגדר');
-
-                    buildingCity = parsedAddress.city || fallbackBuilding.city || 'לא הוגדר';
-
-                    userRoles = determineRolesFromDbFields(null, localUserData);
-                }
-            }
-
-            setUserBuildingId(currentUserBuildingId);
-
-            // Enhanced profile data mapping - UPDATED FIELD MAPPING
-            const profileInfo = {
-                fullName: apiProfileData?.FullName ||
-                    apiProfileData?.fullName ||
-                    apiProfileData?.name ||
-                    localUserData.name ||
-                    localUserData.fullName ||
-                    userData?.name || '',
-
-                email: localUserData.email ||
-                    apiProfileData?.Email ||
-                    apiProfileData?.email ||
-                    userData?.email || '',
-
-                phone: apiProfileData?.PhoneNumber ||
-                    apiProfileData?.Phone ||
-                    apiProfileData?.phone ||
-                    localUserData.phone ||
-                    localUserData.phoneNumber || '',
-
-
-                buildingAddress: buildingAddress,
-                buildingCity: buildingCity,
-
-                joinDate: apiProfileData?.CreatedDate ||
-                    apiProfileData?.createDate ||
-                    apiProfileData?.joinDate ||
-                    localUserData.joinDate ||
-                    localUserData.createdDate ||
-                    new Date().toISOString().split('T')[0],
-
-                role: userRoles,
-
-                userID: apiProfileData?.UserID ||
-                    apiProfileData?.userId ||
-                    apiProfileData?.id ||
-                    apiProfileData?.Id ||
-                    localUserData.userId ||
-                    localUserData.id || '',
-
-                profilePicture: apiProfileData?.ProfilePicture ||
-                    apiProfileData?.profilePicture ||
-                    localUserData.profilePicture || '',
-
-                profileImagePath: apiProfileData?.ProfileImagePath ||
-                    apiProfileData?.profileImagePath ||
-                    localUserData.profileImagePath || ''
-            };
-
-            setProfileData(profileInfo);
-
-            if (!isEditing) {
-                setFormData(profileInfo);
-            }
-
-            // IMPORTANT: Update user data immediately with API data (especially profileImagePath)
-            // This ensures Layout component can access the latest profile picture data
-            if (localUserData && (profileInfo.profileImagePath || profileInfo.profilePicture)) {
-                const user = localUserData;
-                const updatedUser = {
-                    ...user,
-                    name: profileInfo.fullName || user.name,
-                    email: profileInfo.email || user.email,
-                    phone: profileInfo.phone || user.phone,
-                    profilePicture: profileInfo.profilePicture || user.profilePicture,
-                    profileImagePath: profileInfo.profileImagePath || user.profileImagePath
-                };
-
-                enhancedTokenManager.setUserData(updatedUser);
-
-                // Trigger event to notify Layout component - MARKED as from Profile to prevent loop
-                setTimeout(() => {
-                    window.dispatchEvent(new CustomEvent('userDataChanged', {
-                        detail: { fromProfile: true }
-                    }));
-                }, 100);
-            }
-
-            // Set profile picture preview - UPDATED TO USE UTILITY FUNCTIONS
-            if (profileInfo.profileImagePath) {
-                // Try to load from server path first using utility function
-                try {
-                    const blobUrl = await getProfilePictureAsBlob(profileInfo.profileImagePath);
-                    setProfilePicturePreview(blobUrl);
-                } catch (imageError) {
-                    // Fallback to base64 if available
-                    if (profileInfo.profilePicture) {
-                        setProfilePicturePreview(profileInfo.profilePicture);
-                    } else {
-                        setProfilePicturePreview(null);
-                    }
-                }
-            } else if (profileInfo.profilePicture) {
-                // Use base64 data if no server path
-                setProfilePicturePreview(profileInfo.profilePicture);
-            } else {
-                setProfilePicturePreview(null);
-            }
-
-        } catch (error) {
-            setError('שגיאה בטעינת פרטי הפרופיל');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const handleInputChange = (field, value) => {
-        setFormData(prev => ({
-            ...prev,
-            [field]: value
-        }));
-    };
-
-    // Special handler for role multiselect
-    const handleRoleChange = (roleValue) => {
-        setFormData(prev => {
-            const currentRoles = prev.role || [];
-            const isSelected = currentRoles.includes(roleValue);
-
-            let newRoles;
-            if (isSelected) {
-                newRoles = currentRoles.filter(role => role !== roleValue);
-            } else {
-                newRoles = [...currentRoles, roleValue];
-            }
-
-            // Ensure at least one role is selected (default to tenant)
-            if (newRoles.length === 0) {
-                newRoles = ['tenant'];
-            }
-
-            return {
-                ...prev,
-                role: newRoles
-            };
-        });
-    };
-
-
-// Updated handleSave function for Profile.jsx
-const handleSave = async () => {
-    setIsSaving(true);
-
-    const currentRoles = Array.isArray(formData.role) ? formData.role : ['tenant'];
-    setError(null);
-
-    try {
-        let userUpdateSuccess = false;
-        let userBuildingUpdateSuccess = false;
-
-        // Get the buildingId from enhancedTokenManager
-        const localUserData = enhancedTokenManager.getUserData();
-        let buildingId = localUserData?.buildingId || null;
-
-        // Update user profile data using the new profile-specific function
-        try {
-            const updateData = {
-                UserID: profileData.userID,
-                FullName: formData.fullName,
-                Email: formData.email,
-                Phone: formData.phone,
-                BuildingID: buildingId,
-                
-                // Pass roles array - will be converted to Hebrew strings in fetchUser
-                role: currentRoles,
-                
-                // Profile picture fields
-                ProfilePicture: formData.profilePicture,
-                ProfileImagePath: formData.profileImagePath,
-                
-                // Add _users field for backend compatibility
-                _users: []
-            };
-
-            
-            // Use the profile-specific update function
-            await updateUserProfile(updateData);
-            userUpdateSuccess = true;
-        } catch (userError) {
-            throw new Error('שגיאה בעדכון פרטי המשתמש: ' + userError.message);
-        }
-
-        // Update UserBuilding role information if needed and userBuildingId exists
-        if (userBuildingId && JSON.stringify(formData.role) !== JSON.stringify(profileData.role)) {
-            try {
-                const roleMapping = {
-                    IsManager: formData.role.includes('manager') ? 'true' : 'false',
-                    IsVaad: formData.role.includes('vaad') ? 'true' : 'false',
-                    IsTenant: formData.role.includes('tenant') ? 'true' : 'false'
-                };
-
-                const userBuildingUpdateData = {
-                    UserBuildingID: userBuildingId,
-                    BuildingID: buildingId,
-                    ...roleMapping
-                };
-
-                await updateUserBuilding(userBuildingUpdateData);
-                userBuildingUpdateSuccess = true;
-            } catch (userBuildingError) {
-                // Don't throw error here - profile update was successful
-            }
-        }
-
-        // Update local state
-        setProfileData(formData);
-        setIsEditing(false);
-
-        // Update user data
-        if (localUserData) {
-            const user = localUserData;
-            const updatedUser = {
-                ...user,
-                name: formData.fullName,
-                email: formData.email,
-                phone: formData.phone,
-                role: formData.role,
-                buildingId: buildingId,
-                profilePicture: formData.profilePicture,
-                profileImagePath: formData.profileImagePath
-            };
-            enhancedTokenManager.setUserData(updatedUser);
-
-            // Only dispatch profile picture event if profile picture was changed
-            const profilePictureChanged = 
-                formData.profilePicture !== profileData.profilePicture ||
-                formData.profileImagePath !== profileData.profileImagePath;
-                
-            if (profilePictureChanged) {
-                setTimeout(() => {
-                    window.dispatchEvent(new CustomEvent('profilePictureUpdated', { 
-                        detail: { 
-                            profilePictureUpdated: true,
-                            fromSave: true
-                        } 
-                    }));
-                }, 100);
-            }
-        }
-
-        alert('פרטי המשתמש עודכנו בהצלחה!');
-    } catch (error) {
-        
-        // Handle specific error messages
-        let errorMessage = 'שגיאה בעדכון הפרטים';
-        
-        if (error.message) {
-            if (error.message.includes('_users field is required')) {
-                errorMessage = 'שגיאה בפורמט הנתונים. אנא נסה שוב.';
-            } else if (error.message.includes('could not be converted to System.String')) {
-                errorMessage = 'שגיאה בפורמט נתוני התפקידים. אנא רענן את הדף ונסה שוב.';
-            } else if (error.message.includes('Network error')) {
-                errorMessage = 'שגיאת רשת. אנא בדוק את החיבור לאינטרנט ונסה שוב.';
-            } else {
-                errorMessage = error.message;
-            }
-        }
-        
-        setError(errorMessage);
-    } finally {
-        setIsSaving(false);
-    }
+const YES = (v) => v === 'כן' || v === true || v === 'true';
+const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const phoneOk = (v) => /^[0-9+\-\s()]{7,20}$/.test(v.trim());
+const PLACEHOLDER_PHONE = '000-0000000';
+
+const formatDate = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) || d.getFullYear() <= 1970 ? '' : d.toLocaleDateString('he-IL');
 };
 
+// "נועה לוי" → "נל"; one word → first two letters
+const initialsOf = (name) => {
+  const words = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return words.length === 1 ? words[0].slice(0, 2) : `${words[0][0]}${words[words.length - 1][0]}`;
+};
 
-    const handleCancel = () => {
-        setFormData(profileData);
-        setIsEditing(false);
-        setError(null);
+const rolesOf = (b, local) => {
+  const src = b || {};
+  const roles = [];
+  if (YES(src.isManager ?? src.IsManager)) roles.push('מנהל');
+  if (YES(src.isVaad ?? src.IsVaad)) roles.push('חבר ועד');
+  if (YES(src.isTenant ?? src.IsTenant)) roles.push('דייר');
+  if (!roles.length && local) {
+    if (YES(local.isManager ?? local.ismanager ?? local.userRoles?.isManager)) roles.push('מנהל');
+    if (YES(local.isVaad ?? local.isvaad ?? local.userRoles?.isVaad)) roles.push('חבר ועד');
+  }
+  return roles.length ? roles : ['דייר'];
+};
 
-        // Reset profile picture preview to original
-        if (profileData.profileImagePath) {
-            // Reload from server path
-            loadUserProfile();
-        } else if (profileData.profilePicture) {
-            setProfilePicturePreview(profileData.profilePicture);
-        } else {
-            setProfilePicturePreview(null);
-        }
+// "הרצל 12, תל אביב" → { address: 'הרצל 12', city: 'תל אביב' }
+const splitAddress = (full) => {
+  const s = (full || '').trim();
+  const i = s.lastIndexOf(',');
+  return i < 0 ? { address: s, city: '' } : { address: s.slice(0, i).trim(), city: s.slice(i + 1).trim() };
+};
 
-        // Clear file inputs
-        if (profilePicFileRef.current) profilePicFileRef.current.value = '';
-        if (profilePicCameraRef.current) profilePicCameraRef.current.value = '';
-    };
-
-    if (isLoading) {
-        return (
-            <div className={styles.container}>
-                <SkeletonLoader label="טוען פרטי פרופיל..." rows={6} />
-            </div>
-        );
-    }
-
-    return (
-        <div className={styles.container}>
-            <div className={styles.header}>
-                <h1 className={styles.title}>
-                    <User size={24} className={styles.titleIcon} />
-                    פרופיל אישי
-                </h1>
-                <button
-                    className={styles.editButton}
-                    onClick={() => setIsEditing(!isEditing)}
-                    disabled={isSaving}
-                >
-                    {isEditing ? (
-                        <>
-                            <X size={16} />
-                            ביטול
-                        </>
-                    ) : (
-                        <>
-                            <Edit3 size={16} />
-                            עריכה
-                        </>
-                    )}
-                </button>
-            </div>
-
-            {error && (
-                <div className={styles.errorMessage}>
-                    {error.split('\n').map((line, index) => (
-                        <div key={index}>{line}</div>
-                    ))}
-                </div>
-            )}
-
-            <div className={styles.content}>
-                <div className={styles.profileCard}>
-                    {/* Profile Picture Section */}
-                    <div className={styles.profilePictureSection}>
-                        <div className={styles.profilePicture}>
-                            {profilePicturePreview || formData.profilePicture ? (
-                                <img
-                                    src={profilePicturePreview || formData.profilePicture}
-                                    alt="תמונת פרופיל"
-                                    className={styles.profileImage}
-                                    onError={() => {
-                                        setProfilePicturePreview(null);
-                                    }}
-                                />
-                            ) : (
-                                <User size={40} />
-                            )}
-                        </div>
-
-                        {isEditing && (
-                            <div className={styles.profilePictureActions}>
-                                {/* Hidden file inputs */}
-                                <input
-                                    type="file"
-                                    ref={profilePicFileRef}
-                                    onChange={handleProfilePictureUpload}
-                                    accept="image/*"
-                                    style={{ display: 'none' }}
-                                />
-
-                                <input
-                                    type="file"
-                                    ref={profilePicCameraRef}
-                                    onChange={handleProfilePictureCamera}
-                                    accept="image/*"
-                                    capture="environment"
-                                    style={{ display: 'none' }}
-                                />
-
-                                <div className={styles.uploadButtons}>
-                                    <button
-                                        type="button"
-                                        onClick={() => profilePicFileRef.current?.click()}
-                                        className={styles.uploadButton}
-                                        disabled={isUploadingProfilePic || isRemovingProfilePic}
-                                    >
-                                        <Upload size={16} />
-                                        בחר תמונה
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => profilePicCameraRef.current?.click()}
-                                        className={styles.cameraButton}
-                                        disabled={isUploadingProfilePic || isRemovingProfilePic}
-                                    >
-                                        <Camera size={16} />
-                                        צלם תמונה
-                                    </button>
-
-                                    {(profilePicturePreview || formData.profilePicture) && (
-                                        <button
-                                            type="button"
-                                            onClick={removeProfilePicture}
-                                            className={styles.removeButton}
-                                            disabled={isUploadingProfilePic || isRemovingProfilePic}
-                                            aria-busy={isRemovingProfilePic || undefined}
-                                        >
-                                            {isRemovingProfilePic ? <Spinner size="sm" tone="onError" decorative /> : <Trash size={16} />}
-                                            {isRemovingProfilePic ? 'מוחק...' : 'הסר תמונה'}
-                                        </button>
-                                    )}
-                                </div>
-
-                                {isUploadingProfilePic && (
-                                    <div className={styles.uploadStatus} role="status">
-                                        <Spinner size="sm" decorative />
-                                        מעלה תמונת פרופיל...
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Profile Information */}
-                    <div className={styles.profileInfo}>
-                        <div className={styles.infoGrid}>
-                            {/* Full Name */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <User size={16} />
-                                    שם מלא
-                                </label>
-                                {isEditing ? (
-                                    <input
-                                        type="text"
-                                        value={formData.fullName}
-                                        onChange={(e) => handleInputChange('fullName', e.target.value)}
-                                        className={styles.infoInput}
-                                        placeholder="הכנס שם מלא"
-                                    />
-                                ) : (
-                                    <span className={styles.infoValue}>
-                                        {profileData.fullName || 'לא הוגדר'}
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* Email */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <Mail size={16} />
-                                    אימייל
-                                </label>
-                                {isEditing ? (
-                                    <input
-                                        type="email"
-                                        value={formData.email}
-                                        onChange={(e) => handleInputChange('email', e.target.value)}
-                                        className={styles.infoInput}
-                                        placeholder="הכנס כתובת אימייל"
-                                    />
-                                ) : (
-                                    <span className={styles.infoValue}>
-                                        {profileData.email || 'לא הוגדר'}
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* Phone */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <Phone size={16} />
-                                    טלפון
-                                </label>
-                                {isEditing ? (
-                                    <input
-                                        type="tel"
-                                        value={formData.phone}
-                                        onChange={(e) => handleInputChange('phone', e.target.value)}
-                                        className={styles.infoInput}
-                                        placeholder="הכנס מספר טלפון"
-                                    />
-                                ) : (
-                                    <span className={styles.infoValue}>
-                                        {profileData.phone || 'לא הוגדר'}
-                                    </span>
-                                )}
-                            </div>
-
-
-                            {/* Role - Multiselect */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <User size={16} />
-                                    תפקיד
-                                </label>
-                                {isEditing ? (
-                                    <div className={styles.roleCheckboxContainer}>
-                                        {roleOptions.map((option) => (
-                                            <label key={option.value} className={styles.roleCheckboxLabel}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.role.includes(option.value)}
-                                                    onChange={() => handleRoleChange(option.value)}
-                                                    className={styles.roleCheckbox}
-                                                />
-                                                <span className={styles.roleCheckboxText}>{option.label}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <span className={styles.infoValue}>
-                                        {getRoleLabels(profileData.role)}
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* Building Address - Read Only */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <Home size={16} />
-                                    כתובת הבניין
-                                </label>
-                                <span className={styles.infoValue}>
-                                    {profileData.buildingAddress || 'לא הוגדר'}
-                                </span>
-                            </div>
-
-                            {/* City - Read Only */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <Calendar size={16} />
-                                    עיר
-                                </label>
-                                <span className={styles.infoValue}>
-                                    {profileData.buildingCity || 'לא הוגדר'}
-                                </span>
-                            </div>
-
-                            {/* Join Date - Read Only */}
-                            <div className={styles.infoItem}>
-                                <label className={styles.infoLabel}>
-                                    <Calendar size={16} />
-                                    תאריך הצטרפות
-                                </label>
-                                <span className={styles.infoValue}>
-                                    {profileData.joinDate ?
-                                        new Date(profileData.joinDate).toLocaleDateString('he-IL') :
-                                        'לא הוגדר'
-                                    }
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Save/Cancel Actions - Bottom of Page */}
-                {isEditing && (
-                    <div className={styles.bottomActions}>
-                        <button
-                            className={styles.saveButton}
-                            onClick={handleSave}
-                            disabled={isSaving}
-                            aria-busy={isSaving || undefined}
-                        >
-                            {isSaving ? <Spinner size="sm" tone="onPrimary" decorative /> : <Save size={16} />}
-                            {isSaving ? 'שומר שינויים...' : 'שמור שינויים'}
-                        </button>
-                        <button
-                            className={styles.cancelButton}
-                            onClick={handleCancel}
-                            disabled={isSaving}
-                        >
-                            <X size={16} />
-                            ביטול
-                        </button>
-                    </div>
-                )}
-            </div>
+function Card({ title, icon, aside, children, className = '' }) {
+  return (
+    <section className={`min-w-0 rounded-xl border border-light-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low dark:border-dark-outline-variant ${className}`}>
+      <header className="flex items-center justify-between gap-gutter-sm px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <span className="w-9 h-9 shrink-0 rounded-md flex items-center justify-center bg-light-primary-soft text-light-on-primary-soft">
+            <Icon name={icon} className="text-[20px]" />
+          </span>
+          <h2 className="font-title text-title-lg truncate">{title}</h2>
         </div>
-    );
-};
+        {aside}
+      </header>
+      <div className="p-gutter-lg">{children}</div>
+    </section>
+  );
+}
 
-export default Profile;
+function Field({ id, label, icon, editing, value, error, children, className = '' }) {
+  return (
+    <div className={`flex flex-col gap-gutter-xs min-w-0 ${className}`}>
+      <label htmlFor={editing ? id : undefined} className="inline-flex items-center gap-1 font-label text-label-md text-light-on-surface-variant">
+        <Icon name={icon} className="text-[16px]" />
+        {label}
+      </label>
+      {editing ? children : (
+        <span className="min-h-[44px] flex items-center px-gutter-md rounded-md bg-light-surface-container-low font-label text-label-lg break-all" dir="auto">
+          {value || <span className="text-light-on-surface-variant font-normal">לא הוגדר</span>}
+        </span>
+      )}
+      {editing && error && <span id={`${id}-error`} className="font-label text-label-md text-light-error">{error}</span>}
+    </div>
+  );
+}
+
+function Info({ label, icon, children }) {
+  return (
+    <div className="flex flex-col gap-1 min-w-0 p-gutter-sm lg:p-0 rounded-md bg-light-surface-container-low lg:bg-transparent">
+      <dt className="inline-flex items-center gap-1 font-label text-label-md text-light-on-surface-variant">
+        <Icon name={icon} className="text-[16px]" />
+        {label}
+      </dt>
+      <dd className="font-label text-label-lg break-words">{children || '-'}</dd>
+    </div>
+  );
+}
+
+export default function Profile({ userData }) {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [profile, setProfile] = useState(null);
+  const [form, setForm] = useState({ fullName: '', phone: '', email: '' });
+  const [errors, setErrors] = useState({});
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
+  const [photo, setPhoto] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const fileRef = useRef(null);
+  const nameRef = useRef(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const local = enhancedTokenManager.getUserData() || {};
+      const email = userData?.email || local.email;
+      let api = {};
+      if (email) {
+        try { api = (await getCurrentProfile({ email })) || {}; } catch { /* local data only */ }
+      }
+
+      let building = null;
+      if (local.userId) {
+        try {
+          const list = await getUserBuildings(local.userId);
+          if (Array.isArray(list) && list.length) {
+            building = list.find((b) => (b.buildingId ?? b.buildingID) === local.buildingId) || list[0];
+          }
+        } catch { /* fallback below */ }
+      }
+      const fromList = splitAddress(building?.address);
+      const info = local.selectedBuildingInfo || {};
+
+      const next = {
+        userId: api.userID ?? api.UserID ?? local.userId ?? '',
+        fullName: api.fullName ?? api.FullName ?? local.name ?? local.fullName ?? '',
+        email: api.email ?? api.Email ?? local.email ?? '',
+        phone: api.phone ?? api.Phone ?? local.phone ?? '',
+        address: fromList.address || [info.address, info.addressNumber].filter(Boolean).join(' '),
+        city: fromList.city || info.city || '',
+        roles: rolesOf(building, local),
+        joinDate: building?.createdDate || '',
+        profileImagePath: api.profileImagePath ?? api.ProfileImagePath ?? local.profileImagePath ?? '',
+        profilePicture: api.profilePicture ?? api.ProfilePicture ?? local.profilePicture ?? '',
+      };
+      if (next.phone === PLACEHOLDER_PHONE) next.phone = '';
+      setProfile(next);
+      setForm({ fullName: next.fullName, phone: next.phone, email: next.email });
+
+      if (next.profileImagePath) {
+        try { setPhoto(await getProfilePictureAsBlob(next.profileImagePath)); } catch { setPhoto(next.profilePicture || null); }
+      } else {
+        setPhoto(next.profilePicture || null);
+      }
+    } catch {
+      setLoadError('לא הצלחנו לטעון את פרטי הפרופיל');
+    } finally {
+      setLoading(false);
+    }
+  }, [userData?.email]);
+
+  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (editing) nameRef.current?.focus();
+  }, [editing]);
+
+  useEffect(() => {
+    if (!savedBanner) return undefined;
+    const t = setTimeout(() => setSavedBanner(false), 6000);
+    return () => clearTimeout(t);
+  }, [savedBanner]);
+
+  const startEdit = () => {
+    setSavedBanner(false);
+    setErrors({});
+    setEditing(true);
+  };
+
+  const cancel = () => {
+    setForm({ fullName: profile.fullName, phone: profile.phone, email: profile.email });
+    setErrors({});
+    setEditing(false);
+  };
+
+  const set = (key) => (e) => {
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+    if (errors[key]) setErrors((x) => ({ ...x, [key]: undefined }));
+  };
+
+  const save = async (e) => {
+    e?.preventDefault();
+    const found = {};
+    if (form.fullName.trim().length < 2) found.fullName = 'יש להזין שם מלא';
+    if (form.email.trim() && !emailOk(form.email)) found.email = 'כתובת האימייל אינה תקינה';
+    if (form.phone.trim() && !phoneOk(form.phone)) found.phone = 'מספר הטלפון אינו תקין';
+    if (!form.email.trim() && !form.phone.trim()) found.email = 'נדרש לפחות אמצעי קשר אחד - אימייל או טלפון';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    setSaving(true);
+    try {
+      // No BuildingID and no roles: the server updates only the user's own details
+      await updateUserProfile({
+        UserID: profile.userId,
+        FullName: form.fullName.trim(),
+        Email: form.email.trim(),
+        Phone: form.phone.trim(),
+        _users: [],
+      });
+      const next = { ...profile, fullName: form.fullName.trim(), email: form.email.trim(), phone: form.phone.trim() };
+      setProfile(next);
+      setEditing(false);
+      setSavedBanner(true);
+
+      const local = enhancedTokenManager.getUserData();
+      if (local) {
+        enhancedTokenManager.setUserData({ ...local, name: next.fullName, fullName: next.fullName, email: next.email, phone: next.phone });
+        window.dispatchEvent(new CustomEvent('userDataChanged', { detail: { fromProfile: true } }));
+      }
+    } catch (err) {
+      toast.error('השמירה נכשלה', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpe?g|png|gif|webp)$/.test(file.type)) {
+      toast.error('סוג קובץ לא נתמך', 'אפשר להעלות JPG, PNG, GIF או WEBP');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('הקובץ גדול מדי', 'גודל מקסימלי: 5MB');
+      return;
+    }
+    const local = enhancedTokenManager.getUserData() || {};
+    if (local.buildingId == null || !(local.userId || profile.userId)) {
+      toast.error('לא נמצא בניין או משתמש', 'אנא התחברו מחדש');
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const res = await uploadProfilePicture(file, local.buildingId, local.userId || profile.userId);
+      if (!res?.success) throw new Error(res?.message || 'ההעלאה נכשלה');
+      const path = res.data?.filePath || '';
+      setPhoto(URL.createObjectURL(file));
+      setProfile((p) => ({ ...p, profileImagePath: path }));
+      enhancedTokenManager.setUserData({ ...local, profileImagePath: path });
+      window.dispatchEvent(new CustomEvent('profilePictureUpdated', { detail: { profilePictureUpdated: true, newImagePath: path } }));
+      toast.success('תמונת הפרופיל עודכנה');
+    } catch (err) {
+      toast.error('העלאת התמונה נכשלה', err.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      const local = enhancedTokenManager.getUserData() || {};
+      if (profile.profileImagePath) await deleteProfilePicture(profile.profileImagePath, local.userId || profile.userId);
+      setPhoto(null);
+      setProfile((p) => ({ ...p, profileImagePath: '', profilePicture: '' }));
+      enhancedTokenManager.setUserData({ ...local, profileImagePath: '', profilePicture: '' });
+      window.dispatchEvent(new CustomEvent('profilePictureUpdated', { detail: { profilePictureUpdated: true, removed: true } }));
+      toast.success('תמונת הפרופיל הוסרה');
+    } catch (err) {
+      toast.error('הסרת התמונה נכשלה', err.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const shell = (children) => (
+    <div className="tw flex flex-col gap-gutter-md sm:gap-gutter-lg font-body text-light-on-surface dark:text-dark-on-surface" dir="rtl">
+      {children}
+    </div>
+  );
+
+  if (loading) return shell(<SkeletonLoader label="טוען פרטי פרופיל..." summary rows={4} />);
+  if (loadError || !profile) {
+    return shell(
+      <div className="flex flex-col items-center gap-gutter-md py-gutter-xl text-center">
+        <Icon name="error" className="text-[40px] text-light-error" />
+        <p className="font-label text-label-lg">{loadError || 'לא נמצאו פרטי פרופיל'}</p>
+        <Button variant="outline" icon="refresh" onClick={load}>נסו שוב</Button>
+      </div>
+    );
+  }
+
+  const roleText = profile.roles.join(', ');
+  const location = [profile.address, profile.city].filter(Boolean).join(', ');
+  const joined = formatDate(profile.joinDate);
+
+  const editActions = (
+    <>
+      <Button icon="save" onClick={save} loading={saving} loadingText="שומר..." className="flex-1 sm:flex-none">שמור שינויים</Button>
+      <Button variant="outline" icon="close" onClick={cancel} disabled={saving} className="flex-1 sm:flex-none">ביטול</Button>
+    </>
+  );
+
+  return shell(
+    <>
+      {/* Page header: one compact row on mobile, title + subtitle on larger screens */}
+      <header className="flex items-center justify-between gap-gutter-sm">
+        <div className="flex flex-col min-w-0">
+          <h1 className="flex items-center gap-gutter-sm font-headline text-title-lg sm:text-headline-md">
+            <Icon name="badge" className="text-[24px] sm:text-[26px] text-light-primary" />
+            מידע אישי
+          </h1>
+          <p className="hidden sm:block font-body text-body-md text-light-on-surface-variant">הפרטים שלך ושיוך החשבון לבניין</p>
+        </div>
+        {!editing && (
+          <Button variant="outline" icon="edit" onClick={startEdit} className="sm:hidden h-9 px-3">עריכה</Button>
+        )}
+      </header>
+
+      {savedBanner && (
+        <div role="status" className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900">
+          <span className="inline-flex items-center gap-gutter-xs font-label text-label-lg">
+            <Icon name="check_circle" className="text-[20px]" />
+            פרטי הפרופיל עודכנו ונשמרו בהצלחה
+          </span>
+          <button type="button" onClick={() => setSavedBanner(false)} aria-label="סגירת ההודעה" className="p-1 rounded-full hover:bg-emerald-100">
+            <Icon name="close" className="text-[18px]" />
+          </button>
+        </div>
+      )}
+
+      {/* Identity hero */}
+      <section aria-label="כרטיס זהות" className="relative overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low dark:border-dark-outline-variant">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-16 sm:h-20 bg-gradient-to-l from-light-primary-soft to-transparent" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center gap-gutter-md p-gutter-md sm:p-gutter-lg">
+          <div className="flex items-center gap-gutter-md min-w-0 flex-1">
+            <div className="relative shrink-0">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden flex items-center justify-center bg-light-primary-soft border-2 border-light-primary/40 text-light-primary font-headline text-[24px] sm:text-[28px]">
+                {photo ? (
+                  <img src={photo} alt="תמונת פרופיל" className="w-full h-full object-cover" onError={() => setPhoto(null)} />
+                ) : (
+                  <span aria-hidden="true">{initialsOf(profile.fullName)}</span>
+                )}
+              </div>
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={photoBusy}
+                  aria-label="החלפת תמונת פרופיל"
+                  className="absolute -bottom-1 -left-1 w-8 h-8 rounded-full flex items-center justify-center bg-light-primary text-white shadow border-2 border-white disabled:opacity-60"
+                >
+                  <Icon name={photoBusy ? 'progress_activity' : 'photo_camera'} className={`text-[16px] ${photoBusy ? 'animate-spin' : ''}`} />
+                </button>
+              )}
+              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
+            </div>
+
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="font-headline text-title-lg sm:text-headline-md truncate">{profile.fullName || 'משתמש'}</span>
+              <div className="flex flex-wrap items-center gap-x-gutter-sm gap-y-1">
+                <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">
+                  <Icon name="verified_user" className="text-[14px]" />
+                  {roleText}
+                </span>
+                {location && (
+                  <span className="inline-flex items-center gap-1 font-label text-label-md text-light-on-surface-variant min-w-0">
+                    <Icon name="location_on" className="text-[16px]" />
+                    <span className="truncate">{location}</span>
+                  </span>
+                )}
+              </div>
+              {joined && (
+                <span className="hidden sm:inline-flex items-center gap-1 font-label text-label-md text-light-on-surface-variant">
+                  <Icon name="event" className="text-[16px]" />
+                  הצטרפות: {joined}
+                </span>
+              )}
+              {editing && photo && (
+                <button type="button" onClick={removePhoto} disabled={photoBusy} className="self-start font-label text-label-md text-light-error hover:underline disabled:opacity-60">
+                  הסרת תמונה
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-gutter-sm shrink-0 self-start">
+            {editing ? editActions : <Button icon="edit" onClick={startEdit}>עריכת פרטים</Button>}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] gap-gutter-md sm:gap-gutter-lg items-start">
+        <Card
+          title="פרטים אישיים ויצירת קשר"
+          icon="contact_page"
+          aside={
+            <span className={`shrink-0 inline-flex items-center gap-1 h-6 px-2.5 rounded-full font-label text-label-sm ${
+              editing ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-light-surface-container-low text-light-on-surface-variant'
+            }`}>
+              <Icon name={editing ? 'edit' : 'visibility'} className="text-[14px]" />
+              {editing ? 'מצב עריכה' : 'מצב צפייה'}
+            </span>
+          }
+        >
+          <form onSubmit={save} noValidate className="flex flex-col gap-gutter-md">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <Field id="pf-name" label="שם מלא" icon="person" editing={editing} value={profile.fullName} error={errors.fullName}>
+                <input
+                  ref={nameRef} id="pf-name" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} disabled={saving}
+                  aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'pf-name-error' : undefined}
+                  className={`${inputBase} ${errors.fullName ? 'border-light-error' : ''}`}
+                />
+              </Field>
+              <Field id="pf-phone" label="טלפון" icon="call" editing={editing} value={profile.phone} error={errors.phone}>
+                <input
+                  id="pf-phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={form.phone} onChange={set('phone')} disabled={saving}
+                  aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'pf-phone-error' : undefined}
+                  className={`${inputBase} text-right tabular-nums ${errors.phone ? 'border-light-error' : ''}`}
+                />
+              </Field>
+              <Field id="pf-email" label="כתובת אימייל" icon="mail" editing={editing} value={profile.email} error={errors.email} className="sm:col-span-2">
+                <input
+                  id="pf-email" type="email" inputMode="email" autoComplete="email" dir="ltr" value={form.email} onChange={set('email')} disabled={saving}
+                  aria-invalid={!!errors.email} aria-describedby={errors.email ? 'pf-email-error' : undefined}
+                  className={`${inputBase} text-right ${errors.email ? 'border-light-error' : ''}`}
+                />
+              </Field>
+            </div>
+            {editing && (
+              <>
+                <p className="flex items-start gap-gutter-xs font-label text-label-md text-light-on-surface-variant">
+                  <Icon name="info" className="text-[16px] shrink-0" />
+                  כתובת האימייל משמשת גם לכניסה למערכת.
+                </p>
+                <div className="flex sm:hidden gap-gutter-sm">{editActions}</div>
+                <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+              </>
+            )}
+          </form>
+        </Card>
+
+        <Card title="שיוך לבניין וחשבון" icon="apartment">
+          <dl className="grid grid-cols-2 lg:grid-cols-1 gap-gutter-sm lg:gap-gutter-md">
+            <Info label="כתובת הבניין" icon="home">{profile.address}</Info>
+            <Info label="עיר" icon="location_city">{profile.city}</Info>
+            <Info label="תפקיד במערכת" icon="verified_user">{roleText}</Info>
+            <Info label="תאריך הצטרפות" icon="event">{joined}</Info>
+          </dl>
+          <p className="mt-gutter-md flex items-start gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
+            <Icon name="lock" className="text-[14px] shrink-0" />
+            התפקיד והשיוך לבניין מתעדכנים על ידי מנהלי הבניין.
+          </p>
+        </Card>
+      </div>
+    </>
+  );
+}

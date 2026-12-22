@@ -39,9 +39,27 @@ namespace Vaad_Api.Models
         public int? TenantId { get; set; }
         public string? Details { get; set; }
         public string? CheckNumber { get; set; }
+        public string? CheckStatus { get; set; } // "pending" | "cleared" (checks only; default pending)
         public string? CardLastFour { get; set; }
         public string[] SelectedMonths { get; set; } = new string[0];
         public int PaymentYear { get; set; }
+
+        /// <summary>Optional per-month method ("01" -> "מזומן" / "צ'ק" / ...); a month not listed uses PaymentMethod.</summary>
+        public Dictionary<string, string>? MonthMethods { get; set; }
+
+        /// <summary>The checks given for the batch's צ'ק months (required when any month is paid by check).
+        /// When null, the legacy single CheckNumber / CheckStatus make one check per check month.</summary>
+        public List<PaymentCheckInput>? Checks { get; set; }
+    }
+
+    public class PaymentCheckInput
+    {
+        /// <summary>Existing check id when editing (keeps its cleared date); null for a new check.</summary>
+        public int? PaymentCheckId { get; set; }
+        public string? CheckNumber { get; set; }
+        public decimal Amount { get; set; }
+        public DateTime? DueDate { get; set; }
+        public string? Status { get; set; } // "pending" | "cleared"
     }
 
     public class UpdateVaadPaymentRequest
@@ -60,6 +78,10 @@ namespace Vaad_Api.Models
         public int PaymentMonth { get; set; }
         public int PaymentYear { get; set; }
         public string? CheckNumber { get; set; }
+        public string? CheckStatus { get; set; } // null keeps the stored status
+
+        /// <summary>When set and the payment is by check: replaces the checks of the payment's batch.</summary>
+        public List<PaymentCheckInput>? Checks { get; set; }
     }
 
     public class AddPaymentResponse

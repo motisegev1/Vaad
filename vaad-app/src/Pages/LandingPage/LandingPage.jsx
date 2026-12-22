@@ -12,6 +12,16 @@ import BrandIcon from '../../components/ui/BrandIcon';
 import { SpinnerBlock } from '../../components/ui/Spinner';
 import InstallBanner from '../../pwa/InstallBanner';
 import ChatWidget from '../../components/landing/ChatWidget';
+import { track, trackScrollDepth } from '../../utils/siteAnalytics';
+
+// Anonymous visit tracking per view (see utils/siteAnalytics.js): path shown in the admin's timeline, plus an action event
+const VIEW_TRACKING = {
+  main: { path: '/' },
+  login: { path: '/login', action: 'login_open' },
+  registry: { path: '/registry', action: 'register_open' },
+  verification: { path: '/verification' },
+  issue: { path: '/contact', action: 'contact_open' }
+};
 
 const LandingPage = ({
   setIsLoggedIn,
@@ -36,6 +46,20 @@ const LandingPage = ({
   useEffect(() => {
     if (requestedView) setCurrentView(requestedView);
   }, [requestedView, location.key]);
+
+  // Site visits (anonymous): not for a logged-in user who is only passing through on the way to /app
+  const trackVisits = !isAuthenticated;
+  useEffect(() => {
+    const view = VIEW_TRACKING[currentView];
+    if (!trackVisits || !view) return;
+    track('pageview', { path: view.path });
+    if (view.action) track(view.action, { path: view.path });
+  }, [currentView, trackVisits]);
+
+  useEffect(() => {
+    if (!trackVisits || currentView !== 'main') return undefined;
+    return trackScrollDepth('/');
+  }, [currentView, trackVisits]);
 
   useEffect(() => {
     // Check for subscription expired message from App.js
@@ -333,7 +357,7 @@ const LandingPage = ({
         <SubscriptionExpiredAlert />
         <header className="tw sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
           <div className="max-w-6xl mx-auto h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
-            <button type="button" onClick={showMain} className="flex items-center gap-3" aria-label="בילדי - דף הבית">
+            <button type="button" onClick={showMain} className="flex items-center gap-3" aria-label="וועד AI - דף הבית">
               <BrandMark />
             </button>
             <span className="hidden sm:block font-headline text-title-md text-light-on-surface">{titles[currentView] || ''}</span>
@@ -407,7 +431,7 @@ const LandingPage = ({
       {/* Top site navigation (sticky) */}
       <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
         <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin h-16 flex items-center justify-between gap-gutter-xl">
-          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="בילדי - לראש העמוד">
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="וועד AI - לראש העמוד">
             <BrandMark />
           </button>
           <nav aria-label="ניווט ראשי" className="hidden lg:flex items-center gap-gutter-xl">
@@ -630,12 +654,15 @@ const LandingPage = ({
       <footer className="bg-light-surface-container-lowest border-t border-light-outline-variant py-gutter-xl">
         <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin flex flex-wrap items-center justify-between gap-gutter-md">
           <BrandMark />
-          <span className="font-label text-label-md text-light-on-surface-variant">© {new Date().getFullYear()} בילדי — ניהול ועד בית חכם. כל הזכויות שמורות</span>
+          <span className="font-label text-label-md text-light-on-surface-variant">© {new Date().getFullYear()} וועד AI — ניהול ועד בית חכם. כל הזכויות שמורות</span>
           <nav aria-label="קישורי תחתית" className="flex items-center gap-gutter-lg">
             <button type="button" onClick={showLogin} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">כניסה למערכת</button>
             <button type="button" onClick={showRegistry} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">הרשמה</button>
             <button type="button" onClick={showIssue} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">צור קשר</button>
           </nav>
+          <p className="w-full font-label text-label-sm text-light-on-surface-variant">
+            האתר אוסף נתוני שימוש אנונימיים (עמודים שנצפו, עומק גלילה, סוג מכשיר ועיר משוערת) לשיפור השירות, ללא כתובת IP וללא פרטים מזהים. דפדפן עם &quot;Do Not Track&quot; אינו נמדד.
+          </p>
         </div>
       </footer>
 
@@ -653,7 +680,7 @@ const BrandMark = ({ small = false }) => (
   <span className="tw flex items-center gap-gutter-sm">
     <BrandIcon size={small ? 32 : 38} />
     <span className="flex flex-col items-start">
-      <span className="font-headline text-title-md text-light-on-surface leading-none">בילדי</span>
+      <span className="font-headline text-title-md text-light-on-surface leading-none">וועד AI</span>
       {!small && <span className="font-label text-label-md text-light-on-surface-variant">ניהול ועד בית חכם</span>}
     </span>
   </span>

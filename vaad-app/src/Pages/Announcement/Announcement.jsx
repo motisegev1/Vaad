@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     getListAnnouncementByBuildingId,
     addAnnouncement,
@@ -8,6 +8,8 @@ import {
 import styles from './Announcement.module.css';
 import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { clickableRow } from '../../components/ui/TablePage';
+import { confirmAction } from '../../components/ui/feedback';
 
 const Announcement = () => {
     const [announcements, setAnnouncements] = useState([]);
@@ -23,6 +25,7 @@ const Announcement = () => {
         title: '',
         content: ''
     });
+    const formRef = useRef(null);
 
     // Fetch user data and announcements on component mount
     useEffect(() => {
@@ -127,6 +130,7 @@ const Announcement = () => {
             content: announcement.Content || announcement.content || ''
         });
         setShowAddForm(true);
+        setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
     };
 
     const handleDelete = async (announcement) => {
@@ -137,13 +141,14 @@ const Announcement = () => {
             return;
         }
 
-        if (!window.confirm('Are you sure you want to delete this announcement?')) {
+        if (!(await confirmAction({ title: 'מחיקת הודעה', message: 'ההודעה תימחק לצמיתות ולא תוצג עוד לדיירים.', confirmLabel: 'מחק הודעה' }))) {
             return;
         }
 
         setDeletingId(announcementId);
         try {
             await deleteAnnouncement(announcementId, currentUserId);
+            handleCancel();
             await fetchAnnouncements();
         } catch (err) {
             setError(err.message || 'Failed to delete announcement');
@@ -196,7 +201,7 @@ const Announcement = () => {
             )}
 
             {showAddForm && (
-                <div className={styles.formContainer}>
+                <div ref={formRef} className={styles.formContainer}>
                     <h3 className={styles.formTitle}>
                         {editingAnnouncement ? 'עריכה' : 'הוסף הודעה'}
                     </h3>
@@ -237,6 +242,21 @@ const Announcement = () => {
                             <button type="button" onClick={handleCancel} className={styles.cancelButton}>
                                 Cancel
                             </button>
+                            {editingAnnouncement && (() => {
+                                const editingId = editingAnnouncement.AnnouncementID ?? editingAnnouncement.announcementID;
+                                return (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDelete(editingAnnouncement)}
+                                        className={`${styles.deleteButton} inline-flex items-center justify-center gap-1.5`}
+                                        disabled={submitting || deletingId !== null}
+                                        aria-busy={deletingId === editingId || undefined}
+                                    >
+                                        {deletingId === editingId && <Spinner size="sm" tone="onError" decorative />}
+                                        {deletingId === editingId ? 'מוחק...' : 'מחיקה'}
+                                    </button>
+                                );
+                            })()}
                         </div>
                     </form>
                 </div>
@@ -255,33 +275,18 @@ const Announcement = () => {
                             ? `announcement-${announcementId}` 
                             : `announcement-index-${index}`;
                         
+                        // Own announcements: the whole card opens the edit form (edit + delete live there)
+                        const isOwn = (announcement.PostedByUserID ?? announcement.postedByUserID) === currentUserId;
+                        const openProps = isOwn
+                            ? clickableRow(() => handleEdit(announcement), `ערוך הודעה ${announcement.Title || announcement.title || ''}`)
+                            : {};
+
                         return (
-                            <div key={uniqueKey} className={styles.announcementCard}>
+                            <div key={uniqueKey} {...openProps} className={`${styles.announcementCard} ${isOwn ? 'cursor-pointer' : ''}`}>
                                 <div className={styles.announcementHeader}>
                                     <h3 className={styles.announcementTitle}>
                                         {announcement.Title || announcement.title || 'Untitled'}
                                     </h3>
-                                    <div className={styles.announcementActions}>
-                                        {(announcement.PostedByUserID ?? announcement.postedByUserID) === currentUserId && (
-                                            <>
-                                                <button
-                                                    onClick={() => handleEdit(announcement)}
-                                                    className={styles.editButton}
-                                                >
-                                                    עריכה
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(announcement)}
-                                                    className={`${styles.deleteButton} inline-flex items-center gap-1.5`}
-                                                    disabled={deletingId !== null}
-                                                    aria-busy={deletingId === announcementId || undefined}
-                                                >
-                                                    {deletingId === announcementId && <Spinner size="sm" tone="onError" decorative />}
-                                                    {deletingId === announcementId ? 'מוחק...' : 'מחיקה'}
-                                                </button>
-                                            </>
-                                        )}
-                                    </div>
                                 </div>
 
                                 <div className={styles.announcementContent}>

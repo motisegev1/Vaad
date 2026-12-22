@@ -27,6 +27,37 @@ namespace Vaad_Api.Controllers
             _loggerService = loggerService;
         }
 
+        private const string CheckMethod = "צ'ק";
+        private const string CheckPending = "pending";
+        private const string CheckCleared = "cleared";
+
+        // Anything but "cleared" is stored as "pending" (לא נפרע)
+        private static string NormalizeCheckStatus(string? status) =>
+            string.Equals(status?.Trim(), CheckCleared, StringComparison.OrdinalIgnoreCase) ? CheckCleared : CheckPending;
+
+        // Sets the status and keeps CheckClearedDate in step with it
+        private static void ApplyCheckStatus(Expense expense, string? status)
+        {
+            var normalized = NormalizeCheckStatus(status);
+            if (normalized == CheckCleared && expense.CheckStatus != CheckCleared)
+                expense.CheckClearedDate = DateTime.Now;
+            else if (normalized == CheckPending)
+                expense.CheckClearedDate = null;
+            expense.CheckStatus = normalized;
+        }
+
+        private ObjectResult NoBuildingAccess() =>
+            StatusCode(403, new { success = false, message = "אין לך הרשאה לבניין זה" });
+
+        // System admin, or an active manager / vaad member of the building
+        private async Task<bool> CanManageBuildingAsync(int buildingId)
+        {
+            if (User.FindFirst("isAdmin")?.Value == "true") return true;
+            if (!int.TryParse(User.FindFirst("userId")?.Value, out var userId)) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+        }
+
         [HttpPost("AddMultipleCheckExpenses")]
         public async Task<IActionResult> AddMultipleCheckExpenses([FromBody] List<ExpensesCheckDTO> requests)
         {
@@ -39,6 +70,11 @@ namespace Vaad_Api.Controllers
                 {
                     await _loggerService.LogWarningAsync("ExpensesController", "AddMultipleCheckExpenses", "No check expenses provided");
                     return BadRequest("No check expenses provided");
+                }
+
+                foreach (var buildingId in requests.Where(r => r.BuildingID > 0).Select(r => r.BuildingID!.Value).Distinct())
+                {
+                    if (!await CanManageBuildingAsync(buildingId)) return NoBuildingAccess();
                 }
 
                 var createdExpenses = new List<ExpensesCheckDTO>();
@@ -81,6 +117,7 @@ namespace Vaad_Api.Controllers
                         StopPermanentPayment = request.StopPermanentPayment,
                         CheckNumber = request.CheckNumber
                     };
+                    ApplyCheckStatus(expense, request.CheckStatus);
 
                     _context.Expenses.Add(expense);
                     await _context.SaveChangesAsync();
@@ -100,7 +137,8 @@ namespace Vaad_Api.Controllers
                         StopPermanentPayment = expense.StopPermanentPayment,
                         CheckNumber = expense.CheckNumber,
                         CheckMaturityDate = expense.Date,
-                        CheckAmount = expense.Amount
+                        CheckAmount = expense.Amount,
+                        CheckStatus = expense.CheckStatus
                     });
                 }
 
@@ -113,7 +151,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding multiple check expenses: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -136,6 +174,11 @@ namespace Vaad_Api.Controllers
                 {
                     await _loggerService.LogWarningAsync("ExpensesController", "AddExpenses", $"Invalid BuildingID: {request.BuildingID}");
                     return BadRequest("Invalid BuildingID");
+                }
+
+                if (!await CanManageBuildingAsync(request.BuildingID.Value))
+                {
+                    return NoBuildingAccess();
                 }
 
                 if (string.IsNullOrWhiteSpace(request.Description))
@@ -177,6 +220,7 @@ namespace Vaad_Api.Controllers
                     StopPermanentPayment = request.StopPermanentPayment, // Add new field
                     CheckNumber = request.CheckNumber
                 };
+                ApplyCheckStatus(expense, request.CheckStatus);
 
                 _context.Expenses.Add(expense);
                 await _context.SaveChangesAsync();
@@ -197,7 +241,9 @@ namespace Vaad_Api.Controllers
                     InvoiceNumber = expense.InvoiceNumber,
                     Vendor = expense.Vendor,
                     StopPermanentPayment = expense.StopPermanentPayment, // Include in response
-                    CheckNumber = expense.CheckNumber
+                    CheckNumber = expense.CheckNumber,
+                    CheckStatus = expense.CheckStatus,
+                    CheckClearedDate = expense.CheckClearedDate
                 };
 
                 return Ok(new { success = true, data = responseDto, message = "Expense added successfully" });
@@ -205,7 +251,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding expense: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -230,6 +276,14 @@ namespace Vaad_Api.Controllers
                     return BadRequest("Missing required fields");
                 }
 
+                // Both the expense's current building and the one it is saved to
+                if (!await CanManageBuildingAsync(existingExpense.BuildingID) ||
+                    (request.BuildingID.HasValue && request.BuildingID.Value != existingExpense.BuildingID &&
+                     !await CanManageBuildingAsync(request.BuildingID.Value)))
+                {
+                    return NoBuildingAccess();
+                }
+
                 // Update all expense properties including the new field
                 existingExpense.BuildingID = (int)request.BuildingID;
                 existingExpense.Date = DateTime.Parse(request.Date.ToString());
@@ -245,6 +299,10 @@ namespace Vaad_Api.Controllers
                 existingExpense.Vendor = request.Vendor;
                 existingExpense.StopPermanentPayment = request.StopPermanentPayment; // Update new field
                 existingExpense.CheckNumber = request.CheckNumber;
+                if (request.CheckStatus != null)
+                {
+                    ApplyCheckStatus(existingExpense, request.CheckStatus);
+                }
 
                 _context.Entry(existingExpense).State = EntityState.Modified;
                 await _context.SaveChangesAsync();
@@ -265,7 +323,9 @@ namespace Vaad_Api.Controllers
                     InvoiceNumber = existingExpense.InvoiceNumber,
                     Vendor = existingExpense.Vendor,
                     StopPermanentPayment = existingExpense.StopPermanentPayment, // Include in response
-                    CheckNumber = existingExpense.CheckNumber
+                    CheckNumber = existingExpense.CheckNumber,
+                    CheckStatus = existingExpense.CheckStatus,
+                    CheckClearedDate = existingExpense.CheckClearedDate
                 };
 
                 return Ok(new { success = true, data = responseDto, message = "Expense updated successfully" });
@@ -273,7 +333,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating expense: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -293,6 +353,11 @@ namespace Vaad_Api.Controllers
                     return NotFound("Expense not found");
                 }
 
+                if (!await CanManageBuildingAsync(expenseToDelete.BuildingID))
+                {
+                    return NoBuildingAccess();
+                }
+
                 _context.Expenses.Remove(expenseToDelete);
                 await _context.SaveChangesAsync();
 
@@ -300,7 +365,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -309,6 +374,11 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await CanManageBuildingAsync(buildingId))
+                {
+                    return NoBuildingAccess();
+                }
+
                 var expenses = await _context.Expenses
                     .Where(e => e.BuildingID == buildingId)
                     .Select(e => new ExpensesDTO
@@ -327,7 +397,9 @@ namespace Vaad_Api.Controllers
                         Vendor = e.Vendor,
                         InvoiceNumber = e.InvoiceNumber,
                         StopPermanentPayment = e.StopPermanentPayment, // Include in response
-                        CheckNumber = e.CheckNumber
+                        CheckNumber = e.CheckNumber,
+                        CheckStatus = e.CheckStatus,
+                        CheckClearedDate = e.CheckClearedDate
                     })
                     .OrderByDescending(e => e.Date)
                     .ToListAsync();
@@ -336,7 +408,84 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
+            }
+        }
+
+        // Checks not yet cleared (לא נפרע) for a building, by maturity date (the expense date) - oldest first
+        [HttpGet("PendingChecks/{buildingId}")]
+        public async Task<IActionResult> GetPendingChecks(int buildingId)
+        {
+            try
+            {
+                if (!await CanManageBuildingAsync(buildingId))
+                {
+                    return NoBuildingAccess();
+                }
+
+                var checks = await _context.Expenses
+                    .Where(e => e.BuildingID == buildingId && e.PaymentMethod == CheckMethod && e.CheckStatus != CheckCleared)
+                    .OrderBy(e => e.Date).ThenBy(e => e.ExpenseID)
+                    .Select(e => new
+                    {
+                        expenseID = e.ExpenseID,
+                        checkNumber = e.CheckNumber,
+                        maturityDate = e.Date,
+                        description = e.Description,
+                        vendor = e.Vendor,
+                        paidTo = e.PaidTo,
+                        amount = e.Amount,
+                        checkStatus = e.CheckStatus
+                    })
+                    .ToListAsync();
+
+                return Ok(new { success = true, data = checks, count = checks.Count, totalAmount = checks.Sum(c => c.amount) });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting pending checks: {Message}", ex.Message);
+                return StatusCode(500, new { success = false, message = "Internal server error" });
+            }
+        }
+
+        public class CheckStatusRequest
+        {
+            public string? Status { get; set; }
+        }
+
+        // One-click status change for a single check (body: { "status": "cleared" | "pending" })
+        [HttpPatch("{expenseId:int}/CheckStatus")]
+        public async Task<IActionResult> UpdateCheckStatus(int expenseId, [FromBody] CheckStatusRequest request)
+        {
+            try
+            {
+                var expense = await _context.Expenses.FindAsync(expenseId);
+                if (expense == null)
+                {
+                    return NotFound(new { success = false, message = "ההוצאה לא נמצאה" });
+                }
+                if (!await CanManageBuildingAsync(expense.BuildingID))
+                {
+                    return NoBuildingAccess();
+                }
+                if (expense.PaymentMethod != CheckMethod)
+                {
+                    return BadRequest(new { success = false, message = "ההוצאה אינה צ'ק" });
+                }
+
+                ApplyCheckStatus(expense, request?.Status);
+                await _context.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new { expenseID = expense.ExpenseID, checkStatus = expense.CheckStatus, checkClearedDate = expense.CheckClearedDate }
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating check status: {Message}", ex.Message);
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -346,6 +495,11 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await CanManageBuildingAsync(buildingId))
+                {
+                    return NoBuildingAccess();
+                }
+
                 var currentDate = DateTime.Now;
                 var firstDayOfMonth = new DateTime(currentDate.Year, currentDate.Month, 1);
                 var lastDayOfMonth = firstDayOfMonth.AddMonths(1).AddDays(-1);
@@ -412,7 +566,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting recurring expenses due: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -434,6 +588,7 @@ namespace Vaad_Api.Controllers
                 {
                     var originalExpense = await _context.Expenses.FirstOrDefaultAsync(x => x.ExpenseID == expense.ExpenseID);
                     if (originalExpense == null) continue;
+                    if (!await CanManageBuildingAsync(originalExpense.BuildingID)) return NoBuildingAccess();
 
                     // Create new expense for current month
                     var newExpense = new Expense
@@ -485,7 +640,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating recurring expenses: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 
@@ -501,6 +656,11 @@ namespace Vaad_Api.Controllers
                     return NotFound("Expense not found");
                 }
 
+                if (!await CanManageBuildingAsync(expense.BuildingID))
+                {
+                    return NoBuildingAccess();
+                }
+
                 expense.StopPermanentPayment = true;
                 _context.Entry(expense).State = EntityState.Modified;
                 await _context.SaveChangesAsync();
@@ -510,7 +670,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error stopping permanent payment: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
     }

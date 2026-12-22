@@ -8,17 +8,40 @@ using VaadReact.Server.Data;
 
 namespace Vaad_Api.Controllers
 {
+    /*
+     * "כספת מידע לבניין": passwords, key locations, entry codes and procedures of a building.
+     * Only system admins and active managers / vaad members of the item's building may read or change it.
+     */
     [ApiController]
+    [Authorize]
     [Route("api/[controller]")]
     public class PersonalInformationController : Controller
     {
+        public static readonly HashSet<string> Categories = new() { "access", "security", "network", "procedures" };
+
+        private int? CurrentUserId => int.TryParse(User.FindFirst("userId")?.Value, out var id) ? id : null;
+
+        private async Task<bool> CanAccessBuildingAsync(int? buildingId)
+        {
+            if (buildingId is not > 0) return false;
+            if (User.FindFirst("isAdmin")?.Value == "true") return true;
+            if (CurrentUserId is not int userId) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+        }
+
+        private ObjectResult Forbidden() =>
+            StatusCode(403, new { success = false, message = "הכספת זמינה לחברי הוועד ולמנהלי הבניין בלבד" });
+
         private readonly IConfiguration _config;
         public ApplicationDbContext _context;
         private readonly ILogger<PersonalInformationController> _logger;
         private readonly ILoggerService _loggerService;
+        private readonly IVaultCrypto _vault; // passwords are stored encrypted (AES-GCM), decrypted only in responses
 
-        public PersonalInformationController(IConfiguration config, ApplicationDbContext context, ILogger<PersonalInformationController> logger, ILoggerService loggerService)
+        public PersonalInformationController(IConfiguration config, ApplicationDbContext context, ILogger<PersonalInformationController> logger, ILoggerService loggerService, IVaultCrypto vault)
         {
+            _vault = vault;
             _config = config;
             _context = context;
             _logger = logger;
@@ -46,16 +69,19 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = validationResult.ErrorMessage });
                 }
 
-                // Create new personal information entity
+                if (!await CanAccessBuildingAsync(personalInfoDto.BuildingID)) return Forbidden();
+
+                // Create new personal information entity (the author is the caller, not what the client sent)
                 var personalInfo = new PersonalInformation
                 {
-                    Subject = personalInfoDto.Subject,
+                    Subject = personalInfoDto.Subject.Trim(),
+                    Category = personalInfoDto.Category,
                     CreateDate = DateTime.UtcNow,
-                    LongDetail = personalInfoDto.LongDetail,
-                    UserName = personalInfoDto.UserName,
-                    Password = personalInfoDto.Password,
+                    LongDetail = personalInfoDto.LongDetail?.Trim(),
+                    UserName = string.IsNullOrWhiteSpace(personalInfoDto.UserName) ? null : personalInfoDto.UserName.Trim(),
+                    Password = string.IsNullOrEmpty(personalInfoDto.Password) ? null : _vault.Encrypt(personalInfoDto.Password),
                     BuildingID = personalInfoDto.BuildingID.Value,
-                    UserID = personalInfoDto.UserID.Value
+                    UserID = CurrentUserId ?? personalInfoDto.UserID!.Value
                 };
 
                 _context.PersonalInformation.Add(personalInfo);
@@ -110,12 +136,15 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "המידע האישי לא נמצא" });
                 }
+                if (!await CanAccessBuildingAsync(existingPersonalInfo.BuildingID)) return Forbidden();
 
                 // Update personal information properties
-                existingPersonalInfo.Subject = personalInfoDto.Subject;
-                existingPersonalInfo.LongDetail = personalInfoDto.LongDetail;
-                existingPersonalInfo.UserName = personalInfoDto.UserName;
-                existingPersonalInfo.Password = personalInfoDto.Password;
+                existingPersonalInfo.Subject = personalInfoDto.Subject.Trim();
+                existingPersonalInfo.Category = personalInfoDto.Category;
+                existingPersonalInfo.LongDetail = personalInfoDto.LongDetail?.Trim();
+                existingPersonalInfo.UserName = string.IsNullOrWhiteSpace(personalInfoDto.UserName) ? null : personalInfoDto.UserName.Trim();
+                existingPersonalInfo.Password = string.IsNullOrEmpty(personalInfoDto.Password) ? null : _vault.Encrypt(personalInfoDto.Password);
+                existingPersonalInfo.UpdatedDate = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync();
 
@@ -160,6 +189,7 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "המידע האישי לא נמצא" });
                 }
+                if (!await CanAccessBuildingAsync(existingPersonalInfo.BuildingID)) return Forbidden();
 
                 // Remove personal information
                 _context.PersonalInformation.Remove(existingPersonalInfo);
@@ -195,6 +225,7 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "מזהה בניין לא תקין" });
                 }
+                if (!await CanAccessBuildingAsync(buildingId)) return Forbidden();
 
                 // Get personal information for the building
                 var personalInfoList = await _context.PersonalInformation
@@ -206,12 +237,15 @@ namespace Vaad_Api.Controllers
                         Subject = p.Subject,
                         CreateDate = p.CreateDate,
                         LongDetail = p.LongDetail,
+                        Category = p.Category,
+                        UpdatedDate = p.UpdatedDate,
                         UserName = p.UserName,
                         Password = p.Password,
                         BuildingID = p.BuildingID,
                         UserID = p.UserID
                     })
                     .ToListAsync();
+                foreach (var item in personalInfoList) item.Password = _vault.Decrypt(item.Password);
 
                 _logger.LogInformation("Found {PersonalInfoCount} personal information items for building {BuildingId}", personalInfoList.Count, buildingId);
 
@@ -250,6 +284,8 @@ namespace Vaad_Api.Controllers
                         Subject = p.Subject,
                         CreateDate = p.CreateDate,
                         LongDetail = p.LongDetail,
+                        Category = p.Category,
+                        UpdatedDate = p.UpdatedDate,
                         UserName = p.UserName,
                         Password = p.Password,
                         BuildingID = p.BuildingID,
@@ -261,6 +297,8 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "המידע האישי לא נמצא" });
                 }
+                if (!await CanAccessBuildingAsync(personalInfo.BuildingID)) return Forbidden();
+                personalInfo.Password = _vault.Decrypt(personalInfo.Password);
 
                 return Ok(new { success = true, personalInformation = personalInfo });
             }
@@ -289,6 +327,16 @@ namespace Vaad_Api.Controllers
                 return new ValidationResult(false, "נושא המידע האישי לא יכול להיות ארוך מ-50 תווים");
             }
 
+            if (personalInfo.Category != null && !Categories.Contains(personalInfo.Category))
+            {
+                return new ValidationResult(false, "קטגוריה לא תקינה");
+            }
+
+            if (string.IsNullOrWhiteSpace(personalInfo.LongDetail))
+            {
+                return new ValidationResult(false, "יש להזין פירוט, מיקום או הוראות הפעלה");
+            }
+
             if (isNew)
             {
                 if (!personalInfo.BuildingID.HasValue || personalInfo.BuildingID.Value <= 0)
@@ -296,7 +344,7 @@ namespace Vaad_Api.Controllers
                     return new ValidationResult(false, "מזהה בניין הוא שדה חובה");
                 }
 
-                if (!personalInfo.UserID.HasValue || personalInfo.UserID.Value <= 0)
+                if (CurrentUserId == null && (!personalInfo.UserID.HasValue || personalInfo.UserID.Value <= 0))
                 {
                     return new ValidationResult(false, "מזהה משתמש הוא שדה חובה");
                 }
@@ -332,6 +380,8 @@ public class PersonalInformationDTO
     public string Subject { get; set; }
     public DateTime CreateDate { get; set; }
     public string? LongDetail { get; set; }
+    public string? Category { get; set; }
+    public DateTime? UpdatedDate { get; set; }
     public string? UserName { get; set; }
     public string? Password { get; set; }
     public int? BuildingID { get; set; }

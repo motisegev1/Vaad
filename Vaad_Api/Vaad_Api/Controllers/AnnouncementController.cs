@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 using Vaad_Api.ModelDTO;
@@ -8,26 +9,39 @@ using VaadReact.Server.Models;
 
 namespace Vaad_Api.Controllers
 {
+    // Staff app only (the tenant portal does not read announcements through this controller).
     [ApiController]
     [Route("api/[controller]")]
-
+    [Authorize]
     public class AnnouncementController : Controller
     {
+        private const string NotOwnerMessage = "ניתן לערוך או למחוק רק הודעות שפרסמת";
+
         private readonly IConfiguration _config;
         public ApplicationDbContext _context;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        public AnnouncementController(IConfiguration config, ApplicationDbContext context, ILoggerService loggerService)
+        public AnnouncementController(IConfiguration config, ApplicationDbContext context, ILoggerService loggerService, IBuildingAccess access)
         {
             _config = config;
             _context = context;
             _loggerService = loggerService;
+            _access = access;
         }
 
+        /// <summary>Admin, or the announcement's author who still manages its building.</summary>
+        private async Task<bool> CanChangeAsync(Announcement announcement)
+        {
+            if (!await _access.CanManageAsync(User, announcement.BuildingID)) return false;
+            return _access.IsAdmin(User) || _access.UserId(User) == announcement.PostedByUserID;
+        }
 
         [HttpGet("GetAnnouncement")]
         public async Task<ActionResult<IEnumerable<AnnouncementResponseDTO>>> GetAnnouncement(int buildingId)
         {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 _loggerService.LogInfoAsync("AnnouncementController", "GetAnnouncement", $"Retrieving announcements for building ID: {buildingId}");
@@ -57,7 +71,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "GetAnnouncement", ex, $"Building ID: {buildingId}");
-                return StatusCode(500, new { message = "An error occurred while retrieving announcements", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving announcements" });
             }
         }
 
@@ -75,6 +89,18 @@ namespace Vaad_Api.Controllers
                 if (!ModelState.IsValid)
                 {
                     return BadRequest(ModelState);
+                }
+
+                // The author is always the caller (PostedByUserID from the body is ignored)
+                if (_access.UserId(User) is not int callerId)
+                {
+                    return _access.Forbidden();
+                }
+                announcementDto.PostedByUserID = callerId;
+
+                if (!await _access.CanManageAsync(User, announcementDto.BuildingID))
+                {
+                    return _access.Forbidden();
                 }
 
                 // Verify that the building exists
@@ -114,7 +140,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "AddAnnouncement", ex, $"Building ID: {announcementDto?.BuildingID}, User ID: {announcementDto?.PostedByUserID}");
-                return StatusCode(500, new { message = "An error occurred while adding the announcement", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while adding the announcement" });
             }
         }
 
@@ -141,10 +167,10 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "Announcement not found" });
                 }
 
-                // Verify that the user has permission to update this announcement
-                if (existingAnnouncement.PostedByUserID != announcementDto.PostedByUserID)
+                // Verify that the caller (from the token, not the body) may update this announcement
+                if (!await CanChangeAsync(existingAnnouncement))
                 {
-                    return Forbid("You can only update your own announcements");
+                    return _access.Forbidden(NotOwnerMessage);
                 }
 
                 // Update the announcement
@@ -164,7 +190,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "UpdateAnnouncement", ex, $"Announcement ID: {announcementDto?.AnnouncementID}, User ID: {announcementDto?.PostedByUserID}");
-                return StatusCode(500, new { message = "An error occurred while updating the announcement", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while updating the announcement" });
             }
         }
 
@@ -185,10 +211,10 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "Announcement not found" });
                 }
 
-                // Optional: Verify that the user has permission to delete this announcement
-                if (request.UserId.HasValue && announcement.PostedByUserID != request.UserId.Value)
+                // Verify that the caller (from the token; request.UserId is ignored) may delete this announcement
+                if (!await CanChangeAsync(announcement))
                 {
-                    return Forbid("You can only delete your own announcements");
+                    return _access.Forbidden(NotOwnerMessage);
                 }
 
                 _context.Announcements.Remove(announcement);
@@ -203,7 +229,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "DeleteAnnouncement", ex, $"Announcement ID: {request?.AnnouncementId}, User ID: {request?.UserId}");
-                return StatusCode(500, new { message = "An error occurred while deleting the announcement", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while deleting the announcement" });
             }
         }
 
@@ -225,10 +251,10 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "Announcement not found" });
                 }
 
-                // Optional: Verify that the user has permission to delete this announcement
-                if (userId.HasValue && announcement.PostedByUserID != userId.Value)
+                // Verify that the caller (from the token; the userId query value is ignored) may delete this announcement
+                if (!await CanChangeAsync(announcement))
                 {
-                    return Forbid("You can only delete your own announcements");
+                    return _access.Forbidden(NotOwnerMessage);
                 }
 
                 _context.Announcements.Remove(announcement);
@@ -243,7 +269,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "DeleteAnnouncementById", ex, $"Announcement ID: {announcementId}, User ID: {userId}");
-                return StatusCode(500, new { message = "An error occurred while deleting the announcement", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while deleting the announcement" });
             }
         }
     }

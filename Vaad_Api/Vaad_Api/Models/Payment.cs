@@ -24,6 +24,14 @@ namespace VaadReact.Server.Models
         public string PaymentMethod { get; set; }
         public string? CheckNumber { get; set; }
 
+        // Check clearing status, only for PaymentMethod צ'ק: "pending" (לא נפרע) | "cleared" (נפרע); null for other methods.
+        // Date (the 1st of the paid month) is the check's maturity date: the bell alerts once it has arrived.
+        [System.ComponentModel.DataAnnotations.StringLength(10)]
+        public string? CheckStatus { get; set; }
+
+        // When the check was marked as cleared
+        public DateTime? CheckClearedDate { get; set; }
+
         // אם מישהו משלם באפליקציה דרך כרטיס אשראי או העברה בנקאית
         // המספר הזה יכול לשמש כדי לאמת את התשלום
         public string ReferenceNumber { get; set; }

@@ -23,14 +23,27 @@ namespace Vaad_Api.Controllers
         public ApplicationDbContext _context;
         private readonly ISubscriptionService _subscriptionService;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        public BuildingController(IConfiguration config, ApplicationDbContext context, 
-            ISubscriptionService subscriptionService, ILoggerService loggerService)
+        public BuildingController(IConfiguration config, ApplicationDbContext context,
+            ISubscriptionService subscriptionService, ILoggerService loggerService, IBuildingAccess access)
         {
             _config = config;
             _context = context;
             _subscriptionService = subscriptionService;
             _loggerService = loggerService;
+            _access = access;
+        }
+
+        /// <summary>
+        /// Any active member of the building (whatever the role), or a system admin. For reads a member needs
+        /// right after login (the building's own details / subscription state).
+        /// </summary>
+        private async Task<bool> IsMemberAsync(int buildingId)
+        {
+            if (_access.IsAdmin(User)) return true;
+            if (_access.UserId(User) is not int userId) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive);
         }
 
         [Authorize]
@@ -39,6 +52,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await IsMemberAsync(buildingId)) return _access.Forbidden();
+
                 await _loggerService.LogInfoAsync("BuildingController", "GetBuildingInfo", 
                     $"Getting building info for BuildingID: {buildingId}");
                 
@@ -77,6 +92,9 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        // Creates a building with no owner: system admins only. Users add their own building via add-for-user;
+        // no client calls this (fetchBuilding.createBuilding is unused).
+        [Authorize(Policy = "AdminOnly")]
         [HttpPost("create")]
         public async Task<IActionResult> Create([FromBody] BuildingDTO building)
         {
@@ -124,7 +142,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error: " + ex.Message);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -150,38 +168,19 @@ namespace Vaad_Api.Controllers
 
                 if (existingBuilding != null)
                 {
-                    // Check if user is already associated with this building
-                    var existingUserBuilding = await _context.UserBuildings
-                        .FirstOrDefaultAsync(ub => 
-                            ub.UserID == userId && 
-                            ub.BuildingID == existingBuilding.BuildingID && 
-                            ub.IsActive);
-
-                    if (existingUserBuilding != null)
+                    var alreadyMember = await _context.UserBuildings.AnyAsync(ub =>
+                        ub.UserID == userId && ub.BuildingID == existingBuilding.BuildingID && ub.IsActive);
+                    if (alreadyMember)
                     {
                         return BadRequest(new { message = "אתה כבר משויך לבניין זה" });
                     }
 
-                    // Associate user with existing building
-                    var userBuilding = new UserBuilding
+                    // Never join an existing building (let alone as its manager) just by knowing its address:
+                    // its manager / vaad must add you
+                    return Conflict(new
                     {
-                        UserID = userId,
-                        BuildingID = existingBuilding.BuildingID,
-                        CreatedDate = DateTime.UtcNow,
-                        IsActive = true,
-                        IsManager = "כן",
-                        IsVaad = "כן",
-                        IsTenant = "לא"
-                    };
-
-                    await _context.UserBuildings.AddAsync(userBuilding);
-                    await _context.SaveChangesAsync();
-
-                    return Ok(new 
-                    { 
-                        message = "הבניין כבר קיים במערכת ונוספת אליו בהצלחה",
-                        buildingId = existingBuilding.BuildingID,
-                        isNewBuilding = false
+                        message = "הבניין כבר רשום במערכת. כדי להצטרף אליו, בקש ממנהל הבניין או מחבר הוועד להוסיף אותך.",
+                        buildingExists = true
                     });
                 }
 
@@ -250,7 +249,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "שגיאה ביצירת הבניין: " + ex.Message });
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, new { message = "שגיאה ביצירת הבניין" });
             }
         }
 
@@ -260,6 +260,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await IsMemberAsync(buildingId)) return _access.Forbidden();
+
                 var hasAccess = await _subscriptionService.CheckBuildingAccess(buildingId);
                 var subscription = await _subscriptionService.GetBuildingSubscription(buildingId);
 
@@ -307,7 +309,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Error checking building access: " + ex.Message });
+                return StatusCode(500, new { success = false, message = "Error checking building access" });
             }
         }
 
@@ -318,6 +320,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await IsMemberAsync(buildingId)) return _access.Forbidden();
+
                 var building = await _context.Buildings
                     .FirstOrDefaultAsync(b => b.BuildingID == buildingId);
 
@@ -366,7 +370,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Error retrieving building information: " + ex.Message });
+                return StatusCode(500, new { success = false, message = "Error retrieving building information" });
             }
         }
 
@@ -381,8 +385,14 @@ namespace Vaad_Api.Controllers
                     return BadRequest("User ID cannot be null");
                 }
 
+                // Only the user himself or a system admin
+                if (!_access.IsAdmin(User) && _access.UserId(User) != userId)
+                {
+                    return _access.Forbidden("אין לך הרשאה לצפות בבניין של משתמש זה");
+                }
+
                 var buildingUser = await _context.UserBuildings
-                    .Where(x => x.UserID == userId)
+                    .Where(x => x.UserID == userId && x.IsActive)
                     .FirstOrDefaultAsync();
 
                 if (buildingUser == null)
@@ -416,7 +426,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -430,6 +440,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest("User ID cannot be null");
                 }
+
+                if (!await IsMemberAsync(buildingId.Value)) return _access.Forbidden();
 
                 var buildingUser = await _context.UserBuildings
                     .Where(x => x.BuildingID == buildingId)
@@ -467,7 +479,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -481,6 +493,13 @@ namespace Vaad_Api.Controllers
                 if (userId <= 0)
                 {
                     return BadRequest("User ID must be greater than 0");
+                }
+
+                // Buildings incl. bank details: only the user himself or a system admin
+                var isAdmin = User.FindFirst("isAdmin")?.Value == "true";
+                if (!isAdmin && (!int.TryParse(User.FindFirst("userId")?.Value, out var callerId) || callerId != userId))
+                {
+                    return StatusCode(403, new { message = "אין לך הרשאה לצפות בבניינים של משתמש זה" });
                 }
 
                 var userBuildings = await _context.UserBuildings
@@ -521,12 +540,13 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                return StatusCode(500, "Internal server error");
             }
         }
 
-        // NEW: Get paginated buildings for admin
-      
+        // Every building in the system (with bank details): system admins only
+        // (vaad-admin, and the client's admin "בחר בניין לכניסה").
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet("admin/buildings")]
         public async Task<ActionResult<PagedResult<BuildingDTO>>> GetBuildingsForAdmin(
             [FromQuery] int page = 1,
@@ -535,6 +555,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                page = Math.Max(1, page);
+                pageSize = Math.Clamp(pageSize, 1, 1000);
                 var query = _context.Buildings.AsQueryable();
 
                 // Apply search filter
@@ -589,7 +611,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -600,6 +622,12 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                // Only a system admin, or an active vaad member / manager of this building (bank details are here)
+                if (!await _access.CanManageAsync(User, id))
+                {
+                    return _access.Forbidden("רק ועד הבית או מנהל הבניין יכולים לעדכן את פרטי הבניין");
+                }
+
                 var building = await _context.Buildings.FindAsync(id);
                 if (building == null)
                 {
@@ -626,7 +654,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                return StatusCode(500, "Internal server error");
             }
         }
     }

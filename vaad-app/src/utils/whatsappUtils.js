@@ -226,7 +226,7 @@ export const createSummaryReport = (unpaidApartments, buildingData, bankData = n
     }
 
     message += `${'─'.repeat(30)}\n`;
-    message += `💻 *נוצר ע"י bildiapp.com מערכת ניהול ועד הבית*\n`;
+    message += `💻 *נוצר ע"י vaad-ai.co.il מערכת ניהול ועד הבית*\n`;
     message += `⏰ ${new Date().toLocaleString('he-IL')}`;
 
     return message;
@@ -337,7 +337,7 @@ export const createSummaryReportWithPhones = (unpaidApartments, buildingData, ba
     }
 
     message += `${'─'.repeat(30)}\n`;
-    message += `💻 *נוצר ע"י bildiapp.com מערכת ניהול ועד הבית*\n`;
+    message += `💻 *נוצר ע"י vaad-ai.co.il מערכת ניהול ועד הבית*\n`;
     message += `⏰ ${new Date().toLocaleString('he-IL')}`;
 
     return message;

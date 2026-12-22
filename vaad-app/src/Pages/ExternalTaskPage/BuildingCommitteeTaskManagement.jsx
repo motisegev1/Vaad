@@ -8,6 +8,8 @@ import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { CompactPager } from '../../components/ui/TablePage';
 import Spinner from '../../components/ui/Spinner';
+import { Dialog, btnOutline, inputBase } from '../../components/ui/kit';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 import { generateExternalTaskLink, copyToClipboard, shareTaskViaWhatsApp, shareTaskViaEmail, getTaskShareText } from './ExternalLinkUtils'; // Import external link utilities
 
@@ -25,6 +27,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   const [loading, setLoading] = useState(false);
   const [taskAction, setTaskAction] = useState(null); // { id, label } of the task whose share / link / delete request runs
   const [error, setError] = useState("");
+  const [manualCopyUrl, setManualCopyUrl] = useState(''); // shown when the clipboard is unavailable
   const [activeBuildingId, setActiveBuildingId] = useState(buildingId);
   const [newTask, setNewTask] = useState({
     Description: "",
@@ -456,7 +459,7 @@ ${externalUrl}
         window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
       }
     } catch (error) {
-      alert('שגיאה בשיתוף ב-WhatsApp: ' + error.message);
+      toast.error('שגיאה בשיתוף ב-WhatsApp', error.message);
     } finally {
       setTaskAction(null);
     }
@@ -474,13 +477,13 @@ ${externalUrl}
       const success = await copyToClipboard(externalUrl);
       
       if (success) {
-        alert('קישור חיצוני הועתק ללוח! כעת ניתן לשלוח אותו לכל מי שצריך לעדכן את המשימה.');
+        toast.success('הקישור החיצוני הועתק ללוח', 'כעת ניתן לשלוח אותו לכל מי שצריך לעדכן את המשימה.');
       } else {
-        // Fallback - show the URL in a prompt
-        prompt('קישור חיצוני (העתק ידנית):', externalUrl);
+        // Fallback - show the URL in a dialog for manual copy
+        setManualCopyUrl(externalUrl);
       }
     } catch (error) {
-      alert('שגיאה ביצירת הקישור החיצוני: ' + error.message);
+      toast.error('שגיאה ביצירת הקישור החיצוני', error.message);
     } finally {
       setTaskAction(null);
     }
@@ -496,7 +499,7 @@ ${externalUrl}
       const externalUrl = await generateExternalTaskLink(buildingId, taskId);
       shareTaskViaEmail(task, building, externalUrl);
     } catch (error) {
-      alert('שגיאה בשיתוף באימייל: ' + error.message);
+      toast.error('שגיאה בשיתוף באימייל', error.message);
     } finally {
       setTaskAction(null);
     }
@@ -564,7 +567,7 @@ ${externalUrl}
   const handleAddTask = async () => {
     const validationError = validateTaskData(newTask);
     if (validationError) {
-      alert(validationError);
+      toast.info('חסרים פרטים', validationError);
       return;
     }
 
@@ -582,7 +585,7 @@ ${externalUrl}
       if (response.success) {
         await loadTasks(activeBuildingId);
         closeModal();
-        alert("המשימה נוספה בהצלחה");
+        toast.success('המשימה נוספה בהצלחה');
       } else {
         setError("שגיאה בהוספת המשימה: " + (response.message || "שגיאה לא ידועה"));
       }
@@ -597,7 +600,7 @@ ${externalUrl}
   const handleUpdateTask = async () => {
     const validationError = validateTaskData(editingTask);
     if (validationError) {
-      alert(validationError);
+      toast.info('חסרים פרטים', validationError);
       return;
     }
 
@@ -614,7 +617,7 @@ ${externalUrl}
       if (response.success) {
         await loadTasks(activeBuildingId);
         closeModal();
-        alert("המשימה עודכנה בהצלחה");
+        toast.success('המשימה עודכנה בהצלחה');
       } else {
         setError("שגיאה בעדכון המשימה: " + (response.message || "שגיאה לא ידועה"));
       }
@@ -627,7 +630,7 @@ ${externalUrl}
 
   // Delete task
   const handleDeleteTask = async (taskId) => {
-    if (!window.confirm("האם אתה בטוח שברצונך למחוק את המשימה?")) {
+    if (!(await confirmAction({ title: 'מחיקת משימה', message: 'המשימה תימחק לצמיתות.', confirmLabel: 'מחק משימה' }))) {
       return;
     }
 
@@ -637,7 +640,7 @@ ${externalUrl}
       const response = await deleteTask({ TasksID: taskId });
       if (response.success) {
         await loadTasks(activeBuildingId);
-        alert("המשימה נמחקה בהצלחה");
+        toast.success('המשימה נמחקה בהצלחה');
       } else {
         setError("שגיאה במחיקת המשימה: " + (response.message || "שגיאה לא ידועה"));
       }
@@ -1365,6 +1368,29 @@ ${externalUrl}
 
       {/* Modal */}
       {renderModal()}
+
+      {/* Clipboard unavailable: show the external link for manual copy */}
+      {manualCopyUrl && (
+        <Dialog
+          title="קישור חיצוני"
+          subtitle="לא ניתן היה להעתיק אוטומטית - העתיקו את הקישור ידנית"
+          icon="link"
+          zClass="z-[1100]"
+          onClose={() => setManualCopyUrl('')}
+          footer={<button type="button" className={`${btnOutline} w-full sm:w-auto`} onClick={() => setManualCopyUrl('')}>סגור</button>}
+        >
+          <input
+            type="text"
+            readOnly
+            dir="ltr"
+            value={manualCopyUrl}
+            onFocus={(e) => e.target.select()}
+            autoFocus
+            aria-label="קישור חיצוני"
+            className={`${inputBase} w-full min-h-[44px] font-mono text-label-md`}
+          />
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { getDefaultVaadMonthly } from '../../Fetch/fetchBuildingSettings';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Spinner } from '../../components/ui/kit';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import { isValidIsraeliId } from '../../utils/israeliId';
@@ -10,9 +12,6 @@ const fieldInput = (invalid, extra = '') =>
   `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change disabled:opacity-60 ${
     invalid ? 'border-light-error' : 'border-light-outline-variant'
   } ${extra}`;
-
-const fieldAction =
-  'w-7 h-7 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-primary hover:bg-light-surface-container';
 
 const Field = ({ label, htmlFor, required, error, errorId, help, action, children }) => (
   <div className="flex flex-col gap-gutter-xs min-w-0">
@@ -43,16 +42,79 @@ const Section = ({ icon, title, columns = 'md:grid-cols-2', children }) => (
   </section>
 );
 
-const UserForm = ({ user, onSave, onCancel }) => {
+// Manager and vaad member have the same rights (full management access); both log in with their e-mail.
+const ROLE_OPTIONS = [
+  { name: 'IsTenant', label: 'דייר', description: 'גישה לפורטל הדיירים בלבד' },
+  { name: 'IsVaad', label: 'חבר ועד', description: 'גישה מלאה למערכת הניהול · נדרש דוא"ל' },
+  { name: 'IsManager', label: 'מנהל', description: 'גישה מלאה למערכת הניהול · נדרש דוא"ל' },
+];
+
+// Header dropdown with secondary actions (remove from apartment, delete...) for an existing user
+const MoreActionsMenu = ({ actions, disabled }) => {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg inline-flex items-center gap-gutter-xs hover:bg-light-surface-container-low disabled:opacity-50"
+      >
+        <Icon name="more_horiz" className="text-[20px]" />
+        <span className="hidden sm:inline">פעולות נוספות</span>
+        <Icon name={open ? 'expand_less' : 'expand_more'} className="text-[18px] hidden sm:inline" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          data-ui-popover
+          className="absolute top-full mt-gutter-xs end-0 z-10 min-w-[200px] py-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col"
+        >
+          {actions.map(action => (
+            <button
+              key={action.key}
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); action.onSelect(); }}
+              className={`px-gutter-md py-gutter-sm min-h-[44px] text-start font-label text-label-lg inline-flex items-center gap-gutter-sm hover:bg-light-surface-container-low ${
+                action.danger ? 'text-light-error' : 'text-light-on-surface'
+              }`}
+            >
+              <Icon name={action.icon} className={`text-[20px] ${action.danger ? 'text-light-error' : 'text-light-primary'}`} />
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
   const [formData, setFormData] = useState({
     FullName: '',
     Email: '', // Will be auto-generated if empty
     Phone: '',
-    PasswordHash: '', // Will be auto-generated
     IsManager: 'לא', // Default to 'לא' (No) for new users
     IsVaad: 'לא',
     IsTenant: 'כן', // Also default tenant to 'כן' for new users
-    RelationshipType: 'שוכר',
+    RelationshipType: 'בעלים', // default: owner
     ApartmentNumber: '',
     FloorNumber: '',
     OwnerName: '', // New field for owner name when relationshipType is 'שוכר'
@@ -69,43 +131,32 @@ const UserForm = ({ user, onSave, onCancel }) => {
   });
 
   const [errors, setErrors] = useState({});
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apartments, setApartments] = useState([]);
-  const [isEmailGenerated, setIsEmailGenerated] = useState(false);
   const [isAutoFilling, setIsAutoFilling] = useState(false);
   const [previousEmail, setPreviousEmail] = useState('');
-  
-  // Aggressive autofill prevention for edit mode
-  useEffect(() => {
-    if (user) {
-      const clearFieldsAggressively = () => {
-        // Add multiple timeouts to catch different autofill timings
-        const timeouts = [0, 50, 100, 200, 500, 1000];
-        
-        timeouts.forEach(delay => {
-          setTimeout(() => {
-            const emailField = document.querySelector('input[name="userEmail"]');
-            const passwordField = document.querySelector('input[name="userPassword"]');
-            
-            // Only clear if email is temp email, not for regular user emails
-            if (emailField && user.Email && user.Email.includes('@temp-vaad.com')) {
-              emailField.value = '';
-              console.log(`🔧 CLEARED temp email at ${delay}ms delay`);
-            }
-            
-            // Only clear password for temp emails
-            if (passwordField && user.Email && user.Email.includes('@temp-vaad.com')) {
-              passwordField.value = '';
-              console.log(`🔧 CLEARED password at ${delay}ms delay`);
-            }
-          }, delay);
-        });
-      };
-      
-      clearFieldsAggressively();
+
+  // Managers and vaad members have the same (full) rights and log in with their e-mail
+  const isStaff = formData.IsManager === 'כן' || formData.IsVaad === 'כן';
+
+  // Role toggles; granting management access asks for confirmation first
+  const toggleRole = async (name) => {
+    const turningOn = formData[name] !== 'כן';
+    if (turningOn && (name === 'IsManager' || name === 'IsVaad') && !isStaff) {
+      const who = formData.FullName?.trim() || 'המשתמש';
+      const ok = await confirmAction({
+        tone: 'primary',
+        icon: 'shield_person',
+        title: name === 'IsManager' ? 'מתן הרשאת מנהל' : 'הגדרה כחבר ועד',
+        message: `${who} יקבל גישה מלאה למערכת הניהול של הבניין: דיירים, תשלומים, הוצאות, ספקים ודוחות.\nהכניסה למערכת היא עם כתובת דוא"ל, ולכן יש להזין דוא"ל.`,
+        confirmLabel: 'אישור הרשאה',
+      });
+      if (!ok) return;
     }
-  }, [user]);
+    setFormData(prev => ({ ...prev, [name]: turningOn ? 'כן' : 'לא' }));
+    if (!turningOn && errors.Email) setErrors(prev => ({ ...prev, Email: '' }));
+  };
+  
 
   // Function to format phone number with dash
   const formatPhoneNumber = (value) => {
@@ -128,39 +179,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
     return formattedPhone.replace(/\D/g, '');
   };
 
-  // Function to generate a random password
-  const generatePassword = () => {
-    const length = 8;
-    const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%";
-    let password = "";
-    
-    // Ensure at least one of each type
-    password += "abcdefghijklmnopqrstuvwxyz"[Math.floor(Math.random() * 26)]; // lowercase
-    password += "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[Math.floor(Math.random() * 26)]; // uppercase
-    password += "0123456789"[Math.floor(Math.random() * 10)]; // number
-    password += "!@#$%"[Math.floor(Math.random() * 5)]; // special char
-    
-    // Fill the rest randomly
-    for (let i = 4; i < length; i++) {
-      password += charset[Math.floor(Math.random() * charset.length)];
-    }
-    
-    // Shuffle the password
-    return password.split('').sort(() => Math.random() - 0.5).join('');
-  };
 
-  // Function to generate temporary email based on phone number
-  const generateTempEmail = (phone) => {
-    if (!phone || phone.trim() === '') {
-      // Generate random email if no phone
-      const randomId = Math.random().toString(36).substring(7);
-      return `temp_user_${randomId}@temp-vaad.com`;
-    }
-    
-    // Clean phone number (remove spaces, dashes, etc.)
-    const cleanPhone = getCleanPhoneNumber(phone);
-    return `temp_${cleanPhone}@temp-vaad.com`;
-  };
 
   // Function to check if email is a generated temp email
   const isTempEmail = (email) => {
@@ -175,72 +194,17 @@ const UserForm = ({ user, onSave, onCancel }) => {
 
   // Initialize form data
   useEffect(() => {
-    console.log('🚀 UserForm useEffect triggered with user:', user);
-    console.log('🔍 Is user truthy?', !!user);
-    
     if (user) {
-      // Editing existing user - preserve original password hash for updates
-      console.log('🔧 Editing user data received:', {
-        UserID: user.UserID,
-        FullName: user.FullName,
-        Email: user.Email,
-        Phone: user.Phone,
-        allFields: Object.keys(user)
-      });
-      
-      // Check if this looks like logged-in user data vs selected user data
-      const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
-      console.log('⚖️ Comparison - Received user vs Logged-in user:', {
-        receivedEmail: user.Email,
-        loggedInEmail: loggedInUser.email,
-        receivedUserID: user.UserID,
-        loggedInUserID: loggedInUser.userId,
-        areEmailsSame: user.Email === loggedInUser.email
-      });
-      
-      // CRITICAL: If we're receiving logged-in user data instead of selected user, log an error
-      if (user.Email === loggedInUser.email && user.UserID === loggedInUser.userId) {
-        console.error('❌ CRITICAL: UserForm received logged-in user data instead of selected user!');
-        console.error('This means the editingUser state in UsersManagement is incorrect');
-      }
-      
-      // CRITICAL DEBUG: Check exactly what email we're receiving
-      console.log('🔍 DETAILED EMAIL ANALYSIS:');
-      console.log('user.Email (raw):', user.Email);
-      console.log('user.Email type:', typeof user.Email);
-      console.log('user.Email || "" result:', user.Email || '');
-      console.log('Is user.Email empty string?', user.Email === '');
-      console.log('Is user.Email null?', user.Email === null);
-      console.log('Is user.Email undefined?', user.Email === undefined);
-      console.log('Is user.Email falsy?', !user.Email);
-      
-      // CRITICAL FIX: Check if the email is the same as logged-in user's email (reuse loggedInUser from above)
-      const loggedInEmail = loggedInUser.email;
-      const isLoggedInEmail = user.Email === loggedInEmail;
-      console.log('🚨 Email comparison - Is user email same as logged-in?', isLoggedInEmail);
-      
-      // ONLY FORCE EMPTY FOR TEMP EMAILS, NOT FOR LOGGED-IN USER
-      // The previous logic was wrong - we should show the actual email when editing any user
-      const isTempEmailValue = user.Email && user.Email.includes('@temp-vaad.com');
-      const shouldForceEmpty = isTempEmailValue; // Remove the isLoggedInEmail check
-      const finalEmail = shouldForceEmpty ? '' : (user.Email || '');
-      
-      console.log('🔍 Additional checks:', {
-        isTempEmail: isTempEmailValue,
-        shouldForceEmpty: shouldForceEmpty
-      });
-      console.log('✅ Final email to use:', finalEmail || '(empty)');
-      
       setFormData({
         UserID: user.UserID,
         FullName: user.FullName || '',
-        Email: finalEmail, // Use the cleaned email
-        Phone: formatPhoneNumber(user.Phone || ''), // Format existing phone
-        PasswordHash: user.PasswordHash || '', // Preserve original password hash
+        // Old auto-generated placeholder addresses (@temp-vaad.com) are shown as "no e-mail"
+        Email: isTempEmail(user.Email) ? '' : (user.Email || ''),
+        Phone: formatPhoneNumber(user.Phone || ''),
         IsManager: user.IsManager || 'לא',
         IsVaad: user.IsVaad || 'לא',
         IsTenant: user.IsTenant || 'לא',
-        RelationshipType: user.RelationshipType || 'שוכר',
+        RelationshipType: user.RelationshipType || 'בעלים',
         ParkingNumber: user.ParkingNumber || '',
         ChargingStation: user.ChargingStation || false,
         ApartmentNumber: user.ApartmentNumber || '',
@@ -256,45 +220,9 @@ const UserForm = ({ user, onSave, onCancel }) => {
         NationalId: '',
         ClearNationalId: false
       });
-      
-      // AGGRESSIVE AUTOFILL PREVENTION: Force clear fields after state update
-      setTimeout(() => {
-        const emailInput = document.querySelector('input[name="userEmail"]');
-        const passwordInput = document.querySelector('input[name="userPassword"]');
-        
-        if (emailInput && shouldForceEmpty) {
-          emailInput.value = '';
-          console.log('🔧 FORCE CLEARED email field via DOM');
-        }
-        if (passwordInput && shouldForceEmpty) {
-          passwordInput.value = '';
-          console.log('🔧 FORCE CLEARED password field via DOM');
-        }
-      }, 100);
-      
-      console.log('✅ Form data set with email:', finalEmail || '(empty)');
-      setIsEmailGenerated(isTempEmail(finalEmail));
-      console.log('✅ Form data initialized for editing:', {
-        originalEmail: user.Email,
-        finalEmail: finalEmail,
-        phone: user.Phone,
-        isEmailGenerated: isTempEmail(finalEmail)
-      });
-      
-      // AGGRESSIVE FIX: Force clear fields after a short delay to override any browser auto-fill
-      setTimeout(() => {
-        if (finalEmail === '') {
-          console.log('🔧 AGGRESSIVE FIX: Force clearing email field after delay');
-          setFormData(prev => ({
-            ...prev,
-            Email: ''
-          }));
-        }
-      }, 100);
     } else {
       // Creating new user
       const userData = JSON.parse(localStorage.getItem('user'));
-      const generatedPassword = generatePassword();
       
       // Reset previous email for auto-fill
       setPreviousEmail('');
@@ -303,11 +231,10 @@ const UserForm = ({ user, onSave, onCancel }) => {
         FullName: '',
         Email: '', // Start empty - will generate when phone is entered
         Phone: '',
-        PasswordHash: generatedPassword,
         IsManager: 'לא', // Default to 'לא' (No) for new users
         IsVaad: 'לא',
         IsTenant: 'כן', // Default to 'כן' (Yes) for new users
-        RelationshipType: 'שוכר',
+        RelationshipType: 'בעלים', // default: owner
         ApartmentNumber: '',
         FloorNumber: '',
         OwnerName: '',
@@ -320,39 +247,21 @@ const UserForm = ({ user, onSave, onCancel }) => {
         ParkingNumber: '',
         ChargingStation: false
       });
-      setIsEmailGenerated(false);
     }
   }, [user]);
 
-  // Auto-generate email when phone changes (for new users)
+  // New tenant: pre-fill the building's default monthly fee (הגדרות בניין ← גבייה ותשלומים)
   useEffect(() => {
-    console.log('🔄 Email auto-generation useEffect triggered:', {
-      user: !!user,
-      phone: formData.Phone,
-      currentEmail: formData.Email,
-      isEmailGenerated,
-      shouldSkip: !!user
+    if (user) return undefined;
+    let cancelled = false;
+    let buildingId = null;
+    try { buildingId = JSON.parse(localStorage.getItem('user') || '{}')?.buildingId; } catch { /* ignore */ }
+    getDefaultVaadMonthly(buildingId).then((fee) => {
+      if (!cancelled && fee) setFormData((prev) => (Number(prev.VaadMonthly) > 0 ? prev : { ...prev, VaadMonthly: fee }));
     });
-    
-    if (!user && formData.Phone && formData.Phone.trim() !== '') {
-      // Only auto-generate if current email is empty or already generated
-      if (!formData.Email || isEmailGenerated) {
-        console.log('📧 AUTO-GENERATING EMAIL for new user');
-        const tempEmail = generateTempEmail(formData.Phone);
-        setFormData(prev => ({
-          ...prev,
-          Email: tempEmail
-        }));
-        setIsEmailGenerated(true);
-      } else {
-        console.log('📧 Skipping email generation - email already exists and not generated');
-      }
-    } else if (user) {
-      console.log('📧 Skipping email generation - editing existing user');
-    } else {
-      console.log('📧 Skipping email generation - no phone or new user without phone');
-    }
-  }, [formData.Phone, user, isEmailGenerated]);
+    return () => { cancelled = true; };
+  }, [user]);
+
 
   // Load apartments when building ID is available OR when user data changes
   useEffect(() => {
@@ -436,8 +345,10 @@ const UserForm = ({ user, onSave, onCancel }) => {
       newErrors.ApartmentID = 'בחירת דירה היא שדה חובה';
     }
 
-    // Email validation - always validate since we'll have temp email
-    if (formData.Email?.trim()) {
+    // Email - optional for residents, required for managers / vaad members (they log in with it)
+    if (!formData.Email?.trim() && isStaff) {
+      newErrors.Email = 'חבר ועד או מנהל חייב כתובת דוא"ל לכניסה למערכת';
+    } else if (formData.Email?.trim()) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(formData.Email.trim())) {
         newErrors.Email = 'כתובת דוא"ל לא תקינה';
@@ -458,16 +369,6 @@ const UserForm = ({ user, onSave, onCancel }) => {
       }
     }
 
-    // Password validation for new users
-    if (!user && !formData.PasswordHash?.trim()) {
-      const newPassword = generatePassword();
-      setFormData(prev => ({
-        ...prev,
-        PasswordHash: newPassword
-      }));
-    } else if (!user && formData.PasswordHash.length < 6) {
-      newErrors.PasswordHash = 'סיסמה חייבת להכיל לפחות 6 תווים';
-    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -481,7 +382,17 @@ const UserForm = ({ user, onSave, onCancel }) => {
       const formattedPhone = formatPhoneNumber(value);
       setFormData(prev => ({
         ...prev,
-        [name]: formattedPhone
+        [name]: formattedPhone,
+        // Owner (the default): the tenant phone follows the user's phone until it is edited by hand
+        ...(prev.RelationshipType === 'בעלים' && (!prev.TenantPhone || prev.TenantPhone === prev.Phone) && { TenantPhone: formattedPhone })
+      }));
+    }
+    // Owner (the default): the tenant name follows the user's name until it is edited by hand
+    else if (name === 'FullName') {
+      setFormData(prev => ({
+        ...prev,
+        FullName: value,
+        ...(prev.RelationshipType === 'בעלים' && (!prev.TenantName || prev.TenantName === prev.FullName) && { TenantName: value })
       }));
     }
     // Special handling for email field
@@ -490,8 +401,6 @@ const UserForm = ({ user, onSave, onCancel }) => {
         ...prev,
         [name]: value
       }));
-      // Mark as manually entered if user types in email field
-      setIsEmailGenerated(false);
     }
     // Special handling for relationship type change
     else if (name === 'RelationshipType') {
@@ -531,37 +440,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
     }
   };
 
-  const handleGeneratePassword = () => {
-    const newPassword = generatePassword();
-    setFormData(prev => ({
-      ...prev,
-      PasswordHash: newPassword
-    }));
-    
-    if (errors.PasswordHash) {
-      setErrors(prev => ({
-        ...prev,
-        PasswordHash: ''
-      }));
-    }
-  };
 
-  const handleGenerateTempEmail = () => {
-    console.log('🎯 handleGenerateTempEmail called manually');
-    const tempEmail = generateTempEmail(formData.Phone);
-    setFormData(prev => ({
-      ...prev,
-      Email: tempEmail
-    }));
-    setIsEmailGenerated(true);
-    
-    if (errors.Email) {
-      setErrors(prev => ({
-        ...prev,
-        Email: ''
-      }));
-    }
-  };
 
   // Auto-fill user data when email is entered and focus leaves the field
   const handleEmailBlur = async () => {
@@ -599,7 +478,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
 
         // If user is not associated with current building, don't auto-fill
         if (!currentBuildingData) {
-          alert(`המשתמש ${userData.fullName || userData.FullName} לא קשור לבניין הנוכחי`);
+          toast.info('המשתמש לא קשור לבניין הנוכחי', `${userData.fullName || userData.FullName || email} - הפרטים לא מולאו אוטומטית`);
           return;
         }
 
@@ -611,7 +490,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
           IsManager: currentBuildingData.isManager === 'כן' ? 'כן' : 'לא',
           IsVaad: currentBuildingData.isVaad === 'כן' ? 'כן' : 'לא',
           IsTenant: currentBuildingData.isTenant === 'כן' ? 'כן' : 'לא',
-          RelationshipType: userData.relationshipType || userData.RelationshipType || 'שוכר',
+          RelationshipType: userData.relationshipType || userData.RelationshipType || 'בעלים',
           ApartmentNumber: userData.apartmentNumber || userData.ApartmentNumber || '',
           FloorNumber: userData.floorNumber || userData.FloorNumber || '',
           OwnerName: userData.ownerName || userData.OwnerName || '',
@@ -622,8 +501,6 @@ const UserForm = ({ user, onSave, onCancel }) => {
           ApartmentID: userData.apartmentID || userData.ApartmentID || null
         }));
 
-        setIsEmailGenerated(false);
-        
         // Show success message with building-specific role info
         const roleText = currentBuildingData.isManager === 'כן' && currentBuildingData.isVaad === 'כן' 
           ? 'מנהל וחבר ועד' 
@@ -635,7 +512,7 @@ const UserForm = ({ user, onSave, onCancel }) => {
                 ? 'דייר' 
                 : 'משתמש';
         
-        alert(`נתוני המשתמש נטענו אוטומטית עבור: ${userData.fullName || userData.FullName} (${roleText})`);
+        toast.success('נתוני המשתמש נטענו אוטומטית', `${userData.fullName || userData.FullName} (${roleText})`);
       }
     } catch (error) {
       // Don't show error for user not found - this is expected for new users
@@ -672,22 +549,9 @@ const UserForm = ({ user, onSave, onCancel }) => {
 const handleSubmit = async (e) => {
   e.preventDefault();
   
-  // Ensure we have an email (generate temp if needed) - ONLY FOR NEW USERS
+  // E-mail is optional for residents (required only for managers / vaad members - see validateForm)
   let finalFormData = { ...formData };
-  
-  // Only auto-generate email for NEW users, not when editing existing users
-  if (!user && (!finalFormData.Email || finalFormData.Email.trim() === '')) {
-    finalFormData.Email = generateTempEmail(finalFormData.Phone);
-    setIsEmailGenerated(true);
-    console.log('📧 Auto-generated email for new user:', finalFormData.Email);
-  } else if (user) {
-    console.log('📧 Editing existing user - preserving email as is:', finalFormData.Email || '(empty)');
-  }
-  
-  // Auto-generate password if empty for new users
-  if (!user && !finalFormData.PasswordHash?.trim()) {
-    finalFormData.PasswordHash = generatePassword();
-  }
+
   
   // Update form data with generated values
   setFormData(finalFormData);
@@ -708,10 +572,8 @@ const handleSubmit = async (e) => {
       Email: finalFormData.Email?.trim(),
       Phone: cleanPhone,
 
-      // Password (only for new users or when explicitly changed)
-      ...((!user || finalFormData.PasswordHash?.trim()) && {
-        PasswordHash: finalFormData.PasswordHash?.trim()
-      }),
+      // No password: residents log in to the tenant portal with phone + national ID (the server stores a random
+      // internal password for new users)
 
       // Building and apartment information
       BuildingId: finalFormData.BuildingId,
@@ -815,8 +677,8 @@ const handleSubmit = async (e) => {
       case 'Phone':
       case 'ApartmentID':  // Added apartment as required field
         return true;
-      case 'PasswordHash':
-        return !user;
+      case 'Email':
+        return isStaff;
       default:
         return false;
     }
@@ -840,12 +702,6 @@ const handleSubmit = async (e) => {
 
   const title = user ? 'עריכת דייר' : 'הוספת דייר חדש';
   const help = 'font-label text-label-sm text-light-on-surface-variant';
-  const yesNo = (
-    <>
-      <option value="לא">לא</option>
-      <option value="כן">כן</option>
-    </>
-  );
 
   return createPortal(
     <div
@@ -872,6 +728,8 @@ const handleSubmit = async (e) => {
               </p>
             </div>
           </div>
+          <div className="flex items-center gap-gutter-sm shrink-0">
+          {user && moreActions.length > 0 && <MoreActionsMenu actions={moreActions} disabled={loading} />}
           <button
             type="button"
             onClick={onCancel}
@@ -881,6 +739,7 @@ const handleSubmit = async (e) => {
           >
             <Icon name="close" className="text-[20px]" />
           </button>
+          </div>
         </header>
 
         <form className="flex-1 min-h-0 flex flex-col" onSubmit={handleSubmit} autoComplete="off">
@@ -912,7 +771,7 @@ const handleSubmit = async (e) => {
 
             {/* Personal details */}
             <Section icon="person" title="פרטים אישיים">
-              <Field label="שם מלא" htmlFor="fullName" required={isFieldRequired('FullName')} error={errors.FullName} errorId="fullName-error">
+              <Field label="שם הדייר" htmlFor="fullName" required={isFieldRequired('FullName')} error={errors.FullName} errorId="fullName-error">
                 <input
                   id="fullName"
                   type="text"
@@ -920,13 +779,13 @@ const handleSubmit = async (e) => {
                   value={formData.FullName}
                   onChange={handleInputChange}
                   className={fieldInput(!!errors.FullName)}
-                  placeholder="הכנס שם מלא"
+                  placeholder="הכנס את שם הדייר"
                   required={isFieldRequired('FullName')}
                   aria-describedby={errors.FullName ? 'fullName-error' : undefined}
                 />
               </Field>
 
-              <Field label="טלפון נייד" htmlFor="phone" required={isFieldRequired('Phone')} error={errors.Phone} errorId="phone-error"
+              <Field label="טלפון הדייר" htmlFor="phone" required={isFieldRequired('Phone')} error={errors.Phone} errorId="phone-error"
                 help={<span id="phone-help" className={help}>הפורמט מתווסף אוטומטית (050-1234567)</span>}
               >
                 <input
@@ -942,6 +801,39 @@ const handleSubmit = async (e) => {
                   aria-describedby={errors.Phone ? 'phone-error' : 'phone-help'}
                 />
               </Field>
+
+              {/* Permissions - right after name + phone */}
+              <fieldset className="md:col-span-2 flex flex-col gap-gutter-sm min-w-0">
+                <legend className="font-label text-label-lg text-light-on-surface flex items-center gap-gutter-xs mb-gutter-sm">
+                  <Icon name="shield_person" className="text-[18px] text-light-primary" />
+                  הרשאות במערכת
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+                  {ROLE_OPTIONS.map(role => {
+                    const on = formData[role.name] === 'כן';
+                    return (
+                      <label
+                        key={role.name}
+                        className={`flex items-start gap-gutter-sm p-gutter-md rounded-md border cursor-pointer transition-colors duration-state-change ${
+                          on ? 'border-light-primary bg-light-primary-soft/40' : 'border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          name={role.name}
+                          checked={on}
+                          onChange={() => toggleRole(role.name)}
+                          className="mt-[3px] w-4 h-4 shrink-0 accent-light-primary"
+                        />
+                        <span className="flex flex-col gap-[2px] min-w-0">
+                          <span className="font-label text-label-lg text-light-on-surface">{role.label}</span>
+                          <span className="font-label text-label-sm text-light-on-surface-variant">{role.description}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
               <Field
                 label="תעודת זהות (לכניסת דייר לפורטל)"
@@ -985,22 +877,18 @@ const handleSubmit = async (e) => {
               </Field>
 
               <Field
-                label={`דוא"ל${isEmailGenerated ? ' (נוצר אוטומטית)' : ''}`}
+                label='דוא"ל'
                 htmlFor="email"
+                required={isFieldRequired('Email')}
                 error={errors.Email}
                 errorId="email-error"
-                action={!user && (
-                  <button type="button" onClick={handleGenerateTempEmail} className={fieldAction} aria-label="יצירת דוא״ל זמני" title="יצירת דוא״ל זמני חדש">
-                    <Icon name="autorenew" className="text-[16px]" />
-                  </button>
-                )}
                 help={(
                   <span id="email-help" className={help}>
-                    {isEmailGenerated
-                      ? 'דוא"ל זמני נוצר אוטומטית. ניתן לערוך או ליצור חדש.'
+                    {isStaff
+                      ? 'חובה לחבר ועד ולמנהל - משמש לכניסה למערכת הניהול'
                       : user
-                        ? 'הכנס דוא"ל אמיתי או השאר ריק ליצירת דוא"ל זמני'
-                        : 'הכנס דוא"ל קיים לטעינה אוטומטית של נתוני המשתמש, או השאר ריק ליצירת דוא"ל זמני'}
+                        ? 'לא חובה לדייר'
+                        : 'לא חובה לדייר. דוא"ל של משתמש קיים יטען את פרטיו אוטומטית'}
                   </span>
                 )}
               >
@@ -1030,45 +918,6 @@ const handleSubmit = async (e) => {
                 )}
               </Field>
 
-              <Field
-                label={user ? 'סיסמה חדשה (אופציונלי)' : 'סיסמה'}
-                htmlFor="password"
-                required={isFieldRequired('PasswordHash')}
-                error={errors.PasswordHash}
-                errorId="password-error"
-                action={(
-                  <span className="flex items-center gap-gutter-xs">
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} className={fieldAction} aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}>
-                      <Icon name={showPassword ? 'visibility_off' : 'visibility'} className="text-[16px]" />
-                    </button>
-                    {!user && (
-                      <button type="button" onClick={handleGeneratePassword} className={fieldAction} aria-label="יצירת סיסמה חדשה" title="יצירת סיסמה חדשה">
-                        <Icon name="autorenew" className="text-[16px]" />
-                      </button>
-                    )}
-                  </span>
-                )}
-                help={!user && <span className={help}>הסיסמה נוצרה אוטומטית. לחיצה על החץ המעגלי יוצרת סיסמה חדשה.</span>}
-              >
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  name="PasswordHash"
-                  dir="ltr"
-                  data-form-type="other"
-                  value={formData.PasswordHash}
-                  onChange={handleInputChange}
-                  className={fieldInput(!!errors.PasswordHash, 'font-mono text-mono-md text-right')}
-                  placeholder={user ? 'השאר ריק כדי לא לשנות' : 'סיסמה נוצרה אוטומטית'}
-                  required={isFieldRequired('PasswordHash')}
-                  autoComplete="new-password"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck="false"
-                  minLength={!user ? 6 : undefined}
-                  aria-describedby={errors.PasswordHash ? 'password-error' : undefined}
-                />
-              </Field>
             </Section>
 
             {/* Apartment details */}
@@ -1230,27 +1079,8 @@ const handleSubmit = async (e) => {
               </Field>
             </Section>
 
-            {/* Permissions */}
-            <Section icon="shield_person" title="הרשאות במערכת" columns="md:grid-cols-3">
-              <Field label="מנהל" htmlFor="isManager">
-                <SearchableSelect id="isManager" name="IsManager" value={formData.IsManager} onChange={handleInputChange} className="w-full" triggerClassName="min-h-[44px]">
-                  {yesNo}
-                </SearchableSelect>
-              </Field>
-              <Field label="חבר ועד" htmlFor="isVaad">
-                <SearchableSelect id="isVaad" name="IsVaad" value={formData.IsVaad} onChange={handleInputChange} className="w-full" triggerClassName="min-h-[44px]">
-                  {yesNo}
-                </SearchableSelect>
-              </Field>
-              <Field label="דייר" htmlFor="isTenant">
-                <SearchableSelect id="isTenant" name="IsTenant" value={formData.IsTenant} onChange={handleInputChange} className="w-full" triggerClassName="min-h-[44px]">
-                  {yesNo}
-                </SearchableSelect>
-              </Field>
-            </Section>
-
             {/* Contact summary */}
-            {(formData.Phone?.trim() || formData.Email?.trim() || (!user && formData.PasswordHash)) && (
+            {(formData.Phone?.trim() || formData.Email?.trim()) && (
               <div className="p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-xs">
                 <h4 className="font-label text-label-md text-light-on-surface-variant">סיכום פרטי הכניסה של הדייר</h4>
                 {formData.Phone?.trim() && (
@@ -1263,13 +1093,6 @@ const handleSubmit = async (e) => {
                   <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
                     <Icon name="mail" className="text-[16px] text-light-on-surface-variant" />
                     <span dir="ltr">{formData.Email}</span>
-                    {isEmailGenerated && <span className="px-gutter-sm py-[2px] rounded-full bg-light-tertiary-container text-light-on-tertiary-container font-label text-label-sm">זמני</span>}
-                  </span>
-                )}
-                {!user && formData.PasswordHash && (
-                  <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
-                    <Icon name="key" className="text-[16px] text-light-on-surface-variant" />
-                    <span className="font-mono" dir="ltr">{showPassword ? formData.PasswordHash : '••••••••'}</span>
                   </span>
                 )}
               </div>

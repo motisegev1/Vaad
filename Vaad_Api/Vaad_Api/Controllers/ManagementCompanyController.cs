@@ -15,12 +15,15 @@ namespace Vaad_Api.Controllers
         public ApplicationDbContext _context;
         private readonly ILogger<ManagementCompanyController> _logger;
         private readonly IEmailService _emailService;
+        private readonly IBuildingAccess _access;
 
-        public ManagementCompanyController(ApplicationDbContext context, ILogger<ManagementCompanyController> logger, IEmailService emailService)
+        public ManagementCompanyController(ApplicationDbContext context, ILogger<ManagementCompanyController> logger, IEmailService emailService,
+            IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
             _emailService = emailService;
+            _access = access;
         }
 
         [HttpPost("AddManagment")]
@@ -39,6 +42,8 @@ namespace Vaad_Api.Controllers
                         .ToList();
                     return BadRequest(new { message = string.Join(", ", errors) });
                 }
+
+                if (!await _access.CanManageAsync(User, dto.BuildingID)) return _access.Forbidden();
 
                 // Check if building exists
                 var building = await _context.Buildings.FindAsync(dto.BuildingID);
@@ -115,7 +120,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding management company: {Message}", ex.Message);
-                return StatusCode(500, new { message = "שגיאה בהוספת חברת הניהול: " + ex.Message });
+                return StatusCode(500, new { message = "שגיאה בהוספת חברת הניהול" });
             }
         }
 
@@ -130,6 +135,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { message = "מזהה בניין לא תקין" });
                 }
+
+                if (!await _access.CanManageAsync(User, request.BuildingId)) return _access.Forbidden();
 
                 var managementCompanies = await _context.ManagementCompanys
                     .Where(mc => mc.BuildingID == request.BuildingId)
@@ -155,7 +162,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting management companies list: {Message}", ex.Message);
-                return StatusCode(500, new { message = "שגיאה בקבלת רשימת חברות הניהול: " + ex.Message });
+                return StatusCode(500, new { message = "שגיאה בקבלת רשימת חברות הניהול" });
             }
         }
 
@@ -183,9 +190,17 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "חברת הניהול לא נמצאה" });
                 }
 
+                if (!await _access.CanManageAsync(User, existingCompany.BuildingID)) return _access.Forbidden();
+
+                // A company stays in its building - moving it to another building is not allowed
+                if (dto.BuildingID != 0 && dto.BuildingID != existingCompany.BuildingID)
+                {
+                    return BadRequest(new { message = "לא ניתן להעביר חברת ניהול לבניין אחר" });
+                }
+
                 // Check for duplicate name (excluding current company)
                 var duplicateCompany = await _context.ManagementCompanys
-                    .Where(mc => mc.BuildingID == dto.BuildingID &&
+                    .Where(mc => mc.BuildingID == existingCompany.BuildingID &&
                                 mc.Name.ToLower() == dto.Name.ToLower() &&
                                 mc.ManagementCompanyID != dto.ManagementCompanyID)
                     .FirstOrDefaultAsync();
@@ -218,7 +233,6 @@ namespace Vaad_Api.Controllers
                 existingCompany.Phone = dto.Phone?.Trim();
                 existingCompany.Email = dto.Email?.Trim();
                 existingCompany.Address = dto.Address?.Trim();
-                existingCompany.BuildingID = dto.BuildingID;
                 existingCompany.IsActive = dto.IsActive; // Update IsActive field
 
                 await _context.SaveChangesAsync();
@@ -247,7 +261,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating management company: {Message}", ex.Message);
-                return StatusCode(500, new { message = "שגיאה בעדכון חברת הניהול: " + ex.Message });
+                return StatusCode(500, new { message = "שגיאה בעדכון חברת הניהול" });
             }
         }
 
@@ -269,6 +283,8 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "חברת הניהול לא נמצאה" });
                 }
 
+                if (!await _access.CanManageAsync(User, managementCompany.BuildingID)) return _access.Forbidden();
+
                 _context.ManagementCompanys.Remove(managementCompany);
                 await _context.SaveChangesAsync();
 
@@ -279,7 +295,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting management company: {Message}", ex.Message);
-                return StatusCode(500, new { message = "שגיאה במחיקת חברת הניהול: " + ex.Message });
+                return StatusCode(500, new { message = "שגיאה במחיקת חברת הניהול" });
             }
         }
 
@@ -302,6 +318,8 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "חברת הניהול לא נמצאה" });
                 }
 
+                if (!await _access.CanManageAsync(User, managementCompany.BuildingID)) return _access.Forbidden();
+
                 // Toggle the active status
                 managementCompany.IsActive = !managementCompany.IsActive;
                 await _context.SaveChangesAsync();
@@ -317,7 +335,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error toggling management company status: {Message}", ex.Message);
-                return StatusCode(500, new { message = "שגיאה בשינוי סטטוס חברת הניהול: " + ex.Message });
+                return StatusCode(500, new { message = "שגיאה בשינוי סטטוס חברת הניהול" });
             }
         }
     }

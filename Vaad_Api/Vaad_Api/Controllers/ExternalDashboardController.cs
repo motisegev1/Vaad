@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Net;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
@@ -10,36 +11,34 @@ using VaadReact.Server.Models;
 
 namespace Vaad_Api.Controllers
 {
+    // Public read-only dashboard of one building. The link carries a signed token for that building
+    // (IBuildingAccess.CreateDashboardToken); only the building's manager / vaad (or an admin) can create one.
     [ApiController]
     [Route("api/[controller]")]
-    [AllowAnonymous] // ADD THIS - Explicitly allow anonymous access to entire controller
     public class ExternalDashboardController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
         private readonly ILogger<ExternalDashboardController> _logger;
-
-        // Encryption key - should be stored in appsettings.json in production
-        private readonly string _encryptionKey;
+        private readonly IBuildingAccess _access;
 
         public ExternalDashboardController(
             ApplicationDbContext context,
             IEmailService emailService,
             IConfiguration configuration,
-            ILogger<ExternalDashboardController> logger)
+            ILogger<ExternalDashboardController> logger,
+            IBuildingAccess access)
         {
             _context = context;
             _emailService = emailService;
             _configuration = configuration;
             _logger = logger;
-
-            // Get encryption key from configuration
-            _encryptionKey = _configuration["EncryptionKey"] ?? "your-32-character-secret-key-here!";
+            _access = access;
         }
 
         [HttpPost("send-dashboard-url")]
-        [AllowAnonymous]
+        [Authorize]
         public async Task<IActionResult> SendDashboardUrl([FromBody] SendDashboardUrlRequest request)
         {
             try
@@ -57,6 +56,11 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "Email and Building ID are required" });
                 }
 
+                if (!await _access.CanManageAsync(User, request.BuildingId))
+                {
+                    return _access.Forbidden();
+                }
+
                 // Verify building exists
                 var building = await _context.Buildings
                     .FirstOrDefaultAsync(b => b.BuildingID == request.BuildingId);
@@ -66,8 +70,8 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "Building not found" });
                 }
 
-                // Encrypt building ID
-                var encryptedBuildingId = EncryptString(request.BuildingId.ToString());
+                // Signed, unforgeable token for this building
+                var encryptedBuildingId = _access.CreateDashboardToken(request.BuildingId);
 
                 // FIXED: Read configuration correctly from AppSettings section
                 var baseUrl = _configuration["AppSettings:FrontendUrl"];
@@ -75,7 +79,7 @@ namespace Vaad_Api.Controllers
                 // If not configured, use fallback
                 if (string.IsNullOrEmpty(baseUrl))
                 {
-                    baseUrl = "https://bildiapp.com"; // fallback
+                    baseUrl = "https://vaad-ai.co.il"; // fallback
                 }
 
                 // Remove any trailing slashes
@@ -101,8 +105,7 @@ namespace Vaad_Api.Controllers
                     return Ok(new
                     {
                         success = true,
-                        message = "קישור לוח הבקרה נשלח בהצלחה לאימייל",
-                        dashboardUrl = dashboardUrl // For testing purposes
+                        message = "קישור לוח הבקרה נשלח בהצלחה לאימייל"
                     });
                 }
                 else
@@ -121,31 +124,27 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "שגיאה פנימית בשרת",
-                    error = ex.Message // Remove in production
+                    message = "שגיאה פנימית בשרת"
                 });
             }
         }
 
         [HttpGet("get-building-data")]
-        [AllowAnonymous] // Explicit anonymous access
+        [AllowAnonymous] // the signed bid token is the credential
         public async Task<IActionResult> GetBuildingData([FromQuery] string bid)
         {
             try
             {
-                _logger.LogInformation($"GetBuildingData called with bid: {bid}");
 
                 if (string.IsNullOrEmpty(bid))
                 {
                     return BadRequest(new { success = false, message = "Building ID parameter is required" });
                 }
 
-                // Decrypt building ID
-                var decryptedBuildingId = DecryptString(bid);
-
-                if (!int.TryParse(decryptedBuildingId, out int buildingId))
+                // Only a valid signed token identifies the building
+                if (_access.ReadDashboardToken(bid) is not int buildingId)
                 {
-                    return BadRequest(new { success = false, message = "Invalid building ID" });
+                    return BadRequest(new { success = false, message = "הקישור אינו תקין או שפג תוקפו" });
                 }
 
                 // Get building data
@@ -165,7 +164,9 @@ namespace Vaad_Api.Controllers
                     addressNumber = building.AddressNumber,
                     city = building.City,
                     numFloors = building.NumFloors,
-                    numApartments = building.NumApartments
+                    numApartments = building.NumApartments,
+                    // Needed for the unpaid-months count (the dashboard used to read it from the admin building list)
+                    createDate = building.CreateDate
                 });
             }
             catch (Exception ex)
@@ -174,14 +175,13 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Invalid or expired link",
-                    error = ex.Message // Remove in production
+                    message = "Invalid or expired link"
                 });
             }
         }
 
         [HttpGet("health")]
-        [AllowAnonymous] // Explicit anonymous access
+        [AllowAnonymous]
         public IActionResult Health()
         {
             return Ok(new
@@ -194,67 +194,6 @@ namespace Vaad_Api.Controllers
 
         #region Private Methods
 
-        private string EncryptString(string plainText)
-        {
-            try
-            {
-                using (Aes aesAlg = Aes.Create())
-                {
-                    aesAlg.Key = Encoding.UTF8.GetBytes(_encryptionKey.PadRight(32).Substring(0, 32));
-                    aesAlg.IV = new byte[16]; // Use zero IV for simplicity - in production, use random IV
-
-                    ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
-
-                    using (MemoryStream msEncrypt = new MemoryStream())
-                    {
-                        using (CryptoStream csEncrypt = new CryptoStream(msEncrypt, encryptor, CryptoStreamMode.Write))
-                        {
-                            using (StreamWriter swEncrypt = new StreamWriter(csEncrypt))
-                            {
-                                swEncrypt.Write(plainText);
-                            }
-                        }
-                        return Convert.ToBase64String(msEncrypt.ToArray());
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error encrypting string");
-                throw;
-            }
-        }
-
-        private string DecryptString(string cipherText)
-        {
-            try
-            {
-                using (Aes aesAlg = Aes.Create())
-                {
-                    aesAlg.Key = Encoding.UTF8.GetBytes(_encryptionKey.PadRight(32).Substring(0, 32));
-                    aesAlg.IV = new byte[16]; // Use zero IV for simplicity
-
-                    ICryptoTransform decryptor = aesAlg.CreateDecryptor(aesAlg.Key, aesAlg.IV);
-
-                    using (MemoryStream msDecrypt = new MemoryStream(Convert.FromBase64String(cipherText)))
-                    {
-                        using (CryptoStream csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read))
-                        {
-                            using (StreamReader srDecrypt = new StreamReader(csDecrypt))
-                            {
-                                return srDecrypt.ReadToEnd();
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error decrypting string");
-                throw;
-            }
-        }
-
         private async Task<bool> SendDashboardEmailAsync(
             string email,
             string recipientName,
@@ -265,6 +204,9 @@ namespace Vaad_Api.Controllers
             try
             {
                 var subject = $"קישור לוח הבקרה - {buildingAddress}";
+                recipientName = WebUtility.HtmlEncode(recipientName);
+                buildingAddress = WebUtility.HtmlEncode(buildingAddress);
+                dashboardUrl = WebUtility.HtmlEncode(dashboardUrl);
 
                 var htmlContent = $@"
                     <div dir='rtl' style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
@@ -287,7 +229,6 @@ namespace Vaad_Api.Controllers
                         <div style='background-color: #fef2f2; padding: 15px; border-radius: 8px; margin: 20px 0;'>
                             <p style='color: #dc2626; font-weight: bold;'>הערה חשובה:</p>
                             <ul style='color: #7f1d1d;'>
-                                <li>הקישור תקף ל-{expirationHours} שעות</li>
                                 <li>מיועד לשימוש במסכי טלוויזיה חיצוניים</li>
                                 <li>לא לשתף עם אנשים לא מורשים</li>
                             </ul>
@@ -295,7 +236,7 @@ namespace Vaad_Api.Controllers
 
                         <div style='text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e5e7eb;'>
                             <p style='color: #6b7280; font-size: 14px;'>
-                                נשלח ממערכת ניהול הבניינים bildiapp.com
+                                נשלח ממערכת ניהול הבניינים וועד AI (vaad-ai.co.il)
                             </p>
                         </div>
                     </div>";
@@ -312,10 +253,16 @@ namespace Vaad_Api.Controllers
 
         // Optional: Get all expenses for a building
         [HttpGet("GetExpensesExternalDashboard/{buildingId}")]
+        [AllowAnonymous] // dashboard token (X-Dashboard-Token) or a staff user of the building
         public async Task<IActionResult> GetExpensesExternalDashboard(int buildingId)
         {
             try
             {
+                if (!await _access.CanReadBuildingAsync(HttpContext, buildingId))
+                {
+                    return _access.Forbidden();
+                }
+
                 var expenses = await _context.Expenses
                     .Where(e => e.BuildingID == buildingId)
                     .Select(e => new ExpensesDTO
@@ -340,7 +287,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                _logger.LogError(ex, "Error in GetExpensesExternalDashboard");
+                return StatusCode(500, new { success = false, message = "Internal server error" });
             }
         }
 

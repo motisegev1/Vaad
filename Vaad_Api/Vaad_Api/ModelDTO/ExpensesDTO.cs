@@ -35,5 +35,9 @@ namespace Vaad_Api.ModelDTO
 
         // Check payment fields - only for database retrieval, not for input
         public string? CheckNumber { get; set; }
+
+        // "pending" (לא נפרע) | "cleared" (נפרע); null on update = keep the stored value
+        public string? CheckStatus { get; set; }
+        public DateTime? CheckClearedDate { get; set; }
     }
 }

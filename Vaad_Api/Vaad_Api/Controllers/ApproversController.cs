@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.IdentityModel.Tokens;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
 using VaadReact.Server.Data;
@@ -10,17 +11,30 @@ using VaadReact.Server.Models;
 
 namespace Vaad_Api.Controllers
 {
+    /// <summary>
+    /// Event attendance approvals.
+    ///
+    /// Management actions require a staff JWT for the building. The resident-facing link actions
+    /// (AcceptedApproved, ApproveEventWithPhone, SubmitPhoneApproval) are anonymous, but every link carries an
+    /// HMAC signature ("sig") over exactly what it may approve, so a link can't be edited to approve for another
+    /// user / building / event:
+    ///   - email link:    buildingId = "{AES(buildingId)}.{HMAC('email'|buildingId|userId|eventName|dateTime)}"
+    ///   - WhatsApp link: sig = HMAC('phone'|buildingId||eventName|dateTime), issued by GetEventApprovalLink.
+    /// </summary>
     [ApiController]
     [Route("api/[controller]")]
-    [AllowAnonymous] // ADD THIS - Explicitly allow anonymous access to entire controller
+    [Authorize]
     public class ApproversController : ControllerBase
     {
+        private const string InvalidLinkMessage = "הקישור אינו תקף או שפג תוקפו. בקשו מוועד הבית לשלוח הזמנה חדשה.";
+
         private readonly ApplicationDbContext _context;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
         private readonly ILogger<ExternalDashboardController> _logger;
         private readonly IPhoneNumberService _phoneNumberService;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
         // Encryption key - should be stored in appsettings.json in production
         private readonly string _encryptionKey;
@@ -31,7 +45,8 @@ namespace Vaad_Api.Controllers
             IConfiguration configuration,
             ILogger<ExternalDashboardController> logger,
             IPhoneNumberService phoneNumberService,
-            ILoggerService loggerService)
+            ILoggerService loggerService,
+            IBuildingAccess access)
         {
             _context = context;
             _emailService = emailService;
@@ -39,34 +54,98 @@ namespace Vaad_Api.Controllers
             _logger = logger;
             _phoneNumberService = phoneNumberService;
             _loggerService = loggerService;
+            _access = access;
 
             // Get encryption key from configuration
             _encryptionKey = _configuration["EncryptionKey"] ?? "your-32-character-secret-key-here!";
         }
 
-        // Replace your existing AcceptedApproved method with this completed version
+        /* ---------- approval-link signatures ---------- */
 
+        private byte[] LinkKey()
+        {
+            static bool IsReal(string? v) => !string.IsNullOrWhiteSpace(v) && v.Length >= 32 &&
+                !v.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase) && !v.StartsWith("your-", StringComparison.OrdinalIgnoreCase);
+
+            var secret = _configuration["EncryptionKey"];
+            if (!IsReal(secret)) secret = _configuration["Jwt:Key"];
+            if (!IsReal(secret)) throw new InvalidOperationException("No approval-link secret is configured (EncryptionKey or Jwt:Key)");
+            return HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret!), Encoding.UTF8.GetBytes("bildi-event-approval-link"));
+        }
+
+        private string SignLink(string purpose, int buildingId, string userId, string eventName, string dateTime)
+        {
+            // Length-prefixed fields, so values can't be shifted between fields
+            var payload = string.Join("|", new[] { purpose, buildingId.ToString(), userId ?? "", eventName ?? "", dateTime ?? "" }
+                .Select(v => $"{v.Length}:{v}"));
+            var mac = HMACSHA256.HashData(LinkKey(), Encoding.UTF8.GetBytes(payload)).AsSpan(0, 16).ToArray();
+            return Base64UrlEncoder.Encode(mac);
+        }
+
+        private bool VerifyLink(string? sig, string purpose, int buildingId, string userId, string eventName, string dateTime)
+        {
+            if (string.IsNullOrWhiteSpace(sig)) return false;
+            try
+            {
+                var expected = Encoding.ASCII.GetBytes(SignLink(purpose, buildingId, userId, eventName, dateTime));
+                var given = Encoding.ASCII.GetBytes(sig.Trim());
+                return CryptographicOperations.FixedTimeEquals(expected, given);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Approval link verification failed");
+                return false;
+            }
+        }
+
+        private static string H(string? value) => System.Net.WebUtility.HtmlEncode(value ?? string.Empty);
+
+        private ContentResult HtmlPage(string html) => Content(html, "text/html; charset=utf-8");
+
+        // Resident clicks the per-user link from the invitation email
+        [AllowAnonymous]
         [HttpGet("AcceptedApproved")]
         public async Task<IActionResult> AcceptedApproved([FromQuery] string buildingId, [FromQuery] string userId, [FromQuery] string eventName, [FromQuery] string dateTime)
         {
             try
             {
-                _logger.LogInformation($"AcceptedApproved called with buildingId: {buildingId}, userId: {userId}, eventName: {eventName}");
+                _logger.LogInformation($"AcceptedApproved called with userId: {userId}, eventName: {eventName}");
 
                 // Validate required parameters
                 if (string.IsNullOrEmpty(buildingId) || string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(eventName))
                 {
-                    return BadRequest("Missing required parameters");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
+                }
+
+                // buildingId = "{encrypted building id}.{signature}"
+                var parts = buildingId.Split('.');
+                if (parts.Length != 2)
+                {
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
                 }
 
                 // Decrypt building ID
-                var decryptedBuildingId = DecryptString(buildingId);
-                _logger.LogInformation($"Decrypted building ID: {decryptedBuildingId}");
+                string decryptedBuildingId;
+                try
+                {
+                    decryptedBuildingId = DecryptString(parts[0]);
+                }
+                catch
+                {
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
+                }
 
                 // Parse user ID and building ID
                 if (!int.TryParse(userId, out int userIdInt) || !int.TryParse(decryptedBuildingId, out int buildingIdInt))
                 {
-                    return BadRequest("Invalid user ID or building ID format");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
+                }
+
+                // The signature binds building, user, event name and date - none of them can be edited in the link
+                if (!VerifyLink(parts[1], "email", buildingIdInt, userId, eventName, dateTime ?? ""))
+                {
+                    _logger.LogWarning($"Rejected approval link with a bad signature (user {userIdInt}, building {buildingIdInt})");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
                 }
 
                 // Verify user belongs to this building
@@ -179,6 +258,8 @@ namespace Vaad_Api.Controllers
         [HttpGet("GetApprovalCount")]
         public async Task<IActionResult> GetApprovalCount([FromQuery] int buildingId, [FromQuery] string eventName, [FromQuery] string dateTime)
         {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 var approvalCount = _context.EventApprovals
@@ -206,6 +287,10 @@ namespace Vaad_Api.Controllers
         [HttpPost("UpdateEventApprovalCount")]
         public async Task<IActionResult> UpdateEventApprovalCount([FromBody] UpdateApprovalCountRequest request)
         {
+            // The event is looked up within request.BuildingId, so checking that building covers the event
+            if (request == null) return BadRequest(new { success = false, message = "Missing required parameters" });
+            if (!await _access.CanManageAsync(User, request.BuildingId)) return _access.Forbidden();
+
             try
             {
                 // Get the approval count from EventApprovals
@@ -249,6 +334,8 @@ namespace Vaad_Api.Controllers
         [HttpGet("GetEventsWithApprovalCounts")]
         public async Task<IActionResult> GetEventsWithApprovalCounts([FromQuery] int buildingId)
         {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 var eventsWithCounts = _context.Events
@@ -293,6 +380,8 @@ namespace Vaad_Api.Controllers
         [HttpPost("SyncAllEventApprovalCounts")]
         public async Task<IActionResult> SyncAllEventApprovalCounts([FromQuery] int buildingId)
         {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 var events = _context.Events.Where(e => e.BuildingID == buildingId).ToList();
@@ -357,6 +446,11 @@ namespace Vaad_Api.Controllers
                 if (!int.TryParse(buildingId, out int buildingIdInt))
                 {
                     return BadRequest(new { success = false, message = "Invalid building ID format" });
+                }
+
+                if (!await _access.CanManageAsync(User, buildingIdInt))
+                {
+                    return _access.Forbidden();
                 }
 
                 // Get all approvals for this event
@@ -490,10 +584,10 @@ namespace Vaad_Api.Controllers
         <div class='container'>
             <div class='icon'>{statusIcon}</div>
             <div class='title'>{(alreadyApproved ? "כבר אושר" : "אישור בוצע בהצלחה!")}</div>
-            <div class='message'>{message}</div>
+            <div class='message'>{H(message)}</div>
             <div class='event-details'>
-                <div class='event-name'>📅 {eventName}</div>
-                <div class='event-datetime'>🕒 {dateTime}</div>
+                <div class='event-name'>📅 {H(eventName)}</div>
+                <div class='event-datetime'>🕒 {H(dateTime)}</div>
             </div>
             <div class='footer'>
                 © 2025 מערכת ניהול ועד בית<br>
@@ -544,7 +638,7 @@ namespace Vaad_Api.Controllers
         <div class='container'>
             <div class='icon'>❌</div>
             <div class='title'>שגיאה</div>
-            <div class='message'>{errorMessage}</div>
+            <div class='message'>{H(errorMessage)}</div>
         </div>
     </body>
     </html>";
@@ -601,17 +695,34 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "Missing required parameters" });
                 }
 
-                // Encrypt building ID for the approval link
-                var encryptedBuildingId = EncryptString(request.BuildingId);
-
-                // Get base URL from configuration or request
-                var baseUrl = $"{Request.Scheme}://{Request.Host}";
-
                 // Parse building ID to integer
                 if (!int.TryParse(request.BuildingId, out int buildingIdInt))
                 {
                     return BadRequest(new { success = false, message = "Invalid building ID format" });
                 }
+
+                if (!await _access.CanManageAsync(User, buildingIdInt))
+                {
+                    return _access.Forbidden();
+                }
+
+                // Invitations (and the signed links in them) are only issued for a real event of this building
+                var eventExists = await _context.Events.AnyAsync(e => e.BuildingID == buildingIdInt
+                                                                     && e.Name == request.EventName
+                                                                     && (e.Date + " " + e.Time) == request.DateTime);
+                if (!eventExists)
+                {
+                    return NotFound(new { success = false, message = "האירוע לא נמצא בבניין זה" });
+                }
+
+                // Fail fast (500) when no link-signing secret is configured, instead of failing per recipient
+                _ = LinkKey();
+
+                // Encrypt building ID for the approval link
+                var encryptedBuildingId = EncryptString(buildingIdInt.ToString());
+
+                // Get base URL from configuration or request
+                var baseUrl = $"{Request.Scheme}://{Request.Host}";
 
                 // Get all active users for this building from UserBuildings table
                 var users = _context.Users
@@ -634,13 +745,17 @@ namespace Vaad_Api.Controllers
                 {
                     try
                     {
+                        // Per-recipient link: "{encrypted building}.{signature over building|user|event|date}"
+                        var userIdText = user.UserID.ToString();
+                        var signedBuildingId = $"{encryptedBuildingId}.{SignLink("email", buildingIdInt, userIdText, request.EventName, request.DateTime)}";
+
                         var success = await _emailService.SendEventInvitationEmailAsync(
                             user.Email,
                             user.FullName ?? "דייר",
-                            user.UserID.ToString(),
+                            userIdText,
                             request.EventName,
                             request.DateTime,
-                            encryptedBuildingId,
+                            signedBuildingId,
                             baseUrl
                         );
 
@@ -724,8 +839,42 @@ namespace Vaad_Api.Controllers
 
         // Add these methods to your ApproversController.cs class
 
+        // Staff: get the signature for the shareable (WhatsApp) phone-approval link of one event
+        [HttpGet("GetEventApprovalLink")]
+        public async Task<IActionResult> GetEventApprovalLink([FromQuery] int eventId)
+        {
+            try
+            {
+                var evt = await _context.Events.AsNoTracking().FirstOrDefaultAsync(e => e.Id == eventId);
+                if (evt == null)
+                {
+                    return NotFound(new { success = false, message = "האירוע לא נמצא" });
+                }
+
+                if (!await _access.CanManageAsync(User, evt.BuildingID))
+                {
+                    return _access.Forbidden();
+                }
+
+                var dateTime = $"{evt.Date} {evt.Time}";
+                var sig = SignLink("phone", evt.BuildingID, "", evt.Name, dateTime);
+                var link = $"{Request.Scheme}://{Request.Host}/api/Approvers/ApproveEventWithPhone" +
+                           $"?buildingId={evt.BuildingID}&eventName={Uri.EscapeDataString(evt.Name)}" +
+                           $"&dateTime={Uri.EscapeDataString(dateTime)}&sig={Uri.EscapeDataString(sig)}";
+
+                return Ok(new { success = true, sig, link, buildingId = evt.BuildingID, eventName = evt.Name, dateTime });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error creating event approval link");
+                return StatusCode(500, new { success = false, message = "שגיאה ביצירת קישור האישור" });
+            }
+        }
+
+        // Resident opens the shared (WhatsApp) link - shows the phone form
+        [AllowAnonymous]
         [HttpGet("ApproveEventWithPhone")]
-        public async Task<IActionResult> ApproveEventWithPhone([FromQuery] string buildingId, [FromQuery] string eventName, [FromQuery] string dateTime)
+        public async Task<IActionResult> ApproveEventWithPhone([FromQuery] string buildingId, [FromQuery] string eventName, [FromQuery] string dateTime, [FromQuery] string? sig = null)
         {
             try
             {
@@ -734,24 +883,30 @@ namespace Vaad_Api.Controllers
                 // Validate required parameters
                 if (string.IsNullOrEmpty(buildingId) || string.IsNullOrEmpty(eventName) || string.IsNullOrEmpty(dateTime))
                 {
-                    return BadRequest("Missing required parameters");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
                 }
 
                 // Parse building ID
                 if (!int.TryParse(buildingId, out int buildingIdInt))
                 {
-                    return BadRequest("Invalid building ID format");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
+                }
+
+                // The link must have been issued by the building's staff (GetEventApprovalLink)
+                if (!VerifyLink(sig, "phone", buildingIdInt, "", eventName, dateTime))
+                {
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
                 }
 
                 // Get building information for display
                 var building = await _context.Buildings.FirstOrDefaultAsync(b => b.BuildingID == buildingIdInt);
                 if (building == null)
                 {
-                    return NotFound("Building not found");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
                 }
 
                 // Generate the approval form HTML
-                var htmlResponse = GeneratePhoneApprovalForm(buildingId, eventName, dateTime, building.Address ?? "כתובת לא זמינה");
+                var htmlResponse = GeneratePhoneApprovalForm(buildingIdInt.ToString(), eventName, dateTime, building.Address ?? "כתובת לא זמינה", sig!);
 
                 return Content(htmlResponse, "text/html; charset=utf-8");
             }
@@ -763,26 +918,34 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        // Resident submits the phone form from the shared link
+        [AllowAnonymous]
         [HttpPost("SubmitPhoneApproval")]
         public async Task<IActionResult> SubmitPhoneApproval([FromForm] PhoneApprovalRequest request)
         {
             try
             {
-                _logger.LogInformation($"SubmitPhoneApproval called with buildingId: {request.BuildingId}, phone: {request.PhoneNumber}");
+                _logger.LogInformation($"SubmitPhoneApproval called with buildingId: {request.BuildingId}");
 
                 // Validate required parameters
                 if (string.IsNullOrEmpty(request.BuildingId) || string.IsNullOrEmpty(request.EventName) ||
                     string.IsNullOrEmpty(request.DateTime) || string.IsNullOrEmpty(request.PhoneNumber))
                 {
                     _logger.LogWarning("Missing required parameters in SubmitPhoneApproval");
-                    return BadRequest("Missing required parameters");
+                    return HtmlPage(GenerateErrorPage("חסרים פרטים בטופס"));
                 }
 
                 // Parse building ID
                 if (!int.TryParse(request.BuildingId, out int buildingIdInt))
                 {
                     _logger.LogWarning($"Invalid building ID format: {request.BuildingId}");
-                    return BadRequest("Invalid building ID format");
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
+                }
+
+                // Building / event name / date come from the signed link - they can't be edited in the form
+                if (!VerifyLink(request.Sig, "phone", buildingIdInt, "", request.EventName, request.DateTime))
+                {
+                    return HtmlPage(GenerateErrorPage(InvalidLinkMessage));
                 }
 
                 // Clean and validate phone number
@@ -847,8 +1010,9 @@ namespace Vaad_Api.Controllers
                 string message;
                 if (existingApproval != null)
                 {
-                    var userName = user?.FullName ?? $"דייר ({cleanPhoneNumber})";
-                    message = $"שלום {userName}, כבר אישרת הגעה לאירוע '{request.EventName}' בתאריך {request.DateTime}";
+                    // Don't echo the resident's name: anyone holding the shared link could otherwise look up
+                    // names by typing phone numbers
+                    message = $"אישור ההגעה עבור מספר טלפון זה כבר נרשם לאירוע '{request.EventName}' בתאריך {request.DateTime}";
                     _logger.LogInformation($"Duplicate approval attempt blocked for user/phone: {user?.UserID}/{cleanPhoneNumber}");
                 }
                 else
@@ -916,21 +1080,20 @@ namespace Vaad_Api.Controllers
                         _logger.LogWarning(ex, "Failed to auto-update event approval count, but approval was saved successfully");
                     }
 
-                    var userName = user?.FullName ?? "דייר";
-                    message = $"תודה {userName}! אישרת הגעה לאירוע '{request.EventName}' בתאריך {request.DateTime}";
+                    message = $"תודה! אישור ההגעה לאירוע '{request.EventName}' בתאריך {request.DateTime} נרשם";
                     _logger.LogInformation($"Phone {cleanPhoneNumber} approved event '{request.EventName}' for building {buildingIdInt}");
                 }
 
                 // Return success page
                 var htmlResponse = GenerateApprovalConfirmationPage(message, request.EventName, request.DateTime,
-                    user?.FullName ?? "דייר", existingApproval != null);
+                    "דייר", existingApproval != null);
 
                 return Content(htmlResponse, "text/html; charset=utf-8");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, $"Error processing phone approval: {ex.Message}");
-                var errorHtml = GenerateErrorPage($"אירעה שגיאה בעת עיבוד האישור: {ex.Message}");
+                _logger.LogError(ex, "Error processing phone approval");
+                var errorHtml = GenerateErrorPage("אירעה שגיאה בעת עיבוד האישור");
                 return Content(errorHtml, "text/html; charset=utf-8");
             }
         }
@@ -939,7 +1102,7 @@ namespace Vaad_Api.Controllers
 
 
         // Generate the phone approval form HTML
-        private string GeneratePhoneApprovalForm(string buildingId, string eventName, string dateTime, string buildingAddress)
+        private string GeneratePhoneApprovalForm(string buildingId, string eventName, string dateTime, string buildingAddress, string sig)
         {
             return $@"
 <!DOCTYPE html>
@@ -1064,20 +1227,21 @@ namespace Vaad_Api.Controllers
 <body>
     <div class='container'>
         <div class='header'>
-            <div class='building-address'>📍 {buildingAddress}</div>
+            <div class='building-address'>📍 {H(buildingAddress)}</div>
             <div class='header-subtitle'>אישור הגעה לאירוע</div>
         </div>
-        
+
         <div class='content'>
             <div class='event-details'>
-                <div class='event-name'>🎉 {eventName}</div>
-                <div class='event-datetime'>📅 {dateTime}</div>
+                <div class='event-name'>🎉 {H(eventName)}</div>
+                <div class='event-datetime'>📅 {H(dateTime)}</div>
             </div>
-            
+
             <form method='POST' action='/api/Approvers/SubmitPhoneApproval'>
-                <input type='hidden' name='BuildingId' value='{buildingId}' />
-                <input type='hidden' name='EventName' value='{eventName}' />
-                <input type='hidden' name='DateTime' value='{dateTime}' />
+                <input type='hidden' name='BuildingId' value='{H(buildingId)}' />
+                <input type='hidden' name='EventName' value='{H(eventName)}' />
+                <input type='hidden' name='DateTime' value='{H(dateTime)}' />
+                <input type='hidden' name='Sig' value='{H(sig)}' />
                 
                 <div class='form-group'>
                     <label for='phoneNumber' class='form-label'>מספר טלפון *</label>
@@ -1114,6 +1278,7 @@ namespace Vaad_Api.Controllers
             public string EventName { get; set; }
             public string DateTime { get; set; }
             public string PhoneNumber { get; set; }
+            public string? Sig { get; set; }
         }
 
     }

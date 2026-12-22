@@ -140,7 +140,7 @@ const DebtReportImageCard = React.forwardRef(function DebtReportImageCard({ apar
       {/* Footer */}
       <footer className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-5 py-3 flex items-center justify-between gap-3 text-[12px] leading-4 text-[#64748B]">
         <span className="font-semibold text-[#475569]">נשמח להסדרת התשלום בהקדם</span>
-        <span dir="ltr" className="tabular-nums">bildiapp.com • {today}</span>
+        <span dir="ltr" className="tabular-nums">vaad-ai.co.il • {today}</span>
       </footer>
     </div>
   );

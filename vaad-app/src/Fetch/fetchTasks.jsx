@@ -1,4 +1,5 @@
 import React from "react";
+import { dashboardReadHeaders } from '../utils/dashboardToken';
 
 // API functions for task management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -126,10 +127,7 @@ export const getTasks = async (buildingId) => {
 
     const response = await fetch(`${API_URL}/api/Tasks/GetTasks/${buildingId}`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
+      headers: dashboardReadHeaders(),
     });
 
     // Check if response is successful

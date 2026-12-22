@@ -12,28 +12,51 @@ namespace Vaad_Api.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize]
     public class VaadsMessageController : ControllerBase
     {
+        private const string NotForumMemberMessage = "לוח הודעות הוועדים זמין לחברי ועד ומנהלי בניינים בלבד";
+        private const string NotOwnerMessage = "ניתן לערוך או למחוק רק הודעות שפרסמת";
+
         public ApplicationDbContext _context;
         private readonly ILogger<VaadsMessageController> _logger;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        public VaadsMessageController(ApplicationDbContext context, ILogger<VaadsMessageController> logger, ILoggerService loggerService)
+        public VaadsMessageController(ApplicationDbContext context, ILogger<VaadsMessageController> logger, ILoggerService loggerService, IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
             _loggerService = loggerService;
+            _access = access;
+        }
+
+        /// <summary>
+        /// The vaads message board is shared between the committees of all buildings (by design: GetVaadsMessages
+        /// lists every building's posts). Participants are admins and active managers / vaad members of any building.
+        /// </summary>
+        private async Task<bool> IsForumMemberAsync()
+        {
+            if (_access.IsAdmin(User)) return true;
+            if (_access.UserId(User) is not int userId) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.IsActive &&
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+        }
+
+        /// <summary>Admin, the message's author, or a manager / vaad member of the message's building.</summary>
+        private async Task<bool> CanAccessMessageAsync(int? messageUserId, int? messageBuildingId)
+        {
+            if (_access.IsAdmin(User)) return true;
+            if (_access.UserId(User) is int callerId && messageUserId == callerId) return true;
+            return messageBuildingId is int buildingId && await _access.CanManageAsync(User, buildingId);
         }
 
         // GET: api/VaadsMessage/GetVaadsMessages
-        // Add this method to your VaadsMessageController.cs class
-        // Place it after the constructor and before the existing GetVaadsMessage method
-
-        // GET: api/VaadsMessage/GetVaadsMessages
-        [Authorize]
         [HttpGet("GetVaadsMessages")]
         public async Task<ActionResult<IEnumerable<object>>> GetVaadsMessages()
         {
+            if (!await IsForumMemberAsync()) return _access.Forbidden(NotForumMemberMessage);
+
             try
             {
                 var messages = await _context.VaadsMessages
@@ -83,17 +106,29 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving all vaads messages");
-                return StatusCode(500, $"Error retrieving messages: {ex.Message}");
+                return StatusCode(500, "Error retrieving messages");
             }
         }
 
         // GET: api/VaadsMessage/{id}
-        [Authorize]
         [HttpGet("{id}")]
         public async Task<ActionResult<object>> GetVaadsMessage(int id)
         {
             try
             {
+                var owner = await _context.VaadsMessages
+                    .Where(m => m.Id == id)
+                    .Select(m => new { m.UserID, m.BuildingID })
+                    .FirstOrDefaultAsync();
+                if (owner == null)
+                {
+                    return NotFound("Message not found");
+                }
+                if (!await CanAccessMessageAsync(owner.UserID, owner.BuildingID))
+                {
+                    return _access.Forbidden();
+                }
+
                 var message = await _context.VaadsMessages
                     .Include(m => m.User)
                     .Include(m => m.Building)
@@ -132,12 +167,11 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error retrieving vaads message {id}");
-                return StatusCode(500, $"Error retrieving message: {ex.Message}");
+                return StatusCode(500, "Error retrieving message");
             }
         }
 
         // POST: api/VaadsMessage
-        [Authorize]
         [HttpPost]
         public async Task<ActionResult<object>> CreateVaadsMessage([FromBody] CreateVaadsMessageRequest request)
         {
@@ -148,6 +182,17 @@ namespace Vaad_Api.Controllers
                     return BadRequest(ModelState);
                 }
 
+                // The author is always the caller - request.UserID is ignored
+                if (_access.UserId(User) is not int callerId)
+                {
+                    return _access.Forbidden();
+                }
+
+                if (!await _access.CanManageAsync(User, request.BuildingID))
+                {
+                    return _access.Forbidden();
+                }
+
                 // Validate building exists
                 var buildingExists = await _context.Buildings.AnyAsync(b => b.BuildingID == request.BuildingID);
                 if (!buildingExists)
@@ -156,7 +201,7 @@ namespace Vaad_Api.Controllers
                 }
 
                 // Validate user exists
-                var userExists = await _context.Users.AnyAsync(u => u.UserID == request.UserID);
+                var userExists = await _context.Users.AnyAsync(u => u.UserID == callerId);
                 if (!userExists)
                 {
                     return BadRequest("User not found");
@@ -167,7 +212,7 @@ namespace Vaad_Api.Controllers
                     HeaderMessage = request.HeaderMessage,
                     Description = request.Description,
                     Status = request.Status ?? "פעיל",
-                    UserID = request.UserID,
+                    UserID = callerId,
                     BuildingID = request.BuildingID,
                     CreateDate = DateTime.Now
                 };
@@ -209,12 +254,11 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating vaads message");
-                return StatusCode(500, $"Error creating message: {ex.Message}");
+                return StatusCode(500, "Error creating message");
             }
         }
 
         // PUT: api/VaadsMessage/{id}
-        [Authorize]
         [HttpPut("{id}")]
         public async Task<ActionResult<object>> UpdateVaadsMessage(int id, [FromBody] UpdateVaadsMessageRequest request)
         {
@@ -229,6 +273,27 @@ namespace Vaad_Api.Controllers
                 if (message == null)
                 {
                     return NotFound("Message not found");
+                }
+
+                // Only the author (or an admin) may edit a post
+                var isAdmin = _access.IsAdmin(User);
+                var callerId = _access.UserId(User);
+                if (!isAdmin && (callerId == null || message.UserID != callerId))
+                {
+                    return _access.Forbidden(NotOwnerMessage);
+                }
+
+                // Moving the post to another building requires managing that building
+                if (request.BuildingID.HasValue && request.BuildingID != message.BuildingID &&
+                    !await _access.CanManageAsync(User, request.BuildingID.Value))
+                {
+                    return _access.Forbidden();
+                }
+
+                // Only an admin may reassign the author
+                if (!isAdmin)
+                {
+                    request.UserID = null;
                 }
 
                 // Validate building exists if provided
@@ -294,12 +359,11 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error updating vaads message {id}");
-                return StatusCode(500, $"Error updating message: {ex.Message}");
+                return StatusCode(500, "Error updating message");
             }
         }
 
         // DELETE: api/VaadsMessage/{id}
-        [Authorize]
         [HttpDelete("{id}")]
         public async Task<ActionResult> DeleteVaadsMessage(int id)
         {
@@ -309,6 +373,13 @@ namespace Vaad_Api.Controllers
                 if (message == null)
                 {
                     return NotFound("Message not found");
+                }
+
+                // Only the author (or an admin) may delete a post
+                var callerId = _access.UserId(User);
+                if (!_access.IsAdmin(User) && (callerId == null || message.UserID != callerId))
+                {
+                    return _access.Forbidden(NotOwnerMessage);
                 }
 
                 // Also delete any read status records for this message
@@ -339,12 +410,12 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error deleting vaads message {id}");
-                return StatusCode(500, $"Error deleting message: {ex.Message}");
+                return StatusCode(500, "Error deleting message");
             }
         }
 
-        // GET: Get all buildings for dropdown
-        [Authorize]
+        // GET: Get all buildings for dropdown (global list - admin only)
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet("GetBuildings")]
         public async Task<ActionResult<IEnumerable<object>>> GetBuildings()
         {
@@ -364,13 +435,15 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving buildings");
-                return StatusCode(500, $"Error retrieving buildings: {ex.Message}");
+                return StatusCode(500, "Error retrieving buildings");
             }
         }
 
         [HttpGet("GetVaadsMessagesByBuilding/{buildingId}")]
         public async Task<ActionResult<IEnumerable<object>>> GetVaadsMessagesByBuilding(int buildingId)
         {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 var messages = await _context.VaadsMessages
@@ -421,7 +494,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error retrieving vaads messages for building {buildingId}");
-                return StatusCode(500, $"Error retrieving messages: {ex.Message}");
+                return StatusCode(500, "Error retrieving messages");
             }
         }
 
@@ -429,6 +502,11 @@ namespace Vaad_Api.Controllers
         [HttpGet("GetUnreadMessagesCount/{userId}/{buildingId}")]
         public async Task<ActionResult<object>> GetUnreadMessagesCount(int userId, int buildingId)
         {
+            // The route userId is ignored - always the caller
+            if (_access.UserId(User) is not int callerId) return _access.Forbidden();
+            userId = callerId;
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 // Count all messages in this building that the user hasn't read
@@ -448,7 +526,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error getting unread messages count for user {userId} in building {buildingId}");
-                return StatusCode(500, $"Error getting unread count: {ex.Message}");
+                return StatusCode(500, "Error getting unread count");
             }
         }
 
@@ -456,6 +534,10 @@ namespace Vaad_Api.Controllers
         [HttpGet("has-unread/{userId}")]
         public async Task<ActionResult<object>> HasUnreadMessages(int userId)
         {
+            // The route userId is ignored - always the caller
+            if (_access.UserId(User) is not int callerId) return _access.Forbidden();
+            userId = callerId;
+
             try
             {
                 // Check if user has any unread messages
@@ -470,7 +552,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error checking unread messages for user {userId}");
-                return StatusCode(500, $"Error checking unread messages: {ex.Message}");
+                return StatusCode(500, "Error checking unread messages");
             }
         }
 
@@ -478,6 +560,10 @@ namespace Vaad_Api.Controllers
         [HttpGet("unread-count/{userId}")]
         public async Task<ActionResult<object>> GetUnreadMessagesCountCrossBuilding(int userId)
         {
+            // The route userId is ignored - always the caller
+            if (_access.UserId(User) is not int callerId) return _access.Forbidden();
+            userId = callerId;
+
             try
             {
                 var hasUnread = await _context.VaadsMessages
@@ -494,7 +580,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error getting cross-building unread messages count for user {userId}");
-                return StatusCode(500, $"Error getting unread count: {ex.Message}");
+                return StatusCode(500, "Error getting unread count");
             }
         }
 
@@ -502,6 +588,11 @@ namespace Vaad_Api.Controllers
         [HttpPost("MarkMessagesAsRead/{userId}/{buildingId}")]
         public async Task<ActionResult<object>> MarkMessagesAsReadByBuilding(int userId, int buildingId)
         {
+            // The route userId is ignored - always the caller
+            if (_access.UserId(User) is not int callerId) return _access.Forbidden();
+            userId = callerId;
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 // Get all messages in this building that the user hasn't read yet
@@ -531,7 +622,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error marking messages as read for user {userId} in building {buildingId}");
-                return StatusCode(500, $"Error marking messages as read: {ex.Message}");
+                return StatusCode(500, "Error marking messages as read");
             }
         }
 
@@ -539,6 +630,10 @@ namespace Vaad_Api.Controllers
         [HttpPost("mark-read/{userId}")]
         public async Task<ActionResult<object>> MarkMessagesAsReadCrossBuilding(int userId)
         {
+            // The route userId is ignored - always the caller
+            if (_access.UserId(User) is not int callerId) return _access.Forbidden();
+            userId = callerId;
+
             try
             {
                 var currentTime = DateTime.Now;
@@ -580,7 +675,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error marking cross-building messages as read for user {userId}");
-                return StatusCode(500, $"Error marking messages as read: {ex.Message}");
+                return StatusCode(500, "Error marking messages as read");
             }
         }
 
@@ -593,7 +688,6 @@ namespace Vaad_Api.Controllers
         }
 
         // NEW: Reset read status for a specific message (for when answers are added)
-        [Authorize]
         [HttpPost("{messageId}/reset-read-status")]
         public async Task<ActionResult<object>> ResetMessageReadStatus(int messageId, [FromBody] ResetReadStatusRequest request)
         {
@@ -606,9 +700,24 @@ namespace Vaad_Api.Controllers
                     return NotFound("Message not found");
                 }
 
-                // Remove read status for all users except the one specified (usually the answer author)
+                // Excluded user is always the caller (request.ExcludeUserId is ignored)
+                if (_access.UserId(User) is not int callerId || !await IsForumMemberAsync())
+                {
+                    return _access.Forbidden(NotForumMemberMessage);
+                }
+
+                // Only someone taking part in the thread (author / answerer) or an admin may reset it
+                var takesPart = _access.IsAdmin(User)
+                    || await _context.VaadsMessages.AnyAsync(m => m.Id == messageId && m.UserID == callerId)
+                    || await _context.VaadsMessageAnswers.AnyAsync(a => a.MessageID == messageId && a.UserID == callerId);
+                if (!takesPart)
+                {
+                    return _access.Forbidden();
+                }
+
+                // Remove read status for all users except the caller (the answer author)
                 var readStatusToRemove = await _context.UserMessageReadStatus
-                    .Where(r => r.MessageId == messageId && r.UserID != request.ExcludeUserId)
+                    .Where(r => r.MessageId == messageId && r.UserID != callerId)
                     .ToListAsync();
 
                 if (readStatusToRemove.Any())
@@ -628,8 +737,8 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        // GET: Get all users for dropdown
-        [Authorize]
+        // GET: Get all users for dropdown (global list with emails - admin only)
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet("GetUsers")]
         public async Task<ActionResult<IEnumerable<object>>> GetUsers()
         {
@@ -651,7 +760,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving users");
-                return StatusCode(500, $"Error retrieving users: {ex.Message}");
+                return StatusCode(500, "Error retrieving users");
             }
         }
 
@@ -659,6 +768,8 @@ namespace Vaad_Api.Controllers
         [HttpGet("GetMessagesByBuilding/{buildingId}")]
         public async Task<ActionResult<IEnumerable<object>>> GetMessagesByBuilding(int buildingId)
         {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
             try
             {
                 var messages = await _context.VaadsMessages
@@ -695,11 +806,12 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error retrieving messages for building {buildingId}");
-                return StatusCode(500, $"Error retrieving messages: {ex.Message}");
+                return StatusCode(500, "Error retrieving messages");
             }
         }
 
-        // GET: Get messages by status
+        // GET: Get messages by status (global list across buildings - admin only)
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet("GetMessagesByStatus/{status}")]
         public async Task<ActionResult<IEnumerable<object>>> GetMessagesByStatus(string status)
         {
@@ -739,7 +851,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error retrieving messages with status {status}");
-                return StatusCode(500, $"Error retrieving messages: {ex.Message}");
+                return StatusCode(500, "Error retrieving messages");
             }
         }
 
@@ -756,7 +868,14 @@ namespace Vaad_Api.Controllers
                     return NotFound("Message not found");
                 }
 
-                // Validate the user exists  
+                // The answer author is always the caller (request.UserID is overwritten)
+                if (_access.UserId(User) is not int callerId || !await IsForumMemberAsync())
+                {
+                    return _access.Forbidden(NotForumMemberMessage);
+                }
+                request.UserID = callerId;
+
+                // Validate the user exists
                 var userExists = await _context.Users.AnyAsync(u => u.UserID == request.UserID);
                 if (!userExists)
                 {
@@ -835,7 +954,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding answer to message {MessageId}", messageId);
-                return StatusCode(500, new { error = "Error adding answer: " + ex.Message });
+                return StatusCode(500, new { error = "Error adding answer" });
             }
         }
 

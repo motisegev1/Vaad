@@ -1,18 +1,12 @@
-const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
+import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
 
-const getAuthToken = () => {
-  return localStorage.getItem('authToken');
-};
+const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 // Get related tables and columns for a specific table
 export const getRelatedTablesSchema = async (tableName) => {
   try {
-    const response = await fetch(`${API_URL}/api/TableSchema/GetRelatedTablesSchema/${tableName}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${getAuthToken()}`
-      }
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/TableSchema/GetRelatedTablesSchema/${tableName}`, {
+      method: 'GET'
     });
 
     if (!response.ok) {
@@ -30,12 +24,8 @@ export const getRelatedTablesSchema = async (tableName) => {
 // Get all available tables in the database
 export const getAllTables = async () => {
   try {
-    const response = await fetch(`${API_URL}/api/TableSchema/GetAllTables`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${getAuthToken()}`
-      }
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/TableSchema/GetAllTables`, {
+      method: 'GET'
     });
 
     if (!response.ok) {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Spinner } from '../../components/ui/kit';
+import { toast } from '../../components/ui/feedback';
 
 const inputClass = (invalid, extra = '') =>
   `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change ${
@@ -115,7 +116,7 @@ const ExpenseForm = ({
     );
 
     if (hasEmptyChecks) {
-      alert('אנא מלא את כל פרטי הצ\'קים הקיימים לפני הוספת צ\'ק חדש');
+      toast.info('אנא מלא את כל פרטי הצ\'קים הקיימים לפני הוספת צ\'ק חדש');
       return;
     }
 
@@ -126,7 +127,7 @@ const ExpenseForm = ({
       newDate = lastDate.toISOString().split('T')[0];
     }
 
-    setChecks([...checks, { checkNumber: '', checkMaturityDate: newDate, amount: '' }]);
+    setChecks([...checks, { checkNumber: '', checkMaturityDate: newDate, amount: '', checkStatus: 'pending' }]);
   };
 
   const title = isEditing ? 'עריכת הוצאה' : 'הוספת הוצאה חדשה';
@@ -287,10 +288,13 @@ const ExpenseForm = ({
                     <Icon name="payments" className="text-light-primary" />
                     פרטי צ'קים
                   </h3>
-                  <button type="button" onClick={addCheck} className={outlineButton}>
-                    <Icon name="add" className="text-light-primary" />
-                    הוסף צ'ק
-                  </button>
+                  {/* Editing: an expense is a single check (each check is saved as its own expense) */}
+                  {!isEditing && (
+                    <button type="button" onClick={addCheck} className={outlineButton}>
+                      <Icon name="add" className="text-light-primary" />
+                      הוסף צ'ק
+                    </button>
+                  )}
                 </div>
 
                 {checks.map((check, index) => {
@@ -303,7 +307,7 @@ const ExpenseForm = ({
                       <span className="mt-[30px] w-6 h-6 shrink-0 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-label-sm inline-flex items-center justify-center tabular-nums">
                         {index + 1}
                       </span>
-                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                         <Field label="מספר צ'ק" htmlFor={`checkNumber-${index}`} required error={checkErrors.checkNumber}>
                           <input
                             id={`checkNumber-${index}`}
@@ -341,9 +345,22 @@ const ExpenseForm = ({
                             className={inputClass(!!checkErrors.amount, 'font-mono text-mono-md text-left tabular-nums')}
                           />
                         </Field>
+
+                        <Field label="סטטוס צ'ק" htmlFor={`checkStatus-${index}`}>
+                          <SearchableSelect
+                            id={`checkStatus-${index}`}
+                            value={check.checkStatus === 'cleared' ? 'cleared' : 'pending'}
+                            onChange={(e) => updateCheck(index, 'checkStatus', e.target.value)}
+                            className="w-full"
+                            triggerClassName="min-h-[44px]"
+                          >
+                            <option value="pending">לא נפרע</option>
+                            <option value="cleared">נפרע</option>
+                          </SearchableSelect>
+                        </Field>
                       </div>
 
-                      {checks.length > 1 && (
+                      {!isEditing && checks.length > 1 && (
                         <button
                           type="button"
                           onClick={() => setChecks(checks.filter((_, i) => i !== index))}

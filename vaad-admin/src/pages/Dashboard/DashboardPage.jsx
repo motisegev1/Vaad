@@ -1,264 +1,282 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, EmptyState, KpiCard, SkeletonLoader } from '../../components/ui/kit';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { EmptyState, Icon, SkeletonLoader } from '../../components/ui/kit';
 import {
-  TableToolbar, SegmentedPills, TableSearch, table, clickableRow, TableEmptyRow,
-  usePagination, PaginationFooter, useLazyList, LazyListFooter, useConfirm,
+  TablePage, TableToolbar, TableSearch, SegmentedPills, TableCard, ToolbarMenu, table, clickableRow, TableEmptyRow,
+  usePagination, PaginationFooter, useLazyList, LazyListFooter,
 } from '../../components/ui/TablePage';
-import StatusPill from '../../components/StatusPill';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import { FormError } from '../../components/Field';
-import BuildingPaymentDialog from '../../components/BuildingPaymentDialog';
-import { getAdminDashboard, getBuildingPayments, getBuildingSubscription } from '../../api';
-import { fmtNumber, formatDate, ils, matches, subscriptionStatusMeta } from '../../lib/format';
+import StatusPill from '../../components/StatusPill';
+import { BillingStatusPill, MonthCell, MonthLegend, MonthStrip } from '../../components/BillingMonths';
+import { getBillingOverview } from '../../api';
+import { HEBREW_MONTHS, fmtNumber, formatDate, ils, matches } from '../../lib/format';
+import { STATUS_FILTERS, buildingName, subscriptionMeta, summarizeBilling } from '../../lib/billingStatus';
 
-// "Paid" = the subscription's NextPaymentDue is in the future (same rule as the old admin screen).
-async function loadDashboard() {
-  const [dashboard, payments] = await Promise.all([getAdminDashboard(), getBuildingPayments()]);
-  const statuses = dashboard?.buildingPaymentStatuses || [];
+const THIS_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => {
+  const y = THIS_YEAR + 1 - i;
+  return { value: String(y), label: String(y) };
+});
 
-  const subs = await Promise.all(
-    statuses.map((b) =>
-      getBuildingSubscription(b.buildingId)
-        .then((r) => (r?.success ? r.data : null))
-        .catch(() => null)
-    )
-  );
+const VIEW_OPTIONS = [
+  { value: 'month', label: 'חודש נוכחי' },
+  { value: 'matrix', label: 'מטריצה שנתית' },
+];
 
-  const now = new Date();
-  const buildings = statuses.map((b, i) => {
-    const sub = subs[i];
-    const paid = !!(sub?.nextPaymentDue && new Date(sub.nextPaymentDue) > now);
-    return {
-      ...b,
-      hasPaidThisMonth: paid,
-      amountPaid: paid ? sub.monthlyPrice || 0 : 0,
-      paymentDate: paid ? sub.lastPaymentDate || null : null,
-      nextPaymentDue: paid ? sub.nextPaymentDue : null,
-    };
-  });
-
-  const paidCount = buildings.filter((b) => b.hasPaidThisMonth).length;
-  return {
-    totals: {
-      buildings: dashboard?.totalBuildings || 0,
-      users: dashboard?.totalUsers || 0,
-      revenue: dashboard?.totalPaymentsThisMonth || 0,
-      paid: paidCount,
-      unpaid: buildings.length - paidCount,
-    },
-    buildings,
-    payments: Array.isArray(payments) ? payments : [],
-  };
-}
+const MONTH_COLUMNS = ['בניין', 'עיר', 'סטטוס החודש', 'מצב מנוי', 'תוקף עד', 'התקבל החודש', 'תשלום אחרון'];
 
 const currentMonthLabel = () => new Date().toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
 
+// Compact KPI: 2x2 on mobile (no icon, smaller value), 4 in a row on desktop.
+function Kpi({ label, value, sub, icon, tone = 'neutral', valueDir }) {
+  const valueColor = tone === 'error' ? 'text-light-error' : tone === 'primary' ? 'text-light-primary' : 'text-light-on-surface';
+  const iconBox = tone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-primary-soft text-light-on-primary-soft';
+  return (
+    <div className="min-w-0 p-gutter-md lg:p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+      <div className="min-w-0 flex flex-col gap-[2px]">
+        <span className="font-label text-label-md text-light-on-surface-variant truncate">{label}</span>
+        <span className={`font-headline text-title-lg lg:text-headline-md tabular-nums truncate ${valueColor}`} dir={valueDir}>{value}</span>
+        {sub && <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums truncate">{sub}</span>}
+      </div>
+      <div className={`hidden sm:flex w-10 h-10 rounded-md items-center justify-center shrink-0 ${iconBox}`}>
+        <Icon name={icon} className="text-[22px]" />
+      </div>
+    </div>
+  );
+}
+
+const cardClass = 'flex flex-col gap-gutter-sm p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40';
+
 export default function DashboardPage() {
-  const [data, setData] = useState(null);
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'matrix' ? 'matrix' : 'month';
+  const [year, setYear] = useState(String(THIS_YEAR));
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [data, setData] = useState(null); // { year, buildings }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all'); // all | paid | unpaid
-  const [dialog, setDialog] = useState(null); // { payment } | null
-  const [confirm, confirmDialog] = useConfirm();
+  const requestId = useRef(0);
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError('');
     try {
-      setData(await loadDashboard());
+      const res = await getBillingOverview({ year: Number(year) });
+      if (id !== requestId.current) return;
+      setData({ year: res?.year ?? Number(year), buildings: Array.isArray(res?.buildings) ? res.buildings : [] });
     } catch (err) {
-      setError(err.message || 'טעינת הנתונים נכשלה');
+      if (id === requestId.current) setError(err.message || 'טעינת נתוני הגבייה נכשלה');
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [year]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { load(); }, [load]);
 
-  const filtered = useMemo(
-    () => (data?.buildings || []).filter((b) =>
-      matches(search, b.address, b.city, b.addressNumber) &&
-      (filter === 'all' || (filter === 'paid' ? b.hasPaidThisMonth : !b.hasPaidThisMonth))
-    ),
-    [data, search, filter]
-  );
-  const pager = usePagination(filtered, { resetKeys: [search, filter] });
-  const lazy = useLazyList(filtered, { resetKeys: [search, filter] });
-
-  const dialogBuildings = useMemo(
-    () => (data?.buildings || []).map(({ buildingId, address, addressNumber, city }) => ({ buildingId, address, addressNumber, city })),
-    [data]
-  );
-
-  // Row click: edit this month's payment if there is one, otherwise a new payment prefilled for this building.
-  const openBuilding = (b) => {
-    const month = new Date().getMonth() + 1;
-    const year = new Date().getFullYear();
-    const existing = b.hasPaidThisMonth && data.payments.find((p) => p.buildingId === b.buildingId && p.month === month && p.year === year);
-    setDialog({ payment: existing?.id ? existing : { buildingId: b.buildingId, year, month, money: b.hasPaidThisMonth ? b.amountPaid || '' : '' } });
+  const setView = (value) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value === 'matrix') next.set('view', 'matrix');
+      else next.delete('view');
+      return next;
+    }, { replace: true });
   };
 
-  const t = data?.totals;
-  const recent = (data?.payments || []).slice(0, 10);
+  const buildings = useMemo(() => data?.buildings || [], [data]);
+  const kpi = useMemo(() => summarizeBilling(buildings), [buildings]);
+  const filtered = useMemo(
+    () => buildings.filter((b) => matches(search, b.address, b.city, b.addressNumber) && (STATUS_FILTERS[filter] || STATUS_FILTERS.all)(b)),
+    [buildings, search, filter]
+  );
+  const resetKeys = [search, filter, view, year];
+  const pager = usePagination(filtered, { resetKeys });
+  const lazy = useLazyList(filtered, { resetKeys });
+
+  const open = (b, tab) => navigate(`/buildings/${b.buildingId}${tab ? `?tab=${tab}` : ''}`);
+  const shownYear = data?.year ?? Number(year);
+  const emptyText = search || filter !== 'all' ? 'לא נמצאו בניינים התואמים את הסינון' : 'אין בניינים במערכת';
+  const showSkeleton = loading && !data;
+  const reloading = loading && !!data;
 
   return (
-    <div className="flex flex-col gap-gutter-xl" dir="rtl">
+    <TablePage>
       <TableToolbar
-        title="דשבורד כללי"
+        title="דשבורד וגבייה"
         actions={
-          <>
-            <Button variant="outline" icon="refresh" onClick={reload} loading={loading && !!data} loadingText="מרענן..." disabled={loading}>רענון</Button>
-            <Button icon="add" onClick={() => setDialog({ payment: null })} disabled={!data}>הוספת תשלום</Button>
-          </>
+          <ToolbarMenu
+            busy={reloading}
+            groups={[[{ key: 'refresh', icon: 'refresh', label: 'רענון נתונים', onSelect: load, disabled: loading }]]}
+          />
         }
       />
 
       <FormError>{error}</FormError>
 
-      {loading && !data ? (
-        <SkeletonLoader label="טוען נתוני ניהול מערכת..." kpis={4} variant="table" columns={7} rows={8} />
-      ) : data && (
+      {showSkeleton ? (
+        <SkeletonLoader label="טוען נתוני גבייה..." kpis={4} variant="table" columns={7} rows={8} />
+      ) : (
         <>
-          <section aria-label="סיכום" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-gutter-md">
-            <KpiCard label="סה״כ בניינים" value={fmtNumber(t.buildings)} icon="apartment" />
-            <KpiCard label="סה״כ משתמשים" value={fmtNumber(t.users)} icon="group" tone="secondary" />
-            <KpiCard label="הכנסות החודש" value={ils(t.revenue, { empty: '₪0' })} icon="payments" tone="primary" valueDir="ltr" />
-            <KpiCard label="שילמו החודש" value={fmtNumber(t.paid)} icon="check_circle" tone="primary" sub={`מתוך ${fmtNumber(t.buildings)} בניינים`} />
-            <KpiCard label="לא שילמו" value={fmtNumber(t.unpaid)} icon="warning" tone="error" sub={t.buildings > 0 ? `${Math.round((t.unpaid / t.buildings) * 100)}% מהבניינים` : '0%'} />
+          <section aria-label="סיכום" className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-md">
+            <Kpi label="סה״כ בניינים" value={fmtNumber(kpi.total)} icon="apartment" sub={kpi.trial ? `${fmtNumber(kpi.trial)} בתקופת ניסיון` : undefined} />
+            <Kpi label="שילמו החודש" value={fmtNumber(kpi.paid)} icon="check_circle" tone="primary" sub={`מתוך ${fmtNumber(kpi.total)} בניינים`} />
+            <Kpi label="לא שילמו / חסומים" value={fmtNumber(kpi.notPaid)} icon="warning" tone="error" sub={`${fmtNumber(kpi.blocked)} חסומים`} />
+            <Kpi label="הכנסות החודש" value={ils(kpi.revenue, { empty: '₪0' })} icon="payments" tone="primary" valueDir="ltr" sub={currentMonthLabel()} />
           </section>
 
-          {/* Building payment status, current month */}
-          <section className="flex flex-col gap-gutter-md">
-            <header className="flex flex-wrap items-center gap-gutter-md">
-              <h2 className="font-title text-title-lg whitespace-nowrap">סטטוס תשלומים · {currentMonthLabel()}</h2>
-              <TableSearch value={search} onChange={setSearch} placeholder="חיפוש בניין או עיר..." />
+          {/* View toggle + filters: one horizontally scrolling line on mobile */}
+          <div className="shrink-0 flex flex-col gap-gutter-sm md:flex-row md:items-center md:flex-wrap">
+            <div className="-mx-gutter-md px-gutter-md md:mx-0 md:px-0 flex items-center gap-gutter-sm flex-nowrap overflow-x-auto md:flex-wrap md:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+              <SegmentedPills ariaLabel="תצוגה" value={view} onChange={setView} options={VIEW_OPTIONS} />
+              {view === 'matrix' && (
+                <SearchableSelect
+                  aria-label="שנה"
+                  value={year}
+                  onValueChange={setYear}
+                  options={YEAR_OPTIONS}
+                  searchable={false}
+                  mono
+                  className="w-28"
+                  triggerClassName="!rounded-full"
+                />
+              )}
               <SegmentedPills
-                ariaLabel="סינון לפי תשלום"
+                ariaLabel="סינון לפי סטטוס"
                 value={filter}
                 onChange={setFilter}
                 options={[
-                  { value: 'all', label: 'הכל', count: data.buildings.length },
-                  { value: 'paid', label: 'שילמו', count: t.paid },
-                  { value: 'unpaid', label: 'לא שילמו', count: t.unpaid },
+                  { value: 'all', label: 'הכל', count: kpi.total },
+                  { value: 'paid', label: 'שילמו', count: kpi.paid },
+                  { value: 'unpaid', label: 'לא שילמו', count: kpi.notPaid },
+                  { value: 'blocked', label: 'חסומים', count: kpi.blocked },
+                  { value: 'trial', label: 'ניסיון', count: kpi.trial },
                 ]}
               />
-            </header>
+            </div>
+            <TableSearch value={search} onChange={setSearch} placeholder="חיפוש בניין או עיר..." className="md:ms-auto" />
+          </div>
 
-            <div className="flex flex-col overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container-lowest">
-              <div className="overflow-x-auto">
+          <TableCard
+            footer={
+              <PaginationFooter
+                {...pager}
+                unit="בניינים"
+                desktopOnly
+                summary={view === 'matrix' ? <MonthLegend /> : null}
+              />
+            }
+          >
+            {reloading && view === 'matrix' ? (
+              <SkeletonLoader label={`טוען את שנת ${year}...`} variant="table" columns={13} rows={8} bare />
+            ) : view === 'month' ? (
+              <>
                 <table className={`${table.table} hidden md:table`}>
                   <thead className={table.thead}>
-                    <tr>
-                      {['בניין', 'עיר', 'תשלום החודש', 'סטטוס מנוי', 'סוף ניסיון', 'סכום', 'תאריך תשלום', 'תשלום הבא'].map((h) => (
-                        <th key={h} scope="col" className={table.th}>{h}</th>
-                      ))}
-                    </tr>
+                    <tr>{MONTH_COLUMNS.map((h) => <th key={h} scope="col" className={table.th}>{h}</th>)}</tr>
                   </thead>
                   <tbody className={table.tbody}>
                     {pager.pageItems.length === 0 ? (
-                      <TableEmptyRow colSpan={8}>לא נמצאו בניינים התואמים את החיפוש</TableEmptyRow>
+                      <TableEmptyRow colSpan={MONTH_COLUMNS.length}>{emptyText}</TableEmptyRow>
                     ) : pager.pageItems.map((b) => {
-                      const sub = subscriptionStatusMeta(b.subscriptionStatus);
+                      const sub = b.subscription ? subscriptionMeta(b.subscription.status) : null;
                       return (
-                        <tr key={b.buildingId} {...clickableRow(() => openBuilding(b), `${b.address} ${b.addressNumber}`)} className={table.tr}>
-                          <td className={`${table.td} font-label text-label-lg`}>{b.address} {b.addressNumber}</td>
+                        <tr key={b.buildingId} {...clickableRow(() => open(b), `כרטיס בניין ${buildingName(b)}`)} className={table.tr}>
+                          <td className={`${table.td} font-label text-label-lg`}>{buildingName(b)}</td>
                           <td className={`${table.td} text-light-on-surface-variant`}>{b.city}</td>
-                          <td className={table.td}><PaidPill paid={b.hasPaidThisMonth} /></td>
-                          <td className={table.td}><StatusPill tone={sub.tone}>{sub.label}</StatusPill></td>
-                          <td className={`${table.td} tabular-nums text-light-on-surface-variant`}>{formatDate(b.trialEndDate)}</td>
-                          <td className={`${table.td} tabular-nums font-label`} dir="ltr">{b.hasPaidThisMonth ? ils(b.amountPaid) : '-'}</td>
-                          <td className={`${table.td} tabular-nums text-light-on-surface-variant`}>{formatDate(b.paymentDate)}</td>
-                          <td className={`${table.td} tabular-nums text-light-on-surface-variant`}>{formatDate(b.nextPaymentDue)}</td>
+                          <td className={table.td}><BillingStatusPill building={b} /></td>
+                          <td className={table.td}>{sub ? <StatusPill tone={sub.tone}>{sub.label}</StatusPill> : <span className="text-light-on-surface-variant">אין מנוי</span>}</td>
+                          <td className={`${table.td} tabular-nums text-light-on-surface-variant`}>{formatDate(b.subscription?.nextPaymentDue)}</td>
+                          <td className={`${table.td} tabular-nums font-label`} dir="ltr">{b.billing?.paidThisMonth ? ils(b.billing.paidThisMonth) : '-'}</td>
+                          <td className={`${table.td} tabular-nums text-light-on-surface-variant`}>{formatDate(b.billing?.lastPaymentDate)}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
-              </div>
 
-              {/* Mobile cards, 50 at a time on scroll */}
-              <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
-                {lazy.visibleItems.length === 0 ? (
-                  <EmptyState icon="search_off" text="לא נמצאו בניינים התואמים את החיפוש" />
-                ) : (
-                  <>
-                    {lazy.visibleItems.map((b) => {
-                      const sub = subscriptionStatusMeta(b.subscriptionStatus);
-                      return (
-                        <article key={b.buildingId} {...clickableRow(() => openBuilding(b), `${b.address} ${b.addressNumber}`)}
-                          className="flex flex-col gap-gutter-sm p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40">
+                <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                  {lazy.visibleItems.length === 0 ? (
+                    <EmptyState icon="search_off" text={emptyText} />
+                  ) : (
+                    <>
+                      {lazy.visibleItems.map((b) => (
+                        <article key={b.buildingId} {...clickableRow(() => open(b), `כרטיס בניין ${buildingName(b)}`)} className={cardClass}>
                           <div className="flex items-start justify-between gap-gutter-sm">
                             <div className="flex flex-col min-w-0">
-                              <span className="font-title text-title-md truncate">{b.address} {b.addressNumber}</span>
-                              <span className="text-light-on-surface-variant">{b.city}</span>
+                              <span className="font-title text-title-md truncate">{buildingName(b)}</span>
+                              <span className="text-light-on-surface-variant truncate">{b.city}</span>
                             </div>
-                            <PaidPill paid={b.hasPaidThisMonth} />
+                            <BillingStatusPill building={b} />
                           </div>
-                          <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
-                            <StatusPill tone={sub.tone}>{sub.label}</StatusPill>
-                            <span className="tabular-nums text-light-on-surface-variant">
-                              {b.hasPaidThisMonth ? <>הבא: {formatDate(b.nextPaymentDue)} · <span dir="ltr">{ils(b.amountPaid)}</span></> : `סוף ניסיון: ${formatDate(b.trialEndDate)}`}
-                            </span>
+                          <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant text-light-on-surface-variant tabular-nums">
+                            <span>תוקף עד: {formatDate(b.subscription?.nextPaymentDue)}</span>
+                            {b.billing?.paidThisMonth ? <span dir="ltr">{ils(b.billing.paidThisMonth)}</span> : null}
                           </div>
                         </article>
-                      );
-                    })}
-                    <LazyListFooter {...lazy} />
-                  </>
-                )}
-              </div>
+                      ))}
+                      <LazyListFooter {...lazy} />
+                    </>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <table className={`${table.table} hidden md:table`}>
+                  <thead className={table.thead}>
+                    <tr>
+                      <th scope="col" className={`${table.th} sticky right-0 z-20 bg-light-surface-container-low min-w-[11rem]`}>בניין · {shownYear}</th>
+                      {HEBREW_MONTHS.map((m) => <th key={m} scope="col" className={`${table.th} text-center min-w-[4.25rem]`}>{m}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody className={table.tbody}>
+                    {pager.pageItems.length === 0 ? (
+                      <TableEmptyRow colSpan={13}>{emptyText}</TableEmptyRow>
+                    ) : pager.pageItems.map((b) => (
+                      <tr key={b.buildingId} {...clickableRow(() => open(b, 'billing'), `כרטיס בניין ${buildingName(b)}`)} className={table.tr}>
+                        <th scope="row" className={`${table.td} sticky right-0 z-[1] bg-light-surface-container-lowest text-right font-normal`}>
+                          <span className="block font-label text-label-lg truncate">{buildingName(b)}</span>
+                          <span className="block text-light-on-surface-variant truncate">{b.city}</span>
+                        </th>
+                        {HEBREW_MONTHS.map((m, i) => (
+                          <td key={m} className="px-1 py-1 align-middle">
+                            <MonthCell building={b} monthIndex={i} year={shownYear} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
 
-              <PaginationFooter {...pager} unit="בניינים" desktopOnly />
-            </div>
-          </section>
-
-          {/* Recent payments */}
-          <section className="flex flex-col gap-gutter-md">
-            <h2 className="font-title text-title-lg">תשלומים אחרונים</h2>
-            <div className="overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container-lowest">
-              {recent.length === 0 ? (
-                <EmptyState icon="receipt_long" text="אין תשלומים עדיין" />
-              ) : (
-                <ul className="divide-y divide-light-outline-variant">
-                  {recent.map((p) => (
-                    <li key={p.id}>
-                      <div {...clickableRow(() => setDialog({ payment: p }), `תשלום ${p.buildingAddress} ${p.monthName} ${p.year}`)}
-                        className="flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:bg-light-primary-soft">
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-label text-label-lg truncate">{p.buildingAddress}</span>
-                          <span className="text-light-on-surface-variant truncate">{p.buildingCity} · {p.monthName} {p.year}</span>
-                        </div>
-                        <div className="flex flex-col items-end shrink-0">
-                          <span className="font-headline text-title-md tabular-nums" dir="ltr">{ils(p.money)}</span>
-                          <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">{formatDate(p.createdDate)}</span>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
+                <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                  {lazy.visibleItems.length === 0 ? (
+                    <EmptyState icon="search_off" text={emptyText} />
+                  ) : (
+                    <>
+                      <MonthLegend />
+                      {lazy.visibleItems.map((b) => (
+                        <article key={b.buildingId} {...clickableRow(() => open(b, 'billing'), `כרטיס בניין ${buildingName(b)}`)} className={cardClass}>
+                          <div className="flex items-start justify-between gap-gutter-sm">
+                            <div className="flex flex-col min-w-0">
+                              <span className="font-title text-title-md truncate">{buildingName(b)}</span>
+                              <span className="text-light-on-surface-variant truncate">{b.city}</span>
+                            </div>
+                            <BillingStatusPill building={b} />
+                          </div>
+                          <MonthStrip building={b} year={shownYear} />
+                        </article>
+                      ))}
+                      <LazyListFooter {...lazy} />
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </TableCard>
         </>
       )}
-
-      {dialog && (
-        <BuildingPaymentDialog
-          payment={dialog.payment}
-          buildings={dialogBuildings}
-          confirm={confirm}
-          onClose={() => setDialog(null)}
-          onSaved={() => { setDialog(null); reload(); }}
-        />
-      )}
-      {confirmDialog}
-    </div>
+    </TablePage>
   );
 }
-
-function PaidPill({ paid }) {
-  return paid
-    ? <StatusPill tone="success" icon="check_circle">שולם</StatusPill>
-    : <StatusPill tone="error" icon="cancel">לא שולם</StatusPill>;
-}
-

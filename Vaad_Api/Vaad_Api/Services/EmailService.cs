@@ -385,8 +385,13 @@ namespace Vaad_Api.Services
 
         #region Email Template Methods
 
+        private static string H(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
+
         private string GenerateVerificationEmailHtml(string verificationCode, string fullName)
         {
+            // Values come from users: encode them before they go into the HTML
+            verificationCode = H(verificationCode);
+            fullName = H(fullName);
             return $@"
             <!DOCTYPE html>
             <html dir=""rtl"" lang=""he"">
@@ -626,6 +631,9 @@ namespace Vaad_Api.Services
 
         private string GeneratePasswordResetEmailHtml(string resetCode, string fullName)
         {
+            // Values come from users: encode them before they go into the HTML
+            resetCode = H(resetCode);
+            fullName = H(fullName);
             return $@"
             <!DOCTYPE html>
             <html dir=""rtl"" lang=""he"">
@@ -884,6 +892,16 @@ namespace Vaad_Api.Services
      string paymentMethod, DateTime paymentDate, string additionalDetails, string cardLastFour,
      string monthsPaid, int paymentYear)
         {
+            // Values come from users: encode them before they go into the HTML
+            referenceNumber = H(referenceNumber);
+            tenantName = H(tenantName);
+            apartmentNumber = H(apartmentNumber);
+            buildingNumber = H(buildingNumber);
+            paymentType = H(paymentType);
+            paymentMethod = H(paymentMethod);
+            additionalDetails = H(additionalDetails);
+            cardLastFour = H(cardLastFour);
+            monthsPaid = H(monthsPaid);
             // Build conditional parts first
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var cardPart = !string.IsNullOrEmpty(cardLastFour) ?
@@ -1308,6 +1326,11 @@ namespace Vaad_Api.Services
         private string GeneratePaymentReminderEmailHtml(string tenantName, string apartmentNumber,
      string buildingNumber, string[] unpaidMonths, int monthsUnpaidCount, decimal estimatedAmount)
         {
+            // Values come from users: encode them before they go into the HTML
+            tenantName = H(tenantName);
+            apartmentNumber = H(apartmentNumber);
+            buildingNumber = H(buildingNumber);
+            unpaidMonths = unpaidMonths?.Select(H).ToArray();
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var unpaidMonthsList = unpaidMonths != null && unpaidMonths.Length > 0
                 ? string.Join("</li><li style=\"margin-bottom: 5px; list-style-type: disc;\">", unpaidMonths)
@@ -1740,7 +1763,7 @@ namespace Vaad_Api.Services
 
         // Welcome email for new users
         public async Task<bool> SendWelcomeEmailAsync(string toEmail, string fullName, string apartmentNumber,
-            string buildingNumber, string relationshipType, string temporaryPassword,
+            string buildingNumber, string relationshipType, bool isStaff,
             string buildingAddress)
         {
             try
@@ -1749,12 +1772,12 @@ namespace Vaad_Api.Services
 
                 var sender = new SendSmtpEmailSender(_senderName, _senderEmail);
                 var recipient = new SendSmtpEmailTo(toEmail, fullName);
-                var subject = "ברוך הבא למערכת ניהול ועד בית - פרטי כניסה";
+                var subject = "ברוך הבא לוועד AI - איך נכנסים למערכת";
 
                 var htmlContent = GenerateWelcomeEmailHtml(fullName, toEmail, apartmentNumber, buildingNumber,
-                    relationshipType, temporaryPassword, buildingAddress);
+                    relationshipType, isStaff, buildingAddress);
                 var plainTextContent = GenerateWelcomeEmailText(fullName, toEmail, apartmentNumber, buildingNumber,
-                    relationshipType, temporaryPassword, buildingAddress);
+                    relationshipType, isStaff, buildingAddress);
 
                 var sendSmtpEmail = new SendSmtpEmail
                 {
@@ -1794,10 +1817,25 @@ namespace Vaad_Api.Services
         #region Welcome Email Templates
 
         private string GenerateWelcomeEmailHtml(string fullName, string email, string apartmentNumber, string buildingNumber,
-            string relationshipType, string temporaryPassword, string buildingAddress)
+            string relationshipType, bool isStaff, string buildingAddress)
         {
+            // Values come from users: encode them before they go into the HTML
+            fullName = H(fullName);
+            email = H(email);
+            apartmentNumber = H(apartmentNumber);
+            buildingNumber = H(buildingNumber);
+            relationshipType = H(relationshipType);
+            buildingAddress = H(buildingAddress);
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var addressPart = !string.IsNullOrEmpty(buildingAddress) ? buildingAddress : "לא צוין";
+            // How to log in (no password is ever sent by e-mail)
+            var loginRows = isStaff
+                ? $@"<tr><td class=""credential-label"">כתובת דוא""ל:</td><td class=""credential-value"">{email}</td></tr>
+                                         <tr><td class=""credential-label"">סיסמה:</td><td class=""credential-value"" style=""font-family:inherit;font-weight:normal"">בדף הכניסה לחצו ""שכחתי סיסמה"" והזינו את כתובת הדוא""ל כדי להגדיר סיסמה אישית</td></tr>"
+                : @"<tr><td class=""credential-label"">כניסה לפורטל הדיירים:</td><td class=""credential-value"" style=""font-family:inherit;font-weight:normal"">מספר הטלפון הנייד שלך + מספר תעודת הזהות</td></tr>";
+            var loginNote = isStaff
+                ? @"<li><strong>הגדרת סיסמה</strong> - בכניסה הראשונה לחצו ""שכחתי סיסמה"" והזינו את כתובת הדוא""ל, ותקבלו קישור להגדרת סיסמה אישית</li>"
+                : @"<li><strong>כניסה בלי סיסמה</strong> - נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות. אם תעודת הזהות לא עודכנה במערכת, פנו לועד הבית</li>";
 
 
             return $@"
@@ -2151,16 +2189,9 @@ namespace Vaad_Api.Services
                                 </div>
                                 
                                 <div class=""credentials-box"">
-                                    <h3>פרטי כניסה למערכת:</h3>
+                                    <h3>איך נכנסים למערכת:</h3>
                                     <table class=""credentials-table"" role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                        <tr>
-                                            <td class=""credential-label"">כתובת דוא""ל:</td>
-                                            <td class=""credential-value"">{email}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class=""credential-label"">סיסמה זמנית:</td>
-                                            <td class=""credential-value password-highlight"">{temporaryPassword}</td>
-                                        </tr>
+                                         {loginRows}
                                     </table>
                                 </div>
                                 
@@ -2190,8 +2221,7 @@ namespace Vaad_Api.Services
                                 <div class=""important-notes"">
                                     <h4>⚠️ הערות חשובות:</h4>
                                     <ul>
-                                        <li><strong>החלף את הסיסמה הזמנית</strong> - בכניסה הראשונה למערכת, שנה את הסיסמה לסיסמה אישית וחזקה</li>
-                                        <li><strong>שמור על פרטי הכניסה</strong> - שמור את פרטי הכניסה במקום בטוח</li>
+                                        {loginNote}
                                         <li><strong>בדוק עדכונים</strong> - היכנס למערכת באופן קבוע לקבלת עדכונים חשובים</li>
                                         <li><strong>צור קשר בבעיות</strong> - במקרה של בעיות בכניסה או שאלות, פנה לועד הבית</li>
                                         <li><strong>הודעות דוא""ל</strong> - תקבל הודעות חשובות על תשלומים ועדכונים דרך הדוא""ל</li>
@@ -2225,7 +2255,7 @@ namespace Vaad_Api.Services
         }
 
         private string GenerateWelcomeEmailText(string fullName, string email, string apartmentNumber, string buildingNumber,
-            string relationshipType, string temporaryPassword, string buildingAddress)
+            string relationshipType, bool isStaff, string buildingAddress)
         {
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var addressPart = !string.IsNullOrEmpty(buildingAddress) ? buildingAddress : "לא צוין";
@@ -2237,9 +2267,10 @@ namespace Vaad_Api.Services
 
     אנו שמחים לבשר לך שחשבונך במערכת ניהול ועד בית נוצר בהצלחה!
 
-    פרטי כניסה למערכת:
-    כתובת דוא""ל: {email}
-    סיסמה זמנית: {temporaryPassword}
+    איך נכנסים למערכת:
+    {(isStaff
+        ? $"כתובת דוא\"ל: {email}\n    סיסמה: בדף הכניסה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל כדי להגדיר סיסמה אישית"
+        : "כניסה לפורטל הדיירים: מספר הטלפון הנייד שלך + מספר תעודת הזהות")}
 
     פרטי הדירה והחשבון:
     שם מלא: {fullName}
@@ -2248,8 +2279,7 @@ namespace Vaad_Api.Services
     כתובת הבניין: {addressPart}
 
     הערות חשובות:
-    • החלף את הסיסמה הזמנית - בכניסה הראשונה למערכת, שנה את הסיסמה לסיסמה אישית וחזקה
-    • שמור על פרטי הכניסה - שמור את פרטי הכניסה במקום בטוח
+    • {(isStaff ? "הגדרת סיסמה - בכניסה הראשונה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל" : "כניסה בלי סיסמה - נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות")}
     • בדוק עדכונים - היכנס למערכת באופן קבוע לקבלת עדכונים חשובים
     • צור קשר בבעיות - במקרה של בעיות בכניסה או שאלות, פנה לועד הבית
     • הודעות דוא""ל - תקבל הודעות חשובות על תשלומים ועדכונים דרך הדוא""ל
@@ -2351,6 +2381,11 @@ namespace Vaad_Api.Services
 
         private string GenerateEventInvitationEmailHtml(string recipientName, string eventName, string dateTime, string approvalUrl)
         {
+            // Values come from users: encode them before they go into the HTML
+            recipientName = H(recipientName);
+            eventName = H(eventName);
+            dateTime = H(dateTime);
+            approvalUrl = H(approvalUrl);
             return $@"<!DOCTYPE html>
 <html dir=""rtl"" lang=""he"">
 <head>
@@ -2688,6 +2723,11 @@ namespace Vaad_Api.Services
 
         private string GenerateMessageEmailHtml(string recipientName, string messageTitle, string messageBody, DateTime messageDate, string buildingAddress)
         {
+            // Values come from users: encode them before they go into the HTML
+            recipientName = H(recipientName);
+            messageTitle = H(messageTitle);
+            messageBody = H(messageBody);
+            buildingAddress = H(buildingAddress);
             var formattedDate = messageDate.ToString("dd/MM/yyyy HH:mm");
 
             return $@"<!DOCTYPE html>
@@ -3047,6 +3087,13 @@ namespace Vaad_Api.Services
      string apartmentNumber, string buildingNumber, string fullBuildingAddress, decimal amount,
      string subscriptionDetails, DateTime requestDate)
         {
+            // Values come from users: encode them before they go into the HTML
+            tenantName = H(tenantName);
+            tenantEmail = H(tenantEmail);
+            apartmentNumber = H(apartmentNumber);
+            buildingNumber = H(buildingNumber);
+            fullBuildingAddress = H(fullBuildingAddress);
+            subscriptionDetails = H(subscriptionDetails);
             // במקום buildingPart השתמש בכתובת המלאה
             var buildingAddress = !string.IsNullOrEmpty(buildingNumber) ? buildingNumber : "כתובת לא זמינה";
             var formattedDate = requestDate.ToString("dd/MM/yyyy HH:mm");
@@ -3390,6 +3437,11 @@ namespace Vaad_Api.Services
         private string GenerateAdminRegistrationNotificationHtml(string newUserName, string newUserEmail,
             string buildingAddress, string userPhone)
         {
+            // Values come from users: encode them before they go into the HTML
+            newUserName = H(newUserName);
+            newUserEmail = H(newUserEmail);
+            buildingAddress = H(buildingAddress);
+            userPhone = H(userPhone);
             var registrationTime = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
 
             return $@"<!DOCTYPE html>

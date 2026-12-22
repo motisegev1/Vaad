@@ -12,7 +12,7 @@ const getApiBaseUrl = () => {
   }
   
   // Production - the API address the build was made for (.env.production), as everywhere else
-  return process.env.REACT_APP_API_URL || 'https://api.bildiapp.com';
+  return process.env.REACT_APP_API_URL || 'https://api.vaad-ai.co.il';
 };
 
 
@@ -24,8 +24,8 @@ const sendDashboardUrl = async (buildingId, email, recipientName, expirationHour
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        // Add CORS headers for development
         'Accept': 'application/json',
+        Authorization: `Bearer ${localStorage.getItem('token')}`,
       },
       body: JSON.stringify({
         buildingId: buildingId,

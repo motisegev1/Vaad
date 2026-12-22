@@ -16,61 +16,64 @@ namespace Vaad_Api.Controllers
         private readonly IConfiguration _config;
         public ApplicationDbContext _context;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        private static List<Event> _events = new List<Event>();
-        private static int _nextId = 1;
-
-        public EventController(IConfiguration config, ApplicationDbContext context, ILoggerService loggerService)
+        public EventController(IConfiguration config, ApplicationDbContext context, ILoggerService loggerService, IBuildingAccess access)
         {
             _config = config;
             _context = context;
             _loggerService = loggerService;
+            _access = access;
         }
 
-        // GET: api/Event/list
+        // GET: api/Event/list - also read by the public external dashboard (signed X-Dashboard-Token)
+        [AllowAnonymous]
         [HttpGet("List/{buildingId}")]
-        public ActionResult<IEnumerable<Event>> ListEvents(int buildingId)
+        public async Task<ActionResult<IEnumerable<Event>>> ListEvents(int buildingId)
         {
             try
             {
+                if (!await _access.CanReadBuildingAsync(HttpContext, buildingId)) return _access.Forbidden();
+
                 _loggerService.LogInfoAsync("EventController", "ListEvents", $"Retrieving events for building ID: {buildingId}");
-                var result = _context.Events.Where(x => x.BuildingID == buildingId).OrderByDescending(e => e.Id);
+                var result = await _context.Events.Where(x => x.BuildingID == buildingId).OrderByDescending(e => e.Id).ToListAsync();
                 return Ok(result);
             }
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "ListEvents", ex, $"Building ID: {buildingId}");
-                return StatusCode(500, new { message = "Error retrieving events", error = ex.Message });
+                return StatusCode(500, new { message = "Error retrieving events" });
             }
         }
 
         [Authorize]
         // GET: api/Event/{id}
         [HttpGet("{id}")]
-        public ActionResult<Event> GetEvent(int id)
+        public async Task<ActionResult<Event>> GetEvent(int id)
         {
             try
             {
                 _loggerService.LogInfoAsync("EventController", "GetEvent", $"Retrieving event with ID: {id}");
-                var eventItem = _context.Events.FirstOrDefault(e => e.Id == id);
+                var eventItem = await _context.Events.FirstOrDefaultAsync(e => e.Id == id);
                 if (eventItem == null)
                 {
                     _loggerService.LogWarningAsync("EventController", "GetEvent", $"Event not found with ID: {id}");
                     return NotFound(new { message = "Event not found" });
                 }
+                if (!await _access.CanManageAsync(User, eventItem.BuildingID)) return _access.Forbidden();
                 return Ok(eventItem);
             }
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "GetEvent", ex, $"Event ID: {id}");
-                return StatusCode(500, new { message = "Error retrieving event", error = ex.Message });
+                return StatusCode(500, new { message = "Error retrieving event" });
             }
         }
 
         [Authorize]
         // POST: api/Event/create
         [HttpPost("create")]
-        public ActionResult<Event> Create([FromBody] CreateEventDto eventDto)
+        public async Task<ActionResult<Event>> Create([FromBody] CreateEventDto eventDto)
         {
             try
             {
@@ -88,7 +91,9 @@ namespace Vaad_Api.Controllers
                     return BadRequest(ModelState);
                 }
 
-                var building = _context.Buildings.FirstOrDefault(x => x.BuildingID == eventDto.BuildingId);
+                if (!await _access.CanManageAsync(User, eventDto.BuildingId)) return _access.Forbidden();
+
+                var building = await _context.Buildings.FirstOrDefaultAsync(x => x.BuildingID == eventDto.BuildingId);
 
                 var newEvent = new Event
                 {
@@ -109,7 +114,7 @@ namespace Vaad_Api.Controllers
                 };
 
                 _context.Add(newEvent);
-                _context.SaveChanges();
+                await _context.SaveChangesAsync();
 
                 _loggerService.LogInfoAsync("EventController", "Create", $"Event created successfully with ID: {newEvent.Id}");
                 return CreatedAtAction(nameof(GetEvent), new { id = newEvent.Id }, newEvent);
@@ -117,13 +122,13 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "Create", ex, $"Building ID: {eventDto?.BuildingId}");
-                return StatusCode(500, new { message = "Error creating event", error = ex.Message });
+                return StatusCode(500, new { message = "Error creating event" });
             }
         }
         [Authorize]
         // POST: api/Event/edit/{id}
         [HttpPost("edit/{id}")]
-        public ActionResult<Event> Edit(int id, [FromBody] UpdateEventDto eventDto)
+        public async Task<ActionResult<Event>> Edit(int id, [FromBody] UpdateEventDto eventDto)
         {
             try
             {
@@ -135,12 +140,14 @@ namespace Vaad_Api.Controllers
                     return BadRequest(ModelState);
                 }
 
-                var existingEvent = _context.Events.FirstOrDefault(e => e.Id == id);
+                var existingEvent = await _context.Events.FirstOrDefaultAsync(e => e.Id == id);
                 if (existingEvent == null)
                 {
                     _loggerService.LogWarningAsync("EventController", "Edit", $"Event not found with ID: {id}");
                     return NotFound(new { message = "Event not found" });
                 }
+
+                if (!await _access.CanManageAsync(User, existingEvent.BuildingID)) return _access.Forbidden();
 
                 // Update the event properties
                 existingEvent.Name = eventDto.Name;
@@ -157,7 +164,7 @@ namespace Vaad_Api.Controllers
 
 
                 _context.Events.Update(existingEvent);
-                _context.SaveChanges();
+                await _context.SaveChangesAsync();
 
                 _loggerService.LogInfoAsync("EventController", "Edit", $"Event updated successfully with ID: {id}");
                 return Ok(existingEvent);
@@ -165,27 +172,29 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "Edit", ex, $"Event ID: {id}");
-                return StatusCode(500, new { message = "Error updating event", error = ex.Message });
+                return StatusCode(500, new { message = "Error updating event" });
             }
         }
         [Authorize]
         // POST: api/Event/delete/{id}
         [HttpPost("delete/{id}")]
-        public ActionResult Delete(int id)
+        public async Task<ActionResult> Delete(int id)
         {
             try
             {
                 _loggerService.LogInfoAsync("EventController", "Delete", $"Deleting event with ID: {id}");
-                
-                var eventToDelete = _context.Events.FirstOrDefault(e => e.Id == id);
+
+                var eventToDelete = await _context.Events.FirstOrDefaultAsync(e => e.Id == id);
                 if (eventToDelete == null)
                 {
                     _loggerService.LogWarningAsync("EventController", "Delete", $"Event not found with ID: {id}");
                     return NotFound(new { message = "Event not found" });
                 }
 
+                if (!await _access.CanManageAsync(User, eventToDelete.BuildingID)) return _access.Forbidden();
+
                 _context.Remove(eventToDelete);
-                _context.SaveChangesAsync();
+                await _context.SaveChangesAsync();
                 
                 _loggerService.LogInfoAsync("EventController", "Delete", $"Event deleted successfully with ID: {id}");
                 return Ok(new { message = "Event deleted successfully", id = id });
@@ -193,13 +202,13 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "Delete", ex, $"Event ID: {id}");
-                return StatusCode(500, new { message = "Error deleting event", error = ex.Message });
+                return StatusCode(500, new { message = "Error deleting event" });
             }
         }
         [Authorize]
         // Alternative HTTP DELETE method for delete
         [HttpDelete("{id}")]
-        public ActionResult DeleteAlternative(int id)
+        public Task<ActionResult> DeleteAlternative(int id)
         {
             return Delete(id);
         }

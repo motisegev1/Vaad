@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Dialog, EmptyState, Icon, SkeletonLoader, btnOutline } from '../../components/ui/kit';
+import { Link } from 'react-router-dom';
+import { Dialog, EmptyState, Icon, SkeletonLoader, btnOutline } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow,
-  usePagination, PaginationFooter, useLazyList, LazyListFooter,
+  usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu,
 } from '../../components/ui/TablePage';
 import StatusPill from '../../components/StatusPill';
 import { FormError } from '../../components/Field';
@@ -53,9 +54,10 @@ export default function UsersPage() {
         count={loaded ? filtered.length : undefined}
         search={{ value: search, onChange: setSearch, placeholder: 'חפש משתמש' }}
         actions={
-          <Button variant="outline" icon="refresh" onClick={reload} loading={loading && loaded} loadingText="מרענן..." disabled={loading}>
-            רענן
-          </Button>
+          <ToolbarMenu
+            busy={loading && loaded}
+            groups={[[{ key: 'refresh', icon: 'refresh', label: 'רענון רשימה', onSelect: reload, disabled: loading }]]}
+          />
         }
       />
 
@@ -185,7 +187,13 @@ function UserDetailsDialog({ user, onClose }) {
               {user.buildings.map((b, i) => (
                 <li key={`${b.buildingId}-${i}`} className="flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm">
                   <div className="flex flex-col min-w-0">
-                    <span className="font-label text-label-lg truncate">{b.buildingAddress || b.buildingName}</span>
+                    {b.buildingId ? (
+                      <Link to={`/buildings/${b.buildingId}`} className="font-label text-label-lg truncate text-light-primary hover:underline">
+                        {b.buildingAddress || b.buildingName}
+                      </Link>
+                    ) : (
+                      <span className="font-label text-label-lg truncate">{b.buildingAddress || b.buildingName}</span>
+                    )}
                     <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">הצטרף: {formatDate(b.createdDate)}</span>
                   </div>
                   <RoleBadges building={b} />

@@ -24,10 +24,11 @@ namespace Vaad_Api.Controllers
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _configuration;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
         public PaymentController(ApplicationDbContext context, ILogger<PaymentController> logger,
             IEmailService emailService, IHttpClientFactory httpClientFactory, IConfiguration configuration,
-            ILoggerService loggerService)
+            ILoggerService loggerService, IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
@@ -35,7 +36,209 @@ namespace Vaad_Api.Controllers
             _httpClientFactory = httpClientFactory;
             _configuration = configuration;
             _loggerService = loggerService;
+            _access = access;
         }
+
+        public const string CheckMethod = "צ'ק";
+        public const string CheckPending = "pending";
+        public const string CheckCleared = "cleared";
+
+        private static string NormalizeCheckStatus(string? status) =>
+            string.Equals(status?.Trim(), CheckCleared, StringComparison.OrdinalIgnoreCase) ? CheckCleared : CheckPending;
+
+        /// <summary>
+        /// Keeps CheckStatus / CheckClearedDate in step with the payment method: a check gets "pending" or "cleared"
+        /// (status null = keep the stored one, or pending for a new check); any other method clears both.
+        /// </summary>
+        private static void ApplyCheckStatus(Payment payment, string? status)
+        {
+            if (payment.PaymentMethod != CheckMethod)
+            {
+                payment.CheckStatus = null;
+                payment.CheckClearedDate = null;
+                return;
+            }
+            var normalized = status == null ? (payment.CheckStatus ?? CheckPending) : NormalizeCheckStatus(status);
+            if (normalized == CheckCleared && payment.CheckStatus != CheckCleared) payment.CheckClearedDate = DateTime.Now;
+            else if (normalized != CheckCleared) payment.CheckClearedDate = null;
+            payment.CheckStatus = normalized;
+        }
+
+        public class PaymentCheckStatusRequest
+        {
+            public string? Status { get; set; }
+        }
+
+        // ------------------------------------------------------------------ checks (PaymentChecks)
+
+        private const int MaxChecksPerBatch = 60;
+
+        /// <summary>Checks whose batch still has a check payment row (a deleted Payment row is hidden by the soft-delete filter).</summary>
+        public static IQueryable<PaymentCheck> ActiveChecks(ApplicationDbContext context) =>
+            context.PaymentChecks.Where(c => context.Payments.Any(p =>
+                p.ApartmentID == c.ApartmentID && p.ReferenceNumber == c.PaymentReference && p.PaymentMethod == CheckMethod));
+
+        private static void SetCheckStatus(PaymentCheck check, string? status)
+        {
+            var normalized = NormalizeCheckStatus(status);
+            if (normalized == CheckCleared && check.Status != CheckCleared) check.ClearedDate = DateTime.Now;
+            else if (normalized != CheckCleared) check.ClearedDate = null;
+            check.Status = normalized;
+        }
+
+        /// <summary>Null when the list is valid, else a Hebrew error message.</summary>
+        private static string? ValidateChecks(List<PaymentCheckInput>? checks)
+        {
+            if (checks == null || checks.Count == 0) return "יש להזין לפחות צ'ק אחד";
+            if (checks.Count > MaxChecksPerBatch) return $"ניתן להזין עד {MaxChecksPerBatch} צ'קים בתשלום אחד";
+            for (var i = 0; i < checks.Count; i++)
+            {
+                var c = checks[i];
+                var row = checks.Count > 1 ? $" (צ'ק {i + 1})" : "";
+                var number = c.CheckNumber?.Trim();
+                if (string.IsNullOrEmpty(number)) return "יש להזין מספר צ'ק" + row;
+                if (number.Length > 30) return "מספר הצ'ק ארוך מדי" + row;
+                if (c.Amount <= 0 || c.Amount > 10_000_000) return "יש להזין סכום צ'ק תקין" + row;
+                if (c.DueDate is not DateTime due || due.Year < 2000 || due.Year > 2100) return "יש להזין תאריך פירעון תקין" + row;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Makes the batch's checks equal to <paramref name="inputs"/>: an input with the id of one of them updates it
+        /// (keeping its cleared date while it stays cleared), the rest are added; checks not in the list are removed.
+        /// Returns the batch's checks after the change (not saved yet).
+        /// </summary>
+        private async Task<List<PaymentCheck>> ReplaceBatchChecksAsync(int apartmentId, string reference, IEnumerable<PaymentCheckInput> inputs)
+        {
+            var existing = await _context.PaymentChecks
+                .Where(c => c.ApartmentID == apartmentId && c.PaymentReference == reference)
+                .ToListAsync();
+            var byId = existing.ToDictionary(c => c.PaymentCheckID);
+            var result = new List<PaymentCheck>();
+            foreach (var input in inputs)
+            {
+                if (input.PaymentCheckId is not int id || !byId.Remove(id, out var check))
+                {
+                    check = new PaymentCheck { ApartmentID = apartmentId, PaymentReference = reference, CreatedAt = DateTime.UtcNow };
+                    _context.PaymentChecks.Add(check);
+                }
+                check.CheckNumber = input.CheckNumber?.Trim();
+                check.Amount = input.Amount;
+                check.DueDate = (input.DueDate ?? DateTime.Today).Date;
+                SetCheckStatus(check, input.Status);
+                result.Add(check);
+            }
+            _context.PaymentChecks.RemoveRange(byId.Values);
+            return result;
+        }
+
+        /// <summary>
+        /// The summary the batch's check rows keep (so lists, filters and old clients work): CheckNumber = the check
+        /// numbers, CheckStatus = "pending" while any check is not cleared. Rows paid otherwise get no check fields.
+        /// </summary>
+        private static void ApplyBatchCheckSummary(IEnumerable<Payment> rows, IReadOnlyCollection<PaymentCheck> checks)
+        {
+            var numbers = string.Join(", ", checks.Select(c => c.CheckNumber).Where(n => !string.IsNullOrWhiteSpace(n)));
+            var allCleared = checks.Count > 0 && checks.All(c => c.Status == CheckCleared);
+            var clearedDate = allCleared ? checks.Max(c => c.ClearedDate) ?? DateTime.Now : (DateTime?)null;
+            foreach (var row in rows)
+            {
+                if (row.PaymentMethod != CheckMethod)
+                {
+                    ApplyCheckStatus(row, null);
+                    continue;
+                }
+                row.CheckNumber = numbers;
+                row.CheckStatus = allCleared ? CheckCleared : CheckPending;
+                row.CheckClearedDate = clearedDate;
+            }
+        }
+
+        private Task<List<Payment>> BatchRowsAsync(int apartmentId, string reference) =>
+            _context.Payments.Where(p => p.ApartmentID == apartmentId && p.ReferenceNumber == reference).ToListAsync();
+
+        private static object CheckDto(PaymentCheck c) => new
+        {
+            paymentCheckId = c.PaymentCheckID,
+            checkNumber = c.CheckNumber,
+            amount = c.Amount,
+            dueDate = c.DueDate,
+            status = c.Status,
+            clearedDate = c.ClearedDate
+        };
+
+        // One-click status change for a single check (body: { "status": "cleared" | "pending" })
+        [Authorize]
+        [HttpPatch("checks/{checkId:int}/status")]
+        public async Task<IActionResult> UpdatePaymentCheckStatus(int checkId, [FromBody] PaymentCheckStatusRequest request)
+        {
+            try
+            {
+                var check = await _context.PaymentChecks.FindAsync(checkId);
+                if (check == null) return NotFound(new { success = false, message = "הצ'ק לא נמצא" });
+                var buildingId = await _context.Apartments.Where(a => a.ApartmentID == check.ApartmentID).Select(a => (int?)a.BuildingID).FirstOrDefaultAsync();
+                if (buildingId is not int bid || !await _access.CanManageAsync(User, bid)) return _access.Forbidden();
+
+                SetCheckStatus(check, request?.Status ?? CheckPending);
+                var checks = await _context.PaymentChecks
+                    .Where(c => c.ApartmentID == check.ApartmentID && c.PaymentReference == check.PaymentReference).ToListAsync();
+                ApplyBatchCheckSummary(await BatchRowsAsync(check.ApartmentID, check.PaymentReference), checks);
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, data = CheckDto(check) });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating payment check {CheckId}", checkId);
+                return StatusCode(500, new { success = false, message = "שגיאה בעדכון סטטוס הצ'ק" });
+            }
+        }
+
+        // One-click status change for a single check payment (body: { "status": "cleared" | "pending" })
+        [Authorize]
+        [HttpPatch("{paymentId:int}/CheckStatus")]
+        public async Task<IActionResult> UpdateCheckStatus(int paymentId, [FromBody] PaymentCheckStatusRequest request)
+        {
+            try
+            {
+                var payment = await _context.Payments.FindAsync(paymentId);
+                if (payment == null) return NotFound(new { success = false, message = "התשלום לא נמצא" });
+                if (await PaymentBuildingIdAsync(paymentId) is not int buildingId || !await _access.CanManageAsync(User, buildingId))
+                    return _access.Forbidden();
+                if (payment.PaymentMethod != CheckMethod) return BadRequest(new { success = false, message = "התשלום אינו בצ'ק" });
+
+                // Every check of the payment's batch gets the status (batches without PaymentChecks rows: the row only)
+                var checks = await _context.PaymentChecks
+                    .Where(c => c.ApartmentID == payment.ApartmentID && c.PaymentReference == payment.ReferenceNumber).ToListAsync();
+                if (checks.Count == 0)
+                {
+                    ApplyCheckStatus(payment, request?.Status ?? CheckPending);
+                }
+                else
+                {
+                    foreach (var c in checks) SetCheckStatus(c, request?.Status ?? CheckPending);
+                    ApplyBatchCheckSummary(await BatchRowsAsync(payment.ApartmentID, payment.ReferenceNumber), checks);
+                }
+                await _context.SaveChangesAsync();
+                return Ok(new
+                {
+                    success = true,
+                    data = new { paymentID = payment.PaymentID, checkStatus = payment.CheckStatus, checkClearedDate = payment.CheckClearedDate }
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating payment check status");
+                return StatusCode(500, new { success = false, message = "שגיאה בעדכון סטטוס הצ'ק" });
+            }
+        }
+
+        /// <summary>The building a payment belongs to (via its apartment), or null if the payment / apartment is missing.</summary>
+        private async Task<int?> PaymentBuildingIdAsync(int paymentId) =>
+            await (from p in _context.Payments
+                   join a in _context.Apartments on p.ApartmentID equals a.ApartmentID
+                   where p.PaymentID == paymentId
+                   select (int?)a.BuildingID).FirstOrDefaultAsync();
 
         [Authorize]
         [HttpPost("addVaadPayment")]
@@ -53,6 +256,8 @@ namespace Vaad_Api.Controllers
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", "Request is null");
                     return BadRequest(new { success = false, message = "Request is null" });
                 }
+
+                if (!await _access.CanManageAsync(User, request.BuildingId)) return _access.Forbidden();
 
                 if (string.IsNullOrEmpty(request.ApartmentNumber))
                 {
@@ -80,6 +285,21 @@ namespace Vaad_Api.Controllers
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", 
                         "Valid payment year is required");
                     return BadRequest(new { success = false, message = "Valid payment year is required" });
+                }
+
+                // Method per month (MonthMethods overrides PaymentMethod); checks are required for check months
+                var defaultMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "Unknown" : request.PaymentMethod.Trim();
+                var monthMethods = new Dictionary<int, string>();
+                foreach (var (key, value) in request.MonthMethods ?? new())
+                {
+                    if (int.TryParse(key, out var m) && m >= 1 && m <= 12 && !string.IsNullOrWhiteSpace(value))
+                        monthMethods[m] = value.Trim().Length > 50 ? value.Trim()[..50] : value.Trim();
+                }
+                string MethodFor(int month) => monthMethods.TryGetValue(month, out var method) ? method : defaultMethod;
+                var anyCheckMonth = request.SelectedMonths.Any(s => int.TryParse(s, out var m) && MethodFor(m) == CheckMethod);
+                if (anyCheckMonth && request.Checks != null && ValidateChecks(request.Checks) is string checksError)
+                {
+                    return BadRequest(new { success = false, message = checksError });
                 }
 
                 // Variables for user and apartment information
@@ -175,7 +395,7 @@ namespace Vaad_Api.Controllers
                         ApartmentID = apartmentId,
                         Date = paymentDate,
                         Amount = request.Amount,
-                        PaymentMethod = request.PaymentMethod ?? "Unknown",
+                        PaymentMethod = MethodFor(month),
                         ReferenceNumber = referenceNumber,
                         IsPaid = true,
                         AdditionalDetails = request.AdditionalDetails ?? "",
@@ -187,6 +407,7 @@ namespace Vaad_Api.Controllers
                         CheckNumber = request.CheckNumber ?? "",
                         CreatedAt = DateTime.UtcNow
                     };
+                    ApplyCheckStatus(payment, request.CheckStatus);
 
                     _context.Payments.Add(payment);
                     createdPayments.Add(payment);
@@ -195,6 +416,22 @@ namespace Vaad_Api.Controllers
                 if (createdPayments.Count == 0)
                 {
                     return BadRequest(new { success = false, message = "No payments were created. All selected months may already have payments." });
+                }
+
+                // The batch's checks: as sent, or (older clients: one CheckNumber) one check per check month
+                var checkRows = createdPayments.Where(p => p.PaymentMethod == CheckMethod).ToList();
+                var createdChecks = new List<PaymentCheck>();
+                if (checkRows.Count > 0)
+                {
+                    var inputs = request.Checks ?? checkRows.Select(p => new PaymentCheckInput
+                    {
+                        CheckNumber = request.CheckNumber,
+                        Amount = p.Amount,
+                        DueDate = p.Date,
+                        Status = request.CheckStatus
+                    }).ToList();
+                    createdChecks = await ReplaceBatchChecksAsync(apartmentId, referenceNumber, inputs);
+                    ApplyBatchCheckSummary(createdPayments, createdChecks);
                 }
 
                 await _context.SaveChangesAsync();
@@ -219,7 +456,7 @@ namespace Vaad_Api.Controllers
                                 request.ApartmentNumber,
                                 request.BuildingNumber,
                                 request.PaymentType,
-                                request.PaymentMethod,
+                                payment.PaymentMethod,
                                 DateTime.Now,
                                 request.AdditionalDetails,
                                 request.CardLastFour,
@@ -253,7 +490,7 @@ namespace Vaad_Api.Controllers
                                 request.ApartmentNumber,
                                 request.BuildingNumber,
                                 request.PaymentType,
-                                request.PaymentMethod,
+                                payment.PaymentMethod,
                                 DateTime.Now,
                                 request.AdditionalDetails,
                                 request.CardLastFour,
@@ -292,8 +529,10 @@ namespace Vaad_Api.Controllers
                         paymentId = p.PaymentID,
                         month = p.PaymentMonth,
                         year = p.PaymentYear,
-                        amount = p.Amount
+                        amount = p.Amount,
+                        paymentMethod = p.PaymentMethod
                     }).ToArray(),
+                    checks = createdChecks.Select(CheckDto).ToArray(),
                     emailsSaved = createdPayments.Count(p => !string.IsNullOrEmpty(p.EmailFilePath))
                 });
             }
@@ -303,8 +542,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = $"Server error: {ex.Message}",
-                    innerException = ex.InnerException?.Message
+                    message = "שגיאת שרת. אנא נסה שוב."
                 });
             }
         }
@@ -361,6 +599,12 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { success = false, message = "Payment not found" });
                 }
 
+                // Caller must manage both the payment's current building and the (possibly new) building in the body
+                var storedBuildingId = await PaymentBuildingIdAsync(existingPayment.PaymentID);
+                if (storedBuildingId.HasValue && !await _access.CanManageAsync(User, storedBuildingId.Value)) return _access.Forbidden();
+                if (!storedBuildingId.HasValue && !_access.IsAdmin(User)) return _access.Forbidden();
+                if (request.BuildingId != storedBuildingId && !await _access.CanManageAsync(User, request.BuildingId)) return _access.Forbidden();
+
                 // Find apartment by apartment number string and building ID
                 var apartment = await _context.Apartments
                     .FirstOrDefaultAsync(a => a.Number == request.ApartmentNumber && a.BuildingID == request.BuildingId);
@@ -397,6 +641,43 @@ namespace Vaad_Api.Controllers
                 existingPayment.PaymentMonth = request.PaymentMonth; // New field
 
                 existingPayment.CheckNumber = request.CheckNumber ?? "";
+                ApplyCheckStatus(existingPayment, request.CheckStatus);
+
+                // Checks of the payment's batch
+                if (string.IsNullOrEmpty(existingPayment.ReferenceNumber)) existingPayment.ReferenceNumber = $"PAY-{existingPayment.PaymentID}";
+                var batchRows = await BatchRowsAsync(existingPayment.ApartmentID, existingPayment.ReferenceNumber);
+                if (!batchRows.Contains(existingPayment)) batchRows.Add(existingPayment);
+                if (existingPayment.PaymentMethod == CheckMethod && request.Checks != null)
+                {
+                    if (ValidateChecks(request.Checks) is string checksError) return BadRequest(new { success = false, message = checksError });
+                    var checks = await ReplaceBatchChecksAsync(existingPayment.ApartmentID, existingPayment.ReferenceNumber, request.Checks);
+                    ApplyBatchCheckSummary(batchRows, checks);
+                }
+                else if (existingPayment.PaymentMethod == CheckMethod)
+                {
+                    // Older client (single CheckNumber / CheckStatus): keep one check for this row in step
+                    var checks = await _context.PaymentChecks
+                        .Where(c => c.ApartmentID == existingPayment.ApartmentID && c.PaymentReference == existingPayment.ReferenceNumber).ToListAsync();
+                    if (checks.Count == 0)
+                    {
+                        checks = await ReplaceBatchChecksAsync(existingPayment.ApartmentID, existingPayment.ReferenceNumber, new[]
+                        {
+                            new PaymentCheckInput { CheckNumber = request.CheckNumber, Amount = request.Amount, DueDate = paymentDate, Status = existingPayment.CheckStatus }
+                        });
+                    }
+                    else if (checks.Count == 1)
+                    {
+                        checks[0].CheckNumber = request.CheckNumber?.Trim();
+                        SetCheckStatus(checks[0], existingPayment.CheckStatus);
+                    }
+                    ApplyBatchCheckSummary(batchRows, checks);
+                }
+                else if (!batchRows.Any(p => p.PaymentMethod == CheckMethod))
+                {
+                    // No check left in the batch: its checks go
+                    _context.PaymentChecks.RemoveRange(await _context.PaymentChecks
+                        .Where(c => c.ApartmentID == existingPayment.ApartmentID && c.PaymentReference == existingPayment.ReferenceNumber).ToListAsync());
+                }
 
                 // Save changes to database
                 var rowsAffected = await _context.SaveChangesAsync();
@@ -517,8 +798,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "An error occurred while updating the payment",
-                    details = ex.Message
+                    message = "An error occurred while updating the payment"
                 });
             }
         }
@@ -544,6 +824,10 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "Payment not found" });
                 }
+
+                var paymentBuildingId = await PaymentBuildingIdAsync(payment.PaymentID);
+                if (paymentBuildingId.HasValue ? !await _access.CanManageAsync(User, paymentBuildingId.Value) : !_access.IsAdmin(User))
+                    return _access.Forbidden();
 
                 // Delete associated email file if it exists
                 if (!string.IsNullOrEmpty(payment.EmailFilePath) && System.IO.File.Exists(payment.EmailFilePath))
@@ -578,17 +862,20 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "שגיאה במחיקת התשלום",
-                    details = ex.Message
+                    message = "שגיאה במחיקת התשלום"
                 });
             }
         }
 
+        [AllowAnonymous]
         [HttpPost("getListPaymentsByBuildingId")]
         public async Task<IActionResult> GetListPaymentsByBuildingId([FromBody] int BuildingId)
         {
             try
             {
+                // Read by the building's staff, or by the public external dashboard with a signed token for this building
+                if (!await _access.CanReadBuildingAsync(HttpContext, BuildingId)) return _access.Forbidden();
+
                 var paymentsWithDetails = await (from payment in _context.Payments
                                                  join apartment in _context.Apartments on payment.ApartmentID equals apartment.ApartmentID
                                                  where apartment.BuildingID == BuildingId
@@ -599,6 +886,9 @@ namespace Vaad_Api.Controllers
                                                      Date = payment.Date,
                                                      Amount = payment.Amount,
                                                      PaymentMethod = payment.PaymentMethod,
+                                                     CheckNumber = payment.CheckNumber,
+                                                     CheckStatus = payment.CheckStatus,
+                                                     CheckClearedDate = payment.CheckClearedDate,
                                                      PaymentType = payment.PaymentType,
                                                      AdditionalDetails = payment.AdditionalDetails,
                                                      ReferenceNumber = payment.ReferenceNumber,
@@ -618,15 +908,34 @@ namespace Vaad_Api.Controllers
                                                      PaymentMonth = payment.PaymentMonth // New field
                                                  }).ToListAsync();
 
-                return Ok(paymentsWithDetails);
+                // The checks of each batch, on its check rows
+                var checksByBatch = (await (from c in _context.PaymentChecks
+                                            join apartment in _context.Apartments on c.ApartmentID equals apartment.ApartmentID
+                                            where apartment.BuildingID == BuildingId
+                                            orderby c.DueDate, c.PaymentCheckID
+                                            select c).ToListAsync())
+                    .GroupBy(c => (c.ApartmentID, c.PaymentReference))
+                    .ToDictionary(g => g.Key, g => g.Select(CheckDto).ToList());
+                var result = paymentsWithDetails.Select(p => new
+                {
+                    p.PaymentID, p.Date, p.Amount, p.PaymentMethod, p.CheckNumber, p.CheckStatus, p.CheckClearedDate,
+                    p.PaymentType, p.AdditionalDetails, p.ReferenceNumber, p.TenantName, p.TenantEmail, p.ApartmentNumber,
+                    p.Floor, p.ApartmentID, p.BuildingNumber, p.ReceiptFilePath, p.ReceiptFileName, p.ReceiptGeneratedAt,
+                    p.EmailFilePath, p.EmailFileName, p.EmailGeneratedAt, p.PaymentYear, p.PaymentMonth,
+                    Checks = p.PaymentMethod == CheckMethod && checksByBatch.TryGetValue((p.ApartmentID, p.ReferenceNumber), out var list)
+                        ? list : new List<object>()
+                });
+
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting payments for building {BuildingId}: {ex.Message}", BuildingId);
-                return BadRequest(new { message = ex.Message });
+                _logger.LogError(ex, "Error getting payments for building {BuildingId}", BuildingId);
+                return BadRequest(new { message = "שגיאה בטעינת התשלומים" });
             }
         }
 
+        [Authorize]
         [HttpPost("getListVaadMonthlyByBuildingId")]
         public async Task<IActionResult> GetListVaadMonthlyByBuildingId([FromBody] int BuildingId)
         {
@@ -638,6 +947,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "Valid Building ID is required" });
                 }
+
+                if (!await _access.CanManageAsync(User, BuildingId)) return _access.Forbidden();
 
                 var buildingExists = await _context.Buildings.AnyAsync(b => b.BuildingID == BuildingId);
                 if (!buildingExists)
@@ -717,8 +1028,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "An error occurred while retrieving VaadMonthly data",
-                    details = ex.Message
+                    message = "An error occurred while retrieving VaadMonthly data"
                 });
             }
         }
@@ -735,6 +1045,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "Valid Building ID is required" });
                 }
+
+                if (!await _access.CanManageAsync(User, BuildingId)) return _access.Forbidden();
 
                 var vaadMonthlySimple = await (from ua in _context.UserApartments
                                                join apartment in _context.Apartments on ua.ApartmentID equals apartment.ApartmentID
@@ -758,8 +1070,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "An error occurred while retrieving VaadMonthly data",
-                    details = ex.Message
+                    message = "An error occurred while retrieving VaadMonthly data"
                 });
             }
         }
@@ -786,6 +1097,9 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "Payment not found" });
                 }
+
+                if (payment.Apartment == null ? !_access.IsAdmin(User) : !await _access.CanManageAsync(User, payment.Apartment.BuildingID))
+                    return _access.Forbidden();
 
                 if (string.IsNullOrEmpty(payment.EmailFilePath) || !System.IO.File.Exists(payment.EmailFilePath))
                 {
@@ -903,13 +1217,12 @@ namespace Vaad_Api.Controllers
                     return NotFound("File not found or has been removed");
                 }
 
-                // Security check: Ensure file path is within allowed directories
-                var fullPath = Path.GetFullPath(filePath);
-                //if (!IsPathSecure(fullPath))
-                //{
-                //    _logger.LogError($"Attempted access to insecure path: {fullPath} from IP {clientIp}");
-                //    return BadRequest("Access denied");
-                //}
+                // Security check: the file must be inside the images folder
+                if (!IsPathSecure(filePath))
+                {
+                    _logger.LogError($"Attempted access to a path outside the images folder from IP {clientIp}");
+                    return BadRequest("Access denied");
+                }
 
                 // Read file content
                 var fileContent = await System.IO.File.ReadAllBytesAsync(filePath);
@@ -932,22 +1245,6 @@ namespace Vaad_Api.Controllers
                 _logger.LogError(ex, $"Error processing download request from IP: {Request.HttpContext.Connection.RemoteIpAddress}");
                 return StatusCode(500, "Error processing download request");
             }
-        }
-
-        [HttpGet("test-summary")]
-        public IActionResult TestSummaryEndpoint()
-        {
-            return Ok(new 
-            { 
-                success = true, 
-                message = "Payment summary endpoints are working!",
-                timestamp = DateTime.UtcNow,
-                endpoints = new[]
-                {
-                    "POST /api/payment/generate-payment-summary",
-                    "GET /api/payment/summary/{token}"
-                }
-            });
         }
 
         [HttpPost("generate-payment-summary")]
@@ -973,6 +1270,13 @@ namespace Vaad_Api.Controllers
                 if (!payments.Any())
                 {
                     return NotFound(new { success = false, message = "No payments found" });
+                }
+
+                // Every requested payment must belong to a building the caller manages
+                if (payments.Any(p => p.Apartment == null) && !_access.IsAdmin(User)) return _access.Forbidden();
+                foreach (var summaryBuildingId in payments.Where(p => p.Apartment != null).Select(p => p.Apartment.BuildingID).Distinct())
+                {
+                    if (!await _access.CanManageAsync(User, summaryBuildingId)) return _access.Forbidden();
                 }
 
                 // Generate PDF/image content
@@ -1032,8 +1336,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Error generating payment summary",
-                    details = ex.Message
+                    message = "Error generating payment summary"
                 });
             }
         }
@@ -1051,7 +1354,15 @@ namespace Vaad_Api.Controllers
 
                 // Decrypt token
                 encryptedToken = Uri.UnescapeDataString(encryptedToken);
-                var decryptedTokenJson = DecryptDownloadToken(encryptedToken);
+                string decryptedTokenJson;
+                try
+                {
+                    decryptedTokenJson = DecryptDownloadToken(encryptedToken);
+                }
+                catch
+                {
+                    return BadRequest("Invalid or expired summary link");
+                }
                 var tokenData = JsonSerializer.Deserialize<JsonElement>(decryptedTokenJson);
 
                 // Validate expiration
@@ -1069,13 +1380,15 @@ namespace Vaad_Api.Controllers
 
                 var filePath = tokenData.GetProperty("f").GetString();
 
-                if (string.IsNullOrEmpty(filePath) || !System.IO.File.Exists(filePath))
+                if (string.IsNullOrEmpty(filePath) || !IsPathSecure(filePath) || !System.IO.File.Exists(filePath))
                 {
                     return NotFound("Summary file not found");
                 }
 
                 // Read and return HTML content
                 var fileContent = await System.IO.File.ReadAllTextAsync(filePath);
+                Response.Headers["X-Content-Type-Options"] = "nosniff";
+                Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src * data:; style-src 'unsafe-inline'";
                 return Content(fileContent, "text/html; charset=utf-8");
             }
             catch (Exception ex)
@@ -1106,6 +1419,9 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "Payment not found" });
                 }
+
+                if (payment.Apartment == null ? !_access.IsAdmin(User) : !await _access.CanManageAsync(User, payment.Apartment.BuildingID))
+                    return _access.Forbidden();
 
                 string downloadUrl = null;
                 if (!string.IsNullOrEmpty(payment.EmailFilePath) && System.IO.File.Exists(payment.EmailFilePath))
@@ -1184,75 +1500,11 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Error generating WhatsApp message",
-                    details = ex.Message
+                    message = "Error generating WhatsApp message"
                 });
             }
         }
 
-
-        [HttpGet("test-option2-token-generation/{paymentId}")]
-
-        public IActionResult TestOption2TokenGeneration(int paymentId)
-        {
-            try
-            {
-                Console.WriteLine("🧪 Testing Option 2 token generation...");
-
-                // ✅ This should be EXACTLY the same as in your generate-download-link method
-                var tokenData = new
-                {
-                    p = paymentId,                                    // ONLY payment ID
-                    e = DateTime.UtcNow.AddDays(30).ToString("yyyyMMddHHmm") // ONLY expiry
-                };
-
-                var tokenJson = JsonSerializer.Serialize(tokenData);
-                Console.WriteLine($"🧪 Token JSON: {tokenJson}");
-                Console.WriteLine($"🧪 Token JSON length: {tokenJson.Length}");
-
-                var encryptedToken = EncryptDownloadToken(tokenJson);
-                Console.WriteLine($"🧪 Encrypted token length: {encryptedToken.Length}");
-
-                var urlEncodedToken = Uri.EscapeDataString(encryptedToken);
-                Console.WriteLine($"🧪 URL encoded token length: {urlEncodedToken.Length}");
-
-                var baseUrl = $"{Request.Scheme}://{Request.Host}";
-                var downloadUrl = $"{baseUrl}/api/payment/download/{urlEncodedToken}";
-
-                Console.WriteLine($"🧪 Final URL length: {downloadUrl.Length}");
-
-                return Ok(new
-                {
-                    success = true,
-                    paymentId = paymentId,
-                    tokenJson = tokenJson,
-                    tokenJsonLength = tokenJson.Length,
-                    encryptedTokenLength = encryptedToken.Length,
-                    urlEncodedTokenLength = urlEncodedToken.Length,
-                    finalUrlLength = downloadUrl.Length,
-                    finalUrl = downloadUrl,
-                    analysis = new
-                    {
-                        isOption2Working = downloadUrl.Length < 250,
-                        status = downloadUrl.Length < 200 ? "EXCELLENT - Option 2 perfect!" :
-                                 downloadUrl.Length < 300 ? "GOOD - Option 2 working" :
-                                 "PROBLEM - Option 2 not implemented correctly",
-                        expectedLength = "150-200 characters",
-                        actualLength = downloadUrl.Length
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"🧪 Test failed: {ex.Message}");
-                return BadRequest(new
-                {
-                    success = false,
-                    error = ex.Message,
-                    message = "Option 2 test failed - check if methods are updated correctly"
-                });
-            }
-        }
 
         [HttpGet("get-payment-details/{paymentId}")]
         [Authorize]
@@ -1276,6 +1528,9 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound(new { success = false, message = "Payment not found" });
                 }
+
+                if (payment.Apartment == null ? !_access.IsAdmin(User) : !await _access.CanManageAsync(User, payment.Apartment.BuildingID))
+                    return _access.Forbidden();
 
                 var paymentDetails = new
                 {
@@ -1345,6 +1600,8 @@ namespace Vaad_Api.Controllers
             {
                 _logger.LogInformation($"Checking one-time payments for building {buildingId}, apartment {apartmentNumber}");
 
+                if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
                 // Find the apartment
                 var apartment = await _context.Apartments
                     .FirstOrDefaultAsync(a => a.BuildingID == buildingId && a.Number == apartmentNumber);
@@ -1392,11 +1649,14 @@ namespace Vaad_Api.Controllers
         }
 
         // Helper Methods
+        private static string H(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
+
         private async Task<string> GeneratePaymentSummaryHtml(List<Payment> payments, GeneratePaymentSummaryRequest request)
         {
             var firstPayment = payments.First();
-            var apartmentNumber = firstPayment.Apartment.Number;
-            var tenantName = firstPayment.TenantName ?? "לא צוין";
+            // DB values go into HTML: encode them
+            var apartmentNumber = H(firstPayment.Apartment.Number);
+            var tenantName = H(firstPayment.TenantName ?? "לא צוין");
             var totalAmount = payments.Sum(p => p.Amount);
             
             var paymentRows = string.Join("\n", payments.Select(p =>
@@ -1406,8 +1666,8 @@ namespace Vaad_Api.Controllers
                 <tr>
                     <td>{monthName} {p.Date.Year}</td>
                     <td>₪{p.Amount:N0}</td>
-                    <td>{p.PaymentMethod ?? "לא צוין"}</td>
-                    <td>{p.ReferenceNumber ?? "לא צוין"}</td>
+                    <td>{H(p.PaymentMethod ?? "לא צוין")}</td>
+                    <td>{H(p.ReferenceNumber ?? "לא צוין")}</td>
                 </tr>";
             }));
 
@@ -1668,6 +1928,10 @@ namespace Vaad_Api.Controllers
              DateTime paymentDate, string additionalDetails, string cardLastFour,
              string monthsPaid, int paymentYear)
         {
+            // Values come from the request / DB: encode them before they go into the HTML
+            referenceNumber = H(referenceNumber); tenantName = H(tenantName); apartmentNumber = H(apartmentNumber);
+            buildingNumber = H(buildingNumber); paymentType = H(paymentType); paymentMethod = H(paymentMethod);
+            additionalDetails = H(additionalDetails); cardLastFour = H(cardLastFour); monthsPaid = H(monthsPaid);
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var paymentPeriod = !string.IsNullOrEmpty(monthsPaid) ? $"{monthsPaid} {paymentYear}" : paymentYear.ToString();
 
@@ -1869,107 +2133,69 @@ namespace Vaad_Api.Controllers
 </html>";
         }
 
+        // Download / summary links: AES-encrypted and HMAC-signed (encrypt-then-MAC), so a token can be neither
+        // read nor forged or altered without the server secret. The secret is FileDownload:EncryptionKey when it is
+        // set to a real value, otherwise the JWT signing key; with neither, links are refused.
+        private (byte[] EncKey, byte[] MacKey) GetDownloadTokenKeys()
+        {
+            static bool IsReal(string? v) => !string.IsNullOrWhiteSpace(v) && v.Length >= 32 &&
+                !v.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase) && !v.StartsWith("TestKey123!", StringComparison.Ordinal);
+
+            var secret = _configuration?["FileDownload:EncryptionKey"];
+            if (!IsReal(secret)) secret = _configuration?["Jwt:Key"];
+            if (!IsReal(secret))
+            {
+                throw new InvalidOperationException("No download-link secret is configured (FileDownload:EncryptionKey or Jwt:Key)");
+            }
+
+            var secretBytes = Encoding.UTF8.GetBytes(secret!);
+            return (HMACSHA256.HashData(secretBytes, Encoding.UTF8.GetBytes("bildi-download-enc")),
+                    HMACSHA256.HashData(secretBytes, Encoding.UTF8.GetBytes("bildi-download-mac")));
+        }
+
         private string EncryptDownloadToken(string plainText)
         {
-            try
-            {
-                var key = _configuration?["FileDownload:EncryptionKey"] ?? "TestKey123!TestKey123!TestKey1"; // 32 chars
+            var (encKey, macKey) = GetDownloadTokenKeys();
 
-                if (key.Length != 32)
-                {
-                    _logger.LogWarning("Encryption key is not 32 characters long. Using padded/truncated version.");
-                    key = key.PadRight(32, '!').Substring(0, 32);
-                }
+            using var aes = Aes.Create();
+            aes.Key = encKey;
+            aes.GenerateIV();
+            var cipher = aes.EncryptCbc(Encoding.UTF8.GetBytes(plainText), aes.IV);
 
-                if (key.StartsWith("TestKey123!"))
-                {
-                    _logger.LogWarning("WARNING: Using default encryption key. Please configure FileDownload:EncryptionKey in production!");
-                }
+            var body = new byte[aes.IV.Length + cipher.Length];
+            Buffer.BlockCopy(aes.IV, 0, body, 0, aes.IV.Length);
+            Buffer.BlockCopy(cipher, 0, body, aes.IV.Length, cipher.Length);
 
-                var keyBytes = Encoding.UTF8.GetBytes(key);
+            var mac = HMACSHA256.HashData(macKey, body);
+            var token = new byte[body.Length + mac.Length];
+            Buffer.BlockCopy(body, 0, token, 0, body.Length);
+            Buffer.BlockCopy(mac, 0, token, body.Length, mac.Length);
 
-                using (var aes = Aes.Create())
-                {
-                    aes.Key = keyBytes;
-                    aes.GenerateIV();
-
-                    using (var encryptor = aes.CreateEncryptor(aes.Key, aes.IV))
-                    {
-                        var plainBytes = Encoding.UTF8.GetBytes(plainText);
-                        var encryptedBytes = encryptor.TransformFinalBlock(plainBytes, 0, plainBytes.Length);
-
-                        var result = new byte[aes.IV.Length + encryptedBytes.Length];
-                        Buffer.BlockCopy(aes.IV, 0, result, 0, aes.IV.Length);
-                        Buffer.BlockCopy(encryptedBytes, 0, result, aes.IV.Length, encryptedBytes.Length);
-
-                        // Use standard base64url encoding without removing padding
-                        var base64 = Convert.ToBase64String(result)
-                            .Replace("+", "-")
-                            .Replace("/", "_");
-                        // Keep the padding - don't remove "=" characters
-
-                        _logger.LogInformation($"Generated encrypted token length: {base64.Length}");
-                        return base64;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error encrypting download token");
-                throw;
-            }
+            return Base64UrlEncoder.Encode(token);
         }
 
         private string DecryptDownloadToken(string encryptedText)
         {
-            try
+            var (encKey, macKey) = GetDownloadTokenKeys();
+            var token = Base64UrlEncoder.DecodeBytes(encryptedText.TrimEnd('='));
+
+            const int ivLength = 16, macLength = 32;
+            if (token.Length < ivLength + 16 + macLength)
             {
-                var key = _configuration?["FileDownload:EncryptionKey"] ?? "TestKey123!TestKey123!TestKey1"; // 32 chars
-
-                if (key.Length != 32)
-                {
-                    _logger.LogWarning("Encryption key is not 32 characters long. Using padded/truncated version.");
-                    key = key.PadRight(32, '!').Substring(0, 32);
-                }
-
-                var keyBytes = Encoding.UTF8.GetBytes(key);
-
-                // Convert base64url back to standard base64
-                var base64 = encryptedText.Replace("-", "+").Replace("_", "/");
-
-                // Add padding if necessary
-                switch (base64.Length % 4)
-                {
-                    case 2: base64 += "=="; break;
-                    case 3: base64 += "="; break;
-                }
-
-                var encryptedData = Convert.FromBase64String(base64);
-
-                using (var aes = Aes.Create())
-                {
-                    aes.Key = keyBytes;
-
-                    var iv = new byte[aes.IV.Length];
-                    var encryptedBytes = new byte[encryptedData.Length - iv.Length];
-
-                    Buffer.BlockCopy(encryptedData, 0, iv, 0, iv.Length);
-                    Buffer.BlockCopy(encryptedData, iv.Length, encryptedBytes, 0, encryptedBytes.Length);
-
-                    aes.IV = iv;
-
-                    using (var decryptor = aes.CreateDecryptor(aes.Key, aes.IV))
-                    {
-                        var decryptedBytes = decryptor.TransformFinalBlock(encryptedBytes, 0, encryptedBytes.Length);
-                        return Encoding.UTF8.GetString(decryptedBytes);
-                    }
-                }
+                throw new CryptographicException("Invalid token");
             }
-            catch (Exception ex)
+
+            var body = token.AsSpan(0, token.Length - macLength).ToArray();
+            var mac = token.AsSpan(token.Length - macLength).ToArray();
+            if (!CryptographicOperations.FixedTimeEquals(mac, HMACSHA256.HashData(macKey, body)))
             {
-                _logger.LogError(ex, "Error decrypting download token");
-                throw;
+                throw new CryptographicException("Invalid token signature");
             }
+
+            using var aes = Aes.Create();
+            aes.Key = encKey;
+            var plain = aes.DecryptCbc(body.AsSpan(ivLength).ToArray(), body.AsSpan(0, ivLength).ToArray());
+            return Encoding.UTF8.GetString(plain);
         }
 
         private string GetContentType(string fileName)
@@ -1986,27 +2212,21 @@ namespace Vaad_Api.Controllers
             };
         }
 
+        // Download / summary files must live inside the images folder (see UploadImageController)
         private bool IsPathSecure(string filePath)
         {
             try
             {
-                var allowedDirectories = new[]
-                {
-                    Path.GetFullPath("wwwroot/uploads/"),
-                    Path.GetFullPath("uploads/"),
-                    Path.GetFullPath("Files/"),
-                    Path.GetFullPath("receipts/")
-                };
-
-                var fullPath = Path.GetFullPath(filePath);
-                return allowedDirectories.Any(dir => fullPath.StartsWith(dir, StringComparison.OrdinalIgnoreCase));
+                var root = Path.GetFullPath(@"c:\images").TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                return Path.GetFullPath(filePath).StartsWith(root, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, $"Error validating file path security: {filePath}");
+                _logger.LogError(ex, "Error validating file path security");
                 return false;
             }
         }
+
 
         private string GetMonthNameInHebrew(int month)
         {
@@ -2046,6 +2266,27 @@ namespace Vaad_Api.Controllers
                     string.IsNullOrEmpty(request.ApartmentNumber))
                 {
                     return BadRequest(new { message = "Missing required fields" });
+                }
+
+                // The request carries no building id: resolve the recipient's buildings and require the caller to manage one of them
+                if (!_access.IsAdmin(User))
+                {
+                    var recipientEmail = request.Email.Trim();
+                    var apartmentBuildingIds = await (from u in _context.Users
+                                                      join ua in _context.UserApartments on u.UserID equals ua.UserID
+                                                      where u.Email == recipientEmail && ua.IsActive && ua.BuildingID != null
+                                                      select ua.BuildingID!.Value).ToListAsync();
+                    var memberBuildingIds = await (from u in _context.Users
+                                                   join ub in _context.UserBuildings on u.UserID equals ub.UserID
+                                                   where u.Email == recipientEmail && ub.IsActive
+                                                   select ub.BuildingID).ToListAsync();
+
+                    var allowed = false;
+                    foreach (var recipientBuildingId in apartmentBuildingIds.Concat(memberBuildingIds).Distinct())
+                    {
+                        if (await _access.CanManageAsync(User, recipientBuildingId)) { allowed = true; break; }
+                    }
+                    if (!allowed) return _access.Forbidden("אין לך הרשאה לשלוח תזכורת לדייר זה");
                 }
 
                 var result = await _emailService.SendPaymentReminderEmailAsync(
@@ -2088,6 +2329,9 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        // Vaad-facing (staff JWT) notice to the Bildi inbox that a building's subscription was paid by bank transfer.
+        // Not a resident/tenant-portal flow. Caller must be a manager/vaad member (of BuildingId when sent) or an admin.
+        [Authorize]
         [HttpPost("notify-bank-transfer")]
         public async Task<IActionResult> NotifyBankTransfer([FromBody] BankTransferNotificationRequest request)
         {
@@ -2106,6 +2350,18 @@ namespace Vaad_Api.Controllers
                         success = false,
                         message = "Missing required fields"
                     });
+                }
+
+                if (request.BuildingId is int notifyBuildingId && notifyBuildingId > 0)
+                {
+                    if (!await _access.CanManageAsync(User, notifyBuildingId)) return _access.Forbidden();
+                }
+                else if (!_access.IsAdmin(User))
+                {
+                    var callerId = _access.UserId(User);
+                    var isStaff = callerId.HasValue && await _context.UserBuildings.AnyAsync(ub =>
+                        ub.UserID == callerId.Value && ub.IsActive && (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+                    if (!isStaff) return _access.Forbidden("אין לך הרשאה לשלוח הודעה זו");
                 }
 
                 var fullBuildingAddress = BuildFullAddressString(request.City, request.Address, request.AddressNumber);
@@ -2151,6 +2407,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        [Authorize]
         [HttpPost("getUsersForExcelUpload")]
         public async Task<IActionResult> GetUsersForExcelUpload([FromBody] int buildingId)
         {
@@ -2162,6 +2419,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "Valid Building ID is required" });
                 }
+
+                if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
 
                 var usersData = await (from ua in _context.UserApartments
                                        join user in _context.Users on ua.UserID equals user.UserID
@@ -2189,13 +2448,13 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "Error retrieving users",
-                    details = ex.Message
+                    message = "Error retrieving users"
                 });
             }
         }
 
 
+        [Authorize]
         [HttpPost("CreatePaymentsFromExcel")]
         public async Task<IActionResult> CreatePaymentsFromExcel([FromBody] List<CreatePaymentFromExcelRequest> paymentsData)
         {
@@ -2206,6 +2465,12 @@ namespace Vaad_Api.Controllers
                 if (paymentsData == null || !paymentsData.Any())
                 {
                     return BadRequest(new { success = false, message = "No payment data provided" });
+                }
+
+                // All-or-nothing: the caller must manage every building referenced by the rows (invalid ids are reported per row below)
+                foreach (var excelBuildingId in paymentsData.Where(p => p != null && p.BuildingId > 0).Select(p => p.BuildingId).Distinct())
+                {
+                    if (!await _access.CanManageAsync(User, excelBuildingId)) return _access.Forbidden();
                 }
 
                 var results = new
@@ -2351,6 +2616,19 @@ namespace Vaad_Api.Controllers
                             TenantEmail = userApartment.User.Email,
                             CreatedAt = DateTime.UtcNow
                         };
+                        ApplyCheckStatus(payment, null); // a check from Excel starts as "לא נפרע"
+                        if (payment.PaymentMethod == CheckMethod)
+                        {
+                            _context.PaymentChecks.Add(new PaymentCheck
+                            {
+                                ApartmentID = payment.ApartmentID,
+                                PaymentReference = referenceNumber,
+                                Amount = payment.Amount,
+                                DueDate = payment.Date.Date,
+                                Status = CheckPending,
+                                CreatedAt = DateTime.UtcNow
+                            });
+                        }
 
                         _context.Payments.Add(payment);
                         await _context.SaveChangesAsync();
@@ -2414,8 +2692,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = $"Server error: {ex.Message}",
-                    details = ex.InnerException?.Message
+                    message = "שגיאת שרת. אנא נסה שוב."
                 });
             }
         }
@@ -2533,6 +2810,7 @@ namespace Vaad_Api.Controllers
             public string BuildingNumber { get; set; }
             public decimal Amount { get; set; }
             public string SubscriptionDetails { get; set; }
+            public int? BuildingId { get; set; } // optional; when sent, the caller must manage this building
         }
 
         public class DeleteVaadPaymentRequest

@@ -150,7 +150,7 @@ const Navigation = ({ userData, onLogout }) => {
                             <div className="logo-container">
                                 <img
                                     src={bildiLogo}
-                                    alt="בילדי - ניהול הבניין"
+                                    alt="וועד AI - ניהול הבניין"
                                     className="logo-image"
                                 />
                             </div>

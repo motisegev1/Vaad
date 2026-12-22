@@ -1,4 +1,5 @@
 import React from "react";
+import { dashboardReadHeaders } from '../utils/dashboardToken';
 
 // fetchPayment.js - API functions for payment management
 
@@ -92,10 +93,7 @@ export const getListPaymentsByBuildingId = async (buildingId) => {
 
     const response = await fetch(`${API_URL}/api/payment/getListPaymentsByBuildingId`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
+      headers: dashboardReadHeaders(),
       body: JSON.stringify(buildingId)
     });
 
@@ -163,9 +161,10 @@ export const getVaadMonthlySimple = async (buildingId) => {
 export const deletePaymentVaad = async (paymentId) => {
   try {
 
-    const response = await fetch(`${API_URL}/api/payment/DeleteVaadPayment/${paymentId}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders()
+    const response = await fetch(`${API_URL}/api/payment/DeleteVaadPayment`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ PaymentId: paymentId })
     });
 
 
@@ -347,7 +346,7 @@ export const notifyBankTransfer = async (transferData) => {
     const response = await fetch(`${API_URL}/api/payment/notify-bank-transfer`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
         'Accept': 'application/json',
       },
       body: JSON.stringify(transferData)
@@ -691,9 +690,7 @@ export const createPaymentsFromExcel = async (paymentsData) => {
   try {
     const response = await fetch(`${API_URL}/api/Payment/CreatePaymentsFromExcel`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(paymentsData),
     });
 
@@ -745,3 +742,37 @@ export const validateExcelPaymentsData = (paymentsData) => {
   };
 };
 
+/** Marks a vaad payment made by check as 'cleared' (נפרע) or back to 'pending' (לא נפרע). */
+export const updatePaymentCheckStatus = async (paymentId, status) => {
+  const token = localStorage.getItem('token');
+  if (!token) throw new Error('No authentication token found');
+  const response = await fetch(`${API_URL}/api/Payment/${paymentId}/CheckStatus`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ status }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body?.success === false) {
+    throw new Error(body?.message || `שגיאת שרת: ${response.status}`);
+  }
+  // The bell / dashboard alerts count unpaid checks: refresh them now
+  window.dispatchEvent(new Event('buildingAlertsChanged'));
+  return body;
+};
+
+// Status of one check of a vaad payment (PaymentChecks): "cleared" (נפרע) | "pending" (לא נפרע)
+export const updatePaymentCheck = async (checkId, status) => {
+  const token = localStorage.getItem('token');
+  if (!token) throw new Error('No authentication token found');
+  const response = await fetch(`${API_URL}/api/Payment/checks/${checkId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ status }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body?.success === false) {
+    throw new Error(body?.message || `שגיאת שרת: ${response.status}`);
+  }
+  window.dispatchEvent(new Event('buildingAlertsChanged'));
+  return body;
+};

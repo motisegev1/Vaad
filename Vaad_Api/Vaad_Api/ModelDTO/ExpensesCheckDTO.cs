@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations.Schema;
+﻿using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 using VaadReact.Server.Models;
 
@@ -24,5 +24,7 @@ namespace Vaad_Api.ModelDTO
         public string CheckNumber { get; set; }
         public DateTime? CheckMaturityDate { get; set; }
         public decimal CheckAmount { get; set; }
+        // "pending" (לא נפרע, default) | "cleared" (נפרע)
+        public string? CheckStatus { get; set; }
     }
 }

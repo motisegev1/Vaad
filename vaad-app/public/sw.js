@@ -111,7 +111,7 @@ function offlinePage() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>בילדי - אין חיבור</title>
+<title>וועד AI - אין חיבור</title>
 <style>
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
          font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #F6F8FA; color: #0F172A; }
