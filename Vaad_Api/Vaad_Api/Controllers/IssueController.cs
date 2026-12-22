@@ -492,264 +492,99 @@ public class IssueController : ControllerBase
         Category = string.IsNullOrEmpty(request.Category) ? request.Category : WebUtility.HtmlEncode(request.Category),
         Urgency = string.IsNullOrEmpty(request.Urgency) ? request.Urgency : WebUtility.HtmlEncode(request.Urgency),
         BuildingName = string.IsNullOrEmpty(request.BuildingName) ? request.BuildingName : WebUtility.HtmlEncode(request.BuildingName),
-        AttachmentName = string.IsNullOrEmpty(request.AttachmentName) ? request.AttachmentName : WebUtility.HtmlEncode(request.AttachmentName)
+        AttachmentName = string.IsNullOrEmpty(request.AttachmentName) ? request.AttachmentName : WebUtility.HtmlEncode(request.AttachmentName),
+        // Chat extras come from a public form: cut to size, never rejected (Text already carries the same content)
+        Source = request.Source?.Trim().ToLowerInvariant(),
+        Message = string.IsNullOrEmpty(request.Message) ? request.Message : WebUtility.HtmlEncode(Clip(request.Message.Trim(), 2000)),
+        ChatQuestions = request.ChatQuestions?
+            .Where(q => !string.IsNullOrWhiteSpace(q))
+            .Take(20)
+            .Select(q => WebUtility.HtmlEncode(Clip(q.Trim(), 200)))
+            .ToList(),
+        Apartments = request.Apartments is > 0 and < 100000 ? request.Apartments : null
     };
 
-    private string GenerateUserConfirmationEmailHtml(IssueRequest request)
+    private static string Clip(string value, int max) => value.Length > max ? value[..max] + "…" : value;
+
+    internal static string GenerateUserConfirmationEmailHtml(IssueRequest request)
     {
         request = HtmlEncoded(request);
-        return $@"
-        <!DOCTYPE html>
-        <html dir=""rtl"" lang=""he"">
-        <head>
-            <meta charset=""UTF-8"">
-            <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-            <title>אישור קבלת פנייה</title>
-            <style>
-                body {{
-                    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                    direction: rtl;
-                    text-align: right;
-                    background-color: #f5f5f5;
-                    margin: 0;
-                    padding: 20px;
-                }}
-                .container {{
-                    max-width: 600px;
-                    margin: 0 auto;
-                    background-color: white;
-                    border-radius: 10px;
-                    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-                    overflow: hidden;
-                }}
-                .header {{
-                    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-                    color: white;
-                    padding: 30px;
-                    text-align: center;
-                }}
-                .content {{
-                    padding: 30px;
-                }}
-                .success-badge {{
-                    background-color: #ecfdf5;
-                    border: 2px solid #10b981;
-                    border-radius: 8px;
-                    padding: 20px;
-                    text-align: center;
-                    margin: 20px 0;
-                }}
-                .details-box {{
-                    background-color: #f8f9fa;
-                    border-radius: 8px;
-                    padding: 20px;
-                    margin: 20px 0;
-                }}
-                .footer {{
-                    background-color: #f8f9fa;
-                    padding: 20px;
-                    text-align: center;
-                    color: #6c757d;
-                    font-size: 14px;
-                }}
-            </style>
-        </head>
-        <body>
-            <div class=""container"">
-                <div class=""header"">
-                    <h1>✓ פנייתך התקבלה!</h1>
-                    <p>מערכת ניהול ועד בית</p>
-                </div>
-                <div class=""content"">
-                    <h2>שלום {request.FullName},</h2>
-                    <p>תודה על פנייתך אלינו. קיבלנו את הפנייה שלך ונחזור אליך בהקדם.</p>
-                    
-                    <div class=""success-badge"">
-                        <h3>פנייתך התקבלה ונחזור אליך בהקדם</h3>
-                    </div>
-                    
-                    <div class=""details-box"">
-                        <h3>פרטי הפנייה:</h3>
-                        <p><strong>נושא:</strong> {request.Subject}</p>
-                        <p><strong>תאריך:</strong> {DateTime.Now:dd/MM/yyyy HH:mm}</p>
-                        {(!string.IsNullOrEmpty(request.Phone) ? $"<p><strong>טלפון ליצירת קשר:</strong> {request.Phone}</p>" : "")}
-                    </div>
-                    
-                    <p><strong>מה הלאה?</strong></p>
-                    <ul>
-                        <li>אחד מנציגי ועד הבית יטפל בפנייה שלך</li>
-                        <li>נחזור אליך תוך 24-48 שעות</li>
-                        <li>במקרים דחופים, ניתן ליצור קשר טלפוני</li>
-                    </ul>
-                    
-                    <p>תודה על סבלנותך ועל שיתוף הפעולה.</p>
-                </div>
-                <div class=""footer"">
-                    <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
-                    <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
-                </div>
-            </div>
-        </body>
-        </html>";
+
+        var rows = new List<(string, string)>
+        {
+            ("נושא:", request.Subject),
+            ("תאריך:", EmailLayout.Ltr(EmailLayout.Stamp())),
+        };
+        if (!string.IsNullOrEmpty(request.Phone)) rows.Add(("טלפון ליצירת קשר:", EmailLayout.Ltr(request.Phone)));
+
+        var body =
+            EmailLayout.Greeting(request.FullName) +
+            EmailLayout.Strip(EmailLayout.Tone.Success, "✓ פנייתך התקבלה ונחזור אליך בהקדם") +
+            EmailLayout.Paragraph("תודה שפנית אלינו. אלה פרטי הפנייה כפי שקיבלנו אותם:") +
+            EmailLayout.DetailsTable("פרטי הפנייה", rows) +
+            EmailLayout.Bullets(new[]
+            {
+                "הפנייה הועברה לצוות התמיכה שלנו",
+                "נטפל בפנייה ונחזור אליך תוך 24–48 שעות",
+                $"התשובה תישלח לכתובת {EmailLayout.MailLink(request.Email)}" +
+                    (!string.IsNullOrEmpty(request.Phone) ? " או בטלפון שהשארת" : ""),
+            }, "מה הלאה?") +
+            EmailLayout.Paragraph("אין צורך להשיב למייל הזה.", muted: true);
+
+        return EmailLayout.Page("אישור קבלת פנייה", "✅", "פנייתך התקבלה!", "אישור פנייה", body);
     }
 
-    private string GenerateAdminNotificationEmailHtml(IssueRequest request, int issueId)
+    // New request for the support team. A lead from the landing-page chat (Source == "landing-chat") gets
+    // "מקור ונושא", the visitor's message and the questions asked in the chat; any other request shows its full text.
+    internal static string GenerateAdminNotificationEmailHtml(IssueRequest request, int issueId)
     {
+        var whatsApp = EmailLayout.WhatsAppUrl(request.Phone);
         request = HtmlEncoded(request);
-        return $@"
-        <!DOCTYPE html>
-        <html dir=""rtl"" lang=""he"">
-        <head>
-            <meta charset=""UTF-8"">
-            <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-            <title>פנייה חדשה - מערכת ניהול ועד בית</title>
-            <style>
-                body {{
-                    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                    direction: rtl;
-                    text-align: right;
-                    background-color: #f5f5f5;
-                    margin: 0;
-                    padding: 20px;
-                }}
-                .container {{
-                    max-width: 600px;
-                    margin: 0 auto;
-                    background-color: white;
-                    border-radius: 10px;
-                    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-                    overflow: hidden;
-                }}
-                .header {{
-                    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-                    color: white;
-                    padding: 30px;
-                    text-align: center;
-                }}
-                .content {{
-                    padding: 30px;
-                }}
-                .alert-badge {{
-                    background-color: #fef3c7;
-                    border: 2px solid #f59e0b;
-                    border-radius: 8px;
-                    padding: 20px;
-                    text-align: center;
-                    margin: 20px 0;
-                }}
-                .details-table {{
-                    width: 100%;
-                    border-collapse: collapse;
-                    margin: 20px 0;
-                    background-color: #f8f9fa;
-                    border-radius: 8px;
-                    overflow: hidden;
-                }}
-                .details-table th,
-                .details-table td {{
-                    padding: 12px;
-                    text-align: right;
-                    border-bottom: 1px solid #e5e7eb;
-                }}
-                .details-table th {{
-                    background-color: #374151;
-                    color: white;
-                    font-weight: bold;
-                }}
-                .message-box {{
-                    background-color: #f3f4f6;
-                    border: 1px solid #d1d5db;
-                    border-radius: 8px;
-                    padding: 15px;
-                    margin: 15px 0;
-                    max-height: 200px;
-                    overflow-y: auto;
-                }}
-                .footer {{
-                    background-color: #f8f9fa;
-                    padding: 20px;
-                    text-align: center;
-                    color: #6c757d;
-                    font-size: 14px;
-                }}
-            </style>
-        </head>
-        <body>
-            <div class=""container"">
-                <div class=""header"">
-                    <h1>🔔 פנייה חדשה התקבלה</h1>
-                    <p>מערכת ניהול ועד בית</p>
-                </div>
-                <div class=""content"">
-                    <div class=""alert-badge"">
-                        <h3>פנייה מס' {issueId} דורשת טיפול</h3>
-                        <p>התקבלה ב: {DateTime.Now:dd/MM/yyyy HH:mm}</p>
-                    </div>
-                    
-                    <table class=""details-table"">
-                        <thead>
-                            <tr>
-                                <th>פרט</th>
-                                <th>מידע</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><strong>שם מלא:</strong></td>
-                                <td>{request.FullName}</td>
-                            </tr>
-                            <tr>
-                                <td><strong>אימייל:</strong></td>
-                                <td>{request.Email}</td>
-                            </tr>
-                            {(!string.IsNullOrEmpty(request.Phone) ? $@"
-                            <tr>
-                                <td><strong>טלפון:</strong></td>
-                                <td>{request.Phone}</td>
-                            </tr>" : "")}
-                            <tr>
-                                <td><strong>נושא:</strong></td>
-                                <td>{request.Subject}</td>
-                            </tr>{(!string.IsNullOrEmpty(request.Category) ? $@"
-                            <tr>
-                                <td><strong>סוג פנייה:</strong></td>
-                                <td>{request.Category}</td>
-                            </tr>" : "")}{(!string.IsNullOrEmpty(request.Urgency) ? $@"
-                            <tr>
-                                <td><strong>דחיפות:</strong></td>
-                                <td>{request.Urgency}</td>
-                            </tr>" : "")}{(!string.IsNullOrEmpty(request.BuildingName) ? $@"
-                            <tr>
-                                <td><strong>בניין:</strong></td>
-                                <td>{request.BuildingName}</td>
-                            </tr>" : "")}{(!string.IsNullOrEmpty(request.AttachmentName) ? $@"
-                            <tr>
-                                <td><strong>קובץ מצורף:</strong></td>
-                                <td>{request.AttachmentName} (במערכת הניהול: api/Issue/issues/{issueId}/attachment)</td>
-                            </tr>" : "")}
-                        </tbody>
-                    </table>
-                    
-                    {(!string.IsNullOrEmpty(request.Text) ? $@"
-                    <h3>תוכן הפנייה:</h3>
-                    <div class=""message-box"">
-                        {request.Text.Replace("\n", "<br>")}
-                    </div>" : "")}
-                    
-                    <p><strong>פעולות נדרשות:</strong></p>
-                    <ul>
-                        <li>מענה לפונה תוך 24-48 שעות</li>
-                        <li>עדכון סטטוס הפנייה במערכת</li>
-                        <li>תיעוד הטיפול והפתרון</li>
-                    </ul>
-                </div>
-                <div class=""footer"">
-                    <p>© 2025 מערכת ניהול ועד בית - התראה אוטומטית</p>
-                    <p>נשלחה ב: {DateTime.Now:dd/MM/yyyy HH:mm}</p>
-                </div>
-            </div>
-        </body>
-        </html>";
+        var fromChat = request.Source == "landing-chat";
+        var ticket = EmailLayout.Ltr($"#{issueId}");
+
+        var rows = new List<(string, string)>
+        {
+            ("שם מלא:", request.FullName),
+            ("אימייל:", EmailLayout.MailLink(request.Email)),
+        };
+        if (!string.IsNullOrEmpty(request.Phone)) rows.Add(("טלפון:", EmailLayout.Ltr(request.Phone)));
+        rows.Add(fromChat ? ("מקור ונושא:", request.Subject.Contains("צ׳אט") ? request.Subject : $"צ׳אט באתר · {request.Subject}") : ("נושא:", request.Subject));
+        if (fromChat && request.Apartments is int apartments && apartments > 0) rows.Add(("דירות בבניין:", EmailLayout.Ltr(apartments.ToString())));
+        if (!string.IsNullOrEmpty(request.Category)) rows.Add(("סוג פנייה:", request.Category));
+        if (!string.IsNullOrEmpty(request.Urgency)) rows.Add(("דחיפות:", EmailLayout.UrgencyPill(request.Urgency)));
+        if (!string.IsNullOrEmpty(request.BuildingName)) rows.Add(("בניין:", request.BuildingName));
+        if (!string.IsNullOrEmpty(request.AttachmentName)) rows.Add(("קובץ מצורף:", $"{request.AttachmentName} <span style=\"font-weight:normal;\">(זמין במסך הפניות)</span>"));
+
+        string content;
+        if (fromChat)
+        {
+            content = EmailLayout.MessageBox("הודעה:", string.IsNullOrEmpty(request.Message) ? "—" : request.Message);
+            if (request.ChatQuestions is { Count: > 0 } questions)
+                content += EmailLayout.SectionTitle("שאלות שנשאלו בצ׳אט:") + EmailLayout.Bullets(questions);
+        }
+        else
+        {
+            content = !string.IsNullOrEmpty(request.Text) ? EmailLayout.MessageBox("תוכן הפנייה:", request.Text) : "";
+        }
+
+        var body =
+            EmailLayout.Strip(EmailLayout.Tone.Info, $"🔔 פנייה {ticket} דורשת טיפול · התקבלה {EmailLayout.Ltr(EmailLayout.Stamp())}") +
+            EmailLayout.DetailsTable(fromChat ? "פרטי הפונה" : "פרטי הפנייה והבניין", rows) +
+            content +
+            EmailLayout.Buttons("פתח פנייה במערכת", $"{EmailLayout.AdminUrl}/issues",
+                whatsApp != null ? "חזור לפונה בוואטסאפ" : null, whatsApp) +
+            EmailLayout.Bullets(new[]
+            {
+                "מענה לפונה תוך 24–48 שעות",
+                "עדכון סטטוס הפנייה במערכת",
+                "תיעוד הטיפול והפתרון",
+            }, "פעולות נדרשות:");
+
+        return EmailLayout.Page(fromChat ? "פנייה חדשה מהצ׳אט באתר" : "פנייה חדשה התקבלה",
+            fromChat ? "💬" : "🔔",
+            fromChat ? "פנייה חדשה מהצ׳אט באתר" : "פנייה חדשה התקבלה",
+            ticket, body, "התראה אוטומטית");
     }
 
     // Every issue (names, emails, phones): system admins only
@@ -826,6 +661,13 @@ public class IssueRequest
     [System.Text.Json.Serialization.JsonIgnore] public string? Urgency { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string? BuildingName { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string? AttachmentName { get; set; }
+
+    // Sent by the landing-page chat widget (components/landing/ChatWidget.jsx) beside Text; used only for the admin
+    // email layout, not stored. Bounded in HtmlEncoded.
+    public string? Source { get; set; }
+    public string? Message { get; set; }
+    public List<string>? ChatQuestions { get; set; }
+    public int? Apartments { get; set; }
 }
 
 // In-app help request (multipart: fields + optional file)

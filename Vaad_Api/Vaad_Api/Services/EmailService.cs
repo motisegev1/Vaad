@@ -387,229 +387,25 @@ namespace Vaad_Api.Services
 
         private static string H(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
 
-        private string GenerateVerificationEmailHtml(string verificationCode, string fullName)
+        internal static string GenerateVerificationEmailHtml(string verificationCode, string fullName)
         {
             // Values come from users: encode them before they go into the HTML
             verificationCode = H(verificationCode);
             fullName = H(fullName);
-            return $@"
-            <!DOCTYPE html>
-            <html dir=""rtl"" lang=""he"">
-            <head>
-                <meta charset=""UTF-8"">
-                <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-                <meta name=""format-detection"" content=""telephone=no"">
-                <title>אימות כתובת מייל</title>
-                <!--[if mso]>
-                <style type=""text/css"">
-                    body, table, td {{ font-family: Arial, sans-serif !important; }}
-                </style>
-                <![endif]-->
-                <style>
-                    body {{
-                        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, Arial, sans-serif;
-                        direction: rtl;
-                        text-align: right;
-                        background-color: #f5f5f5;
-                        margin: 0;
-                        padding: 0;
-                        width: 100% !important;
-                        min-width: 100%;
-                        -webkit-text-size-adjust: 100%;
-                        -ms-text-size-adjust: 100%;
-                    }}
-                    table {{
-                        border-collapse: collapse;
-                        mso-table-lspace: 0pt;
-                        mso-table-rspace: 0pt;
-                    }}
-                    .email-wrapper {{
-                        width: 100%;
-                        background-color: #f5f5f5;
-                        padding: 20px 0;
-                    }}
-                    .email-container {{
-                        max-width: 600px;
-                        margin: 0 auto;
-                        background-color: white;
-                        border-radius: 10px;
-                        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-                        overflow: hidden;
-                    }}
-                    .header {{
-                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                        color: white;
-                        padding: 30px 20px;
-                        text-align: center;
-                    }}
-                    .header h1 {{
-                        margin: 0 0 10px 0;
-                        font-size: 24px;
-                        line-height: 1.2;
-                    }}
-                    .header p {{
-                        margin: 0;
-                        font-size: 16px;
-                    }}
-                    .content {{
-                        padding: 30px 20px;
-                        direction: rtl;
-                        text-align: right;
-                    }}
-                    .content h2 {{
-                        margin: 0 0 15px 0;
-                        font-size: 20px;
-                        color: #333;
-                    }}
-                    .content p {{
-                        margin: 0 0 15px 0;
-                        line-height: 1.6;
-                        font-size: 16px;
-                        color: #555;
-                    }}
-                    .code-container {{
-                        background-color: #f8f9fa;
-                        border: 2px dashed #007bff;
-                        border-radius: 8px;
-                        padding: 20px;
-                        text-align: center;
-                        margin: 20px 0;
-                    }}
-                    .verification-code {{
-                        font-size: 28px;
-                        font-weight: bold;
-                        color: #007bff;
-                        letter-spacing: 3px;
-                        font-family: 'Courier New', monospace;
-                        word-break: break-all;
-                    }}
-                    .footer {{
-                        background-color: #f8f9fa;
-                        padding: 20px;
-                        text-align: center;
-                        color: #6c757d;
-                        font-size: 14px;
-                        line-height: 1.4;
-                    }}
-                    .footer p {{
-                        margin: 0 0 5px 0;
-                    }}
-                    ul {{
-                        padding-right: 20px;
-                        margin: 15px 0;
-                    }}
-                    li {{
-                        margin-bottom: 8px;
-                        line-height: 1.5;
-                    }}
-                    
-                    /* Mobile Styles */
-                    @media only screen and (max-width: 600px) {{
-                        .email-wrapper {{
-                            padding: 10px 0 !important;
-                        }}
-                        .email-container {{
-                            width: 100% !important;
-                            max-width: 100% !important;
-                            margin: 0 10px !important;
-                            border-radius: 5px !important;
-                        }}
-                        .header {{
-                            padding: 20px 15px !important;
-                        }}
-                        .header h1 {{
-                            font-size: 20px !important;
-                            line-height: 1.3 !important;
-                        }}
-                        .header p {{
-                            font-size: 14px !important;
-                        }}
-                        .content {{
-                            padding: 20px 15px !important;
-                        }}
-                        .content h2 {{
-                            font-size: 18px !important;
-                        }}
-                        .content p {{
-                            font-size: 15px !important;
-                        }}
-                        .code-container {{
-                            padding: 15px 10px !important;
-                            margin: 15px 0 !important;
-                        }}
-                        .verification-code {{
-                            font-size: 24px !important;
-                            letter-spacing: 2px !important;
-                        }}
-                        .footer {{
-                            padding: 15px 10px !important;
-                            font-size: 13px !important;
-                        }}
-                        ul {{
-                            padding-right: 15px !important;
-                        }}
-                        li {{
-                            font-size: 14px !important;
-                        }}
-                    }}
-                    
-                    @media only screen and (max-width: 480px) {{
-                        .verification-code {{
-                            font-size: 20px !important;
-                            letter-spacing: 1px !important;
-                        }}
-                        .content h2 {{
-                            font-size: 16px !important;
-                        }}
-                        .content p {{
-                            font-size: 14px !important;
-                        }}
-                    }}
-                </style>
-            </head>
-            <body>
-                <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" class=""email-wrapper"">
-                    <tr>
-                        <td align=""center"">
-                            <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" class=""email-container"" style=""width: 600px;"">
-                                <tr>
-                                    <td class=""header"">
-                                        <h1>ברוך הבא למערכת ניהול ועד בית!</h1>
-                                        <p>אימות כתובת מייל</p>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td class=""content"">
-                                        <h2>שלום {fullName},</h2>
-                                        <p>תודה על הרשמתך למערכת ניהול ועד בית. כדי להשלים את תהליך ההרשמה, אנא אמת את כתובת המייל שלך.</p>
-                                        
-                                        <div class=""code-container"">
-                                            <p>קוד האימות שלך הוא:</p>
-                                            <div class=""verification-code"">{verificationCode}</div>
-                                        </div>
-                                        
-                                        <p><strong>הוראות:</strong></p>
-                                        <ul>
-                                            <li>הזן את קוד האימות בדף ההרשמה</li>
-                                            <li>הקוד תקף למשך 15 דקות</li>
-                                            <li>אל תשתף את הקוד עם אחרים</li>
-                                        </ul>
-                                        
-                                        <p>אם לא ביקשת להירשם למערכת שלנו, אנא התעלם ממייל זה.</p>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td class=""footer"">
-                                        <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
-                                        <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
-                                    </td>
-                                </tr>
-                            </table>
-                        </td>
-                    </tr>
-                </table>
-            </body>
-            </html>";
+
+            var body =
+                EmailLayout.Greeting(fullName) +
+                EmailLayout.Paragraph($"תודה שנרשמת ל{EmailLayout.BrandName}! כדי להשלים את ההרשמה, יש לאמת את כתובת האימייל שלך באמצעות הקוד הבא:") +
+                EmailLayout.CodeBox(verificationCode, "קוד האימות שלך") +
+                EmailLayout.Bullets(new[]
+                {
+                    "הזן את הקוד בדף ההרשמה, בשדה קוד האימות",
+                    "הקוד בתוקף ל-15 דקות בלבד",
+                    "אל תשתף את הקוד עם אף אחד",
+                }, "הוראות:") +
+                EmailLayout.Paragraph("לא נרשמת למערכת? אפשר להתעלם מהמייל הזה.", muted: true);
+
+            return EmailLayout.Page("אימות כתובת אימייל", "✉️", "אימות כתובת אימייל", "הרשמה", body);
         }
 
         private string GenerateVerificationEmailText(string verificationCode, string fullName)
@@ -629,244 +425,27 @@ namespace Vaad_Api.Services
             © 2025 מערכת ניהול ועד בית";
         }
 
-        private string GeneratePasswordResetEmailHtml(string resetCode, string fullName)
+        internal static string GeneratePasswordResetEmailHtml(string resetCode, string fullName)
         {
             // Values come from users: encode them before they go into the HTML
             resetCode = H(resetCode);
             fullName = H(fullName);
-            return $@"
-            <!DOCTYPE html>
-            <html dir=""rtl"" lang=""he"">
-            <head>
-                <meta charset=""UTF-8"">
-                <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-                <meta name=""format-detection"" content=""telephone=no"">
-                <title>איפוס סיסמה</title>
-                <!--[if mso]>
-                <style type=""text/css"">
-                    body, table, td {{ font-family: Arial, sans-serif !important; }}
-                </style>
-                <![endif]-->
-                <style>
-                    body {{
-                        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, Arial, sans-serif;
-                        direction: rtl;
-                        text-align: right;
-                        background-color: #f5f5f5;
-                        margin: 0;
-                        padding: 0;
-                        width: 100% !important;
-                        min-width: 100%;
-                        -webkit-text-size-adjust: 100%;
-                        -ms-text-size-adjust: 100%;
-                    }}
-                    table {{
-                        border-collapse: collapse;
-                        mso-table-lspace: 0pt;
-                        mso-table-rspace: 0pt;
-                    }}
-                    .email-wrapper {{
-                        width: 100%;
-                        background-color: #f5f5f5;
-                        padding: 20px 0;
-                    }}
-                    .email-container {{
-                        max-width: 600px;
-                        margin: 0 auto;
-                        background-color: white;
-                        border-radius: 10px;
-                        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-                        overflow: hidden;
-                    }}
-                    .header {{
-                        background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
-                        color: white;
-                        padding: 30px 20px;
-                        text-align: center;
-                    }}
-                    .header h1 {{
-                        margin: 0 0 10px 0;
-                        font-size: 24px;
-                        line-height: 1.2;
-                    }}
-                    .header p {{
-                        margin: 0;
-                        font-size: 16px;
-                    }}
-                    .content {{
-                        padding: 30px 20px;
-                        direction: rtl;
-                        text-align: right;
-                    }}
-                    .content h2 {{
-                        margin: 0 0 15px 0;
-                        font-size: 20px;
-                        color: #333;
-                    }}
-                    .content p {{
-                        margin: 0 0 15px 0;
-                        line-height: 1.6;
-                        font-size: 16px;
-                        color: #555;
-                    }}
-                    .code-container {{
-                        background-color: #fff5f5;
-                        border: 2px dashed #ff6b6b;
-                        border-radius: 8px;
-                        padding: 20px;
-                        text-align: center;
-                        margin: 20px 0;
-                    }}
-                    .reset-code {{
-                        font-size: 28px;
-                        font-weight: bold;
-                        color: #ff6b6b;
-                        letter-spacing: 3px;
-                        font-family: 'Courier New', monospace;
-                        word-break: break-all;
-                    }}
-                    .footer {{
-                        background-color: #f8f9fa;
-                        padding: 20px;
-                        text-align: center;
-                        color: #6c757d;
-                        font-size: 14px;
-                        line-height: 1.4;
-                    }}
-                    .footer p {{
-                        margin: 0 0 5px 0;
-                    }}
-                    .warning {{
-                        background-color: #fff3cd;
-                        border: 1px solid #ffeaa7;
-                        border-radius: 5px;
-                        padding: 15px;
-                        margin: 15px 0;
-                        color: #856404;
-                    }}
-                    .warning ul {{
-                        margin: 10px 0 0 0;
-                        padding-right: 20px;
-                    }}
-                    .warning li {{
-                        margin-bottom: 8px;
-                        line-height: 1.5;
-                    }}
-                    
-                    /* Mobile Styles */
-                    @media only screen and (max-width: 600px) {{
-                        .email-wrapper {{
-                            padding: 10px 0 !important;
-                        }}
-                        .email-container {{
-                            width: 100% !important;
-                            max-width: 100% !important;
-                            margin: 0 10px !important;
-                            border-radius: 5px !important;
-                        }}
-                        .header {{
-                            padding: 20px 15px !important;
-                        }}
-                        .header h1 {{
-                            font-size: 20px !important;
-                            line-height: 1.3 !important;
-                        }}
-                        .header p {{
-                            font-size: 14px !important;
-                        }}
-                        .content {{
-                            padding: 20px 15px !important;
-                        }}
-                        .content h2 {{
-                            font-size: 18px !important;
-                        }}
-                        .content p {{
-                            font-size: 15px !important;
-                        }}
-                        .code-container {{
-                            padding: 15px 10px !important;
-                            margin: 15px 0 !important;
-                        }}
-                        .reset-code {{
-                            font-size: 24px !important;
-                            letter-spacing: 2px !important;
-                        }}
-                        .warning {{
-                            padding: 12px !important;
-                            margin: 12px 0 !important;
-                            font-size: 14px !important;
-                        }}
-                        .warning ul {{
-                            padding-right: 15px !important;
-                        }}
-                        .warning li {{
-                            font-size: 13px !important;
-                        }}
-                        .footer {{
-                            padding: 15px 10px !important;
-                            font-size: 13px !important;
-                        }}
-                    }}
-                    
-                    @media only screen and (max-width: 480px) {{
-                        .reset-code {{
-                            font-size: 20px !important;
-                            letter-spacing: 1px !important;
-                        }}
-                        .content h2 {{
-                            font-size: 16px !important;
-                        }}
-                        .content p {{
-                            font-size: 14px !important;
-                        }}
-                    }}
-                </style>
-            </head>
-            <body>
-                <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" class=""email-wrapper"">
-                    <tr>
-                        <td align=""center"">
-                            <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" class=""email-container"" style=""width: 600px;"">
-                                <tr>
-                                    <td class=""header"">
-                                        <h1>איפוס סיסמה</h1>
-                                        <p>מערכת ניהול ועד בית</p>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td class=""content"">
-                                        <h2>שלום {fullName},</h2>
-                                        <p>קיבלנו בקשה לאיפוס הסיסמה עבור החשבון שלך במערכת ניהול ועד בית.</p>
-                                        
-                                        <div class=""code-container"">
-                                            <p>קוד איפוס הסיסמה שלך הוא:</p>
-                                            <div class=""reset-code"">{resetCode}</div>
-                                        </div>
-                                        
-                                        <div class=""warning"">
-                                            <strong>חשוב:</strong>
-                                            <ul>
-                                                <li>הקוד תקף למשך 30 דקות בלבד</li>
-                                                <li>אל תשתף את הקוד עם אחרים</li>
-                                                <li>השתמש בקוד רק באתר הרשמי שלנו</li>
-                                            </ul>
-                                        </div>
-                                        
-                                        <p>אם לא ביקשת לאפס את הסיסמה שלך, אנא התעלם ממייל זה וחשבונך יישאר מוגן.</p>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td class=""footer"">
-                                        <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
-                                        <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
-                                    </td>
-                                </tr>
-                            </table>
-                        </td>
-                    </tr>
-                </table>
-            </body>
-            </html>";
+
+            var body =
+                EmailLayout.Greeting(fullName) +
+                EmailLayout.Paragraph("קיבלנו בקשה לאיפוס הסיסמה לחשבון שלך. הזן את הקוד הבא בדף איפוס הסיסמה:") +
+                EmailLayout.CodeBox(resetCode, "קוד האימות לאיפוס הסיסמה") +
+                EmailLayout.Notice(EmailLayout.Tone.Warning, "חשוב לדעת:",
+                    EmailLayout.Bullets(new[]
+                    {
+                        "הקוד בתוקף ל-30 דקות בלבד",
+                        "אל תשתף את הקוד עם אף אחד — צוות המערכת לעולם לא יבקש אותו",
+                        $"הזן את הקוד רק באתר הרשמי {EmailLayout.Ltr(EmailLayout.SiteHost)}",
+                    })) +
+                EmailLayout.Buttons("המשך לאיפוס הסיסמה", $"{EmailLayout.SiteUrl}/forgot-password") +
+                EmailLayout.Paragraph("לא ביקשת לאפס סיסמה? אפשר להתעלם מהמייל הזה — הסיסמה שלך לא תשתנה.", muted: true);
+
+            return EmailLayout.Page("איפוס סיסמה", "🔒", "איפוס סיסמה", "אבטחת חשבון", body);
         }
 
         private string GeneratePasswordResetEmailText(string resetCode, string fullName)
@@ -1816,7 +1395,8 @@ namespace Vaad_Api.Services
 
         #region Welcome Email Templates
 
-        private string GenerateWelcomeEmailHtml(string fullName, string email, string apartmentNumber, string buildingNumber,
+        // Staff (vaad / managers): email + password (set via "שכחתי סיסמה"). Tenants: the tenant portal, phone + ID, no password.
+        internal static string GenerateWelcomeEmailHtml(string fullName, string email, string apartmentNumber, string buildingNumber,
             string relationshipType, bool isStaff, string buildingAddress)
         {
             // Values come from users: encode them before they go into the HTML
@@ -1828,430 +1408,58 @@ namespace Vaad_Api.Services
             buildingAddress = H(buildingAddress);
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var addressPart = !string.IsNullOrEmpty(buildingAddress) ? buildingAddress : "לא צוין";
+            var relationPart = !string.IsNullOrEmpty(relationshipType) ? relationshipType : "לא צוין";
+
             // How to log in (no password is ever sent by e-mail)
-            var loginRows = isStaff
-                ? $@"<tr><td class=""credential-label"">כתובת דוא""ל:</td><td class=""credential-value"">{email}</td></tr>
-                                         <tr><td class=""credential-label"">סיסמה:</td><td class=""credential-value"" style=""font-family:inherit;font-weight:normal"">בדף הכניסה לחצו ""שכחתי סיסמה"" והזינו את כתובת הדוא""ל כדי להגדיר סיסמה אישית</td></tr>"
-                : @"<tr><td class=""credential-label"">כניסה לפורטל הדיירים:</td><td class=""credential-value"" style=""font-family:inherit;font-weight:normal"">מספר הטלפון הנייד שלך + מספר תעודת הזהות</td></tr>";
+            var loginBlock = isStaff
+                ? EmailLayout.DetailsTable("איך נכנסים למערכת", new[]
+                {
+                    ("כתובת דוא\"ל:", EmailLayout.MailLink(email)),
+                    ("סיסמה:", "<span style=\"font-weight:normal;\">בדף הכניסה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל כדי להגדיר סיסמה אישית</span>"),
+                })
+                : EmailLayout.DetailsTable("איך נכנסים לפורטל הדיירים", new[]
+                {
+                    ("כניסה מהירה בלי סיסמה:", "<span style=\"font-weight:normal;\">מספר הטלפון הנייד שלך + מספר תעודת הזהות</span>"),
+                });
+
             var loginNote = isStaff
-                ? @"<li><strong>הגדרת סיסמה</strong> - בכניסה הראשונה לחצו ""שכחתי סיסמה"" והזינו את כתובת הדוא""ל, ותקבלו קישור להגדרת סיסמה אישית</li>"
-                : @"<li><strong>כניסה בלי סיסמה</strong> - נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות. אם תעודת הזהות לא עודכנה במערכת, פנו לועד הבית</li>";
+                ? "<strong>הגדרת סיסמה:</strong> בכניסה הראשונה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל, ותקבלו קוד להגדרת סיסמה אישית"
+                : "<strong>כניסה בלי סיסמה:</strong> נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות. אם תעודת הזהות לא עודכנה במערכת, פנו לוועד הבית";
 
+            var body =
+                EmailLayout.Greeting(fullName) +
+                EmailLayout.Notice(EmailLayout.Tone.Brand, "🎉 חשבונך נוצר בהצלחה!",
+                    $"אנו שמחים לבשר לך שחשבונך ב{EmailLayout.BrandName} נוצר ושויך לדירה שלך. מעכשיו כל המידע על הבניין נמצא במקום אחד.") +
+                loginBlock +
+                EmailLayout.DetailsTable("פרטי הדירה והחשבון", new[]
+                {
+                    ("שם מלא:", fullName),
+                    ("דירה:", $"{apartmentNumber}{buildingPart}"),
+                    ("סוג יחס:", relationPart),
+                    ("כתובת הבניין:", addressPart),
+                }) +
+                (isStaff
+                    ? EmailLayout.Buttons("כניסה למערכת והגדרת סיסמה", $"{EmailLayout.SiteUrl}/login")
+                    : EmailLayout.Buttons("כניסה לפורטל הדיירים", $"{EmailLayout.SiteUrl}/tenant")) +
+                EmailLayout.Notice(EmailLayout.Tone.Warning, "הערות חשובות:",
+                    EmailLayout.Bullets(new[]
+                    {
+                        loginNote,
+                        "<strong>בדקו עדכונים:</strong> היכנסו למערכת באופן קבוע לקבלת עדכונים חשובים",
+                        "<strong>בעיה בכניסה?</strong> במקרה של בעיות או שאלות, פנו לוועד הבית",
+                        "<strong>הודעות דוא\"ל:</strong> תקבלו הודעות חשובות על תשלומים ועדכונים לכתובת הזו",
+                    })) +
+                EmailLayout.Bullets(new[]
+                {
+                    "צפייה בפרטי הדירה והתשלומים",
+                    "ביצוע תשלומים מקוונים",
+                    "קבלת עדכונים והודעות מוועד הבית",
+                    "צפייה בהיסטוריית התשלומים",
+                    "פתיחת פניות ויצירת קשר עם ועד הבית",
+                }, "מה תוכל לעשות במערכת?");
 
-            return $@"
-    <!DOCTYPE html>
-    <html dir=""rtl"" lang=""he"">
-    <head>
-        <meta charset=""UTF-8"">
-        <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-        <meta name=""format-detection"" content=""telephone=no"">
-        <title>ברוך הבא למערכת ועד בית</title>
-        <!--[if mso]>
-        <style type=""text/css"">
-            body, table, td {{ font-family: Arial, sans-serif !important; }}
-        </style>
-        <![endif]-->
-        <style>
-            body {{
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, Arial, sans-serif;
-                direction: rtl;
-                text-align: right;
-                background-color: #f5f5f5;
-                margin: 0;
-                padding: 0;
-                width: 100% !important;
-                min-width: 100%;
-                -webkit-text-size-adjust: 100%;
-                -ms-text-size-adjust: 100%;
-            }}
-            table {{
-                border-collapse: collapse;
-                mso-table-lspace: 0pt;
-                mso-table-rspace: 0pt;
-            }}
-            .email-wrapper {{
-                width: 100%;
-                background-color: #f5f5f5;
-                padding: 20px 0;
-            }}
-            .email-container {{
-                max-width: 600px;
-                margin: 0 auto;
-                background-color: white;
-                border-radius: 10px;
-                box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-                overflow: hidden;
-            }}
-            .header {{
-                background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-                color: white;
-                padding: 30px 20px;
-                text-align: center;
-            }}
-            .welcome-icon {{
-                font-size: 36px;
-                margin-bottom: 15px;
-            }}
-            .header h1 {{
-                margin: 0 0 10px 0;
-                font-size: 24px;
-                line-height: 1.2;
-            }}
-            .header p {{
-                margin: 0;
-                font-size: 16px;
-            }}
-            .content {{
-                padding: 30px 20px;
-                direction: rtl;
-                text-align: right;
-            }}
-            .content h2 {{
-                margin: 0 0 15px 0;
-                font-size: 20px;
-                color: #333;
-            }}
-            .content p {{
-                margin: 0 0 15px 0;
-                line-height: 1.6;
-                font-size: 16px;
-                color: #555;
-            }}
-            .welcome-message {{
-                background-color: #eff6ff;
-                border: 2px solid #3b82f6;
-                border-radius: 8px;
-                padding: 20px;
-                text-align: center;
-                margin: 20px 0;
-            }}
-            .credentials-box {{
-                background-color: #f8f9fa;
-                border-radius: 8px;
-                padding: 20px;
-                margin: 20px 0;
-                border: 1px solid #e5e7eb;
-            }}
-            .credentials-box h3 {{
-                margin-top: 0;
-                margin-bottom: 15px;
-                color: #374151;
-                border-bottom: 2px solid #3b82f6;
-                padding-bottom: 10px;
-                text-align: right;
-                font-size: 18px;
-            }}
-            .credentials-table {{
-                width: 100%;
-                border-collapse: collapse;
-                direction: rtl;
-            }}
-            .credentials-table td {{
-                padding: 12px 8px;
-                border-bottom: 1px solid #e5e7eb;
-                vertical-align: top;
-                font-size: 14px;
-            }}
-            .credentials-table tr:last-child td {{
-                border-bottom: none;
-            }}
-            .credential-label {{
-                font-weight: bold;
-                color: #374151;
-                text-align: right;
-                width: 40%;
-            }}
-            .credential-value {{
-                color: #6b7280;
-                text-align: left;
-                width: 60%;
-                font-family: 'Courier New', monospace;
-                font-weight: bold;
-            }}
-            .password-highlight {{
-                color: #dc2626 !important;
-                background-color: #fef2f2;
-                padding: 4px 8px;
-                border-radius: 4px;
-                font-size: 16px;
-            }}
-            .user-details {{
-                background-color: #f0f9ff;
-                border-radius: 8px;
-                padding: 20px;
-                margin: 20px 0;
-            }}
-            .user-details h3 {{
-                margin-top: 0;
-                margin-bottom: 15px;
-                color: #374151;
-                border-bottom: 2px solid #0ea5e9;
-                padding-bottom: 10px;
-                text-align: right;
-                font-size: 18px;
-            }}
-            .details-table {{
-                width: 100%;
-                border-collapse: collapse;
-                direction: rtl;
-            }}
-            .details-table td {{
-                padding: 10px 8px;
-                border-bottom: 1px solid #e0f2fe;
-                font-size: 14px;
-            }}
-            .details-table tr:last-child td {{
-                border-bottom: none;
-            }}
-            .detail-label {{
-                font-weight: bold;
-                color: #374151;
-                text-align: right;
-                width: 40%;
-            }}
-            .detail-value {{
-                color: #0f172a;
-                text-align: left;
-                width: 60%;
-            }}
-            .important-notes {{
-                background-color: #fff3cd;
-                border: 1px solid #ffeaa7;
-                border-radius: 8px;
-                padding: 20px;
-                margin: 20px 0;
-                direction: rtl;
-                text-align: right;
-            }}
-            .important-notes h4 {{
-                margin-top: 0;
-                margin-bottom: 15px;
-                color: #856404;
-                font-size: 16px;
-            }}
-            .important-notes ul {{
-                margin: 0;
-                padding-right: 20px;
-                list-style-type: disc;
-            }}
-            .important-notes li {{
-                margin-bottom: 8px;
-                text-align: right;
-                line-height: 1.5;
-                color: #856404;
-            }}
-            .footer {{
-                background-color: #f8f9fa;
-                padding: 20px;
-                text-align: center;
-                color: #6c757d;
-                font-size: 14px;
-                line-height: 1.4;
-            }}
-            .footer p {{
-                margin: 0 0 5px 0;
-            }}
-            
-            /* Mobile Styles */
-            @media only screen and (max-width: 600px) {{
-                .email-wrapper {{
-                    padding: 10px 0 !important;
-                }}
-                .email-container {{
-                    width: 100% !important;
-                    max-width: 100% !important;
-                    margin: 0 10px !important;
-                    border-radius: 5px !important;
-                }}
-                .header {{
-                    padding: 20px 15px !important;
-                }}
-                .welcome-icon {{
-                    font-size: 28px !important;
-                    margin-bottom: 10px !important;
-                }}
-                .header h1 {{
-                    font-size: 20px !important;
-                    line-height: 1.3 !important;
-                }}
-                .header p {{
-                    font-size: 14px !important;
-                }}
-                .content {{
-                    padding: 20px 15px !important;
-                }}
-                .content h2 {{
-                    font-size: 18px !important;
-                }}
-                .content p {{
-                    font-size: 15px !important;
-                }}
-                .welcome-message {{
-                    padding: 15px 10px !important;
-                    margin: 15px 0 !important;
-                }}
-                .credentials-box {{
-                    padding: 15px !important;
-                    margin: 15px 0 !important;
-                }}
-                .credentials-box h3 {{
-                    font-size: 16px !important;
-                    margin-bottom: 12px !important;
-                }}
-                .credentials-table td {{
-                    padding: 10px 5px !important;
-                    font-size: 13px !important;
-                }}
-                .credential-label {{
-                    width: 45% !important;
-                }}
-                .credential-value {{
-                    width: 55% !important;
-                    font-size: 13px !important;
-                }}
-                .password-highlight {{
-                    font-size: 14px !important;
-                    padding: 3px 6px !important;
-                }}
-                .user-details {{
-                    padding: 15px !important;
-                    margin: 15px 0 !important;
-                }}
-                .user-details h3 {{
-                    font-size: 16px !important;
-                    margin-bottom: 12px !important;
-                }}
-                .details-table td {{
-                    padding: 8px 5px !important;
-                    font-size: 13px !important;
-                }}
-                .important-notes {{
-                    padding: 15px !important;
-                    margin: 15px 0 !important;
-                }}
-                .important-notes h4 {{
-                    font-size: 14px !important;
-                }}
-                .important-notes ul {{
-                    padding-right: 15px !important;
-                }}
-                .important-notes li {{
-                    font-size: 13px !important;
-                    margin-bottom: 6px !important;
-                }}
-                .footer {{
-                    padding: 15px 10px !important;
-                    font-size: 13px !important;
-                }}
-            }}
-            
-            @media only screen and (max-width: 480px) {{
-                .credentials-table td {{
-                    padding: 8px 3px !important;
-                    font-size: 12px !important;
-                }}
-                .details-table td {{
-                    padding: 6px 3px !important;
-                    font-size: 12px !important;
-                }}
-                .password-highlight {{
-                    font-size: 13px !important;
-                }}
-                .content h2 {{
-                    font-size: 16px !important;
-                }}
-                .content p {{
-                    font-size: 14px !important;
-                }}
-            }}
-        </style>
-    </head>
-    <body>
-        <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" class=""email-wrapper"">
-            <tr>
-                <td align=""center"">
-                    <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" class=""email-container"" style=""width: 600px;"">
-                        <tr>
-                            <td class=""header"">
-                                <div class=""welcome-icon"">🏠</div>
-                                <h1>ברוך הבא למערכת ועד בית!</h1>
-                                <p>חשבונך נוצר בהצלחה</p>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class=""content"">
-                                <h2>שלום {fullName},</h2>
-                                <p>אנו שמחים לבשר לך שחשבונך במערכת ניהול ועד בית נוצר בהצלחה! כעת תוכל לגשת למערכת ולנהל את הנושים הקשורים לדירתך ולבניין.</p>
-                                
-                                <div class=""welcome-message"">
-                                    <p><strong>🎉 ברוך הבא למשפחת ועד הבית! 🎉</strong></p>
-                                    <p>המערכת שלנו תעזור לך לנהל תשלומים, לקבל עדכונים ולהיות בקשר עם ועד הבית.</p>
-                                </div>
-                                
-                                <div class=""credentials-box"">
-                                    <h3>איך נכנסים למערכת:</h3>
-                                    <table class=""credentials-table"" role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                         {loginRows}
-                                    </table>
-                                </div>
-                                
-                                <div class=""user-details"">
-                                    <h3>פרטי הדירה והחשבון:</h3>
-                                    <table class=""details-table"" role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                        <tr>
-                                            <td class=""detail-label"">שם מלא:</td>
-                                            <td class=""detail-value"">{fullName}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class=""detail-label"">דירה:</td>
-                                            <td class=""detail-value"">{apartmentNumber}{buildingPart}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class=""detail-label"">סוג יחס:</td>
-                                            <td class=""detail-value"">{relationshipType ?? "לא צוין"}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class=""detail-label"">כתובת הבניין:</td>
-                                            <td class=""detail-value"">{addressPart}</td>
-                                        </tr>
-
-                                    </table>
-                                </div>
-                                
-                                <div class=""important-notes"">
-                                    <h4>⚠️ הערות חשובות:</h4>
-                                    <ul>
-                                        {loginNote}
-                                        <li><strong>בדוק עדכונים</strong> - היכנס למערכת באופן קבוע לקבלת עדכונים חשובים</li>
-                                        <li><strong>צור קשר בבעיות</strong> - במקרה של בעיות בכניסה או שאלות, פנה לועד הבית</li>
-                                        <li><strong>הודעות דוא""ל</strong> - תקבל הודעות חשובות על תשלומים ועדכונים דרך הדוא""ל</li>
-                                    </ul>
-                                </div>
-                                
-                                <p><strong>מה תוכל לעשות במערכת?</strong></p>
-                                <ul style=""padding-right: 20px; color: #555; line-height: 1.6;"">
-                                    <li>צפייה בפרטי הדירה והתשלומים</li>
-                                    <li>ביצוע תשלומים מקוונים</li>
-                                    <li>קבלת עדכונים מועד הבית</li>
-                                    <li>צפייה בהיסטוריית תשלומים</li>
-                                    <li>יצירת קשר עם ועד הבית</li>
-                                </ul>
-                                
-                                <p>אנו כאן לעזור לך! במקרה של שאלות או בעיות, אל תהסס לפנות אלינו.</p>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class=""footer"">
-                                <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
-                                <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </body>
-    </html>";
+            return EmailLayout.Page("ברוך הבא למערכת ועד בית", "🏠", "ברוך הבא למערכת ועד בית!",
+                isStaff ? "חשבון פעיל" : "פורטל דיירים", body);
         }
 
         private string GenerateWelcomeEmailText(string fullName, string email, string apartmentNumber, string buildingNumber,
@@ -3434,7 +2642,7 @@ namespace Vaad_Api.Services
 
         #region Admin Registration Notification Email Templates
 
-        private string GenerateAdminRegistrationNotificationHtml(string newUserName, string newUserEmail,
+        internal static string GenerateAdminRegistrationNotificationHtml(string newUserName, string newUserEmail,
             string buildingAddress, string userPhone)
         {
             // Values come from users: encode them before they go into the HTML
@@ -3442,188 +2650,21 @@ namespace Vaad_Api.Services
             newUserEmail = H(newUserEmail);
             buildingAddress = H(buildingAddress);
             userPhone = H(userPhone);
-            var registrationTime = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
 
-            return $@"<!DOCTYPE html>
-<html dir=""rtl"" lang=""he"">
-<head>
-    <meta charset=""UTF-8"">
-    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-    <title>הרשמה חדשה למערכת</title>
-    <style>
-        body {{
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, Arial, sans-serif;
-            direction: rtl;
-            text-align: right;
-            background-color: #f5f5f5;
-            margin: 0;
-            padding: 0;
-            width: 100% !important;
-            min-width: 100%;
-        }}
-        table {{
-            border-collapse: collapse;
-        }}
-        .email-wrapper {{
-            width: 100%;
-            background-color: #f5f5f5;
-            padding: 20px 0;
-        }}
-        .email-container {{
-            max-width: 600px;
-            margin: 0 auto;
-            background-color: white;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            overflow: hidden;
-        }}
-        .header {{
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-            color: white;
-            padding: 30px 20px;
-            text-align: center;
-        }}
-        .notification-icon {{
-            font-size: 36px;
-            margin-bottom: 15px;
-        }}
-        .header h1 {{
-            margin: 0 0 10px 0;
-            font-size: 24px;
-            line-height: 1.2;
-        }}
-        .header p {{
-            margin: 0;
-            font-size: 16px;
-        }}
-        .content {{
-            padding: 30px 20px;
-            direction: rtl;
-            text-align: right;
-        }}
-        .content h2 {{
-            margin: 0 0 15px 0;
-            font-size: 20px;
-            color: #333;
-        }}
-        .content p {{
-            margin: 0 0 15px 0;
-            line-height: 1.6;
-            font-size: 16px;
-            color: #555;
-        }}
-        .user-details {{
-            background-color: #f8fafc;
-            border: 2px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 20px;
-            margin: 20px 0;
-        }}
-        .user-details h3 {{
-            margin-top: 0;
-            margin-bottom: 15px;
-            color: #1e293b;
-            border-bottom: 2px solid #2563eb;
-            padding-bottom: 10px;
-            text-align: right;
-            font-size: 18px;
-        }}
-        .details-table {{
-            width: 100%;
-            border-collapse: collapse;
-            direction: rtl;
-        }}
-        .details-table td {{
-            padding: 12px 8px;
-            border-bottom: 1px solid #e2e8f0;
-            vertical-align: top;
-            font-size: 14px;
-        }}
-        .details-table tr:last-child td {{
-            border-bottom: none;
-        }}
-        .detail-label {{
-            font-weight: bold;
-            color: #374151;
-            text-align: right;
-            width: 40%;
-        }}
-        .detail-value {{
-            color: #6b7280;
-            text-align: left;
-            width: 60%;
-        }}
-        .footer {{
-            background-color: #f8f9fa;
-            padding: 20px;
-            text-align: center;
-            color: #6c757d;
-            font-size: 14px;
-            line-height: 1.4;
-        }}
-        .footer p {{
-            margin: 0 0 5px 0;
-        }}
-    </style>
-</head>
-<body>
-    <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" class=""email-wrapper"">
-        <tr>
-            <td align=""center"">
-                <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" class=""email-container"" style=""width: 600px;"">
-                    <tr>
-                        <td class=""header"">
-                            <div class=""notification-icon"">🏠</div>
-                            <h1>הרשמה חדשה למערכת</h1>
-                            <p>מערכת ניהול ועד בית</p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class=""content"">
-                            <h2>הרשמה חדשה במערכת</h2>
-                            <p>משתמש חדש השלים הרשמה למערכת ניהול ועד בית.</p>
-                            
-                            <div class=""user-details"">
-                                <h3>פרטי המשתמש החדש:</h3>
-                                <table class=""details-table"" role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"">
-                                    <tr>
-                                        <td class=""detail-label"">שם מלא:</td>
-                                        <td class=""detail-value"">{newUserName}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class=""detail-label"">כתובת מייל:</td>
-                                        <td class=""detail-value"">{newUserEmail}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class=""detail-label"">טלפון:</td>
-                                        <td class=""detail-value"">{userPhone ?? "לא צוין"}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class=""detail-label"">כתובת בניין:</td>
-                                        <td class=""detail-value"">{buildingAddress ?? "לא צוין"}</td>
-                                    </tr>
-                                    <tr>
-                                        <td class=""detail-label"">תאריך הרשמה:</td>
-                                        <td class=""detail-value"">{registrationTime}</td>
-                                    </tr>
-                                </table>
-                            </div>
-                            
-                            <p>המשתמש הושלם את תהליך אימות המייל ונוצר חשבון פעיל במערכת.</p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class=""footer"">
-                            <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
-                            <p>הודעה אוטומטית ממערכת ניהול ועד הבית</p>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-    </table>
-</body>
-</html>";
+            var body =
+                EmailLayout.Paragraph("משתמש חדש השלים הרשמה למערכת. אלה פרטיו:") +
+                EmailLayout.DetailsTable("פרטי המשתמש החדש", new[]
+                {
+                    ("שם מלא:", newUserName),
+                    ("כתובת אימייל:", EmailLayout.MailLink(newUserEmail)),
+                    ("טלפון:", string.IsNullOrEmpty(userPhone) ? "לא צוין" : EmailLayout.Ltr(userPhone)),
+                    ("כתובת בניין:", string.IsNullOrEmpty(buildingAddress) ? "לא צוין" : buildingAddress),
+                    ("תאריך הרשמה:", EmailLayout.Ltr(EmailLayout.Stamp())),
+                }) +
+                EmailLayout.Strip(EmailLayout.Tone.Success, "✓ המשתמש אימת את כתובת האימייל, ונוצר עבורו חשבון פעיל במערכת") +
+                EmailLayout.Buttons("צפה בפרטי המשתמש במערכת", $"{EmailLayout.AdminUrl}/users");
+
+            return EmailLayout.Page("הרשמה חדשה למערכת", "👤", "הרשמה חדשה למערכת", "התראת מנהל", body, "התראה אוטומטית");
         }
 
         private string GenerateAdminRegistrationNotificationText(string newUserName, string newUserEmail,
