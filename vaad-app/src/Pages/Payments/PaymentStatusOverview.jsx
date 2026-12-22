@@ -6,6 +6,7 @@ import { getListUsers } from '../../Fetch/fetchUser';
 import styles from './PaymentStatusOverview.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
+import { toast } from '../../components/ui/feedback';
 
 const PaymentStatusOverview = ({ onClose, buildingId }) => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -174,7 +175,7 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
       }
     } catch (error) {
       console.error('Error fetching data:', error);
-      alert('שגיאה בטעינת נתונים: ' + error.message);
+      toast.error('שגיאה בטעינת נתונים', error.message);
     } finally {
       setLoading(false);
     }

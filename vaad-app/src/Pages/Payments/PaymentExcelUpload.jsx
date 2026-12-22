@@ -4,6 +4,7 @@ import { createPaymentsFromExcel, validateExcelPaymentsData, getUsersForExcelUpl
 import styles from './PaymentExcelUpload.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { toast } from '../../components/ui/feedback';
 import * as XLSX from 'xlsx';
 
 const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
@@ -177,7 +178,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
     if (!uploadedFile) return;
 
     if (!uploadedFile.name.match(/\.(xlsx|xls|csv)$/)) {
-      alert('אנא בחר קובץ Excel (.xlsx, .xls) או CSV (.csv)');
+      toast.info('סוג קובץ לא נתמך', 'אנא בחר קובץ Excel (.xlsx, .xls) או CSV (.csv)');
       return;
     }
 
@@ -193,7 +194,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
         const lines = text.split('\n').filter(line => line.trim());
 
         if (lines.length < 2) {
-          alert('הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
+          toast.info('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
           return;
         }
 
@@ -215,14 +216,14 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
           const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
           if (jsonData.length < 2) {
-            alert('הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
+            toast.info('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
             return;
           }
 
           processedData = jsonData;
 
         } catch (error) {
-          alert('שגיאה בקריאת קובץ ה-Excel. אנא בדוק שהקובץ תקין');
+          toast.error('שגיאה בקריאת קובץ ה-Excel', 'אנא בדוק שהקובץ תקין');
           return;
         }
       }
@@ -234,7 +235,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
       setCurrentStep(2); // Go to header selection step
 
     } catch (error) {
-      alert('שגיאה בקריאת הקובץ');
+      toast.error('שגיאה בקריאת הקובץ', error?.message);
     } finally {
       setIsReadingFile(false);
     }
@@ -414,12 +415,12 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
   const processPayments = async () => {
     // Required fields validation
     if (!columnMapping.amount || !columnMapping.paymentType) {
-      alert('חובה לבחור עמודות עבור: סכום וסוג תשלום');
+      toast.info('חסרות עמודות חובה', 'יש לבחור עמודות עבור: סכום וסוג תשלום');
       return;
     }
     
     if (!columnMapping.tenantName && !columnMapping.apartmentNumber) {
-      alert('חובה לבחור עמודה עבור שם דייר או מספר דירה (או שניהם)');
+      toast.info('חסרה עמודת זיהוי', 'יש לבחור עמודה עבור שם דייר או מספר דירה (או שניהם)');
       return;
     }
 
@@ -626,7 +627,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
       setIsProcessing(false);
       setCurrentStep(5); // Results step
 
-      alert(`שגיאה ביצירת התשלומים: ${errorMessage}`);
+      toast.error('שגיאה ביצירת התשלומים', errorMessage);
     }
   };
 

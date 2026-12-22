@@ -11,25 +11,32 @@ namespace Vaad_Api.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize]
     public class MessageController : ControllerBase
     {
         public ApplicationDbContext _context;
         private readonly ILogger<PaymentController> _logger;
         private readonly IEmailService _emailService;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        public MessageController(ApplicationDbContext context, ILogger<PaymentController> logger, IEmailService emailService, ILoggerService loggerService)
+        public MessageController(ApplicationDbContext context, ILogger<PaymentController> logger, IEmailService emailService, ILoggerService loggerService, IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
             _emailService = emailService;
             _loggerService = loggerService;
+            _access = access;
         }
 
         // GET: api/Message/GetMessages/{buildingId}
+        // Read by the public external dashboard too: staff JWT of the building or a signed dashboard token.
+        [AllowAnonymous]
         [HttpGet("GetMessages/{buildingId}")]
         public async Task<ActionResult<IEnumerable<object>>> GetMessages(int buildingId)
         {
+            if (!await _access.CanReadBuildingAsync(HttpContext, buildingId)) return _access.Forbidden();
+
             try
             {
                 _loggerService.LogInfoAsync("MessageController", "GetMessages", $"Retrieving messages for building ID: {buildingId}");
@@ -53,7 +60,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "GetMessages", ex, $"Building ID: {buildingId}");
-                return StatusCode(500, $"Error retrieving messages: {ex.Message}");
+                return StatusCode(500, "Error retrieving messages");
             }
         }
 
@@ -84,12 +91,17 @@ namespace Vaad_Api.Controllers
                     return NotFound("Message not found");
                 }
 
+                if (message.buildingId is not int messageBuildingId || !await _access.CanManageAsync(User, messageBuildingId))
+                {
+                    return _access.Forbidden();
+                }
+
                 return Ok(message);
             }
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "GetMessage", ex, $"Message ID: {id}");
-                return StatusCode(500, $"Error retrieving message: {ex.Message}");
+                return StatusCode(500, "Error retrieving message");
             }
         }
 
@@ -103,6 +115,11 @@ namespace Vaad_Api.Controllers
                 if (!ModelState.IsValid)
                 {
                     return BadRequest(ModelState);
+                }
+
+                if (!await _access.CanManageAsync(User, request.BuildingId))
+                {
+                    return _access.Forbidden();
                 }
 
                 // Validate building exists
@@ -137,7 +154,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "CreateMessage", ex, $"Building ID: {request?.BuildingId}");
-                return StatusCode(500, $"Error creating message: {ex.Message}");
+                return StatusCode(500, "Error creating message");
             }
         }
 
@@ -159,6 +176,11 @@ namespace Vaad_Api.Controllers
                     return NotFound("Message not found");
                 }
 
+                if (message.BuildingId is not int messageBuildingId || !await _access.CanManageAsync(User, messageBuildingId))
+                {
+                    return _access.Forbidden();
+                }
+
                 message.Title = request.Title;
                 message.Body = request.Body;
 
@@ -178,7 +200,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "UpdateMessage", ex, $"Message ID: {id}");
-                return StatusCode(500, $"Error updating message: {ex.Message}");
+                return StatusCode(500, "Error updating message");
             }
         }
 
@@ -195,6 +217,11 @@ namespace Vaad_Api.Controllers
                     return NotFound("Message not found");
                 }
 
+                if (message.BuildingId is not int messageBuildingId || !await _access.CanManageAsync(User, messageBuildingId))
+                {
+                    return _access.Forbidden();
+                }
+
                 _context.VaadMessages.Remove(message);
                 await _context.SaveChangesAsync();
 
@@ -203,7 +230,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "DeleteMessage", ex, $"Message ID: {id}");
-                return StatusCode(500, $"Error deleting message: {ex.Message}");
+                return StatusCode(500, "Error deleting message");
             }
         }
 
@@ -225,6 +252,11 @@ namespace Vaad_Api.Controllers
                 if (!int.TryParse(request.BuildingId, out int buildingIdInt))
                 {
                     return BadRequest(new { success = false, message = "Invalid building ID format" });
+                }
+
+                if (!await _access.CanManageAsync(User, buildingIdInt))
+                {
+                    return _access.Forbidden();
                 }
 
                 // Get the message

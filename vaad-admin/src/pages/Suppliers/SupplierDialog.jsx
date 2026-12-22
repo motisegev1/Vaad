@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Button, Dialog, inputBase, btnOutline } from '../../components/ui/kit';
 import Field, { FormError, invalidInput } from '../../components/Field';
+import { confirmAction, toast } from '../../components/ui/feedback';
 import { createSupplier, deleteSupplier, updateSupplier } from '../../api';
 import { validateSupplier } from '../../lib/validation';
 import ServiceTypesPicker from './ServiceTypesPicker';
@@ -11,10 +12,10 @@ export const splitServiceTypes = (serviceType) =>
 
 /*
  * Add / edit a supplier (api/Supplier). supplier: null -> new; otherwise edit (+ delete behind confirm).
- * confirm: from useConfirm() of the page. Calls onSaved() after a successful save or delete.
+ * Delete asks with the global confirmAction. Calls onSaved() after a successful save or delete.
  * The API helpers run cleanSupplierData (trims fields, drops an empty email).
  */
-export default function SupplierDialog({ supplier, onClose, onSaved, confirm }) {
+export default function SupplierDialog({ supplier, onClose, onSaved }) {
   const isEdit = !!supplier;
   const [form, setForm] = useState(() => ({
     name: supplier?.name || '',
@@ -51,6 +52,7 @@ export default function SupplierDialog({ supplier, onClose, onSaved, confirm }) 
     try {
       if (isEdit) await updateSupplier(supplier.supplierID, payload);
       else await createSupplier(payload);
+      toast.success(isEdit ? 'הספק עודכן' : 'הספק נוסף', payload.name);
       onSaved();
     } catch (err) {
       setErrors({ submit: err.message });
@@ -59,18 +61,20 @@ export default function SupplierDialog({ supplier, onClose, onSaved, confirm }) 
   };
 
   const remove = async () => {
-    const ok = await confirm({
+    const ok = await confirmAction({
       title: 'מחיקת ספק',
-      message: `האם אתה בטוח שברצונך למחוק את הספק "${supplier.name}"?`,
-      confirmLabel: 'מחיקה',
+      message: `הספק "${supplier.name}" יוסר מרשימת הספקים.`,
+      confirmLabel: 'מחק ספק',
     });
     if (!ok) return;
     setBusy('delete');
     try {
       await deleteSupplier(supplier.supplierID);
+      toast.success('הספק נמחק', supplier.name);
       onSaved();
     } catch (err) {
       setErrors({ submit: `שגיאה במחיקת הספק: ${err.message}` });
+      toast.error('מחיקת הספק נכשלה', err.message);
       setBusy(null);
     }
   };

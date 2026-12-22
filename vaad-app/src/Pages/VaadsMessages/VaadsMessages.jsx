@@ -14,8 +14,10 @@ import {
   TableEmptyRow,
   usePagination,
   PaginationFooter,
-  useConfirm
+  useLazyList,
+  LazyListFooter
 } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import {
   MessageSquare,
   Calendar,
@@ -524,7 +526,7 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
       onSave(savedMessage);
 
     } catch (error) {
-      alert('שגיאה בשמירת ההודעה: ' + error.message);
+      toast.error('שגיאה בשמירת ההודעה', error.message);
     } finally {
       setLoading(false);
     }
@@ -742,7 +744,6 @@ const VaadsMessages = () => {
   const [currentUser, setCurrentUser] = useState(null);
   // Message whose record dialog is open (looked up in `messages`, so live updates show up)
   const [selectedMessageId, setSelectedMessageId] = useState(null);
-  const [confirmDelete, confirmDeleteDialog] = useConfirm();
 
   // Answers viewer state
   const [showAnswersViewer, setShowAnswersViewer] = useState(false);
@@ -1263,6 +1264,7 @@ const VaadsMessages = () => {
 
   // Pagination (back to page 1 when the search / status change)
   const pager = usePagination(filteredMessages, { initialPageSize: 25, resetKeys: [searchTerm, statusFilter] });
+  const lazy = useLazyList(filteredMessages, { resetKeys: [searchTerm, statusFilter] });
 
   // Function to mark message as read (remove from new messages/answers sets)
   const markMessageAsRead = useCallback((messageId) => {
@@ -1292,7 +1294,7 @@ const VaadsMessages = () => {
       setEditingMessage(message);
       setShowForm(true);
     } else {
-      alert('אינך יכול לערוך הודעה שלא יצרת');
+      toast.info('אינך יכול לערוך הודעה שלא יצרת');
     }
   };
 
@@ -1300,14 +1302,14 @@ const VaadsMessages = () => {
     const messageToDelete = messages.find(m => m.id === id);
 
     if (!currentUser || messageToDelete?.user?.userID !== currentUser.userID) {
-      alert('אינך יכול למחוק הודעה שלא יצרת');
+      toast.info('אינך יכול למחוק הודעה שלא יצרת');
       return;
     }
 
-    const confirmed = await confirmDelete({
+    const confirmed = await confirmAction({
       title: 'מחיקת הודעה',
-      message: 'האם אתה בטוח שברצונך למחוק הודעה זו?',
-      confirmLabel: 'מחיקה'
+      message: 'ההודעה תימחק מלוח ההודעות המשותף.',
+      confirmLabel: 'מחק הודעה'
     });
     if (confirmed) {
       try {
@@ -1326,7 +1328,7 @@ const VaadsMessages = () => {
           detail: eventDetail
         }));
       } catch (error) {
-        alert('שגיאה במחיקת ההודעה: ' + error.message);
+        toast.error('שגיאה במחיקת ההודעה', error.message);
       } finally {
         setLoading(false);
         setActionBusy(null);
@@ -1379,7 +1381,7 @@ const VaadsMessages = () => {
       }));
 
     } catch (error) {
-      alert('שגיאה בהוספת התגובה: ' + error.message);
+      toast.error('שגיאה בהוספת התגובה', error.message);
     } finally {
       setLoading(false);
       setActionBusy(null);
@@ -1573,6 +1575,7 @@ const VaadsMessages = () => {
               {...pager}
               unit="הודעות"
               summary={listLoading ? undefined : `${thisMonthMessages} הודעות החודש`}
+              desktopOnly
             />
           }
         >
@@ -1672,9 +1675,9 @@ const VaadsMessages = () => {
               </div>
 
               {/* Mobile Cards */}
-              <div className="md:hidden p-gutter-md flex flex-col gap-gutter-md">
-                {pager.pageItems.length > 0 ? (
-                  pager.pageItems.map((message) => (
+              <div className="md:hidden w-full overflow-x-hidden p-gutter-md flex flex-col gap-gutter-md">
+                {lazy.visibleItems.length > 0 ? (
+                  lazy.visibleItems.map((message) => (
                     <VaadsMessageCard
                       key={message.id}
                       message={message}
@@ -1690,6 +1693,7 @@ const VaadsMessages = () => {
                 ) : (
                   <div className={table.empty}>{emptyText}</div>
                 )}
+                <LazyListFooter {...lazy} />
               </div>
             </>
           )}
@@ -1737,8 +1741,6 @@ const VaadsMessages = () => {
           onMarkAsRead={markMessageAsRead}
         />
       )}
-
-      {confirmDeleteDialog}
     </>
   );
 };

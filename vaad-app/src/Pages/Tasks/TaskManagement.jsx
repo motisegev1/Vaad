@@ -4,8 +4,10 @@ import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTask
 import { getAllSuppliers, commonServiceTypes } from '../../Fetch/fetchSupplier';
 import { uploadImage, deleteImage, getImage, validateFile, formatFileSize } from '../../Fetch/fetchUploadImage';
 import { Icon, Dialog, Spinner, SpinnerBlock, SkeletonLoader, Button, btnOutline, iconButton, inputBase } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useConfirm } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import DatePicker from '../../components/ui/DatePicker';
+import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 
 // External link utilities - Create this file if it doesn't exist
@@ -13,11 +15,9 @@ const generateExternalTaskLink = async (buildingId, taskId) => {
   try {
     const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
     
-    const response = await fetch(`${API_URL}/api/ExternalTask/GenerateLink`, {
+    // Requires the logged-in manager's token (the server signs the link for the task's building)
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/ExternalTask/GenerateLink`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
       body: JSON.stringify({
         buildingId: buildingId,
         taskId: taskId
@@ -165,9 +165,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   const [taskAction, setTaskAction] = useState(null); // { id, label } of the task whose share / link / delete request runs
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
-  const [confirm, confirmDialog] = useConfirm();
-  const confirmOpenRef = useRef(false);
-  confirmOpenRef.current = !!confirmDialog;
+  const [manualCopyUrl, setManualCopyUrl] = useState(''); // shown when the clipboard is unavailable
 
   // CONSOLIDATED INITIALIZATION
   useEffect(() => {
@@ -312,7 +310,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   useEffect(() => {
     const handleEscKey = (event) => {
       if (event.key === 'Escape') {
-        if (document.querySelector('[data-ui-popover]') || confirmOpenRef.current) return;
+        if (document.querySelector('[data-ui-popover]')) return;
         closeModal();
       }
     };
@@ -472,7 +470,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
           
           externalUrl = await generateExternalTaskLink(buildingId, taskId);
         } catch (error) {
-          alert('שגיאה ביצירת קישור חיצוני: ' + error.message + '\nהודעת WhatsApp תישלח ללא קישור.');
+          toast.error('שגיאה ביצירת קישור חיצוני', error.message + '\nהודעת WhatsApp תישלח ללא קישור.');
         }
       } else {
       }
@@ -526,7 +524,7 @@ ${externalUrl}
         window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
       }
     } catch (error) {
-      alert('שגיאה בשיתוף ב-WhatsApp: ' + error.message);
+      toast.error('שגיאה בשיתוף ב-WhatsApp', error.message);
     } finally {
       setTaskAction(null);
     }
@@ -544,12 +542,12 @@ ${externalUrl}
       const success = await copyToClipboard(externalUrl);
       
       if (success) {
-        alert('קישור חיצוני הועתק ללוח! כעת ניתן לשלוח אותו לכל מי שצריך לעדכן את המשימה.');
+        toast.success('הקישור החיצוני הועתק ללוח', 'כעת ניתן לשלוח אותו לכל מי שצריך לעדכן את המשימה.');
       } else {
-        prompt('קישור חיצוני (העתק ידנית):', externalUrl);
+        setManualCopyUrl(externalUrl);
       }
     } catch (error) {
-      alert('שגיאה ביצירת הקישור החיצוני: ' + error.message);
+      toast.error('שגיאה ביצירת הקישור החיצוני', error.message);
     } finally {
       setTaskAction(null);
     }
@@ -565,7 +563,7 @@ ${externalUrl}
       const externalUrl = await generateExternalTaskLink(buildingId, taskId);
       shareTaskViaEmail(task, building, externalUrl);
     } catch (error) {
-      alert('שגיאה בשיתוף באימייל: ' + error.message);
+      toast.error('שגיאה בשיתוף באימייל', error.message);
     } finally {
       setTaskAction(null);
     }
@@ -636,7 +634,7 @@ ${externalUrl}
   const handleAddTask = async () => {
     const validationError = validateTaskData(newTask);
     if (validationError) {
-      alert(validationError);
+      toast.info('חסרים פרטים', validationError);
       return;
     }
 
@@ -668,7 +666,7 @@ ${externalUrl}
         });
         
         closeModal();
-        alert("המשימה נוספה בהצלחה");
+        toast.success('המשימה נוספה בהצלחה');
       } else {
         setError("שגיאה בהוספת המשימה: " + (response.message || "שגיאה לא ידועה"));
       }
@@ -683,7 +681,7 @@ ${externalUrl}
   const handleUpdateTask = async () => {
     const validationError = validateTaskData(editingTask);
     if (validationError) {
-      alert(validationError);
+      toast.info('חסרים פרטים', validationError);
       return;
     }
 
@@ -700,7 +698,7 @@ ${externalUrl}
       if (response.success) {
         await loadTasks(activeBuildingId);
         closeModal();
-        alert("המשימה עודכנה בהצלחה");
+        toast.success('המשימה עודכנה בהצלחה');
       } else {
         setError("שגיאה בעדכון המשימה: " + (response.message || "שגיאה לא ידועה"));
       }
@@ -713,10 +711,10 @@ ${externalUrl}
 
   // Delete task
   const handleDeleteTask = async (taskId) => {
-    const confirmed = await confirm({
+    const confirmed = await confirmAction({
       title: 'מחיקת משימה',
       message: 'המשימה והקבצים המצורפים אליה יימחקו לצמיתות.',
-      confirmLabel: 'מחיקת משימה'
+      confirmLabel: 'מחק משימה'
     });
     if (!confirmed) {
       return;
@@ -748,7 +746,7 @@ ${externalUrl}
       if (response.success) {
         await loadTasks(activeBuildingId);
         closeModal();
-        alert("המשימה והקבצים הקשורים נמחקו בהצלחה");
+        toast.success('המשימה נמחקה', 'המשימה והקבצים הקשורים נמחקו בהצלחה.');
       } else {
         setError("שגיאה במחיקת המשימה: " + (response.message || "שגיאה לא ידועה"));
       }
@@ -818,14 +816,14 @@ ${externalUrl}
     const currentBuildingId = activeBuildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
-      alert('שגיאה: לא נמצא מזהה בניין. אנא התחבר מחדש.');
+      toast.error('לא נמצא מזהה בניין', 'אנא התחבר מחדש.');
       return;
     }
 
     // Validate file
     const validation = validateFile(file);
     if (!validation.valid) {
-      alert(validation.error);
+      toast.error('הקובץ אינו תקין', validation.error);
       return;
     }
 
@@ -857,11 +855,11 @@ ${externalUrl}
           }));
         }
 
-        alert('הקובץ הועלה בהצלחה!');
+        toast.success('הקובץ הועלה בהצלחה');
       }
     } catch (error) {
       console.error('Error uploading file:', error);
-      alert('שגיאה בהעלאת הקובץ: ' + error.message);
+      toast.error('שגיאה בהעלאת הקובץ', error.message);
     } finally {
       setIsUploading(false);
       // Reset file input
@@ -879,7 +877,7 @@ ${externalUrl}
     const currentBuildingId = activeBuildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
-      alert('שגיאה: לא נמצא מזהה בניין. אנא התחבר מחדש.');
+      toast.error('לא נמצא מזהה בניין', 'אנא התחבר מחדש.');
       return;
     }
 
@@ -911,11 +909,11 @@ ${externalUrl}
           }));
         }
 
-        alert('התמונה נשמרה בהצלחה!');
+        toast.success('התמונה נשמרה בהצלחה');
       }
     } catch (error) {
       console.error('Error uploading camera image:', error);
-      alert('שגיאה בשמירת התמונה: ' + error.message);
+      toast.error('שגיאה בשמירת התמונה', error.message);
     } finally {
       setIsUploading(false);
       // Reset file input
@@ -949,10 +947,10 @@ ${externalUrl}
         }));
       }
 
-      alert('הקובץ הוסר בהצלחה!');
+      toast.success('הקובץ הוסר בהצלחה');
     } catch (error) {
       console.error('Error removing file:', error);
-      alert('שגיאה בהסרת הקובץ: ' + error.message);
+      toast.error('שגיאה בהסרת הקובץ', error.message);
     } finally {
       setFileAction(null);
     }
@@ -963,7 +961,7 @@ ${externalUrl}
     const imagePath = currentTask.uploadedFile?.path || currentTask.TaskImageURL;
     
     if (!imagePath) {
-      alert('אין תמונה להצגה');
+      toast.info('אין תמונה להצגה');
       return;
     }
 
@@ -977,11 +975,11 @@ ${externalUrl}
         const blobUrl = URL.createObjectURL(blob);
         setSelectedTaskImage(blobUrl);
       } else {
-        alert('שגיאה בטעינת התמונה');
+        toast.error('שגיאה בטעינת התמונה');
       }
     } catch (error) {
       console.error('Error viewing image:', error);
-      alert('שגיאה בהצגת התמונה: ' + error.message);
+      toast.error('שגיאה בהצגת התמונה', error.message);
     } finally {
       setImageLoading(false);
     }
@@ -989,14 +987,14 @@ ${externalUrl}
 
   const removeExistingImage = async () => {
     if (!editingTask || !editingTask.TaskImageURL) {
-      alert('אין תמונה קיימת להסרה');
+      toast.info('אין תמונה קיימת להסרה');
       return;
     }
 
-    const confirmDelete = await confirm({
+    const confirmDelete = await confirmAction({
       title: 'מחיקת תמונה',
       message: 'התמונה הקיימת של המשימה תימחק לצמיתות.',
-      confirmLabel: 'מחיקת תמונה'
+      confirmLabel: 'מחק תמונה'
     });
     if (!confirmDelete) return;
 
@@ -1020,10 +1018,10 @@ ${externalUrl}
         )
       );
 
-      alert('התמונה הקיימת הוסרה בהצלחה!');
+      toast.success('התמונה הקיימת הוסרה בהצלחה');
     } catch (error) {
       console.error('Error removing existing image:', error);
-      alert('שגיאה בהסרת התמונה הקיימת: ' + error.message);
+      toast.error('שגיאה בהסרת התמונה הקיימת', error.message);
     } finally {
       setFileAction(null);
     }
@@ -1563,7 +1561,7 @@ ${externalUrl}
   // Export the filtered (and sorted) tasks to Excel
   const exportToExcel = async () => {
     if (!filteredTasks.length) {
-      alert('אין משימות לייצוא');
+      toast.info('אין משימות לייצוא');
       return;
     }
     setIsExporting(true);
@@ -1585,7 +1583,7 @@ ${externalUrl}
       XLSX.utils.book_append_sheet(wb, ws, 'משימות');
       XLSX.writeFile(wb, `משימות_${new Date().toLocaleDateString('he-IL').replace(/\//g, '-')}.xlsx`);
     } catch (err) {
-      alert('שגיאה בייצוא לאקסל: ' + err.message);
+      toast.error('שגיאה בייצוא לאקסל', err.message);
     } finally {
       setIsExporting(false);
     }
@@ -1619,9 +1617,6 @@ ${externalUrl}
           }
           actions={
             <>
-              <Button variant="outline" icon="download" iconClassName="text-light-primary" onClick={exportToExcel} loading={isExporting} loadingText="מייצא..." disabled={isListLoading}>
-                ייצא לאקסל
-              </Button>
               <Button
                 icon="add_task"
                 onClick={() => {
@@ -1632,6 +1627,12 @@ ${externalUrl}
               >
                 משימה חדשה
               </Button>
+              <ToolbarMenu
+                busy={isExporting}
+                groups={[[
+                  { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredTasks.length})`, onSelect: exportToExcel, disabled: isExporting || isListLoading || filteredTasks.length === 0 }
+                ]]}
+              />
             </>
           }
         >
@@ -1690,7 +1691,28 @@ ${externalUrl}
         </Dialog>
       )}
 
-      {confirmDialog}
+      {/* Clipboard unavailable: show the external link for manual copy */}
+      {manualCopyUrl && (
+        <Dialog
+          title="קישור חיצוני"
+          subtitle="לא ניתן היה להעתיק אוטומטית - העתיקו את הקישור ידנית"
+          icon="link"
+          zClass="z-[1100]"
+          onClose={() => setManualCopyUrl('')}
+          footer={<button type="button" className={`${btnOutline} w-full sm:w-auto`} onClick={() => setManualCopyUrl('')}>סגור</button>}
+        >
+          <input
+            type="text"
+            readOnly
+            dir="ltr"
+            value={manualCopyUrl}
+            onFocus={(e) => e.target.select()}
+            autoFocus
+            aria-label="קישור חיצוני"
+            className={`${inputBase} w-full min-h-[44px] font-mono text-label-md`}
+          />
+        </Dialog>
+      )}
     </>
   );
 }

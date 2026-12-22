@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
+using Vaad_Api.Services;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
 
@@ -50,7 +51,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -87,7 +89,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -126,6 +129,7 @@ namespace Vaad_Api.Controllers
 
                 _context.BuildingPayments.Add(payment);
                 await _context.SaveChangesAsync();
+                await SyncSubscriptionWithManualPaymentAsync(payment.BuildingId, payment.Year, payment.Month);
 
                 var paymentDto = new BuildingPaymentDTO
                 {
@@ -145,7 +149,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -187,12 +192,14 @@ namespace Vaad_Api.Controllers
                 payment.UpdatedDate = DateTime.Now;
 
                 await _context.SaveChangesAsync();
+                await SyncSubscriptionWithManualPaymentAsync(payment.BuildingId, payment.Year, payment.Month);
 
                 return NoContent();
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -215,7 +222,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -249,7 +257,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
@@ -283,81 +292,265 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
 
         // GET: api/BuildingPayment/admin/dashboard
+        // Paid / not paid comes from BillingStatusCalculator (same rules as admin/billing-overview and the lock).
         [HttpGet("admin/dashboard")]
         public async Task<ActionResult<AdminDashboardDTO>> GetAdminDashboard()
         {
             try
             {
-                var currentDate = DateTime.Now;
-                var currentYear = currentDate.Year;
-                var currentMonth = currentDate.Month;
-
-                // Get total buildings count
-                var totalBuildings = await _context.Buildings.CountAsync();
-
-                // Get total users count
+                var now = DateTime.Now;
+                var rows = await LoadBillingAsync(now.Year, null, now);
                 var totalUsers = await _context.Users.CountAsync();
 
-                // Get payments for current month
-                var currentMonthPayments = await _context.BuildingPayments
-                    .Where(bp => bp.Year == currentYear && bp.Month == currentMonth)
-                    .ToListAsync();
-
-                var totalPaymentsThisMonth = currentMonthPayments.Sum(bp => bp.Money);
-                var buildingsPaidThisMonth = currentMonthPayments.Count;
-                var buildingsNotPaidThisMonth = totalBuildings - buildingsPaidThisMonth;
-
-                // Get all buildings
-                var allBuildings = await _context.Buildings
-                    .Select(b => new { b.BuildingID, b.Address, b.City, b.AddressNumber })
-                    .ToListAsync();
-
-                // Get all subscriptions
-                var allSubscriptions = await _context.Subscriptions
-                    .Select(s => new { s.BuildingID, s.TrialEndDate, s.SubscriptionStatus, s.NextPaymentDue })
-                    .ToListAsync();
-
-                // Combine the data
-                var buildingPaymentStatuses = allBuildings.Select(building =>
+                var statuses = rows.Select(r => new BuildingPaymentStatusDTO
                 {
-                    var payment = currentMonthPayments.FirstOrDefault(p => p.BuildingId == building.BuildingID);
-                    var subscription = allSubscriptions.FirstOrDefault(s => s.BuildingID == building.BuildingID);
-                    
-                    return new BuildingPaymentStatusDTO
-                    {
-                        BuildingId = building.BuildingID,
-                        Address = building.Address,
-                        City = building.City,
-                        AddressNumber = int.TryParse(building.AddressNumber, out int addrNum) ? addrNum : 0,
-                        HasPaidThisMonth = payment != null,
-                        AmountPaid = payment?.Money,
-                        PaymentDate = payment?.CreatedDate,
-                        NextPaymentDue = subscription?.NextPaymentDue,
-                        TrialEndDate = subscription?.TrialEndDate,
-                        SubscriptionStatus = subscription?.SubscriptionStatus ?? "Unknown"
-                    };
+                    BuildingId = r.Building.BuildingID,
+                    Address = r.Building.Address,
+                    City = r.Building.City,
+                    AddressNumber = int.TryParse(r.Building.AddressNumber, out int addrNum) ? addrNum : 0,
+                    HasPaidThisMonth = r.State.CurrentStatus == "paid",
+                    AmountPaid = r.State.PaidThisMonth > 0 ? r.State.PaidThisMonth : null,
+                    PaymentDate = r.LastPaymentDate,
+                    NextPaymentDue = r.Subscription?.NextPaymentDue,
+                    TrialEndDate = r.Subscription?.TrialEndDate,
+                    SubscriptionStatus = r.Subscription?.SubscriptionStatus ?? "Unknown"
                 }).ToList();
 
-                var dashboard = new AdminDashboardDTO
+                var paid = statuses.Count(s => s.HasPaidThisMonth);
+                return Ok(new AdminDashboardDTO
                 {
-                    TotalBuildings = totalBuildings,
+                    TotalBuildings = rows.Count,
                     TotalUsers = totalUsers,
-                    TotalPaymentsThisMonth = totalPaymentsThisMonth,
-                    BuildingsPaidThisMonth = buildingsPaidThisMonth,
-                    BuildingsNotPaidThisMonth = buildingsNotPaidThisMonth,
-                    BuildingPaymentStatuses = buildingPaymentStatuses
-                };
-
-                return Ok(dashboard);
+                    TotalPaymentsThisMonth = rows.Sum(r => r.State.PaidThisMonth),
+                    BuildingsPaidThisMonth = paid,
+                    BuildingsNotPaidThisMonth = rows.Count - paid,
+                    BuildingPaymentStatuses = statuses
+                });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
+            }
+        }
+
+        /*
+         * GET: api/BuildingPayment/admin/billing-overview?year=2026[&building=5]
+         * The single data source of the vaad-admin billing screens (dashboard, annual matrix, building card).
+         * Per building: building details, subscription, and the computed billing state (BillingStatusCalculator):
+         *   currentStatus: paid | trial | grace | unpaid | blocked, isLocked, paidThrough, paidThisMonth,
+         *   months[12]: paid | trial | unpaid | upcoming | none (for `year`), monthAmounts[12].
+         * With `building` (one building) the subscription payments and manual month payments are included too.
+         * ("building", not "buildingId": BuildingAccessMiddleware, when enabled, blocks locked buildings by that name.)
+         */
+        [HttpGet("admin/billing-overview")]
+        public async Task<IActionResult> GetBillingOverview([FromQuery] int? year, [FromQuery] int? building)
+        {
+            try
+            {
+                var now = DateTime.Now;
+                var y = year is >= 2000 and <= 2100 ? year.Value : now.Year;
+                var rows = await LoadBillingAsync(y, building, now);
+                if (building.HasValue && rows.Count == 0) return NotFound(new { message = "הבניין לא נמצא" });
+
+                var heMonths = CultureInfo.GetCultureInfo("he-IL").DateTimeFormat;
+
+                // Bank transfers the vaad reported and the admin has not confirmed yet: "pending" over an unpaid month
+                var pendingQuery = _context.SubscriptionMonthRequests.AsNoTracking()
+                    .Where(r => r.Status == Vaad_Api.Models.SubscriptionMonthRequest.Pending);
+                if (building.HasValue) pendingQuery = pendingQuery.Where(r => r.BuildingId == building.Value);
+                var pendingRows = await pendingQuery.Select(r => new { r.BuildingId, r.Year, r.Month }).ToListAsync();
+                var pendingCount = pendingRows.GroupBy(r => r.BuildingId)
+                    .ToDictionary(g => g.Key, g => g.Select(r => (r.Year, r.Month)).Distinct().Count());
+                string[] WithPending(int buildingId, string[] months)
+                {
+                    var result = (string[])months.Clone();
+                    foreach (var r in pendingRows.Where(r => r.BuildingId == buildingId && r.Year == y))
+                        if (result[r.Month - 1] != "paid") result[r.Month - 1] = "pending";
+                    return result;
+                }
+
+                return Ok(new
+                {
+                    year = y,
+                    today = now,
+                    currentYear = now.Year,
+                    currentMonth = now.Month,
+                    graceDays = SubscriptionRules.GraceDays,
+                    buildings = rows.Select(r => new
+                    {
+                        buildingId = r.Building.BuildingID,
+                        address = r.Building.Address,
+                        addressNumber = r.Building.AddressNumber,
+                        city = r.Building.City,
+                        numFloors = r.Building.NumFloors,
+                        numApartments = r.Building.NumApartments,
+                        // Monthly plan by apartment count (SubscriptionPricing: the single price source)
+                        plan = new
+                        {
+                            id = SubscriptionPricing.ForApartments(r.Building.NumApartments).Id,
+                            name = SubscriptionPricing.ForApartments(r.Building.NumApartments).Name,
+                            price = SubscriptionPricing.ForApartments(r.Building.NumApartments).Price,
+                        },
+                        zipCode = r.Building.ZipCode,
+                        createDate = r.Building.CreateDate,
+                        accountNumber = r.Building.AccountNumber,
+                        bankNumber = r.Building.BankNumber,
+                        bankName = r.Building.BankName,
+                        bankAccountName = r.Building.BankAccountName,
+                        subscription = r.Subscription == null ? null : new
+                        {
+                            subscriptionId = r.Subscription.SubscriptionID,
+                            status = r.Subscription.SubscriptionStatus,
+                            trialStartDate = r.Subscription.TrialStartDate,
+                            trialEndDate = r.Subscription.TrialEndDate,
+                            lastPaymentDate = r.Subscription.LastPaymentDate,
+                            nextPaymentDue = r.Subscription.NextPaymentDue,
+                            monthlyPrice = r.Subscription.MonthlyPrice,
+                        },
+                        billing = new
+                        {
+                            currentStatus = r.State.CurrentStatus,
+                            isLocked = r.State.IsLocked,
+                            paidThrough = r.State.PaidThrough,
+                            paidThisMonth = r.State.PaidThisMonth,
+                            lastPaymentDate = r.LastPaymentDate,
+                            months = WithPending(r.Building.BuildingID, r.State.Months),
+                            pendingMonths = pendingCount.GetValueOrDefault(r.Building.BuildingID),
+                            monthAmounts = r.State.MonthAmounts,
+                        },
+                        payments = building.HasValue
+                            ? PaymentsWithPeriods(r.Subscription, r.Payments)
+                            : null,
+                        manualPayments = building.HasValue
+                            ? r.Manual.OrderByDescending(m => m.Year).ThenByDescending(m => m.Month).Select(m => new
+                            {
+                                id = m.Id,
+                                buildingId = m.BuildingId,
+                                year = m.Year,
+                                month = m.Month,
+                                monthName = heMonths.GetMonthName(m.Month),
+                                money = m.Money,
+                                createdDate = m.CreatedDate,
+                            }).Cast<object>().ToList()
+                            : null,
+                    }),
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
+            }
+        }
+
+        // Subscription payments, newest first, each with the period it covers (periodStart / periodEnd): the same spans
+        // BillingStatusCalculator uses, so a payment without a stored PaidThrough still shows its period.
+        private static List<object> PaymentsWithPeriods(Subscription? subscription, IEnumerable<PaymentApp> payments)
+        {
+            var list = payments.ToList();
+            var completed = list.Where(p => BillingStatusCalculator.IsCompleted(p.PaymentStatus)).OrderBy(p => p.PaymentDate).ToList();
+            var spans = BillingStatusCalculator.PaymentSpans(
+                subscription,
+                completed.Select(p => new BillingPaymentFact(p.PaymentDate, p.Amount, p.PaymentStatus, SubscriptionRules.ReadPaidThrough(p.PaymentGatewayResponse))).ToList()
+            ).ToList();
+            var periodById = completed.Select((p, i) => (p.PaymentAppID, Span: spans[i])).ToDictionary(x => x.PaymentAppID, x => x.Span);
+
+            return list.OrderByDescending(p => p.PaymentDate).Select(p =>
+            {
+                var hasPeriod = periodById.TryGetValue(p.PaymentAppID, out var span);
+                return (object)new
+                {
+                    paymentAppId = p.PaymentAppID,
+                    amount = p.Amount,
+                    paymentDate = p.PaymentDate,
+                    paymentStatus = p.PaymentStatus,
+                    paymentMethod = p.PaymentMethod,
+                    transactionId = p.TransactionID,
+                    paidThrough = SubscriptionRules.ReadPaidThrough(p.PaymentGatewayResponse),
+                    periodStart = hasPeriod ? span.Start : (DateTime?)null,
+                    periodEnd = hasPeriod ? span.End : (DateTime?)null,
+                };
+            }).ToList();
+        }
+
+        private sealed record BillingRow(
+            Building Building,
+            Subscription? Subscription,
+            List<PaymentApp> Payments,
+            List<BuildingPayment> Manual,
+            DateTime? LastPaymentDate,
+            BuildingBillingState State);
+
+        // Buildings (all, or one) + subscription + payments, and their state from the shared calculator.
+        private async Task<List<BillingRow>> LoadBillingAsync(int year, int? buildingId, DateTime now)
+        {
+            var buildingsQuery = _context.Buildings.AsNoTracking();
+            var subsQuery = _context.Subscriptions.AsNoTracking();
+            var appsQuery = _context.PaymentApps.AsNoTracking();
+            var manualQuery = _context.BuildingPayments.AsNoTracking();
+            if (buildingId.HasValue)
+            {
+                var id = buildingId.Value;
+                buildingsQuery = buildingsQuery.Where(b => b.BuildingID == id);
+                subsQuery = subsQuery.Where(s => s.BuildingID == id);
+                appsQuery = appsQuery.Where(p => p.BuildingID == id);
+                manualQuery = manualQuery.Where(p => p.BuildingId == id);
+            }
+
+            var buildings = await buildingsQuery.OrderBy(b => b.City).ThenBy(b => b.Address).ToListAsync();
+            var subs = (await subsQuery.ToListAsync())
+                .GroupBy(s => s.BuildingID)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.SubscriptionID).First());
+            var apps = (await appsQuery.ToListAsync()).GroupBy(p => p.BuildingID).ToDictionary(g => g.Key, g => g.ToList());
+            var manual = (await manualQuery.ToListAsync()).GroupBy(p => p.BuildingId).ToDictionary(g => g.Key, g => g.ToList());
+
+            return buildings.Select(b =>
+            {
+                subs.TryGetValue(b.BuildingID, out var sub);
+                var buildingApps = apps.TryGetValue(b.BuildingID, out var a) ? a : new List<PaymentApp>();
+                var buildingManual = manual.TryGetValue(b.BuildingID, out var m) ? m : new List<BuildingPayment>();
+
+                var state = BillingStatusCalculator.Compute(
+                    sub,
+                    b.CreateDate,
+                    buildingApps.Select(p => new BillingPaymentFact(p.PaymentDate, p.Amount, p.PaymentStatus, SubscriptionRules.ReadPaidThrough(p.PaymentGatewayResponse))),
+                    buildingManual.Select(p => new BillingManualFact(p.Year, p.Month, p.Money)),
+                    year,
+                    now);
+
+                var lastPayment = buildingApps.Where(p => p.PaymentStatus == "Completed").Select(p => (DateTime?)p.PaymentDate)
+                    .Concat(buildingManual.Select(p => (DateTime?)p.CreatedDate))
+                    .Max();
+
+                return new BillingRow(b, sub, buildingApps, buildingManual, lastPayment ?? sub?.LastPaymentDate, state);
+            }).ToList();
+        }
+
+        // A manual month payment keeps the subscription in step (SubscriptionRules.ApplyManualMonthPayment), so a paid
+        // month can no longer sit next to an Overdue / locked subscription.
+        private async Task SyncSubscriptionWithManualPaymentAsync(int buildingId, int year, int month)
+        {
+            var subscription = await _context.Subscriptions
+                .Where(s => s.BuildingID == buildingId)
+                .OrderByDescending(s => s.SubscriptionID)
+                .FirstOrDefaultAsync();
+            if (subscription == null) return;
+
+            var latestPayment = await _context.PaymentApps
+                .Where(p => p.SubscriptionID == subscription.SubscriptionID && p.PaymentStatus == "Completed")
+                .OrderByDescending(p => p.PaymentDate)
+                .FirstOrDefaultAsync();
+
+            if (SubscriptionRules.ApplyManualMonthPayment(subscription, latestPayment, year, month, DateTime.Now))
+            {
+                await _context.SaveChangesAsync();
             }
         }
 
@@ -409,7 +602,8 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                Console.Error.WriteLine(ex);
+                return StatusCode(500, "Internal server error");
             }
         }
     }

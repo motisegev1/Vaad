@@ -7,8 +7,8 @@ import { getListPaymentsByBuildingId } from '../../Fetch/fetchPayment';
 import { getExpensesExternalDashboard } from '../../Fetch/fetchExpenses';
 import { getMessages } from '../../Fetch/fetchMessage';
 import { getBuildingDataExternal } from './SendDashboardUrl';
-import { fetchBuildings } from '../../Fetch/fetchBuilding';
 import { getLatestBankExternal } from '../../Fetch/fetchBank';
+import { setDashboardToken, clearDashboardToken } from '../../utils/dashboardToken';
 import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 
@@ -206,6 +206,8 @@ export default function BuildingCommitteeDashboard() {
   const [building, setBuilding] = useState(null);
   const [buildingId, setBuildingId] = useState(null);
   const [buildingCreateDate, setBuildingCreateDate] = useState(null);
+  // Same value for refresh callbacks (no stale closure)
+  const buildingCreateDateRef = useRef(null);
   const [loadingBuilding, setLoadingBuilding] = useState(true);
   const [buildingError, setBuildingError] = useState(null);
 
@@ -665,11 +667,7 @@ export default function BuildingCommitteeDashboard() {
         const [usersResult, paymentsResult, buildingResult] = await Promise.allSettled([
           getListUsersExternalDashboard(buildingId),
           getListPaymentsByBuildingId(buildingId),
-          fetchBuildings(1, 1000, '').then(result => {
-            // Find the specific building from the results
-            const building = result.items?.find(b => b.buildingID === parseInt(buildingId));
-            return building;
-          }).catch(() => null) // Handle building fetch gracefully
+          Promise.resolve(buildingCreateDateRef.current ? { createDate: buildingCreateDateRef.current } : null) // Handle building fetch gracefully
         ]);
 
         const usersList = usersResult.status === 'fulfilled' ? (usersResult.value || []) : [];
@@ -881,11 +879,7 @@ export default function BuildingCommitteeDashboard() {
         const [usersResult, paymentsResult, buildingResult] = await Promise.allSettled([
           getListUsersExternalDashboard(buildingId),
           getListPaymentsByBuildingId(buildingId),
-          fetchBuildings(1, 1000, '').then(result => {
-            // Find the specific building from the results
-            const building = result.items?.find(b => b.buildingID === parseInt(buildingId));
-            return building;
-          }).catch(() => null)
+          Promise.resolve(buildingCreateDateRef.current ? { createDate: buildingCreateDateRef.current } : null)
         ]);
 
         const usersList = usersResult.status === 'fulfilled' ? (usersResult.value || []) : [];
@@ -961,6 +955,9 @@ export default function BuildingCommitteeDashboard() {
           encryptedBuildingId = urlParams.get('bid');
         }
 
+        // The signed link token is the dashboard's credential for every data request
+        setDashboardToken(encryptedBuildingId);
+
         if (!encryptedBuildingId) {
           // Fallback to localStorage for backwards compatibility
           const storedUser = localStorage.getItem('user');
@@ -988,7 +985,7 @@ export default function BuildingCommitteeDashboard() {
         try {
           const [buildingData, buildingsListData] = await Promise.allSettled([
             getBuildingDataExternal(encryptedBuildingId),
-            fetchBuildings(1, 1000, '').catch(() => null) // Get building list to find creation date
+            Promise.resolve(null)
           ]);
 
 
@@ -1004,12 +1001,10 @@ export default function BuildingCommitteeDashboard() {
               numApartments: bData.numApartments
             });
 
-            // Try to get building creation date from buildings list
-            if (buildingsListData.status === 'fulfilled' && buildingsListData.value) {
-              const fullBuildingData = buildingsListData.value.items?.find(b => b.buildingID === parseInt(bData.buildingId));
-              if (fullBuildingData?.createDate) {
-                setBuildingCreateDate(fullBuildingData.createDate);
-              }
+            // Building creation date (for the unpaid-months count) comes with the building data
+            if (bData.createDate) {
+              buildingCreateDateRef.current = bData.createDate;
+              setBuildingCreateDate(bData.createDate);
             }
 
           } else {
@@ -1027,6 +1022,7 @@ export default function BuildingCommitteeDashboard() {
     };
 
     initializeDashboard();
+    return () => clearDashboardToken();
   }, []);
 
   // Function to handle unpaid user row click
@@ -1175,11 +1171,7 @@ export default function BuildingCommitteeDashboard() {
         const [usersList, payments, buildingData] = await Promise.all([
           getListUsersExternalDashboard(buildingId),
           getListPaymentsByBuildingId(buildingId),
-          fetchBuildings(1, 1000, '').then(result => {
-            // Find the specific building from the results
-            const building = result.items?.find(b => b.buildingID === parseInt(buildingId));
-            return building;
-          }).catch(() => null) // Handle building fetch gracefully
+          Promise.resolve(buildingCreateDateRef.current ? { createDate: buildingCreateDateRef.current } : null) // Handle building fetch gracefully
         ]);
 
         setUsers(usersList || []);
@@ -1454,7 +1446,7 @@ export default function BuildingCommitteeDashboard() {
               <span dir="ltr">{formatDisplayTime(currentTime)}</span>
             </span>
           </div>
-          <span className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-extrabold tracking-tight text-[#059669]" dir="ltr">bildiapp</span>
+          <span className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-extrabold tracking-tight text-[#059669]" dir="rtl">וועד AI</span>
         </div>
       </header>
 
@@ -1649,7 +1641,7 @@ export default function BuildingCommitteeDashboard() {
                 </div>
                 <p className="shrink-0 text-base 2xl:text-lg text-[#475569] text-center leading-snug">
                   <span className="hidden 2xl:inline">כל מה שצריך על הבניין במקום אחד</span>
-                  <span className="block font-semibold text-[#059669]" dir="ltr">bildiapp.com</span>
+                  <span className="block font-semibold text-[#059669]" dir="ltr">vaad-ai.co.il</span>
                 </p>
               </div>
             </section>
@@ -1662,7 +1654,7 @@ export default function BuildingCommitteeDashboard() {
 
 /* ---------- Presentational helpers ---------- */
 
-const PORTAL_URL = 'https://bildiapp.com/';
+const PORTAL_URL = 'https://vaad-ai.co.il/';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const formatDisplayDate = (d) => `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;

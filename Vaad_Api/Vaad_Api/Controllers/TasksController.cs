@@ -17,14 +17,20 @@ namespace Vaad_Api.Controllers
         public ApplicationDbContext _context;
         private readonly ILogger<TasksController> _logger;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        public TasksController(IConfiguration config, ApplicationDbContext context, ILogger<TasksController> logger, ILoggerService loggerService)
+        public TasksController(IConfiguration config, ApplicationDbContext context, ILogger<TasksController> logger, ILoggerService loggerService, IBuildingAccess access)
         {
             _config = config;
             _context = context;
             _logger = logger;
             _loggerService = loggerService;
+            _access = access;
         }
+
+        // A task without a building can only be touched by a system admin
+        private async Task<bool> CanManageTaskAsync(Tasks task) =>
+            task.BuildingID is int buildingId ? await _access.CanManageAsync(User, buildingId) : _access.IsAdmin(User);
         [Authorize]
         [HttpPost("AddTask")]
         public async Task<IActionResult> AddTask([FromBody] TasksDTO taskDto)
@@ -44,6 +50,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "חסר מזהה ביניין" });
                 }
+
+                if (!await _access.CanManageAsync(User, taskDto.BuildingID.Value)) return _access.Forbidden();
 
                 // Validate required fields
                 var validationResult = ValidateTask(taskDto, isNew: true);
@@ -118,6 +126,8 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { success = false, message = "המשימה לא נמצאה" });
                 }
 
+                if (!await CanManageTaskAsync(existingTask)) return _access.Forbidden();
+
                 // Update task properties
                 existingTask.Date = taskDto.Date;
                 existingTask.Priority = taskDto.Priority;
@@ -171,6 +181,8 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { success = false, message = "המשימה לא נמצאה" });
                 }
 
+                if (!await CanManageTaskAsync(existingTask)) return _access.Forbidden();
+
                 // Remove task
                 _context.Tasks.Remove(existingTask);
                 await _context.SaveChangesAsync();
@@ -195,6 +207,8 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        // Also read by the public external dashboard (signed X-Dashboard-Token)
+        [AllowAnonymous]
         [HttpGet("GetTasks/{buildingId}")]
         public async Task<IActionResult> GetTasks(int buildingId)
         {
@@ -206,6 +220,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "מזהה בניין לא תקין" });
                 }
+
+                if (!await _access.CanReadBuildingAsync(HttpContext, buildingId)) return _access.Forbidden();
 
                 // Get tasks for the building
                 var tasks = await _context.Tasks
@@ -274,6 +290,11 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { success = false, message = "המשימה לא נמצאה" });
                 }
 
+                var allowed = task.BuildingID is int taskBuildingId
+                    ? await _access.CanManageAsync(User, taskBuildingId)
+                    : _access.IsAdmin(User);
+                if (!allowed) return _access.Forbidden();
+
                 return Ok(new { success = true, task = task });
             }
             catch (Exception ex)
@@ -295,6 +316,8 @@ namespace Vaad_Api.Controllers
             try
             {
                 _logger.LogInformation("Getting tasks for building {BuildingId} with status {Status}", buildingId, status);
+
+                if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
 
                 var tasks = await _context.Tasks
                     .Where(t => t.BuildingID == buildingId && t.Status == status)

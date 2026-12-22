@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
@@ -305,7 +306,9 @@ export default function ServiceCalls() {
   const [calls, setCalls] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('all');
+  // Opened from the notification bell ("קריאות שירות חדשות") -> start on the open calls
+  const location = useLocation();
+  const [filter, setFilter] = useState(() => (location.state?.filter === 'open' ? 'open' : 'all'));
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);

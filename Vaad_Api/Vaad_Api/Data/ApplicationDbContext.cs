@@ -5,8 +5,10 @@ using VaadReact.Server.Models;
 
 namespace VaadReact.Server.Data
 {
-    public class ApplicationDbContext : DbContext
+    // Soft delete + change history live in ApplicationDbContext.Audit.cs
+    public partial class ApplicationDbContext : DbContext
     {
+        private readonly IHttpContextAccessor? _httpContextAccessor;
 
 
         public DbSet<Announcement> Announcements { get; set; }
@@ -42,9 +44,16 @@ namespace VaadReact.Server.Data
         public DbSet<Bank> Banks { get; set; }
         public DbSet<ServiceCall> ServiceCalls { get; set; }
         public DbSet<ServiceCallReply> ServiceCallReplies { get; set; }
+        public DbSet<AuditLog> AuditLogs { get; set; }
+        public DbSet<SubscriptionMonthRequest> SubscriptionMonthRequests { get; set; }
+        public DbSet<BuildingInsurance> BuildingInsurances { get; set; }
+        public DbSet<PaymentCheck> PaymentChecks { get; set; }
+        public DbSet<SiteVisitor> SiteVisitors { get; set; }
+        public DbSet<SiteVisitEvent> SiteVisitEvents { get; set; }
 
-        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
+        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IHttpContextAccessor? httpContextAccessor = null) : base(options)
         {
+            _httpContextAccessor = httpContextAccessor;
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -300,6 +309,40 @@ namespace VaadReact.Server.Data
                 e.HasOne(r => r.Author).WithMany().HasForeignKey(r => r.AuthorUserID).OnDelete(DeleteBehavior.Restrict);
                 e.HasIndex(r => r.ServiceCallID);
             });
+
+            modelBuilder.Entity<SubscriptionMonthRequest>(e =>
+            {
+                e.HasIndex(x => new { x.BuildingId, x.Year, x.Month });
+                e.HasIndex(x => new { x.Status, x.BuildingId });
+            });
+
+            modelBuilder.Entity<AuditLog>(e =>
+            {
+                e.HasIndex(a => new { a.BuildingID, a.CreatedAt });
+                e.HasIndex(a => new { a.EntityType, a.EntityId });
+                e.HasIndex(a => a.OperationId);
+            });
+
+            // Building insurance policy (snake_case table and columns; soft delete columns come from ConfigureSoftDelete)
+            modelBuilder.Entity<BuildingInsurance>(e =>
+            {
+                e.ToTable("building_insurances");
+                e.Property(x => x.Id).HasColumnName("id");
+                e.Property(x => x.BuildingId).HasColumnName("building_id");
+                e.Property(x => x.InsuranceType).HasColumnName("insurance_type").HasDefaultValue(BuildingInsurance.DefaultInsuranceType);
+                e.Property(x => x.InsurerName).HasColumnName("insurer_name");
+                e.Property(x => x.PolicyNumber).HasColumnName("policy_number");
+                e.Property(x => x.StartDate).HasColumnName("start_date").HasColumnType("date");
+                e.Property(x => x.ExpiryDate).HasColumnName("expiry_date").HasColumnType("date");
+                e.Property(x => x.ReminderDaysBefore).HasColumnName("reminder_days_before").HasDefaultValue(BuildingInsurance.DefaultReminderDays);
+                e.Property(x => x.Notes).HasColumnName("notes");
+                e.Property(x => x.CreatedAt).HasColumnName("created_at");
+                e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+                e.HasOne(x => x.Building).WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(x => x.BuildingId);
+            });
+
+            ConfigureSoftDelete(modelBuilder);
         }
     }
 }

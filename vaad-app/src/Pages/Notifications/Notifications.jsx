@@ -16,14 +16,17 @@ import {
   TableEmptyRow,
   usePagination,
   PaginationFooter,
-  useConfirm
+  useLazyList,
+  LazyListFooter,
+  ToolbarMenu
 } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 
 // Import fetch functions
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListPaymentsByBuildingId, getVaadMonthlySimple } from '../../Fetch/fetchPayment';
 import { getListUsers } from '../../Fetch/fetchUser';
-import { fetchBuildings } from '../../Fetch/fetchBuilding';
+import { getBuildingById } from '../../Fetch/fetchBuilding';
 
 // Helper function to parse payment details
 const parsePaymentDetails = (details, type) => {
@@ -131,7 +134,6 @@ const Notifications = () => {
   });
   // Automatic (system) notification shown read-only
   const [viewingNotification, setViewingNotification] = useState(null);
-  const [confirmDelete, confirmDeleteDialog] = useConfirm();
 
   // Statistics
   const totalNotifications = allNotifications.length;
@@ -302,11 +304,7 @@ const Notifications = () => {
         getListPaymentsByBuildingId(buildingId),
         getListUsers(buildingId),
         getVaadMonthlySimple(buildingId).catch(() => ({})), // Handle VaadMonthly gracefully
-        fetchBuildings(1, 1000, '').then(result => {
-          // Find the specific building from the results
-          const building = result.items?.find(b => b.buildingID === parseInt(buildingId));
-          return building;
-        }).catch(() => null) // Handle building fetch gracefully
+        getBuildingById(buildingId).catch(() => null) // Handle building fetch gracefully
       ]);
 
       // Filter open tasks
@@ -379,6 +377,8 @@ const Notifications = () => {
 
   // Pagination (back to page 1 when the tab / search / priority change)
   const pager = usePagination(filteredNotifications, { initialPageSize: 25, resetKeys: [activeTab, searchTerm, priorityFilter] });
+  // Mobile (below md): cards load 50 at a time on scroll instead of paging
+  const lazy = useLazyList(filteredNotifications, { resetKeys: [activeTab, searchTerm, priorityFilter] });
 
   // Priority styling
   const getPriorityClass = (priority) => {
@@ -435,7 +435,7 @@ const Notifications = () => {
   
   const handleEditNotification = (notification) => {
     if (notification.isFromDatabase) {
-      alert('לא ניתן לערוך התראות שנוצרו אוטומטית מהמערכת');
+      toast.info('לא ניתן לערוך התראה זו', 'התראות שנוצרו אוטומטית מהמערכת אינן ניתנות לעריכה.');
       return;
     }
     
@@ -454,14 +454,14 @@ const Notifications = () => {
     const notification = allNotifications.find(n => n.id === id);
     
     if (notification?.isFromDatabase) {
-      alert('לא ניתן למחוק התראות שנוצרו אוטומטית מהמערכת');
+      toast.info('לא ניתן למחוק התראה זו', 'התראות שנוצרו אוטומטית מהמערכת אינן ניתנות למחיקה.');
       return;
     }
     
-    const confirmed = await confirmDelete({
+    const confirmed = await confirmAction({
       title: 'מחיקת התראה',
-      message: 'האם אתה בטוח שברצונך למחוק התראה זו?',
-      confirmLabel: 'מחיקה'
+      message: 'ההתראה הידנית תימחק לצמיתות.',
+      confirmLabel: 'מחק התראה'
     });
     if (confirmed) {
       const updatedNotifications = allNotifications.filter(item => item.id !== id);
@@ -484,7 +484,7 @@ const Notifications = () => {
   
   const handleSaveNotification = () => {
     if (formValues.title.trim() === '' || formValues.date.trim() === '') {
-      alert('נא למלא את כל השדות הנדרשים');
+      toast.info('חסרים פרטים', 'נא למלא כותרת ותאריך.');
       return;
     }
     
@@ -593,17 +593,20 @@ const Notifications = () => {
           }
           actions={
             <>
-              <Button variant="outline" icon="refresh" onClick={loadNotificationsData} disabled={isLoading}>
-                רענן נתונים
-              </Button>
               <Button icon="add" onClick={handleAddNotification}>
                 הוסף התראה
               </Button>
+              <ToolbarMenu
+                busy={isLoading}
+                groups={[[
+                  { key: 'refresh', icon: 'refresh', label: 'רענן נתונים', onSelect: loadNotificationsData, disabled: isLoading }
+                ]]}
+              />
             </>
           }
         />
 
-        <TableCard footer={<PaginationFooter {...pager} unit="התראות" />}>
+        <TableCard footer={<PaginationFooter {...pager} unit="התראות" desktopOnly />}>
           {isLoading ? (
             <SkeletonLoader label="טוען התראות..." variant="table" columns={5} rows={8} bare />
           ) : (
@@ -656,8 +659,8 @@ const Notifications = () => {
               {/* Mobile Cards View */}
               <div className="md:hidden p-gutter-md">
                 <div className={styles.cardsGrid}>
-                  {pager.pageItems.length > 0 ? (
-                    pager.pageItems.map(item => (
+                  {lazy.visibleItems.length > 0 ? (
+                    lazy.visibleItems.map(item => (
                       <NotificationCard
                         key={item.id}
                         notification={item}
@@ -670,6 +673,7 @@ const Notifications = () => {
                     <div className={table.empty}>{emptyText}</div>
                   )}
                 </div>
+                {lazy.visibleItems.length > 0 && <LazyListFooter {...lazy} />}
               </div>
             </>
           )}
@@ -812,8 +816,6 @@ const Notifications = () => {
           </div>
         </Dialog>
       )}
-
-      {confirmDeleteDialog}
     </>
   );
 };

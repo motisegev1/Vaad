@@ -2,18 +2,21 @@ import React, { useState } from 'react';
 import { Button, Dialog, inputBase, btnOutline } from './ui/kit';
 import SearchableSelect from './ui/SearchableSelect';
 import Field, { FormError, invalidInput } from './Field';
+import { confirmAction, toast } from './ui/feedback';
 import { createBuildingPayment, deleteBuildingPayment, updateBuildingPayment } from '../api';
 import { getSubscriptionPrice } from '../lib/validation';
 import { HEBREW_MONTHS } from '../lib/format';
 
 /*
- * Add / edit a building's monthly payment to Bildi (api/BuildingPayment). Used by the dashboard and payment history.
- *   payment:   null -> new; { buildingId, year, month, money } -> prefilled new; with `id` -> edit (+ delete)
+ * Edit / delete a manual month payment of a building (api/BuildingPayment) - the building card's payment history.
+ * New payments are recorded with AdminPaymentDialog (subscription payment); this dialog still supports
+ * payment = null / { buildingId, year, month, money } (new) for completeness.
+ *   payment:   with `id` -> edit (+ delete)
  *   buildings: [{ buildingId, address, addressNumber, city, numApartments? }]
- *   confirm:   from useConfirm() of the page (delete confirmation)
+ * Saving also brings the building's subscription up to date on the server (paid month -> NextPaymentDue).
  * Calls onSaved() after a successful save or delete; the page reloads its data.
  */
-export default function BuildingPaymentDialog({ payment, buildings, onClose, onSaved, confirm }) {
+export default function BuildingPaymentDialog({ payment, buildings, onClose, onSaved }) {
   const now = new Date();
   const isEdit = !!payment?.id;
   const [form, setForm] = useState(() => ({
@@ -52,6 +55,7 @@ export default function BuildingPaymentDialog({ payment, buildings, onClose, onS
       };
       if (isEdit) await updateBuildingPayment(payment.id, data);
       else await createBuildingPayment(data);
+      toast.success(isEdit ? 'התשלום עודכן' : 'התשלום נוסף', `${HEBREW_MONTHS[data.month - 1]} ${data.year}`);
       onSaved();
     } catch (err) {
       setErrors({ submit: err.message });
@@ -60,14 +64,16 @@ export default function BuildingPaymentDialog({ payment, buildings, onClose, onS
   };
 
   const remove = async () => {
-    const ok = await confirm({ title: 'מחיקת תשלום', message: 'התשלום יימחק לצמיתות.', confirmLabel: 'מחיקה' });
+    const ok = await confirmAction({ title: 'מחיקת תשלום', message: 'התשלום יוסר מהיסטוריית התשלומים של הבניין.', confirmLabel: 'מחק תשלום' });
     if (!ok) return;
     setBusy('delete');
     try {
       await deleteBuildingPayment(payment.id);
+      toast.success('התשלום נמחק');
       onSaved();
     } catch (err) {
       setErrors({ submit: err.message });
+      toast.error('מחיקת התשלום נכשלה', err.message);
       setBusy(null);
     }
   };
@@ -75,7 +81,7 @@ export default function BuildingPaymentDialog({ payment, buildings, onClose, onS
   return (
     <Dialog
       title={isEdit ? 'עריכת תשלום' : 'הוספת תשלום'}
-      subtitle={selected ? `${selected.address} ${selected.addressNumber ?? ''}, ${selected.city}` : 'תשלום חודשי של בניין לבילדי'}
+      subtitle={selected ? `${selected.address} ${selected.addressNumber ?? ''}, ${selected.city}` : 'תשלום חודשי של בניין לוועד AI'}
       icon="payments"
       size="sm:max-w-lg"
       onClose={onClose}

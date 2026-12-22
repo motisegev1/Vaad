@@ -47,6 +47,28 @@ namespace VaadReact.Server.Models
         [StringLength(100)]
         public string? BankAccountName { get; set; } // שם בעל החשבון
 
+        // Billing settings (הגדרות בניין ומערכת → גבייה ותשלומים)
+        // Default monthly vaad fee, pre-filled for new tenants and used when a tenant has no amount of their own.
+        public int? DefaultVaadMonthly { get; set; }
+
+        // Day of month the vaad fee is due (1-28). Null = not set (automatic reminders are not sent).
+        public int? BillingDay { get; set; }
+
+        // Automatic e-mail reminder to apartments that have not paid the current month.
+        public bool PaymentRemindersEnabled { get; set; }
+
+        // Days after the billing day the reminder is sent (0 = on the billing day itself).
+        public int ReminderDaysAfter { get; set; }
+
+        // Last day (Israel time) automatic reminders ran for this building, so they are sent once a month.
+        public DateTime? LastReminderRunDate { get; set; }
+
+        // "Payment coming up" e-mail N days before the billing day (0 = off). Requires a billing day.
+        public int PreReminderDaysBefore { get; set; }
+
+        // Last day the "payment coming up" e-mail ran for this building.
+        public DateTime? LastPreReminderRunDate { get; set; }
+
         // Navigation properties
         public ICollection<Apartment> Apartments { get; set; }
         public ICollection<UserBuilding> UserBuildings { get; set; }

@@ -1,21 +1,8 @@
 import React from "react";
+import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
 
 // API functions for personal information management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
-
-// Helper function to get auth headers
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-
-  if (!token) {
-    throw new Error('No authentication token found');
-  }
-
-  return {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${token}`
-  };
-};
 
 /**
  * Add new personal information
@@ -24,9 +11,8 @@ const getAuthHeaders = () => {
  */
 export const addPersonalInformation = async (personalInfoData) => {
   try {
-    const response = await fetch(`${API_URL}/api/PersonalInformation/AddPersonalInformation`, {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/AddPersonalInformation`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(personalInfoData),
     });
 
@@ -56,9 +42,8 @@ export const addPersonalInformation = async (personalInfoData) => {
  */
 export const updatePersonalInformation = async (personalInfoData) => {
   try {
-    const response = await fetch(`${API_URL}/api/PersonalInformation/UpdatePersonalInformation`, {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/UpdatePersonalInformation`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(personalInfoData),
     });
 
@@ -88,9 +73,8 @@ export const updatePersonalInformation = async (personalInfoData) => {
  */
 export const deletePersonalInformation = async (personalInfoData) => {
   try {
-    const response = await fetch(`${API_URL}/api/PersonalInformation/DeletePersonalInformation`, {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/DeletePersonalInformation`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(personalInfoData),
     });
 
@@ -124,12 +108,8 @@ export const getPersonalInformation = async (buildingId) => {
       throw new Error('Building ID is required');
     }
 
-    const response = await fetch(`${API_URL}/api/PersonalInformation/GetPersonalInformation/${buildingId}`, {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/GetPersonalInformation/${buildingId}`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
     });
 
     // Check if response is successful
@@ -162,9 +142,8 @@ export const getPersonalInformationItem = async (id) => {
       throw new Error('Personal Information ID is required');
     }
 
-    const response = await fetch(`${API_URL}/api/PersonalInformation/GetPersonalInformationItem/${id}`, {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/GetPersonalInformationItem/${id}`, {
       method: 'GET',
-      headers: getAuthHeaders(),
     });
 
     // Check if response is successful

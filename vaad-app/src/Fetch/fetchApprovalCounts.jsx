@@ -81,6 +81,31 @@ export const updateEventApprovalCount = async (buildingId, eventName, dateTime, 
     }
 };
 
+// Get the signature for an event's shareable (WhatsApp) phone-approval link.
+// The public approval page rejects links without a valid server-issued signature.
+export const getEventApprovalLink = async (eventId) => {
+    const response = await fetch(`${API_URL}/api/Approvers/GetEventApprovalLink?eventId=${encodeURIComponent(eventId)}`, {
+        method: 'GET',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+    });
+
+    if (!response.ok) {
+        let message = '';
+        try {
+            const data = await response.json();
+            message = data?.message || '';
+        } catch {
+            // non-JSON error body
+        }
+        throw new Error(message || `HTTP error! status: ${response.status}`);
+    }
+
+    return await response.json();
+};
+
 // Sync all event approval counts for a building
 export const syncAllEventApprovalCounts = async (buildingId) => {
     try {

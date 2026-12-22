@@ -148,7 +148,7 @@ const FeatureUpgradeMessage = ({ feature }) => {
         אתה נמצא כרגע בחבילת "{planDetails.name}"
       </p>
       <button
-        onClick={() => window.location.href = '/subscription-payment'}
+        onClick={() => { window.location.hash = '#/subscription-payment'; }}
         style={{
           backgroundColor: '#047857',
           color: 'white',

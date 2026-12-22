@@ -12,6 +12,73 @@ import BrandIcon from '../../components/ui/BrandIcon';
 import { SpinnerBlock } from '../../components/ui/Spinner';
 import InstallBanner from '../../pwa/InstallBanner';
 import ChatWidget from '../../components/landing/ChatWidget';
+import { track, trackScrollDepth } from '../../utils/siteAnalytics';
+
+// Anonymous visit tracking per view (see utils/siteAnalytics.js): path shown in the admin's timeline, plus an action event
+const VIEW_TRACKING = {
+  main: { path: '/' },
+  login: { path: '/login', action: 'login_open' },
+  registry: { path: '/registry', action: 'register_open' },
+  verification: { path: '/verification' },
+  issue: { path: '/contact', action: 'contact_open' }
+};
+
+// Plans and prices: shown in #pricing and quoted in the FAQ (and its JSON-LD), so they never disagree
+const plans = [
+  {
+    name: 'בניין קטן', size: 'עד 16 דירות', price: 59,
+    description: 'מתאים לבתים משותפים קטנים וועדים בתחילת הדרך.',
+    points: ['גבייה חודשית וקבלות דיגיטליות', 'פורטל דיירים: כניסה בטלפון ות.ז., בלי סיסמה', 'מעקב הוצאות, בנק וקריאות שירות'],
+  },
+  {
+    name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
+    description: 'הבחירה המועדפת לבניינים משותפים סטנדרטיים.',
+    points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים ומעקב יתרות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
+  },
+  {
+    name: 'בניין גדול / מגדל', size: '41+ דירות', price: 149,
+    description: 'למגדלי מגורים וועדים עם פעילות מרובה.',
+    // EV charging is in every plan (no plan check in the code): not listed here as if it were extra
+    points: ['כל היכולות ללא הגבלת דיירים', 'מתאים למגדלים עם עמדות טעינה ופעילות מרובה', 'הרשאות מרובות ותמיכה בעדיפות'],
+  },
+];
+
+// FAQ: the #faq accordion and the FAQPage JSON-LD in <head> both come from this list.
+// Answers describe what the product really does (tenant login: TenantAuthController; reminders:
+// PaymentReminderBackgroundService; trial: Subscription.TrialDays) - keep them true when the product changes.
+const faqs = [
+  {
+    q: 'איך עובדת גביית דמי ועד בית במערכת?',
+    // Tenants pay the committee directly (no card gateway in the product); the committee records it
+    a: 'הוועד קובע את דמי הוועד החודשיים, והדיירים משלמים לוועד כרגיל: בהעברה בנקאית, באשראי, במזומן או בצ׳ק. הוועד רושם כל תשלום במערכת, או מייבא את כולם בבת אחת מקובץ אקסל, והדייר מקבל קבלה במייל ורואה את התשלום בפורטל האישי שלו. דיירים שטרם שילמו מקבלים תזכורת אוטומטית, והוועד רואה בכל רגע מי שילם על איזה חודש.',
+  },
+  {
+    q: 'האם הדיירים צריכים להוריד אפליקציה או לזכור סיסמה?',
+    a: 'לא. פורטל הדיירים נפתח בדפדפן של הטלפון, והכניסה היא עם מספר הטלפון הנייד ומספר תעודת הזהות, בלי סיסמה. מי שרוצה יכול להוסיף את וועד AI למסך הבית של הטלפון ולפתוח אותו כמו אפליקציה. חברי הוועד נכנסים עם כתובת מייל וסיסמה.',
+  },
+  {
+    q: 'כמה עולה לנהל את ועד הבית ב-Vaad AI?',
+    a: `המחיר נקבע לפי גודל הבניין: ${plans.map(p => `${p.name} (${p.size}) ${p.price} ₪ לחודש`).join(', ')}. המחירים כוללים מע״מ, כל מסלול מתחיל ב-14 יום ניסיון חינם ללא כרטיס אשראי, ואפשר לבטל בכל עת. מנהלים כמה בניינים? יש מסלול מיוחד לחברות ניהול.`,
+  },
+  {
+    q: 'איך מתבצע מעקב הוצאות והתאמת תנועות בנק?',
+    a: 'כל הוצאה נרשמת במערכת עם קטגוריה, אמצעי תשלום וחשבונית, או מיובאת בבת אחת מקובץ אקסל או CSV. בנוסף, הוועד מעדכן בכל חודש את יתרת חשבון הבנק, וכך אפשר להשוות בין ההכנסות וההוצאות שנרשמו לבין היתרה בפועל ולאתר פערים מהר. אין צורך לתת למערכת גישה לחשבון הבנק, והדיירים רואים את הוצאות הבניין בפורטל שלהם.',
+  },
+  {
+    q: 'האם המערכת מתאימה גם לבניינים עם עמדות טעינה לרכב חשמלי?',
+    a: 'כן. יש מודול ייעודי לעמדות טעינה: הוועד רושם את צריכת החשמל של כל דייר עם רכב חשמלי, והמערכת מציגה כמה כל אחד צריך לשלם, כמה שילם ומה היתרה. כך עלות הטעינה מחויבת לבעלי הרכבים ולא מתגלגלת על כל הבניין.',
+  },
+  {
+    q: 'כמה זמן לוקח להקים בניין חדש ולהעביר את הנתונים?',
+    a: 'הקמת בניין לוקחת כשתי דקות: נרשמים, מזינים את פרטי הבניין ומתחילים לעבוד. את רשימת הדיירים, התשלומים וההוצאות אפשר לייבא מקובצי אקסל קיימים במקום להקליד הכול מחדש, כך שרוב הוועדים עובדים במערכת כבר באותו יום.',
+  },
+];
+
+const FAQ_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+};
 
 const LandingPage = ({
   setIsLoggedIn,
@@ -36,6 +103,32 @@ const LandingPage = ({
   useEffect(() => {
     if (requestedView) setCurrentView(requestedView);
   }, [requestedView, location.key]);
+
+  // Site visits (anonymous): not for a logged-in user who is only passing through on the way to /app
+  const trackVisits = !isAuthenticated;
+  useEffect(() => {
+    const view = VIEW_TRACKING[currentView];
+    if (!trackVisits || !view) return;
+    track('pageview', { path: view.path });
+    if (view.action) track(view.action, { path: view.path });
+  }, [currentView, trackVisits]);
+
+  useEffect(() => {
+    if (!trackVisits || currentView !== 'main') return undefined;
+    return trackScrollDepth('/');
+  }, [currentView, trackVisits]);
+
+  // FAQPage structured data in <head> while the landing page is shown (Google reads JSON-LD added by script)
+  useEffect(() => {
+    if (currentView !== 'main') return undefined;
+    const script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.id = 'faq-jsonld';
+    script.textContent = JSON.stringify(FAQ_JSON_LD);
+    document.getElementById('faq-jsonld')?.remove();
+    document.head.appendChild(script);
+    return () => script.remove();
+  }, [currentView]);
 
   useEffect(() => {
     // Check for subscription expired message from App.js
@@ -333,7 +426,7 @@ const LandingPage = ({
         <SubscriptionExpiredAlert />
         <header className="tw sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
           <div className="max-w-6xl mx-auto h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
-            <button type="button" onClick={showMain} className="flex items-center gap-3" aria-label="בילדי - דף הבית">
+            <button type="button" onClick={showMain} className="flex items-center gap-3" aria-label="וועד AI - דף הבית">
               <BrandMark />
             </button>
             <span className="hidden sm:block font-headline text-title-md text-light-on-surface">{titles[currentView] || ''}</span>
@@ -354,7 +447,7 @@ const LandingPage = ({
   const features = [
     { icon: 'payments', title: 'גבייה וקבלות אוטומטיות', text: 'תיעוד תשלומים, תזכורות חכמות לחייבים והפקת קבלה דיגיטלית בלחיצה.' },
     { icon: 'person_pin', title: 'פורטל אישי לדייר', text: 'כניסה מהירה עם פלאפון ות.ז., צפייה בחודשים ששולמו ופתיחת קריאות שירות.' },
-    { icon: 'account_balance', title: 'הוצאות וסטטוס בנק', text: 'סריקת חשבוניות, התאמת תנועות בנק ודוחות הכנסות מול הוצאות.' },
+    { icon: 'account_balance', title: 'הוצאות וסטטוס בנק', text: 'תיעוד הוצאות עם חשבוניות, מעקב יתרות בנק ודוחות הכנסות מול הוצאות.' },
     { icon: 'ev_station', title: 'משימות ורכבים חשמליים', text: 'לוח משימות ותחזוקה משולב עם קריאות דיירים וניהול מוני טעינה בחניון.' },
   ];
 
@@ -370,29 +463,13 @@ const LandingPage = ({
     { icon: 'receipt_long', title: 'שקיפות מלאה', text: 'כל תשלום והוצאה מתועדים עם קבלה, ודוחות זמינים לכל הדיירים.' },
   ];
 
-  const plans = [
-    {
-      name: 'בניין קטן', size: 'עד 16 דירות', price: 59,
-      description: 'מתאים לבתים משותפים קטנים וועדים בתחילת הדרך.',
-      points: ['גבייה חודשית וקבלות דיגיטליות', 'פורטל דיירים עם כניסת OTP', 'מעקב הוצאות, בנק וקריאות שירות'],
-    },
-    {
-      name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
-      description: 'הבחירה המועדפת לבניינים משותפים סטנדרטיים.',
-      points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים והתאמות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
-    },
-    {
-      name: 'בניין גדול / מגדל', size: '41+ דירות', price: 149,
-      description: 'למגדלי מגורים וועדים עם פעילות מרובה.',
-      points: ['כל היכולות ללא הגבלת דיירים', 'ניהול עמדות טעינה חשמליות (EV)', 'הרשאות מרובות ותמיכה בעדיפות'],
-    },
-  ];
 
   const navLinks = [
     { id: 'features', label: 'יכולות המערכת' },
     { id: 'resident-portal', label: 'פורטל דיירים' },
     { id: 'security', label: 'שקיפות ואבטחה' },
     { id: 'pricing', label: 'תוכניות ומחירים' },
+    { id: 'faq', label: 'שאלות נפוצות' },
   ];
 
   const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -407,15 +484,20 @@ const LandingPage = ({
       {/* Top site navigation (sticky) */}
       <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
         <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin h-16 flex items-center justify-between gap-gutter-xl">
-          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="בילדי - לראש העמוד">
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="וועד AI - לראש העמוד">
             <BrandMark />
           </button>
-          <nav aria-label="ניווט ראשי" className="hidden lg:flex items-center gap-gutter-xl">
+          {/* xl, not lg: six links do not fit next to the buttons below 1280px (they wrap to two lines) */}
+          <nav aria-label="ניווט ראשי" className="hidden xl:flex items-center gap-gutter-xl whitespace-nowrap">
             {navLinks.map(l => (
               <button key={l.id} type="button" onClick={() => scrollTo(l.id)} className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary">
                 {l.label}
               </button>
             ))}
+            {/* A real page (static HTML from seo/build.js), not a section of this one */}
+            <a href="/articles/" className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary">
+              מדריכים ומאמרים
+            </a>
           </nav>
           <div className="flex items-center gap-gutter-sm">
             <button type="button" onClick={showLogin} className={`${outlineBtn} px-gutter-md sm:px-gutter-lg py-gutter-sm`}>
@@ -609,6 +691,34 @@ const LandingPage = ({
           </div>
         </section>
 
+        {/* FAQ: native <details> accordion (works without JS, answers stay in the HTML for search engines) */}
+        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-16 max-w-3xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section flex flex-col gap-gutter-xl">
+          <div className="flex flex-col gap-gutter-xs lg:items-center lg:text-center">
+            <h2 id="faq-title" className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface text-balance">שאלות נפוצות</h2>
+            <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">כל מה שוועדי בית שואלים לפני שמתחילים</p>
+          </div>
+          <div className="flex flex-col gap-gutter-sm">
+            {faqs.map((f, i) => (
+              <details
+                key={f.q}
+                name="faq"
+                open={i === 0}
+                className="group rounded-md border border-light-outline-variant bg-light-surface-container-lowest open:border-light-primary transition-colors duration-state-change"
+              >
+                <summary className="flex items-center justify-between gap-gutter-md p-gutter-lg cursor-pointer list-none [&::-webkit-details-marker]:hidden font-headline text-title-md text-light-on-surface hover:text-light-primary">
+                  <h3 className="font-headline text-title-md">{f.q}</h3>
+                  <Icon name="expand_more" className="!text-[22px] shrink-0 text-light-primary transition-transform duration-state-change group-open:rotate-180" />
+                </summary>
+                <p className="px-gutter-lg pb-gutter-lg -mt-gutter-xs font-body text-body-lg text-light-on-surface-variant text-pretty">{f.a}</p>
+              </details>
+            ))}
+          </div>
+          <p className="font-body text-body-md text-light-on-surface-variant text-center">
+            יש לכם שאלה אחרת?{' '}
+            <button type="button" onClick={showIssue} className="font-label text-label-lg text-light-primary hover:underline">השאירו פרטים ונחזור אליכם</button>
+          </p>
+        </section>
+
         {/* Final CTA */}
         <section className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section">
           <div className="p-gutter-xl rounded-lg bg-light-primary text-light-on-primary flex flex-wrap items-center justify-between gap-gutter-lg">
@@ -630,12 +740,19 @@ const LandingPage = ({
       <footer className="bg-light-surface-container-lowest border-t border-light-outline-variant py-gutter-xl">
         <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin flex flex-wrap items-center justify-between gap-gutter-md">
           <BrandMark />
-          <span className="font-label text-label-md text-light-on-surface-variant">© {new Date().getFullYear()} בילדי — ניהול ועד בית חכם. כל הזכויות שמורות</span>
-          <nav aria-label="קישורי תחתית" className="flex items-center gap-gutter-lg">
+          <span className="font-label text-label-md text-light-on-surface-variant">© {new Date().getFullYear()} וועד AI — ניהול ועד בית חכם. כל הזכויות שמורות</span>
+          <nav aria-label="קישורי תחתית" className="flex flex-wrap items-center gap-gutter-lg">
+            <a href="/articles/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">מדריכים ומאמרים</a>
             <button type="button" onClick={showLogin} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">כניסה למערכת</button>
             <button type="button" onClick={showRegistry} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">הרשמה</button>
+            {/* Static HTML pages from seo/build.js (seo/privacy.js, seo/terms.js), not React routes */}
+            <a href="/privacy/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">מדיניות פרטיות</a>
+            <a href="/terms/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">תנאי שימוש</a>
             <button type="button" onClick={showIssue} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">צור קשר</button>
           </nav>
+          <p className="w-full font-label text-label-sm text-light-on-surface-variant">
+            האתר עושה שימוש בעוגיות ובכלי סטטיסטיקה, כולל Google Analytics, כדי להבין איך משתמשים בו ולשפר את השירות (למשל עמודים שנצפו, עומק גלילה, סוג מכשיר ועיר משוערת). הנתונים נאספים ללא שם, טלפון או כתובת מייל, ודפדפן עם הגדרת &quot;Do Not Track&quot; אינו נמדד.
+          </p>
         </div>
       </footer>
 
@@ -653,7 +770,7 @@ const BrandMark = ({ small = false }) => (
   <span className="tw flex items-center gap-gutter-sm">
     <BrandIcon size={small ? 32 : 38} />
     <span className="flex flex-col items-start">
-      <span className="font-headline text-title-md text-light-on-surface leading-none">בילדי</span>
+      <span className="font-headline text-title-md text-light-on-surface leading-none">וועד AI</span>
       {!small && <span className="font-label text-label-md text-light-on-surface-variant">ניהול ועד בית חכם</span>}
     </span>
   </span>

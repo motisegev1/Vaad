@@ -1,3 +1,4 @@
+import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
 // Utility functions for external task link generation
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -10,11 +11,9 @@ const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
  */
 export const generateExternalTaskLink = async (buildingId, taskId) => {
   try {
-    const response = await fetch(`${API_URL}/api/ExternalTask/GenerateLink`, {
+    // Requires the logged-in manager's token (the server signs the link for the task's building)
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/ExternalTask/GenerateLink`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
       body: JSON.stringify({
         buildingId: buildingId,
         taskId: taskId

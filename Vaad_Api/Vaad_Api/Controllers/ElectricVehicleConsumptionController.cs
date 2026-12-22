@@ -15,18 +15,22 @@ namespace Vaad_Api.Controllers
         private readonly ApplicationDbContext _context;
         private readonly ILogger<ElectricVehicleConsumptionController> _logger;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
         public ElectricVehicleConsumptionController(
             ApplicationDbContext context,
             ILogger<ElectricVehicleConsumptionController> logger,
-            ILoggerService loggerService)
+            ILoggerService loggerService,
+            IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
             _loggerService = loggerService;
+            _access = access;
         }
 
-        [Authorize]
+        // Every building's consumption rows - system admins only
+        [Authorize(Policy = "AdminOnly")]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<ElectricVehicleConsumption>>> GetAll()
         {
@@ -44,7 +48,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "GetAll", ex);
-                return StatusCode(500, new { message = "Error fetching electric vehicle consumptions", error = ex.Message });
+                return StatusCode(500, new { message = "Error fetching electric vehicle consumptions" });
             }
         }
 
@@ -55,6 +59,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
                 await _loggerService.LogInfoAsync("ElectricVehicleConsumptionController", "GetByBuildingId", $"Fetching consumptions for building: {buildingId}");
 
                 var consumptions = await _context.ElectricVehicleConsumptions
@@ -84,7 +90,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "GetByBuildingId", ex);
-                return StatusCode(500, new { message = "Error fetching building consumptions", error = ex.Message });
+                return StatusCode(500, new { message = "Error fetching building consumptions" });
             }
         }
 
@@ -120,12 +126,14 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = $"Consumption with ID {id} not found" });
                 }
 
+                if (!await _access.CanManageAsync(User, consumption.BuildingID)) return _access.Forbidden();
+
                 return Ok(consumption);
             }
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "GetById", ex);
-                return StatusCode(500, new { message = "Error fetching consumption", error = ex.Message });
+                return StatusCode(500, new { message = "Error fetching consumption" });
             }
         }
 
@@ -138,6 +146,14 @@ namespace Vaad_Api.Controllers
                 if (dto == null)
                 {
                     return BadRequest(new { message = "Consumption data is required" });
+                }
+
+                if (!await _access.CanManageAsync(User, dto.BuildingID)) return _access.Forbidden();
+
+                // The resident must belong to the same building
+                if (!await _context.UserBuildings.AnyAsync(ub => ub.UserID == dto.UserID && ub.BuildingID == dto.BuildingID))
+                {
+                    return BadRequest(new { message = "המשתמש אינו משויך לבניין זה" });
                 }
 
                 var consumption = new ElectricVehicleConsumption
@@ -165,7 +181,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "Create", ex);
-                return StatusCode(500, new { message = "Error creating consumption", error = ex.Message });
+                return StatusCode(500, new { message = "Error creating consumption" });
             }
         }
 
@@ -186,6 +202,8 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = $"Consumption with ID {id} not found" });
                 }
 
+                if (!await _access.CanManageAsync(User, consumption.BuildingID)) return _access.Forbidden();
+
                 // Update fields
                 consumption.Date = dto.Date;
                 consumption.Counter = dto.Counter;
@@ -204,7 +222,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "Update", ex);
-                return StatusCode(500, new { message = "Error updating consumption", error = ex.Message });
+                return StatusCode(500, new { message = "Error updating consumption" });
             }
         }
 
@@ -220,6 +238,8 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = $"Consumption with ID {id} not found" });
                 }
 
+                if (!await _access.CanManageAsync(User, consumption.BuildingID)) return _access.Forbidden();
+
                 _context.ElectricVehicleConsumptions.Remove(consumption);
                 await _context.SaveChangesAsync();
 
@@ -228,7 +248,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "Delete", ex);
-                return StatusCode(500, new { message = "Error deleting consumption", error = ex.Message });
+                return StatusCode(500, new { message = "Error deleting consumption" });
             }
         }
     }

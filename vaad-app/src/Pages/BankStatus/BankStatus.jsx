@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { getBanksByBuilding, createBank, updateBank, deleteBank } from '../../Fetch/fetchBank';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, EmptyState, SkeletonLoader, Button, btnOutline, inputBase } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useConfirm } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 
 const BankStatus = () => {
   const [banks, setBanks] = useState([]);
@@ -20,7 +21,6 @@ const BankStatus = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [bankFilter, setBankFilter] = useState('all');
   const [deleting, setDeleting] = useState(false);
-  const [confirm, confirmDialog] = useConfirm();
 
   // Get building ID from localStorage
   const getBuildingId = () => {
@@ -50,7 +50,7 @@ const BankStatus = () => {
   }, [buildingId]);
 
   useEffect(() => {
-    if (!showModal || confirmDialog) return;
+    if (!showModal) return;
     const onKey = (e) => {
       if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]')) return;
       if (!saving && !deleting) handleCloseModal();
@@ -125,17 +125,17 @@ const BankStatus = () => {
 
     const currentBuildingId = getBuildingId();
     if (!currentBuildingId) {
-      alert('לא נבחר בניין');
+      toast.error('לא נבחר בניין');
       return;
     }
 
     if (!formData.bankName.trim()) {
-      alert('יש להזין שם בנק');
+      toast.info('יש להזין שם בנק');
       return;
     }
 
     if (!formData.moneyLeft || parseFloat(formData.moneyLeft) < 0) {
-      alert('יש להזין סכום תקין');
+      toast.info('יש להזין סכום תקין');
       return;
     }
 
@@ -160,7 +160,7 @@ const BankStatus = () => {
       loadBanks();
     } catch (err) {
       console.error('Error saving bank:', err);
-      alert('שגיאה בשמירת הנתונים');
+      toast.error('שגיאה בשמירת הנתונים', err?.message);
     } finally {
       setSaving(false);
     }
@@ -174,7 +174,7 @@ const BankStatus = () => {
       loadBanks();
     } catch (err) {
       console.error('Error deleting bank:', err);
-      alert('שגיאה במחיקת הרשומה');
+      toast.error('שגיאה במחיקת הרשומה', err?.message);
     } finally {
       setDeleting(false);
     }
@@ -184,10 +184,10 @@ const BankStatus = () => {
   const requestDelete = async () => {
     const bank = editingBank;
     if (!bank) return;
-    const ok = await confirm({
+    const ok = await confirmAction({
       title: 'מחיקת רשומה',
       message: `${bank.bankName} • ${getMonthName(bank.month)} ${bank.year} — האם אתה בטוח שברצונך למחוק רשומה זו?`,
-      confirmLabel: 'מחק',
+      confirmLabel: 'מחק רשומה',
     });
     if (!ok) return;
     await handleDelete(bank.id);
@@ -247,6 +247,7 @@ const BankStatus = () => {
   };
 
   const pager = usePagination(visibleRows, { resetKeys: [searchTerm, bankFilter] });
+  const lazy = useLazyList(visibleRows, { resetKeys: [searchTerm, bankFilter] });
 
   const fieldLabel = 'flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface';
 
@@ -293,7 +294,7 @@ const BankStatus = () => {
           </div>
         )}
 
-        <TableCard footer={<PaginationFooter {...pager} summary={footerSummary} />}>
+        <TableCard footer={<PaginationFooter {...pager} summary={footerSummary} desktopOnly />}>
           {loading ? (
             <SkeletonLoader label="טוען נתוני בנק..." variant="table" columns={5} rows={6} bare />
           ) : banks.length === 0 ? (
@@ -337,7 +338,10 @@ const BankStatus = () => {
 
               {/* Mobile cards */}
               <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
-                {pager.pageItems.length > 0 ? pager.pageItems.map(({ bank, index }) => (
+                {footerSummary && (
+                  <div className="font-label text-label-md text-light-on-surface-variant">{footerSummary}</div>
+                )}
+                {lazy.visibleItems.length > 0 ? lazy.visibleItems.map(({ bank, index }) => (
                   <article
                     key={bank.id}
                     {...clickableRow(() => handleOpenModal(bank), `עריכת רשומה ${bank.bankName} ${getMonthName(bank.month)} ${bank.year}`)}
@@ -355,6 +359,7 @@ const BankStatus = () => {
                 )) : (
                   <EmptyState icon="search_off" text="לא נמצאו רשומות התואמות לחיפוש" />
                 )}
+                <LazyListFooter {...lazy} />
               </div>
             </>
           )}
@@ -459,8 +464,6 @@ const BankStatus = () => {
           </form>
         </Dialog>
       )}
-
-      {confirmDialog}
     </>
   );
 };

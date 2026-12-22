@@ -5,6 +5,7 @@ import styles from './ExpenseExcelUpload.module.css';
 import * as XLSX from 'xlsx';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { toast } from '../../components/ui/feedback';
 
 const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
   const [file, setFile] = useState(null);
@@ -87,7 +88,7 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
     if (!uploadedFile) return;
 
     if (!uploadedFile.name.match(/\.(xlsx|xls|csv)$/)) {
-      alert('אנא בחר קובץ Excel (.xlsx, .xls) או CSV (.csv)');
+      toast.error('סוג קובץ לא נתמך', 'אנא בחר קובץ Excel (.xlsx, .xls) או CSV (.csv)');
       return;
     }
 
@@ -102,7 +103,7 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
         const lines = text.split('\n').filter(line => line.trim());
 
         if (lines.length < 2) {
-          alert('הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
+          toast.error('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
           return;
         }
 
@@ -124,18 +125,18 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
           const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
           if (jsonData.length < 2) {
-            alert('הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
+            toast.error('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
             return;
           }
 
           processedData = jsonData;
 
         } catch (error) {
-          alert('שגיאה בקריאת קובץ ה-Excel. אנא בדוק שהקובץ תקין');
+          toast.error('שגיאה בקריאת קובץ ה-Excel', 'אנא בדוק שהקובץ תקין');
           return;
         }
       } else {
-        alert('נא להעלות קובץ CSV או Excel בלבד');
+        toast.error('סוג קובץ לא נתמך', 'נא להעלות קובץ CSV או Excel בלבד');
         return;
       }
 
@@ -146,14 +147,14 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
       setCurrentStep(2); // Go to header selection step
 
     } catch (error) {
-      alert('שגיאה בקריאת הקובץ');
+      toast.error('שגיאה בקריאת הקובץ');
     }
   }, [updateHeadersAndData]);
 
   // Process ALL expenses
   const processExpenses = async () => {
     if (!columnMapping.description || !columnMapping.amount) {
-      alert('חובה לבחור עמודות עבור תיאור וסכום');
+      toast.info('חובה לבחור עמודות עבור תיאור וסכום');
       return;
     }
 

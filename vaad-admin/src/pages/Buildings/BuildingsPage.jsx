@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, EmptyState, SkeletonLoader } from '../../components/ui/kit';
+import { useNavigate } from 'react-router-dom';
+import { EmptyState, SkeletonLoader } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow,
-  CompactPager, PagerFooter, LazyListFooter, LAZY_STEP, useIsMdUp,
+  CompactPager, PagerFooter, LazyListFooter, ToolbarMenu, LAZY_STEP, useIsMdUp,
 } from '../../components/ui/TablePage';
 import { FormError } from '../../components/Field';
 import { fetchBuildings } from '../../api';
 import { formatDate, fmtNumber } from '../../lib/format';
 import { getSubscriptionPrice } from '../../lib/validation';
-import BuildingDialog from './BuildingDialog';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 const COLUMNS = ['כתובת', 'עיר', 'קומות', 'דירות', 'מחיר מנוי', 'מיקוד', 'תאריך יצירה'];
@@ -17,8 +17,10 @@ const buildingLabel = (b) => `${b.address || ''} ${b.addressNumber || ''}`.trim(
 
 // Server-paged list (GET /api/Building/admin/buildings?page&pageSize&search -> { items, totalCount, totalPages }).
 // Desktop: one server page at a time + compact pager. Mobile: server pages of 50 appended on scroll.
+// A row / card opens the building card (#/buildings/:id): details + users, subscription & billing, payment history.
 export default function BuildingsPage() {
   const isMdUp = useIsMdUp();
+  const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -31,7 +33,6 @@ export default function BuildingsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState(null);
   const requestId = useRef(0);
 
   const size = isMdUp ? pageSize : LAZY_STEP;
@@ -76,15 +77,7 @@ export default function BuildingsPage() {
 
   const loadNextPage = useCallback(() => setPage((p) => p + 1), []);
 
-  const handleSaved = (updated) => {
-    setSelected(null);
-    if (isMdUp) {
-      setReloadKey((k) => k + 1); // refetch the current page, as the old screen did
-    } else {
-      // keep the scroll position of the mobile list: patch the card in place
-      setItems((prev) => prev.map((b) => (b.buildingID === updated.buildingID ? updated : b)));
-    }
-  };
+  const open = (b) => navigate(`/buildings/${b.buildingID}`);
 
   const changePageSize = (n) => {
     setPageSize(n);
@@ -101,9 +94,10 @@ export default function BuildingsPage() {
         count={loading && !items.length ? undefined : totalCount}
         search={{ value: search, onChange: setSearch, placeholder: 'חפש בניין...' }}
         actions={
-          <Button variant="outline" icon="refresh" onClick={reload} loading={loading && !appending && items.length > 0} loadingText="מרענן..." disabled={loading}>
-            רענון
-          </Button>
+          <ToolbarMenu
+            busy={loading && !appending && items.length > 0}
+            groups={[[{ key: 'refresh', icon: 'refresh', label: 'רענון רשימה', onSelect: reload, disabled: loading }]]}
+          />
         }
       />
 
@@ -152,7 +146,7 @@ export default function BuildingsPage() {
                 ) : items.map((b) => {
                   const { price, plan } = getSubscriptionPrice(b.numApartments);
                   return (
-                    <tr key={b.buildingID} {...clickableRow(() => setSelected(b), `עריכת בניין ${buildingLabel(b)}`)} className={table.tr}>
+                    <tr key={b.buildingID} {...clickableRow(() => open(b), `כרטיס בניין ${buildingLabel(b)}`)} className={table.tr}>
                       <td className={`${table.td} font-label text-label-lg`}>{buildingLabel(b)}</td>
                       <td className={`${table.td} text-light-on-surface-variant`}>{b.city}</td>
                       <td className={`${table.td} tabular-nums`}>{b.numFloors}</td>
@@ -182,7 +176,7 @@ export default function BuildingsPage() {
                     return (
                       <article
                         key={b.buildingID}
-                        {...clickableRow(() => setSelected(b), `עריכת בניין ${buildingLabel(b)}`)}
+                        {...clickableRow(() => open(b), `כרטיס בניין ${buildingLabel(b)}`)}
                         className="flex flex-col gap-gutter-sm p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40"
                       >
                         <div className="flex items-start justify-between gap-gutter-sm">
@@ -216,14 +210,6 @@ export default function BuildingsPage() {
         )}
       </TableCard>
 
-      {selected && (
-        <BuildingDialog
-          key={selected.buildingID}
-          building={selected}
-          onClose={() => setSelected(null)}
-          onSaved={handleSaved}
-        />
-      )}
     </TablePage>
   );
 }

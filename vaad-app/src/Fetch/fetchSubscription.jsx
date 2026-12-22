@@ -14,7 +14,9 @@ const getAuthHeaders = () => {
 const handleResponse = async (response) => {
     if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(errorText || `HTTP error! status: ${response.status}`);
+        const error = new Error(errorText || `HTTP error! status: ${response.status}`);
+        error.status = response.status; // callers tell "no subscription" (404) from "server unavailable"
+        throw error;
     }
     
     const contentType = response.headers.get('content-type');
@@ -179,4 +181,37 @@ export const getAllSubscriptions = async () => {
     } catch (error) {
         throw error;
     }
+};
+// "שלח אישור העברה": reports a bank transfer for the Bildi subscription. The server prices it, e-mails a confirmation
+// to the reporter and notifies the system admin. Works without login (the token is sent when there is one).
+// months: ["2026-12", "2027-1", ...] - the server marks them "ממתין לאישור" until the admin confirms the transfer.
+// Returns { adminNotified, userEmailSent, userEmailSkipped, amount, months, period, plan }.
+// paymentMethod: bank_transfer (default) | bit | paybox - stored with the report and shown to the admin.
+export const reportBankTransfer = async ({ buildingId, fullName, email, reference, months, paymentMethod = 'bank_transfer' }) => {
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${API_BASE_URL}/api/Subscription/bank-transfer-report`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ buildingId, fullName, email, reference, months, paymentMethod })
+    });
+    let data = null;
+    try { data = await response.json(); } catch { /* empty body */ }
+    if (!response.ok) throw new Error((data && data.message) || 'שליחת הדיווח נכשלה. נסו שוב.');
+    return data;
+};
+
+// Month grid for the payment page: { year, years: [2026, 2027], plan: {id,name,price}, months: [{month, status, selectable}] }
+// status: paid | pending | unpaid | upcoming | trial | none. Anonymous (the page also opens after an expiry logout).
+export const getSubscriptionMonths = async (buildingId, year) => {
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${API_BASE_URL}/api/Subscription/building/${buildingId}/months${year ? `?year=${year}` : ''}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    let data = null;
+    try { data = await response.json(); } catch { /* empty body */ }
+    if (!response.ok) throw new Error((data && data.message) || 'טעינת חודשי המנוי נכשלה');
+    return data;
 };

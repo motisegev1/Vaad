@@ -86,6 +86,9 @@ async function refreshToken() {
   return refreshing;
 }
 
+// Keeps the session alive on the server ("הישאר מחובר" in the idle-logout warning)
+export const refreshSession = () => refreshToken();
+
 async function parseBody(res) {
   if (res.status === 204) return null;
   const type = res.headers.get('content-type') || '';

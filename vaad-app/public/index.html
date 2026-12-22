@@ -4,8 +4,53 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>בילדי</title>
-  <meta name="description" content="בילדי - מערכת לניהול ועד הבית: גבייה, הוצאות, דיירים ומשימות במקום אחד" />
+  <title>וועד AI - מערכת לניהול ועד בית | גבייה, הוצאות ודיירים</title>
+  <meta name="description" content="מערכת חכמה לניהול ועד בית וחברות ניהול: גבייה חודשית בלי רדיפות, מעקב הוצאות ובנק בזמן אמת, פורטל אישי לכל דייר וקריאות שירות במקום קבוצות וואטסאפ ואקסל." />
+  <link rel="canonical" href="https://vaad-ai.co.il/" />
+
+  <!-- Link previews (WhatsApp, Facebook, LinkedIn, Telegram). Image and URL must be absolute.
+       WhatsApp caches a preview for a while: after a change, check with
+       https://developers.facebook.com/tools/debug/ and press "Scrape Again". -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="וועד AI" />
+  <meta property="og:locale" content="he_IL" />
+  <meta property="og:url" content="https://vaad-ai.co.il/" />
+  <meta property="og:title" content="וועד AI - מערכת לניהול ועד בית | גבייה, הוצאות ודיירים" />
+  <meta property="og:description" content="גבייה חודשית בלי רדיפות, הוצאות ובנק בזמן אמת ופורטל אישי לכל דייר. 14 יום ניסיון חינם." />
+  <meta property="og:image" content="https://vaad-ai.co.il/og-image.jpg" />
+  <meta property="og:image:secure_url" content="https://vaad-ai.co.il/og-image.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="וועד AI - ניהול ועד הבית במקום אחד" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Google Tag Manager (GTM-...) or Google Analytics 4 directly (G-...). The ID comes from
+       REACT_APP_GA_ID (.env.production) at build time; with no ID (local runs) nothing loads.
+       seo/build.js puts the same loader in the /articles pages: keep the two in step.
+       Like the site's own analytics (src/utils/siteAnalytics.js), browsers with Do Not Track /
+       Global Privacy Control are not measured. -->
+  <script>
+    (function () {
+      if (navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
+      var id = '%REACT_APP_GA_ID%';
+      var gtm = /^GTM-[A-Z0-9]+$/.test(id);
+      if (!gtm && !/^G-[A-Z0-9]+$/.test(id)) return;
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      if (gtm) {
+        // GTM: the tags (GA4 etc.) are set up in the container at tagmanager.google.com
+        window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+      } else {
+        window.gtag('js', new Date());
+        window.gtag('config', id); // GA4 also counts page changes inside the app by itself
+      }
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/' + (gtm ? 'gtm.js?id=' : 'gtag/js?id=') + id;
+      document.head.appendChild(s);
+    })();
+  </script>
 
   <link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg" />
   <link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="any" />

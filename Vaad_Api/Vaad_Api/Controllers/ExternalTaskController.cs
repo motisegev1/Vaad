@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
+using Vaad_Api.Services;
 using VaadReact.Server.Data;
 
 namespace Vaad_Api.Controllers
@@ -13,12 +15,27 @@ namespace Vaad_Api.Controllers
         private readonly ApplicationDbContext _context;
         private readonly ILogger<ExternalTaskController> _logger;
         private readonly IConfiguration _config;
+        private readonly IBuildingAccess _access;
 
-        public ExternalTaskController(ApplicationDbContext context, ILogger<ExternalTaskController> logger, IConfiguration config)
+        // Default lifetime of a shared task link (override with ExternalTask:LinkLifetimeDays)
+        private const int DefaultLinkLifetimeDays = 30;
+
+        public ExternalTaskController(ApplicationDbContext context, ILogger<ExternalTaskController> logger, IConfiguration config, IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
             _config = config;
+            _access = access;
+        }
+
+        /// <summary>
+        /// The building the signed link grants for this task, or null when the link is forged, altered, expired
+        /// or was issued for another task.
+        /// </summary>
+        private int? BuildingFromLink(int taskId, string? linkToken)
+        {
+            if (!EncryptionHelper.TryReadTaskLinkToken(_config, linkToken, out var linkTaskId, out var linkBuildingId)) return null;
+            return linkTaskId == taskId ? linkBuildingId : null;
         }
 
         /// <summary>
@@ -39,8 +56,9 @@ namespace Vaad_Api.Controllers
         /// <summary>
         /// Generate external task link (for internal use)
         /// </summary>
+        [Authorize]
         [HttpPost("GenerateLink")]
-        public IActionResult GenerateExternalTaskLink([FromBody] GenerateLinkDTO request)
+        public async Task<IActionResult> GenerateExternalTaskLink([FromBody] GenerateLinkDTO request)
         {
             try
             {
@@ -49,17 +67,36 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "פרטי המשימה לא תקינים" });
                 }
 
-                string encryptedBuildingId = EncryptionHelper.EncryptBuildingId(request.BuildingId);
+                // The link is signed for the task's real building - never for a building id taken from the request
+                var taskBuildingId = await _context.Tasks
+                    .Where(t => t.TasksID == request.TaskId)
+                    .Select(t => t.BuildingID)
+                    .FirstOrDefaultAsync();
+
+                if (taskBuildingId is not int buildingId || buildingId != request.BuildingId)
+                {
+                    return NotFound(new { success = false, message = "המשימה לא נמצאה" });
+                }
+
+                if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
+                var lifetimeDays = int.TryParse(_config["ExternalTask:LinkLifetimeDays"], out var days) && days > 0
+                    ? days
+                    : DefaultLinkLifetimeDays;
+
+                string encryptedBuildingId = EncryptionHelper.CreateTaskLinkToken(_config, request.TaskId, buildingId,
+                    DateTime.UtcNow.AddDays(lifetimeDays));
 
                 // FIXED: Use frontend URL instead of API URL
                 // Get frontend URL from configuration or use default
-                string frontendUrl = _config["FrontendUrl"] ?? "https://bildiapp.com"; // Update this to your actual frontend domain
+                string frontendUrl = (_config["AppSettings:FrontendUrl"] ?? _config["FrontendUrl"] ?? "https://vaad-ai.co.il").TrimEnd('/');
 
                 // Generate external URL pointing to your React app
                 string externalUrl = $"{frontendUrl}/#/external-task/{request.TaskId}/{encryptedBuildingId}";
 
-                _logger.LogInformation("Generated external link for Building {BuildingId}, Task {TaskId}: {ExternalUrl}",
-                    request.BuildingId, request.TaskId, externalUrl);
+                // Don't log the URL itself: the signed link works as a credential for this task
+                _logger.LogInformation("Generated external link for Building {BuildingId}, Task {TaskId}",
+                    buildingId, request.TaskId);
 
                 return Ok(new
                 {
@@ -83,6 +120,7 @@ namespace Vaad_Api.Controllers
         /// <summary>
         /// Get task details using task ID and encrypted building ID - No authentication required
         /// </summary>
+        [AllowAnonymous]
         [HttpGet("GetTask/{taskId}/{encryptedBuildingId}")]
         public async Task<IActionResult> GetExternalTask(int taskId, string encryptedBuildingId)
         {
@@ -95,10 +133,13 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "קישור לא תקין" });
                 }
 
-                // Decrypt the building ID
-                int buildingId = EncryptionHelper.DecryptBuildingId(encryptedBuildingId);
+                // Verify the signed link: it must be valid, unexpired and issued for this very task
+                if (BuildingFromLink(taskId, encryptedBuildingId) is not int buildingId)
+                {
+                    return BadRequest(new { success = false, message = "קישור לא תקין או פג תוקף" });
+                }
 
-                _logger.LogInformation("Decrypted external task access: Building {BuildingId}, Task {TaskId}", buildingId, taskId);
+                _logger.LogInformation("External task access: Building {BuildingId}, Task {TaskId}", buildingId, taskId);
 
                 // Get task with building information
                 var task = await _context.Tasks
@@ -156,6 +197,7 @@ namespace Vaad_Api.Controllers
         /// <summary>
         /// Update task using task ID and encrypted building ID - No authentication required
         /// </summary>
+        [AllowAnonymous]
         [HttpPost("UpdateTask/{taskId}/{encryptedBuildingId}")]
         public async Task<IActionResult> UpdateExternalTask(int taskId, string encryptedBuildingId, [FromBody] ExternalTaskUpdateDTO updateDto)
         {
@@ -173,8 +215,11 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "נתוני העדכון חסרים" });
                 }
 
-                // Decrypt the building ID
-                int buildingId = EncryptionHelper.DecryptBuildingId(encryptedBuildingId);
+                // Verify the signed link: it must be valid, unexpired and issued for this very task
+                if (BuildingFromLink(taskId, encryptedBuildingId) is not int buildingId)
+                {
+                    return BadRequest(new { success = false, message = "קישור לא תקין או פג תוקף" });
+                }
 
                 _logger.LogInformation("Updating external task: Building {BuildingId}, Task {TaskId}", buildingId, taskId);
 
@@ -238,6 +283,12 @@ namespace Vaad_Api.Controllers
                 {
                     return new ValidationResult(false, "ערך סטטוס לא תקין");
                 }
+            }
+
+            // Public endpoint: keep the free-text fields bounded
+            if ((updateDto.TaskUser?.Length ?? 0) > 200 || (updateDto.UpdateNote?.Length ?? 0) > 2000)
+            {
+                return new ValidationResult(false, "הטקסט ארוך מדי");
             }
 
             // Validate that at least one field is being updated

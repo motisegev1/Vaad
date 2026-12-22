@@ -23,8 +23,7 @@ namespace Vaad_Api.Controllers
         /// Get related tables and their columns for a specific table
         /// Returns only tables that have a relationship with the specified table
         /// </summary>
-        // TODO: Re-enable [Authorize] after testing
-        // [Authorize]
+        [Authorize]
         [HttpGet("GetRelatedTablesSchema/{tableName}")]
         public async Task<ActionResult<object>> GetRelatedTablesSchema(string tableName)
         {
@@ -53,8 +52,7 @@ namespace Vaad_Api.Controllers
         /// <summary>
         /// Get all available tables in the database
         /// </summary>
-        // TODO: Re-enable [Authorize] after testing
-        // [Authorize]
+        [Authorize]
         [HttpGet("GetAllTables")]
         public async Task<ActionResult<object>> GetAllTables()
         {

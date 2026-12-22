@@ -3,6 +3,7 @@ using Amazon.Runtime.Internal;
 using Azure.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json;
@@ -40,15 +41,12 @@ public class AuthController : ControllerBase
         _phoneNumberService = phoneNumberService;
         _logger = logger;
         _loggerService = loggerService;
-        
-        // Log which connection string is being used
-        var connectionString = _config.GetConnectionString("DefaultConnection");
-        _logger.LogInformation($"[STARTUP] Using connection string: {connectionString?.Substring(0, Math.Min(50, connectionString.Length))}...");
-        
-        // Log to custom logger
-        _loggerService.LogInfoAsync("AuthController", "Constructor", 
-            $"AuthController initialized with connection string: {connectionString?.Substring(0, Math.Min(50, connectionString.Length))}...").Wait();
     }
+
+    // Login lockout: this many wrong passwords in a row lock the account for LockoutMinutes.
+    private const int MaxFailedLogins = 5;
+    private const int LockoutMinutes = 15;
+    private const string LockedOutMessage = "החשבון ננעל זמנית עקב ניסיונות כניסה כושלים. נסה שוב בעוד 15 דקות או אפס סיסמה.";
 
     [HttpGet("test")]
     public IActionResult Test()
@@ -58,6 +56,7 @@ public class AuthController : ControllerBase
 
     // AuthController.cs - Improved Login method with better error handling
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginModel user)
     {
@@ -110,6 +109,9 @@ public class AuthController : ControllerBase
             if (existingUser == null)
                 return Unauthorized(new { message = "דואר אלקטרוני או סיסמה שגויים." });
 
+            if (existingUser.LockoutEndUtc is DateTime lockEnd && lockEnd > DateTime.UtcNow)
+                return Unauthorized(new { message = LockedOutMessage, lockedOut = true });
+
             // Verify password
             bool isValid;
             try
@@ -123,7 +125,27 @@ public class AuthController : ControllerBase
             }
 
             if (!isValid)
-                return Unauthorized(new { message = "דואר אלקטרוני או סיסמה שגויים." });
+            {
+                existingUser.FailedLoginCount++;
+                var lockedNow = existingUser.FailedLoginCount >= MaxFailedLogins;
+                if (lockedNow)
+                {
+                    existingUser.LockoutEndUtc = DateTime.UtcNow.AddMinutes(LockoutMinutes);
+                    existingUser.FailedLoginCount = 0;
+                    _logger.LogWarning("Login locked for user {UserId} after {Count} failed attempts", existingUser.UserID, MaxFailedLogins);
+                }
+                await _context.SaveChangesAsync();
+                return lockedNow
+                    ? Unauthorized(new { message = LockedOutMessage, lockedOut = true })
+                    : Unauthorized(new { message = "דואר אלקטרוני או סיסמה שגויים." });
+            }
+
+            if (existingUser.FailedLoginCount != 0 || existingUser.LockoutEndUtc != null)
+            {
+                existingUser.FailedLoginCount = 0;
+                existingUser.LockoutEndUtc = null;
+                await _context.SaveChangesAsync();
+            }
 
             if (!existingUser.IsEmailVerified)
             {
@@ -205,6 +227,9 @@ public class AuthController : ControllerBase
             new Claim("userId", existingUser.UserID.ToString())
         };
 
+            // Revoked when the password changes (see UserSecurityStamp)
+            claimsList.Add(new Claim(UserSecurityStamp.ClaimType, await UserSecurityStamp.EnsureAsync(_context, existingUser)));
+
             // Add primary building roles to claims
             if (primaryBuilding != null)
             {
@@ -253,6 +278,7 @@ public class AuthController : ControllerBase
                 var jwt = new JwtSecurityTokenHandler().WriteToken(token);
 
                 Console.WriteLine($"Login successful for user: {existingUser.Email}");
+                await SiteAnalytics.LinkAsync(_context, Request, existingUser.UserID, "login");
 
                 return Ok(new
                 {
@@ -296,8 +322,7 @@ public class AuthController : ControllerBase
 
             return StatusCode(500, new
             {
-                message = "שגיאה פנימית במערכת. אנא נסה שוב מאוחר יותר.",
-                details = ex.Message
+                message = "שגיאה פנימית במערכת. אנא נסה שוב מאוחר יותר."
             });
         }
     }
@@ -322,6 +347,7 @@ public class AuthController : ControllerBase
         return transientErrorMessages.Any(pattern => message.Contains(pattern));
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
@@ -407,26 +433,22 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, $"[FORGOT-PASSWORD] Exception occurred for email: {request?.Email}");
-            return StatusCode(500, new { message = "שגיאה בתהליך איפוס הסיסמה: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בתהליך איפוס הסיסמה");
+            return StatusCode(500, new { message = "שגיאה בתהליך איפוס הסיסמה. אנא נסה שוב." });
         }
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("verify-reset-code")]
     public async Task<IActionResult> VerifyResetCode([FromBody] VerifyResetCodeRequest request)
     {
         try
         {
             // Find the verification code
-            var verificationRecord = await _context.EmailVerificationCodes
-                .FirstOrDefaultAsync(c =>
-                    c.Email == request.Email &&
-                    c.Code == request.Code &&
-                    c.Purpose == "password-reset" &&
-                    !c.IsUsed);
-
+            var (verificationRecord, codeError) = await CheckVerificationCodeAsync(request.Email, request.Code, "password-reset");
             if (verificationRecord == null)
             {
-                return BadRequest(new { message = "קוד איפוס שגוי." });
+                return BadRequest(new { message = codeError });
             }
 
             if (verificationRecord.ExpiresAt < DateTime.Now)
@@ -444,26 +466,22 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "שגיאה בבדיקת קוד האיפוס: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בבדיקת קוד האיפוס");
+            return StatusCode(500, new { message = "שגיאה בבדיקת קוד האיפוס. אנא נסה שוב." });
         }
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
     {
         try
         {
             // Find and verify the reset code
-            var verificationRecord = await _context.EmailVerificationCodes
-                .FirstOrDefaultAsync(c =>
-                    c.Email == request.Email &&
-                    c.Code == request.Code &&
-                    c.Purpose == "password-reset" &&
-                    !c.IsUsed);
-
+            var (verificationRecord, codeError) = await CheckVerificationCodeAsync(request.Email, request.Code, "password-reset");
             if (verificationRecord == null)
             {
-                return BadRequest(new { message = "קוד איפוס שגוי או לא תקין." });
+                return BadRequest(new { message = codeError });
             }
 
             if (verificationRecord.ExpiresAt < DateTime.Now)
@@ -497,10 +515,18 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "שגיאה בשינוי הסיסמה: " + ex.Message });
+            _logger.LogError(ex, "reset-password failed");
+            return StatusCode(500, new { message = "שגיאה בשינוי הסיסמה. אנא נסה שוב." });
         }
     }
 
+    private const string BuildingAlreadyRegisteredMessage =
+        "הבניין כבר רשום במערכת. כדי להצטרף אליו, בקש ממנהל הבניין או מחבר הוועד להוסיף אותך.";
+
+    private Task<bool> BuildingExistsAsync(string? city, string? address, string? addressNumber) =>
+        _context.Buildings.AnyAsync(b => b.City == city && b.Address == address && b.AddressNumber == addressNumber);
+
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] UserAddUpdateDTO register)
     {
@@ -519,7 +545,13 @@ public class AuthController : ControllerBase
 
 
 
-            // Building check removed - now handled separately
+            // Registration creates a NEW building with the registrant as its manager. Joining an existing
+            // building must go through its manager (an invitation) - otherwise anyone who knows the address
+            // would become its manager.
+            if (await BuildingExistsAsync(register.City, register.Address, register.AddressNumber))
+            {
+                return Conflict(new { message = BuildingAlreadyRegisteredMessage, buildingExists = true });
+            }
 
             // Clean up old temp registrations for this email
             var oldTempRegistrations = await _context.TempUserRegistrations
@@ -613,26 +645,22 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "שגיאה בתהליך ההרשמה: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בתהליך ההרשמה");
+            return StatusCode(500, new { message = "שגיאה בתהליך ההרשמה. אנא נסה שוב." });
         }
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("verify-email")]
     public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest request)
     {
         try
         {
             // Find the verification code
-            var verificationRecord = await _context.EmailVerificationCodes
-                .FirstOrDefaultAsync(c =>
-                    c.Email == request.Email &&
-                    c.Code == request.Code &&
-                    c.Purpose == "registration" &&
-                    !c.IsUsed);
-
+            var (verificationRecord, codeError) = await CheckVerificationCodeAsync(request.Email, request.Code, "registration");
             if (verificationRecord == null)
             {
-                return BadRequest(new { message = "קוד אימות שגוי." });
+                return BadRequest(new { message = codeError });
             }
 
             if (verificationRecord.ExpiresAt < DateTime.Now)
@@ -670,10 +698,12 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             Console.WriteLine($"❌ Error in VerifyEmail: {ex.Message}");
-            return StatusCode(500, new { message = "שגיאה בתהליך האימות: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בתהליך האימות");
+            return StatusCode(500, new { message = "שגיאה בתהליך האימות. אנא נסה שוב." });
         }
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("complete-registration")]
     public async Task<IActionResult> CompleteRegistration([FromBody] CompleteRegistrationRequest request)
     {
@@ -706,6 +736,12 @@ public class AuthController : ControllerBase
                 return BadRequest(new { message = "תוקף הרישום פג. אנא התחל את תהליך ההרשמה מחדש." });
             }
 
+            // Re-checked here: the building may have been registered since the verification code was sent
+            if (await BuildingExistsAsync(tempUser.City, tempUser.Address, tempUser.AddressNumber))
+            {
+                return Conflict(new { message = BuildingAlreadyRegisteredMessage, buildingExists = true });
+            }
+
             // Create user WITHOUT role properties (those go to UserBuildings table)
             var user = new Users
             {
@@ -717,6 +753,20 @@ public class AuthController : ControllerBase
             };
 
             var existingUser = await _context.Users.FirstOrDefaultAsync(x => x.Email == request.Email);
+            if (existingUser == null)
+            {
+                // A deleted user registering again gets its account back, with the details it just registered with
+                var revived = await _context.ReviveDeletedUserAsync(request.Email, null);
+                if (revived != null)
+                {
+                    revived.FullName = tempUser.FullName;
+                    revived.Phone = tempUser.Phone;
+                    revived.PasswordHash = tempUser.PasswordHash;
+                    revived.IsEmailVerified = true;
+                    await _context.SaveChangesAsync();
+                    existingUser = revived;
+                }
+            }
             if (existingUser == null)
             {
                 await _context.Users.AddAsync(user);
@@ -766,6 +816,7 @@ public class AuthController : ControllerBase
             }
 
             Console.WriteLine("=== COMPLETE REGISTRATION WITH SUBSCRIPTION DEBUG END ===");
+            await SiteAnalytics.LinkAsync(_context, Request, user.UserID, "registered");
 
             return Ok(new
             {
@@ -781,7 +832,8 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             Console.WriteLine($"Complete registration error: {ex}");
-            return StatusCode(500, new { message = "שגיאה בהשלמת ההרשמה: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בהשלמת ההרשמה");
+            return StatusCode(500, new { message = "שגיאה בהשלמת ההרשמה. אנא נסה שוב." });
         }
     }
 
@@ -824,6 +876,7 @@ public class AuthController : ControllerBase
     // Updated resend-verification endpoint in AuthController.cs
     // Replace your existing ResendVerificationCode method with this:
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("resend-verification")]
     public async Task<IActionResult> ResendVerificationCode([FromBody] ResendCodeRequest request)
     {
@@ -940,10 +993,12 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "שגיאה בשליחת קוד האימות: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בשליחת קוד האימות");
+            return StatusCode(500, new { message = "שגיאה בשליחת קוד האימות. אנא נסה שוב." });
         }
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("resend-email-verification-for-reset")]
     public async Task<IActionResult> ResendEmailVerificationForReset([FromBody] ResendCodeRequest request)
     {
@@ -1004,26 +1059,22 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "שגיאה בשליחת קוד האימות: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בשליחת קוד האימות");
+            return StatusCode(500, new { message = "שגיאה בשליחת קוד האימות. אנא נסה שוב." });
         }
     }
 
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("verify-email-for-reset")]
     public async Task<IActionResult> VerifyEmailForReset([FromBody] VerifyEmailRequest request)
     {
         try
         {
             // Find the verification code with the specific purpose
-            var verificationRecord = await _context.EmailVerificationCodes
-                .FirstOrDefaultAsync(c =>
-                    c.Email == request.Email &&
-                    c.Code == request.Code &&
-                    c.Purpose == "email-verification-for-reset" &&
-                    !c.IsUsed);
-
+            var (verificationRecord, codeError) = await CheckVerificationCodeAsync(request.Email, request.Code, "email-verification-for-reset");
             if (verificationRecord == null)
             {
-                return BadRequest(new { message = "קוד אימות שגוי." });
+                return BadRequest(new { message = codeError });
             }
 
             if (verificationRecord.ExpiresAt < DateTime.Now)
@@ -1056,7 +1107,8 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "שגיאה בתהליך האימות: " + ex.Message });
+            _logger.LogError(ex, "שגיאה בתהליך האימות");
+            return StatusCode(500, new { message = "שגיאה בתהליך האימות. אנא נסה שוב." });
         }
     }
 
@@ -1293,6 +1345,18 @@ public class AuthController : ControllerBase
                 return Unauthorized(new { message = "User not found or not verified." });
             }
 
+            // The token's stamp was already checked (OnTokenValidated); the new token carries the current one.
+            var stamp = await UserSecurityStamp.EnsureAsync(_context, existingUser);
+
+            // Roles are re-read from the DB: someone who is no longer a manager / vaad member anywhere (and not an
+            // admin) gets no new token, exactly as at login.
+            var isAdmin = IsAdminEmail(existingUser.Email);
+            if (!isAdmin && !await _context.UserBuildings.AnyAsync(ub => ub.UserID == existingUser.UserID && ub.IsActive &&
+                                                                         (ub.IsManager == "כן" || ub.IsVaad == "כן")))
+            {
+                return Unauthorized(new { message = "אין לך הרשאות להתחבר למערכת." });
+            }
+
             // Get user's building associations
             var userBuildings = await _context.UserBuildings
                 .Where(ub => ub.UserID == existingUser.UserID && ub.IsActive)
@@ -1332,6 +1396,7 @@ public class AuthController : ControllerBase
                 new Claim(ClaimTypes.Email, existingUser.Email),
                 new Claim(ClaimTypes.Name, existingUser.FullName),
                 new Claim("userId", existingUser.UserID.ToString()),
+                new Claim(UserSecurityStamp.ClaimType, stamp),
                 new Claim("isManager", refreshPrimaryIsManager),
                 new Claim("isVaad", refreshPrimaryIsVaad),
                 new Claim("isTenant", refreshPrimaryIsTenant)
@@ -1344,7 +1409,7 @@ public class AuthController : ControllerBase
             }
 
             // Keep the admin claim on refresh (re-checked against config, so removing an email revokes it)
-            if (IsAdminEmail(existingUser.Email))
+            if (isAdmin)
             {
                 claimsList.Add(new Claim("isAdmin", "true"));
             }
@@ -1371,7 +1436,8 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = "Error refreshing token: " + ex.Message });
+            _logger.LogError(ex, "refresh-token failed");
+            return StatusCode(500, new { message = "Error refreshing token." });
         }
     }
 
@@ -1383,10 +1449,44 @@ public class AuthController : ControllerBase
         return adminEmails.Any(e => string.Equals(e?.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    private string GenerateVerificationCode()
+    // Cryptographically random 6-digit code
+    private static string GenerateVerificationCode() =>
+        System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+
+    public const int MaxCodeAttempts = 5;
+
+    // Checks a code against the latest unused one for (email, purpose). Every wrong guess is counted and the
+    // code is burned after MaxCodeAttempts, so a 6-digit code cannot be brute-forced.
+    private async Task<(EmailVerificationCode? Record, string Error)> CheckVerificationCodeAsync(string? email, string? code, string purpose)
     {
-        var random = new Random();
-        return random.Next(100000, 999999).ToString();
+        const string wrong = "הקוד שגוי.";
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(code)) return (null, wrong);
+
+        var record = await _context.EmailVerificationCodes
+            .Where(c => c.Email == email && c.Purpose == purpose && !c.IsUsed)
+            .OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync();
+        if (record == null) return (null, wrong);
+
+        if (record.ExpiresAt < DateTime.Now) return (null, "הקוד פג תוקף. אנא בקש קוד חדש.");
+
+        if (record.FailedAttempts >= MaxCodeAttempts)
+        {
+            return (null, "יותר מדי ניסיונות שגויים. אנא בקש קוד חדש.");
+        }
+
+        var matches = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(record.Code), System.Text.Encoding.UTF8.GetBytes(code.Trim()));
+        if (!matches)
+        {
+            record.FailedAttempts++;
+            await _context.SaveChangesAsync();
+            return (null, record.FailedAttempts >= MaxCodeAttempts
+                ? "יותר מדי ניסיונות שגויים. אנא בקש קוד חדש."
+                : wrong);
+        }
+
+        return (record, "");
     }
 }
 

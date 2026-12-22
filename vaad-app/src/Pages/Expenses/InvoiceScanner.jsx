@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Camera } from 'lucide-react';
 import { SpinnerBlock } from '../../components/ui/Spinner';
+import { toast } from '../../components/ui/feedback';
 
 const InvoiceScanner = ({ onScanComplete }) => {
   const [image, setImage] = useState(null);
@@ -34,7 +35,7 @@ const InvoiceScanner = ({ onScanComplete }) => {
         setShowCamera(true);
       }
     } catch (err) {
-      alert("לא ניתן לגשת למצלמה. אנא בדוק את הרשאות המצלמה ונסה שוב.");
+      toast.error('לא ניתן לגשת למצלמה', 'אנא בדוק את הרשאות המצלמה ונסה שוב.');
     }
   };
 
@@ -119,7 +120,7 @@ const InvoiceScanner = ({ onScanComplete }) => {
         const data = await response.json();
         setExtractedData(data);
       } catch (error) {
-        alert('אירעה שגיאה בעיבוד התמונה. אנא נסה שוב.');
+        toast.error('אירעה שגיאה בעיבוד התמונה', 'אנא נסה שוב.');
       } finally {
         setIsProcessing(false);
       }

@@ -18,19 +18,19 @@ export const FAQ_ITEMS = [
     id: 'pricing',
     question: 'כמה זה עולה?',
     keywords: ['מחיר', 'עולה', 'עלות', 'תשלום', 'חינם', 'ניסיון', 'מבצע', 'חבילה'],
-    answer: 'המערכת מתומחרת לפי גודל הבניין וכוללת חודש ניסיון חינם ללא התחייבות. תרצה שנשלח לך הצעת מחיר מסודרת למייל?',
+    answer: 'המערכת מתומחרת לפי גודל הבניין וכוללת 14 יום ניסיון חינם ללא התחייבות. תרצה שנשלח לך הצעת מחיר מסודרת למייל?',
   },
   {
     id: 'tenant-portal',
     question: 'מה הדיירים מקבלים?',
     keywords: ['דייר', 'דיירים', 'פורטל', 'אפליקציה', 'מובייל', 'אייפון', 'אנדרואיד'],
-    answer: 'לכל דייר יש פורטל אישי מותאם למובייל — אפשר לשלם בקליק, לצפות ביתרה ובקבלות, לעקוב אחרי הוצאות הבניין ולפתוח קריאות שירות.',
+    answer: 'לכל דייר יש פורטל אישי מותאם למובייל — אפשר לצפות בתשלומים, ביתרה ובקבלות, לעקוב אחרי הוצאות הבניין ולפתוח קריאות שירות.',
   },
   {
     id: 'payments',
     question: 'איך גובים תשלומים?',
     keywords: ['אשראי', 'ביט', 'bit', 'קבלה', 'קבלות', 'גבייה', 'חוב', 'חייבים', 'וואטסאפ'],
-    answer: 'אפשר לגבות באשראי, ביט והעברה בנקאית. כל תשלום מפיק קבלה אוטומטית, ויש הפקת דוח חובות מסודר לשליחה בוואטסאפ.',
+    answer: 'הדיירים משלמים לוועד כרגיל (העברה בנקאית, אשראי, ביט, מזומן או צ׳ק), והוועד רושם את התשלום במערכת או מייבא מאקסל. כל תשלום שנרשם שולח לדייר קבלה במייל, ויש הפקת דוח חובות מסודר לשליחה בוואטסאפ.',
   },
   {
     id: 'expenses',
@@ -70,7 +70,7 @@ export const FAQ_ITEMS = [
   },
 ];
 
-const WELCOME = 'היי! 👋 אני העוזר של bildiapp. אפשר לבחור שאלה מהירה או לכתוב לי כל שאלה על ניהול ועד הבית.';
+const WELCOME = 'היי! 👋 אני העוזר של וועד AI. אפשר לבחור שאלה מהירה או לכתוב לי כל שאלה על ניהול ועד הבית.';
 const FALLBACK = 'שאלה מצוינת! כדי שנוכל לתת לך תשובה מדויקת, השאר כאן פרטים ונחזור אליך בהקדם';
 const LEAD_CTA = 'השארו פרטים ונחזור אליכם';
 const SUCCESS = 'הפנייה נשלחה למייל שלנו! נחזור אליך בהקדם.';
@@ -329,7 +329,7 @@ export default function ChatWidget() {
       <section
           role="dialog"
           aria-modal="false"
-          aria-label="צ׳אט עם העוזר של bildiapp"
+          aria-label="צ׳אט עם העוזר של וועד AI"
           aria-hidden={!open}
           inert={!open}
           className={`chat-panel ${open ? '' : 'is-closed'} fixed z-50 bottom-[5.25rem] left-4 right-4 sm:right-auto sm:left-6 sm:w-[380px] max-h-[min(560px,calc(100dvh-7rem))] flex flex-col rounded-2xl overflow-hidden bg-white border border-[#E2E8F0] shadow-[0_18px_48px_-12px_rgba(15,23,42,0.28)]`}
@@ -338,7 +338,7 @@ export default function ChatWidget() {
           <header className="shrink-0 bg-[#059669] text-white px-4 py-3 flex items-center gap-3">
             <span className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0"><ChatIcon size={20} /></span>
             <div className="min-w-0 flex-1">
-              <p className="font-headline text-[15px] font-bold leading-5">העוזר של bildiapp</p>
+              <p className="font-headline text-[15px] font-bold leading-5">העוזר של וועד AI</p>
               <p className="flex items-center gap-1.5 text-[12px] leading-4 text-[#D1FAE5]">
                 <span className="w-2 h-2 rounded-full bg-[#6EE7B7] shrink-0" aria-hidden="true" />
                 זמין לשאלות ותיאום הדגמה

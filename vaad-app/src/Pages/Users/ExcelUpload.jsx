@@ -5,6 +5,7 @@ import { createUsersFromExcel, validateExcelUsersData } from '../../Fetch/fetchU
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import styles from './ExcelUpload.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import { toast } from '../../components/ui/feedback';
 import * as XLSX from 'xlsx';
 
 const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
@@ -169,7 +170,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
     if (!uploadedFile) return;
 
     if (!uploadedFile.name.match(/\.(xlsx|xls|csv)$/)) {
-      alert('אנא בחר קובץ Excel (.xlsx, .xls) או CSV (.csv)');
+      toast.error('סוג קובץ לא נתמך', 'אנא בחר קובץ Excel (.xlsx, .xls) או CSV (.csv)');
       return;
     }
 
@@ -184,7 +185,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
         const lines = text.split('\n').filter(line => line.trim());
 
         if (lines.length < 2) {
-          alert('הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
+          toast.error('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
           return;
         }
 
@@ -206,18 +207,18 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
           const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
           if (jsonData.length < 2) {
-            alert('הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
+            toast.error('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
             return;
           }
 
           processedData = jsonData;
 
         } catch (error) {
-          alert('שגיאה בקריאת קובץ ה-Excel. אנא בדוק שהקובץ תקין');
+          toast.error('שגיאה בקריאת קובץ ה-Excel', 'אנא בדוק שהקובץ תקין');
           return;
         }
       } else {
-        alert('נא להעלות קובץ CSV או Excel בלבד');
+        toast.error('סוג קובץ לא נתמך', 'נא להעלות קובץ CSV או Excel בלבד');
         return;
       }
 
@@ -228,19 +229,9 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
       setCurrentStep(2); // Go to header selection step
 
     } catch (error) {
-      alert('שגיאה בקריאת הקובץ');
+      toast.error('שגיאה בקריאת הקובץ');
     }
   }, [updateHeadersAndData]);
-
-  // Generate random password
-  const generatePassword = () => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    let password = '';
-    for (let i = 0; i < 8; i++) {
-      password += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return password;
-  };
 
   // Validate phone number
   const isValidPhone = (phone) => {
@@ -270,7 +261,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
   const processUsers = async () => {
     // Require at least tenant name or apartment number
     if (!columnMapping.tenantName && !columnMapping.apartmentNumber) {
-      alert('חובה לבחור עמודה עבור שם דייר או מספר דירה');
+      toast.info('חובה לבחור עמודה עבור שם דייר או מספר דירה');
       return;
     }
 
@@ -334,7 +325,6 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
           FullName: tenantName || `דייר דירה ${apartmentNumber}` || 'דייר',
           Email: email || '',
           Phone: tenantPhone || '', // This creates the user account phone
-          PasswordHash: generatePassword(),
           IsManager: false,
           IsVaad: false,
           IsTenant: true,
@@ -372,7 +362,9 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
       const validation = validateExcelUsersData(usersToCreate);
       if (!validation.isValid) {
         console.error('Validation errors:', validation.errors);
-        alert('שגיאות בנתונים:\n' + validation.errors.join('\n'));
+        const shownErrors = validation.errors.slice(0, 5);
+        const moreErrors = validation.errors.length - shownErrors.length;
+        toast.error('שגיאות בנתונים', shownErrors.join('\n') + (moreErrors > 0 ? `\nועוד ${moreErrors} שגיאות` : ''));
         setIsProcessing(false);
         return;
       }
@@ -423,9 +415,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
             relationshipType: success.RelationshipType || 'בעלים',
             ownerName: success.OwnerName || 'לא צוין',
             ownerPhone: success.OwnerPhone || 'לא צוין',
-            message: 'נוצר בהצלחה',
-            passwordGenerated: success.PasswordGenerated,
-            temporaryPassword: success.TemporaryPassword
+            message: 'נוצר בהצלחה'
           });
         });
       }
@@ -492,7 +482,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
       setIsProcessing(false);
       setCurrentStep(5); // Results step
 
-      alert(`שגיאה ביצירת המשתמשים: ${errorMessage}`);
+      toast.error('שגיאה ביצירת המשתמשים', errorMessage);
     }
   };
 
@@ -955,8 +945,6 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
                           {result.relationshipType === 'שוכר' && result.ownerName !== 'לא צוין' && (
                             <span>, בעלים: {result.ownerName} {result.ownerPhone !== 'לא צוין' && `(${result.ownerPhone})`}</span>
                           )}
-                          <br />
-                          <strong>סיסמה זמנית נוצרה עבור המשתמש</strong>
                         </small>
                       </div>
                     ))

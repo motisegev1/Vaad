@@ -30,6 +30,9 @@ namespace Vaad_Api.Models
 
         public DateTime? UsedAt { get; set; }
 
+        // Wrong guesses against this code; it is burned after AuthController.MaxCodeAttempts
+        public int FailedAttempts { get; set; } = 0;
+
         // Constructor to set default values
         public EmailVerificationCode()
         {

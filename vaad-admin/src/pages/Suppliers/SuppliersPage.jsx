@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, EmptyState, SkeletonLoader } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow,
-  PagerFooter, CompactPager, LazyListFooter, LAZY_STEP, useIsMdUp, useConfirm,
+  PagerFooter, CompactPager, LazyListFooter, LAZY_STEP, useIsMdUp,
 } from '../../components/ui/TablePage';
 import StatusPill from '../../components/StatusPill';
 import { FormError } from '../../components/Field';
@@ -49,7 +49,6 @@ export default function SuppliersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(null); // { supplier } | null
-  const [confirm, confirmDialog] = useConfirm();
 
   // Debounced server search, back to the first page / chunk
   useEffect(() => {
@@ -230,12 +229,10 @@ export default function SuppliersPage() {
       {dialog && (
         <SupplierDialog
           supplier={dialog.supplier}
-          confirm={confirm}
           onClose={() => setDialog(null)}
           onSaved={() => { setDialog(null); reload(); }}
         />
       )}
-      {confirmDialog}
     </TablePage>
   );
 }

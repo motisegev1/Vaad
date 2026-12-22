@@ -17,14 +17,15 @@
 //   so the page itself does not scroll: only the table body scrolls, the pagination footer stays at the bottom.
 // - No action column in rows: a row click opens the edit dialog, which holds edit + delete (useConfirm for delete).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dialog, Icon, Button, btnOutline } from './kit';
+import { Icon, btnOutline } from './kit';
 import Spinner from './Spinner';
+import { confirmAction } from './feedback';
 
 /* ---------- page shell ---------- */
 
 export function TablePage({ children, className = '' }) {
   return (
-    <div data-table-page className={`tw flex-1 min-h-0 flex flex-col gap-gutter-md font-body text-light-on-surface ${className}`} dir="rtl">
+    <div data-table-page className={`tw w-full min-w-0 overflow-x-hidden flex-1 min-h-0 flex flex-col gap-gutter-md font-body text-light-on-surface ${className}`} dir="rtl">
       {children}
     </div>
   );
@@ -48,20 +49,114 @@ export function TableSearch({ value, onChange, placeholder = 'חיפוש...', cl
   );
 }
 
+// Desktop: one wrapping row (title · search · filters · actions on the left).
+// Mobile: row 1 = title (one line, truncated) + actions; row 2 = search; row 3 = filters in one
+// horizontally scrolling line (no wrapping). Dropdown menus belong in `actions` (the filter row clips overflow).
 export function TableToolbar({ title, count, search, filters, actions, children }) {
+  const countText = count !== undefined && count !== null ? ` (${Number(count).toLocaleString('he-IL')})` : '';
+  const hasFilters = !!(filters || children);
   return (
-    <header className="shrink-0 flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-sm">
-      <h1 className="font-headline text-headline-md text-light-on-surface whitespace-nowrap">
-        {title}
-        {count !== undefined && count !== null && (
-          <span className="text-light-on-surface-variant font-semibold tabular-nums"> ({Number(count).toLocaleString('he-IL')})</span>
-        )}
-      </h1>
+    <header className="shrink-0 min-w-0 flex flex-col gap-gutter-sm md:flex-row md:flex-wrap md:items-center md:gap-x-gutter-md md:gap-y-gutter-sm">
+      <div className="flex items-center gap-gutter-sm min-w-0 md:contents">
+        <h1 className="min-w-0 truncate font-headline text-title-lg md:text-headline-md text-light-on-surface md:whitespace-nowrap">
+          {title}
+          {countText && <span className="text-light-on-surface-variant font-semibold tabular-nums">{countText}</span>}
+        </h1>
+        {actions && <div className="flex items-center gap-gutter-sm ms-auto shrink-0 md:order-last md:flex-wrap">{actions}</div>}
+      </div>
       {search && <TableSearch {...search} />}
-      {filters}
-      {children}
-      {actions && <div className="flex flex-wrap items-center gap-gutter-sm ms-auto">{actions}</div>}
+      {hasFilters && (
+        <div className="-mx-gutter-md px-gutter-md md:mx-0 md:px-0 flex items-center gap-gutter-sm flex-nowrap overflow-x-auto md:flex-wrap md:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+          {filters}
+          {children}
+        </div>
+      )}
     </header>
+  );
+}
+/*
+ * The single "⋮" menu for a toolbar's secondary actions. The toolbar keeps only the primary button + this menu.
+ *   <ToolbarMenu groups={[
+ *     [{ key: 'export-all', icon: 'download', label: 'ייצוא הכל לאקסל', meta: 120, onSelect: ... }],
+ *     [{ key: 'columns', icon: 'view_column', label: 'עמודות גלויות', onSelect: ..., desktopOnly: true }],
+ *   ]} />
+ * Groups are separated by a thin divider; empty groups / falsy items are skipped.
+ * Item: { key, icon, label, onSelect, meta?, disabled?, danger?, desktopOnly? }
+ * Placed last in `actions` it is the leftmost button (RTL); the menu opens aligned to its left edge.
+ */
+export function ToolbarMenu({ groups, label = 'פעולות נוספות', busy = false }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const visibleGroups = groups.map((g) => (g || []).filter(Boolean)).filter((g) => g.length > 0);
+  if (visibleGroups.length === 0) return null;
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`${btnOutline} !px-gutter-sm`}
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-busy={busy || undefined}
+      >
+        {busy ? <Spinner size="sm" decorative /> : <Icon name="more_vert" />}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          data-ui-popover=""
+          className="absolute left-0 top-full mt-gutter-xs z-50 w-64 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col"
+        >
+          {visibleGroups.map((group, gi) => (
+            <React.Fragment key={group[0].key}>
+              {gi > 0 && <div role="separator" className="my-gutter-xs border-t border-light-outline-variant" />}
+              {group.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => { setOpen(false); item.onSelect(); }}
+                  className={`${item.desktopOnly ? 'hidden md:flex' : 'flex'} w-full items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed ${
+                    item.danger ? 'text-light-error' : 'text-light-on-surface'
+                  }`}
+                >
+                  <Icon name={item.icon} className={item.danger ? 'text-light-error' : 'text-light-primary'} />
+                  <span className="flex-1">{item.label}</span>
+                  {item.meta !== undefined && item.meta !== null && (
+                    <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{item.meta}</span>
+                  )}
+                </button>
+              ))}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -174,7 +269,7 @@ export function CompactPager({ page, totalPages, pageSize, total, itemCount, onP
       <button type="button" aria-label="ראשון" className={btn(atFirst)} disabled={atFirst} onClick={() => onPageChange(1)}>{glyph('»')}</button>
       <button type="button" aria-label="הקודם" className={btn(atFirst)} disabled={atFirst} onClick={() => onPageChange(page - 1)}>{glyph('›')}</button>
       <span className="min-w-[3.5rem] px-1 text-center text-label-md font-label text-light-on-surface tabular-nums" dir="ltr" aria-live="polite">
-        {hasRows ? `${from}-${to}` : '0'}
+        {totalPages ? `${page} / ${pages}` : hasRows ? `${from}-${to}` : '0'}
       </span>
       <button type="button" aria-label="הבא" className={btn(atLast)} disabled={atLast} onClick={() => onPageChange(page + 1)}>{glyph('‹')}</button>
       <button type="button" aria-label="אחרון" className={btn(atLast)} disabled={atLast} onClick={() => onPageChange(pages)}>{glyph('«')}</button>
@@ -196,10 +291,10 @@ export function PagerFooter({ children, middle, pager, className = '' }) {
 
 // Always visible (also with one page: all arrows are just disabled).
 // `desktopOnly`: hidden below md, for lists whose mobile cards lazy-load on scroll (useLazyList + LazyListFooter).
-export function PaginationFooter({ page, pageSize, total, totalPages, setPage, setPageSize, pageSizeOptions = [10, 25, 50], unit = 'רשומות', summary, desktopOnly = false }) {
+export function PaginationFooter({ page, pageSize, total, totalPages, setPage, setPageSize, pageSizeOptions = [10, 25, 50], unit = 'רשומות', summary, desktopOnly = false, className = '' }) {
   return (
     <PagerFooter
-      className={desktopOnly ? 'hidden md:grid' : ''}
+      className={`${desktopOnly ? 'hidden md:grid' : ''} ${className}`}
       pager={<CompactPager page={page} totalPages={totalPages} pageSize={pageSize} total={total} onPageChange={setPage} />}
       middle={
         <label className="inline-flex items-center gap-1.5">
@@ -316,58 +411,10 @@ export function LazyListFooter({ visible, total, hasMore, loadMore, onLoadMore, 
 /* ---------- delete confirmation (replaces window.confirm) ---------- */
 
 // const [confirm, confirmDialog] = useConfirm();
-// if (await confirm({ title: 'מחיקת הוצאה', message: 'ההוצאה תימחק לצמיתות.', confirmLabel: 'מחיקה' })) { ... }
+// if (await confirm({ title: 'מחיקת הוצאה', message: 'ההוצאה תימחק לצמיתות.', confirmLabel: 'מחק הוצאה' })) { ... }
 // Non-destructive confirmation: confirm({ tone: 'primary', icon: 'help', title, message, confirmLabel }).
-// render {confirmDialog} somewhere in the component. It always stacks above other dialogs, and while it is
-// open Escape only closes the confirmation (not the dialog underneath).
+// Kept for existing screens: it now opens the global branded dialog (feedback.jsx -> confirmAction), so
+// `confirmDialog` is always null and rendering it is harmless. New code can call confirmAction directly.
 export function useConfirm() {
-  const [state, setState] = useState(null);
-  const resolver = useRef(null);
-
-  const confirm = useCallback((opts) => new Promise((resolve) => {
-    resolver.current = resolve;
-    setState(opts || {});
-  }), []);
-
-  const finish = (result) => {
-    resolver.current?.(result);
-    resolver.current = null;
-    setState(null);
-  };
-
-  // Escape closes only the confirmation: capture phase + stop, so handlers of the dialog underneath don't see it.
-  useEffect(() => {
-    if (!state) return undefined;
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      e.stopPropagation();
-      finish(false);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  });
-
-  const danger = state?.tone !== 'primary';
-  const dialog = state ? (
-    <Dialog
-      title={state.title || (danger ? 'אישור מחיקה' : 'אישור פעולה')}
-      icon={state.icon || (danger ? 'delete' : 'help')}
-      iconTone={danger ? 'error' : 'primary'}
-      zClass="z-[10050]"
-      onClose={() => finish(false)}
-      footer={
-        <div className="w-full flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
-          <button type="button" className={`${btnOutline} w-full sm:w-auto`} onClick={() => finish(false)}>ביטול</button>
-          <Button variant={danger ? 'danger' : 'primary'} icon={danger ? 'delete' : 'check'} className="w-full sm:w-auto" onClick={() => finish(true)} autoFocus>
-            {state.confirmLabel || (danger ? 'מחיקה' : 'אישור')}
-          </Button>
-        </div>
-      }
-    >
-      <p className="text-body-md text-light-on-surface-variant">{state.message || 'הפעולה אינה ניתנת לביטול.'}</p>
-    </Dialog>
-  ) : null;
-
-  return [confirm, dialog];
+  return [confirmAction, null];
 }

@@ -1,3 +1,12 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
-Disallow:
+# Pages behind a login: nothing for search engines there
+Disallow: /app
+Disallow: /admin
+Disallow: /tenant
+Disallow: /dashboard
+Disallow: /dev
+Disallow: /external-dashboard
+Disallow: /external-task
+
+Sitemap: https://vaad-ai.co.il/sitemap.xml

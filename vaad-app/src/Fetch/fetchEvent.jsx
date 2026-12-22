@@ -1,3 +1,4 @@
+import { dashboardReadHeaders } from '../utils/dashboardToken';
 // fetchEvent.jsx - API utility functions for Event management
 
 // Base configuration
@@ -135,10 +136,7 @@ export const listEvents = async (buildingId) => {
 
         const response = await fetch(`${API_URL}/api/Event/List/${buildingId}`, {
             method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-            },
+            headers: dashboardReadHeaders(),
         });
 
         await handleApiError(response);
@@ -158,7 +156,7 @@ export const getEvent = async (eventId) => {
             throw new Error('Event ID is required');
         }
 
-        const response = await fetch(`${API_URL}/api/Event/List/${eventId}`, {
+        const response = await fetch(`${API_URL}/api/Event/${eventId}`, {
             method: 'GET',
             headers: getHeaders(),
         });

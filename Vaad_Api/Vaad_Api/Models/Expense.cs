@@ -29,6 +29,13 @@ namespace VaadReact.Server.Models
         // Check payment fields
         public string? CheckNumber { get; set; }
 
+        // Check clearing status (only meaningful when PaymentMethod is צ'ק): "pending" (לא נפרע) | "cleared" (נפרע)
+        [StringLength(10)]
+        public string CheckStatus { get; set; } = "pending";
+
+        // When the check was marked as cleared
+        public DateTime? CheckClearedDate { get; set; }
+
         [ForeignKey("Building")]
         public int BuildingID { get; set; }
 

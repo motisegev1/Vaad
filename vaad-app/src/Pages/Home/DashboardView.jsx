@@ -163,6 +163,7 @@ export default function DashboardView({
   parseDate,
   actions,
   whatsapp,
+  topBanner = null, // conditional alert banner shown at the very top (e.g. insurance expiring / expired)
 }) {
   const [filter, setFilter] = useState('all');
 
@@ -240,6 +241,8 @@ export default function DashboardView({
     <div dir="rtl" className={`tw w-full max-w-7xl mx-auto flex flex-col gap-gutter-xl lg:gap-section font-body ${strong} transition-opacity ${isLoading && !isInitialLoading ? 'opacity-60' : ''}`} aria-busy={isLoading}>
       {/* Mobile only: "add Vaad AI to the home screen" */}
       <InstallBanner />
+
+      {topBanner}
 
       {isInitialLoading ? (
         <DashboardSkeleton />

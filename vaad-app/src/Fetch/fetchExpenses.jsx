@@ -1,4 +1,5 @@
 import React from "react";
+import { dashboardReadHeaders } from '../utils/dashboardToken';
 
 // API functions for expenses management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -263,10 +264,7 @@ export const getExpensesExternalDashboard = async (buildingId) => {
 
     const response = await fetch(`${API_URL}/api/ExternalDashboard/GetExpensesExternalDashboard/${buildingId}`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-        // Removed Authorization header for external dashboard
-      },
+      headers: dashboardReadHeaders(),
     });
 
     // Check if response is successful
@@ -348,3 +346,32 @@ export const updateExpense = updateExpenses;
  * Alias for deleteExpenses to match the new naming convention
  */
 export const deleteExpense = deleteExpenses;
+// ---- Check clearing status (נפרע / לא נפרע) ----
+
+const checkStatusRequest = async (path, options = {}) => {
+  const token = localStorage.getItem('token');
+  if (!token) throw new Error('No authentication token found');
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers || {}) },
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body?.success === false) {
+    throw new Error(body?.message || `שגיאת שרת: ${response.status}`);
+  }
+  return body;
+};
+
+/** Checks not yet cleared for a building, oldest maturity date first: { data, count, totalAmount } */
+export const getPendingChecks = (buildingId) =>
+  checkStatusRequest(`/api/Expenses/PendingChecks/${buildingId}`);
+
+/** Marks a single check expense as 'cleared' (נפרע) or back to 'pending' (לא נפרע) */
+export const updateCheckStatus = async (expenseId, status) => {
+  const body = await checkStatusRequest(`/api/Expenses/${expenseId}/CheckStatus`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+  window.dispatchEvent(new Event('buildingAlertsChanged')); // refresh the bell's unpaid-checks count
+  return body;
+};

@@ -1,34 +1,34 @@
 // components/Layout/Layout.jsx - FIXED SUBSCRIPTION LOGIC
-import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import {
-    X, Users, CreditCard, CheckSquare,
+    Users, CreditCard, CheckSquare,
     Calendar, Bell, Settings, Home, HelpCircle,
-    MessageSquare, Shield, AlertTriangle, Info, Clock,
+    MessageSquare, Shield, AlertTriangle, Info,
     Zap, BarChart3, Landmark
 } from 'lucide-react';
 import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
-import { useAnchoredPopover } from '../../components/ui/useAnchoredPopover';
+import SubscriptionPill, { subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
+import AdminBuildingPicker from './AdminBuildingPicker';
 import InstallMenuItem from '../../pwa/InstallMenuItem';
 import { getUserBuildings } from '../../Fetch/fetchBuilding';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { hasUnreadMessages, markMessagesAsRead } from '../../Fetch/fetchVaadsMessages';
-import { isTrialBypassUser } from '../../utils/trialBypass';
 import { getOpenServiceCallCount } from '../../Fetch/fetchServiceCalls';
+import NotificationBell from '../../components/alerts/NotificationBell';
 
 // ---- Navigation structure for the 2026 shell (grouping and icons only; items come from getFilteredMenuItems) ----
 const NAV_GROUPS = [
     { label: 'ראשי', ids: ['dashboard', 'reports'] },
     { label: 'כספים', ids: ['payments', 'expenses', 'bank-status'] },
-    { label: 'בניין ודיירים', ids: ['users', 'electric-vehicle', 'management-company', 'managers'] },
+    { label: 'בניין ודיירים', ids: ['users', 'electric-vehicle', 'management-company', 'managers', 'personal-information'] },
     { label: 'תפעול', ids: ['tasks', 'service-calls', 'events', 'messages', 'notifications'] },
-    { label: 'חשבון', ids: ['personal-information', 'issue', 'settings'] },
+    { label: 'חשבון', ids: ['history', 'issue'] },
 ];
 const NAV_SYMBOLS = {
     dashboard: 'dashboard',
@@ -45,8 +45,9 @@ const NAV_SYMBOLS = {
     events: 'event',
     messages: 'campaign',
     notifications: 'notifications',
-    'personal-information': 'info',
+    'personal-information': 'lock',
     issue: 'support_agent',
+    history: 'history',
     settings: 'settings',
 };
 const BOTTOM_NAV_IDS = ['dashboard', 'payments', 'users', 'tasks'];
@@ -134,242 +135,12 @@ const calculateCorrectSubscriptionStatus = (subscriptionData) => {
     };
 };
 
-// Subscription Status Wrapper Component - Updated with MinValue handling
-const SubscriptionStatusWrapper = ({ selectedBuildingId, buildingSubscriptions, availableBuildings, onGoToPayment }) => {
-    const [subscriptionStatus, setSubscriptionStatus] = useState(null);
-    const [isLoading, setIsLoading] = useState(false);
+// Header pill + side-menu badge for the selected building: always shown (trial / active / late), from the same
+// calculation as the "דורש תשלום" badge in the building picker (calculateCorrectSubscriptionStatus).
+const findSubscriptionEntry = (buildingSubscriptions, buildingId) =>
+    buildingSubscriptions.find(s => s.building?.buildingID === buildingId || s.building?.buildingId === buildingId);
 
-    useEffect(() => {
-        const getSubscriptionStatus = () => {
-            
-            if (!selectedBuildingId || !buildingSubscriptions.length) {
-                setSubscriptionStatus(null);
-                return;
-            }
-
-            // Find subscription data for selected building
-            const existingSubscription = buildingSubscriptions.find(s => {
-                const matches = s.building?.buildingId === selectedBuildingId ||
-                    s.building?.buildingID === selectedBuildingId;
-                return matches;
-            });
-
-
-            // Check different possible structures of the subscription data
-            let actualSubscription = null;
-            
-            // Based on the console log, the structure is existingSubscription.subscription (not nested deeper)
-            if (existingSubscription?.subscription?.trialEndDate !== undefined || 
-                existingSubscription?.subscription?.nextPaymentDue !== undefined) {
-                actualSubscription = existingSubscription.subscription;
-            } else if (existingSubscription?.subscription?.subscription) {
-                actualSubscription = existingSubscription.subscription.subscription;
-            } else if (existingSubscription?.trialEndDate || existingSubscription?.nextPaymentDue) {
-                actualSubscription = existingSubscription;
-            }
-
-            if (!actualSubscription) {
-                setSubscriptionStatus(null);
-                return;
-            }
-
-            const currentDate = new Date();
-
-            let alertInfo = null;
-            let daysRemaining = 0;
-            let alertDate = null;
-            let alertType = '';
-
-            let hasValidTrial = false;
-            let trialIsMinValue = false;
-
-            // Check trial date - if valid and within 3 days
-            if (actualSubscription.trialEndDate) {
-                const trialEndDate = new Date(actualSubscription.trialEndDate);
-                trialIsMinValue = trialEndDate.getFullYear() <= 1970 || 
-                                 isNaN(trialEndDate.getTime()) || 
-                                 actualSubscription.trialEndDate.startsWith('0001-01-01');
-                
-                if (!trialIsMinValue && currentDate <= trialEndDate) {
-                    hasValidTrial = true;
-                    const trialDaysRemaining = Math.ceil((trialEndDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24));
-                    if (trialDaysRemaining <= 3 && trialDaysRemaining > 0) {
-                        daysRemaining = trialDaysRemaining;
-                        alertDate = trialEndDate;
-                        alertType = 'trial';
-                        alertInfo = {
-                            daysRemaining: trialDaysRemaining,
-                            endDate: trialEndDate,
-                            type: 'trial'
-                        };
-                    }
-                } else if (trialIsMinValue) {
-                }
-            }
-
-            // Check payment date - for both trial and non-trial buildings
-            if (actualSubscription.nextPaymentDue) {
-                const nextPaymentDue = new Date(actualSubscription.nextPaymentDue);
-
-                const paymentIsMinValue = nextPaymentDue.getFullYear() <= 1970 || 
-                                        isNaN(nextPaymentDue.getTime()) || 
-                                        actualSubscription.nextPaymentDue.startsWith('0001-01-01');
-                
-                if (!paymentIsMinValue) {
-                    const paymentDaysRemaining = Math.ceil((nextPaymentDue.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24));
-
-                    // Show alert if:
-                    // 1. Payment is overdue (negative days)
-                    // 2. Payment is due within 3 days (0-3 days)
-                    // For non-trial buildings (trial is MinValue), always show if within range
-                    // For trial buildings, show payment alert only if no trial alert or payment is sooner
-                    const isOverdueOrDueSoon = paymentDaysRemaining <= 3; // This includes negative numbers (overdue)
-                    const shouldShowPaymentAlert = trialIsMinValue ? 
-                        isOverdueOrDueSoon :
-                        (isOverdueOrDueSoon && (!alertInfo || paymentDaysRemaining < daysRemaining));
-                    
-                    if (shouldShowPaymentAlert) {
-                        daysRemaining = paymentDaysRemaining;
-                        alertDate = nextPaymentDue;
-                        alertType = trialIsMinValue ? 'payment-no-trial' : 'payment';
-                        alertInfo = {
-                            daysRemaining: paymentDaysRemaining,
-                            endDate: nextPaymentDue,
-                            type: trialIsMinValue ? 'payment-no-trial' : 'payment'
-                        };
-;
-                    }
-                } else {
-                }
-            }
-
-            if (alertInfo) {
-            } 
-
-            setSubscriptionStatus(alertInfo);
-        };
-
-        getSubscriptionStatus();
-    }, [selectedBuildingId, buildingSubscriptions]);
-
-    if (!selectedBuildingId || isLoading || !subscriptionStatus) {
-        return null;
-    }
-
-    return (
-        <SubscriptionStatus
-            subscriptionStatus={subscriptionStatus}
-            onGoToPayment={() => onGoToPayment(selectedBuildingId)}
-        />
-    );
-};
-
-// Subscription Status Component - Updated for new alert format
-const SubscriptionStatus = ({ subscriptionStatus, onGoToPayment }) => {
-
-    if (!subscriptionStatus) {
-        return null;
-    }
-
-    const { daysRemaining, endDate, type } = subscriptionStatus;
-
-    const formatDate = (dateObj) => {
-        try {
-            if (!dateObj) return 'תאריך לא זמין';
-
-            const date = dateObj instanceof Date ? dateObj : new Date(dateObj);
-
-            if (isNaN(date.getTime())) {
-                return 'תאריך לא זמין';
-            }
-
-            return date.toLocaleDateString('he-IL', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric'
-            });
-        } catch (error) {
-            return 'תאריך לא זמין';
-        }
-    };
-
-    const getWarningLevel = () => {
-        if (daysRemaining < 0) return 'overdue';  // Payment is overdue
-        if (daysRemaining <= 1) return 'critical';
-        if (daysRemaining <= 2) return 'warning';
-        return 'info';
-    };
-
-    const warningLevel = getWarningLevel();
-    const formattedDate = formatDate(endDate);
-    
-    // Different messages for trial vs payment
-    const getAlertMessage = () => {
-        if (daysRemaining < 0) {
-            // Overdue payment
-            return {
-                label: 'התשלום באיחור!',
-                title: `התשלום היה אמור להיות ב-${formattedDate}, לחץ לתשלום דחוף`
-            };
-        } else if (type === 'trial') {
-            return {
-                label: 'תקופת הניסיון מסתיימת',
-                title: `תקופת הניסיון מסתיימת ב-${formattedDate}, לחץ לתשלום`
-            };
-        } else {
-            return {
-                label: 'תשלום נדרש עד',
-                title: `התשלום נדרש עד ${formattedDate}, לחץ לתשלום`
-            };
-        }
-    };
-
-    const alertMessage = getAlertMessage();
-
-    const handleClick = () => {
-        if (onGoToPayment) {
-            onGoToPayment();
-        }
-    };
-
-    return (
-        <button
-            className={`${styles.subscriptionStatus} ${styles[warningLevel]} ${styles.clickable}`}
-            dir="rtl"
-            onClick={handleClick}
-            title={alertMessage.title}
-            aria-label={alertMessage.title}
-        >
-            <div className={styles.statusIcon}>
-                {warningLevel === 'critical' ? (
-                    <AlertTriangle size={16} />
-                ) : (
-                    <Clock size={16} />
-                )}
-            </div>
-
-            <div className={styles.statusContent}>
-                <div className={styles.statusLabel}>{alertMessage.label}</div>
-                <div className={styles.statusDate}>{formattedDate}</div>
-                {daysRemaining < 0 ? (
-                    <div className={styles.urgentNote}>באיחור של {Math.abs(daysRemaining)} ימים</div>
-                ) : daysRemaining === 0 ? (
-                    <div className={styles.urgentNote}>התשלום היום!</div>
-                ) : daysRemaining === 1 ? (
-                    <div className={styles.urgentNote}>נותר יום אחד</div>
-                ) : daysRemaining <= 3 && (
-                    <div className={styles.urgentNote}>נותרו {daysRemaining} ימים</div>
-                )}
-            </div>
-
-            {daysRemaining <= 2 && (
-                <div className={styles.quickPayIcon}>
-                    <Calendar size={14} />
-                </div>
-            )}
-        </button>
-    );
-};
+const pillStatusFor = (entry) => subscriptionPillStatus(entry?.subscription?.correctedStatus);
 
 // Helper function to get consistent building address display
 const getBuildingDisplayAddress = (building) => {
@@ -381,409 +152,12 @@ const getBuildingDisplayAddress = (building) => {
     return addressParts.length > 0 ? addressParts.join(' ') : (building.buildingName || 'כתובת לא זמינה');
 };
 
-// 🔥 FIXED BuildingDropdown Component with Correct Unpaid Building Detection
-// Same look as components/ui/SearchableSelect (trigger).
-const BD_TRIGGER = 'w-full min-w-[260px] max-w-[450px] min-h-[38px] px-3 py-2 rounded-md border bg-light-surface-container-lowest flex items-center gap-2 text-sm text-light-on-surface font-body outline-none transition-[border-color,box-shadow] duration-150';
-
-const BuildingDropdown = ({ buildings, selectedBuildingId, onBuildingChange, isLoading, hasNoAccess, subscriptions = [], t, bypassSubscriptionCheck = false }) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const [showPaymentAlert, setShowPaymentAlert] = useState(null);
-    const [activeIndex, setActiveIndex] = useState(-1);
-    const wrapperRef = useRef(null);
-    const triggerRef = useRef(null);
-    const menuRef = useRef(null);
-    const listRef = useRef(null);
-    const menuId = useId();
-    const closeMenu = useCallback(() => setIsOpen(false), []);
-    // Portal + fixed position: never clipped by the top bar / drawer; closes on outside click and Escape.
-    const { popoverStyle } = useAnchoredPopover(wrapperRef, menuRef, isOpen, closeMenu, { matchWidth: true, minWidth: 300, gap: 6 });
-
-    useEffect(() => {
-        if (!isOpen) return undefined;
-        const t = setTimeout(() => listRef.current?.focus(), 0);
-        return () => clearTimeout(t);
-    }, [isOpen]);
-
-    useEffect(() => {
-        if (!isOpen || activeIndex < 0) return;
-        listRef.current?.querySelector(`[data-index="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
-    }, [activeIndex, isOpen]);
-    const navigate = useNavigate();
-
-    const selectedBuilding = buildings.find(b => b.buildingID === selectedBuildingId);
-
-    // Helper function to store building address info for payment
-    const storeBuildingPaymentInfo = (building) => {
-        const buildingNeedPay = {
-            address: building.address || '',
-            addressNumber: building.addressNumber || '',
-            city: building.city || '',
-            displayAddress: getBuildingDisplayAddress(building)
-        };
-
-        localStorage.setItem('buildingNeedPay', JSON.stringify(buildingNeedPay));
-    };
-
-
-    const handleBuildingSelect = (building) => {
-        const isExpired = isBuildingExpired(building, subscriptions, bypassSubscriptionCheck);
-        
-        // Allow clicking on paid buildings to select them normally
-        if (!isExpired) {
-            onBuildingChange(building);
-            setIsOpen(false);
-            localStorage.removeItem('buildingNeedPay');
-        } else {
-            
-            // Store building address info for payment form
-            storeBuildingPaymentInfo(building);
-
-            // Navigate to payment for unpaid building
-            navigate('/subscription-payment', {
-                state: {
-                    buildingId: building.buildingID,
-                    reason: 'building_access',
-                    returnTo: '/app/dashboard',
-                    buildingName: getBuildingDisplayAddress(building)
-                }
-            });
-        }
-    };
-
-    // Handle payment button click (the "לא שולם" button)
-    const handlePaymentClick = (building, e) => {
-        e.stopPropagation();
-
-        // Store building address info for payment form
-        storeBuildingPaymentInfo(building);
-
-        navigate('/subscription-payment', {
-            state: {
-                buildingId: building.buildingID,
-                reason: 'building_expired',
-                returnTo: '/app/dashboard',
-                buildingName: getBuildingDisplayAddress(building)
-            }
-        });
-    };
-
-    // Show payment alert
-    const showPaymentAlertCard = (building, e) => {
-        e.stopPropagation();
-        setShowPaymentAlert(building.buildingID);
-    };
-
-    // Hide payment alert
-    const hidePaymentAlert = () => {
-        setShowPaymentAlert(null);
-    };
-
-    // Close alert when clicking outside
-    const handleOverlayClick = (e) => {
-        if (e.target === e.currentTarget) {
-            hidePaymentAlert();
-        }
-    };
-
-    // Show no access message
-    if (hasNoAccess) {
-        return (
-            <div className="tw w-full">
-                <div className={`${BD_TRIGGER} border-light-outline-variant opacity-60 cursor-not-allowed`}>
-                    <AlertTriangle size={16} className="shrink-0 text-light-error" />
-                    <span className="truncate">{t('noPermissions')}</span>
-                </div>
-            </div>
-        );
-    }
-
-    // Check if there are mixed payment statuses using the CORRECT function
-    const unpaidBuildings = buildings.filter(building => isBuildingExpired(building, subscriptions, bypassSubscriptionCheck));
-    const hasUnpaidBuildings = unpaidBuildings.length > 0;
-    const canOpen = !isLoading && buildings.length > 1;
-
-    const openMenu = () => {
-        if (!canOpen) return;
-        const idx = buildings.findIndex(b => b.buildingID === selectedBuildingId);
-        setActiveIndex(idx >= 0 ? idx : 0);
-        setIsOpen(true);
-    };
-
-    const handleTriggerKeyDown = (e) => {
-        if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
-            e.preventDefault();
-            openMenu();
-        }
-    };
-
-    const handleMenuKeyDown = (e) => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            const delta = e.key === 'ArrowDown' ? 1 : -1;
-            setActiveIndex(i => (i + delta + buildings.length) % buildings.length);
-        } else if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            if (buildings[activeIndex]) handleBuildingSelect(buildings[activeIndex]);
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            closeMenu();
-            triggerRef.current?.focus();
-        } else if (e.key === 'Tab') {
-            closeMenu();
-        }
-    };
-
-    const borderClass = isOpen
-        ? 'border-light-primary ring-2 ring-light-primary/15'
-        : hasUnpaidBuildings
-            ? 'border-light-error/50 hover:border-light-error focus-visible:ring-2 focus-visible:ring-light-error/15'
-            : 'border-light-outline-variant hover:border-light-outline focus-visible:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/15';
-
-    return (
-        <div ref={wrapperRef} className="tw w-full">
-            <button
-                ref={triggerRef}
-                type="button"
-                role="combobox"
-                aria-haspopup="listbox"
-                aria-expanded={isOpen}
-                aria-controls={isOpen ? menuId : undefined}
-                aria-label="בחירת בניין"
-                className={`${BD_TRIGGER} ${borderClass} disabled:cursor-default`}
-                onClick={() => (isOpen ? closeMenu() : openMenu())}
-                onKeyDown={handleTriggerKeyDown}
-                disabled={!canOpen}
-                aria-busy={isLoading || undefined}
-                title={hasUnpaidBuildings ? "יש בניינים שדורשים תשלום" : "בחר בניין"}
-            >
-                {isLoading
-                    ? <Spinner size="sm" decorative className="flex-none" />
-                    : <span className="material-symbols-outlined text-[18px] shrink-0 text-light-primary" aria-hidden="true">apartment</span>}
-                <span className="flex-1 min-w-0 truncate text-right">
-                    {selectedBuilding
-                        ? getBuildingDisplayAddress(selectedBuilding)
-                        : isLoading
-                            ? t('loadingBuildings')
-                            : buildings.length === 0
-                                ? t('noBuildingsAvailable')
-                                : t('selectBuilding')
-                    }
-                </span>
-                {hasUnpaidBuildings && <span className="w-2 h-2 shrink-0 rounded-full bg-light-error" aria-label="יש בניינים שדורשים תשלום" />}
-                {buildings.length > 1 && (
-                    <span className={`material-symbols-outlined text-[18px] shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-180 text-light-primary' : 'text-light-on-surface-muted'}`} aria-hidden="true">expand_more</span>
-                )}
-            </button>
-
-            {isOpen && canOpen && createPortal(
-                <div
-                    ref={menuRef}
-                    data-ui-popover=""
-                    dir="rtl"
-                    style={popoverStyle}
-                    onKeyDown={handleMenuKeyDown}
-                    className="tw rounded-lg border border-light-outline-variant bg-light-surface-container-lowest shadow-lg overflow-hidden font-body"
-                >
-                    <div ref={listRef} id={menuId} role="listbox" tabIndex={-1} aria-label="בניינים" aria-activedescendant={activeIndex >= 0 ? `${menuId}-opt-${activeIndex}` : undefined} className="max-h-72 overflow-y-auto overscroll-contain p-1.5 space-y-0.5 focus:outline-none">
-                        {buildings.map((building, index) => {
-                            const isExpired = isBuildingExpired(building, subscriptions, bypassSubscriptionCheck);
-                            const isSelected = building.buildingID === selectedBuildingId;
-                            const isActive = index === activeIndex;
-                            const displayAddress = getBuildingDisplayAddress(building);
-                            const stateClass = isSelected
-                                ? 'bg-light-primary-soft text-light-on-primary-soft'
-                                : isActive
-                                    ? 'bg-light-surface-container-low text-light-on-surface'
-                                    : 'text-[#334155] hover:bg-light-surface-container-low hover:text-light-on-surface';
-
-                            return (
-                                <div
-                                    key={building.buildingID}
-                                    id={`${menuId}-opt-${index}`}
-                                    data-index={index}
-                                    role="option"
-                                    aria-selected={isSelected}
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onMouseEnter={() => setActiveIndex(index)}
-                                    onClick={() => handleBuildingSelect(building)}
-                                    title={isExpired ? 'לחץ לתשלום עבור בניין זה' : 'לחץ לבחירת בניין'}
-                                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm text-right cursor-pointer transition-colors duration-150 ${stateClass}`}
-                                >
-                                    <span className="flex flex-col gap-0.5 min-w-0">
-                                        <span className={`truncate ${isSelected ? 'font-semibold' : 'font-medium'}`}>{displayAddress}</span>
-                                        <span className="flex flex-wrap items-center gap-1.5 text-xs leading-4 text-light-on-surface-muted tabular-nums">
-                                            <span>{building.city} • {building.numApartments} דירות • {building.numFloors} קומות</span>
-                                            {building.userRoles?.isManager === "כן" && <span className="px-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant">מנהל</span>}
-                                            {building.userRoles?.isVaad === "כן" && <span className="px-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant">חבר ועד</span>}
-                                        </span>
-                                    </span>
-                                    <span className="flex items-center gap-1.5 shrink-0">
-                                        {isExpired && (
-                                            <>
-                                                <span className="px-2 py-0.5 rounded-full bg-light-error-container text-light-on-error-container text-xs font-semibold">לא שולם</span>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => handlePaymentClick(building, e)}
-                                                    title="לחץ לתשלום"
-                                                    aria-label={`תשלום עבור ${displayAddress}`}
-                                                    className="inline-flex items-center justify-center w-7 h-7 rounded-md text-light-error hover:bg-light-error-container"
-                                                >
-                                                    <CreditCard size={14} />
-                                                </button>
-                                            </>
-                                        )}
-                                        {isSelected && <span className="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">check</span>}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>,
-                document.body
-            )}
-
-            {/* Payment Alert Card Modal */}
-            {showPaymentAlert && (
-                <div className={styles.paymentAlertOverlay} onClick={handleOverlayClick}>
-                    <div className={styles.paymentAlertCard}>
-                        <div className={styles.alertIcon}>
-                            <AlertTriangle size={24} />
-                        </div>
-
-                        <div className={styles.alertContent}>
-                            <h3 className={styles.alertTitle}>תקופת הניסיון הסתיימה</h3>
-                            <p className={styles.alertMessage}>
-                                עבור הבניין: {getBuildingDisplayAddress(buildings.find(b => b.buildingID === showPaymentAlert))}
-                            </p>
-                            <p className={styles.alertSubMessage}>
-                                יש לבחור תוכנית תשלום כדי להמשיך להשתמש במערכת
-                            </p>
-
-                            <div className={styles.alertActions}>
-                                <button
-                                    onClick={(e) => handlePaymentClick(buildings.find(b => b.buildingID === showPaymentAlert), e)}
-                                    className={styles.paymentButton}
-                                >
-                                    <CreditCard size={16} />
-                                    בחר תוכנית תשלום
-                                </button>
-
-                                <button
-                                    onClick={hidePaymentAlert}
-                                    className={styles.dismissButton}
-                                >
-                                    סגור
-                                </button>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={hidePaymentAlert}
-                            className={styles.closeButton}
-                        >
-                            <X size={16} />
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};
-
-// 🔥 FIXED function to check if building subscription is expired - show unpaid ONLY when really expired
-const isBuildingExpired = (building, subscriptions, bypass = false) => {
-    // Whitelisted emails are never treated as expired
-    if (bypass) {
-        return false;
-    }
-
-    // If no subscriptions data loaded yet, assume not expired to avoid flickering
-    if (!subscriptions || subscriptions.length === 0) {
-        return false;
-    }
-
-    // Try to find subscription data for this building
-    const targetBuildingId = Number(building.buildingID);
-    const subscriptionData = subscriptions.find(s => {
-        const possibleMatches = [
-            Number(s.building?.buildingId),
-            Number(s.building?.buildingID),
-            Number(s.buildingId),
-            Number(s.buildingID)
-        ].filter(id => !isNaN(id));
-        
-        const buildingMatches = possibleMatches.some(id => id === targetBuildingId);
-        
-        // Debug: uncomment to see subscription matching
-        // if (buildingMatches) {
-        // }
-        return buildingMatches;
-    });
-
-    if (!subscriptionData) {
-        // If no subscription data found, assume expired for safety
-        return true;
-    }
-
-    let isExpired = false;
-
-    // Check subscription status using CORRECT logic
-    if (subscriptionData.subscription) {
-        // Always calculate on frontend to ensure correct logic
-        // (Don't trust backend pre-calculated values)
-        {
-            // Calculate using CORRECT logic (ignoring backend calculation)
-            const currentDate = new Date();
-            
-            // The actual subscription data is nested deeper
-            const actualSubscription = subscriptionData.subscription.subscription;
-            
-            // Check trial date - if trial is still active, NOT expired
-            let trialActive = false;
-            let hasValidTrial = false;
-            if (actualSubscription && actualSubscription.trialEndDate) {
-                const trialEndDate = new Date(actualSubscription.trialEndDate);
-                const isMinValue = trialEndDate.getFullYear() <= 1970 || isNaN(trialEndDate.getTime()) || actualSubscription.trialEndDate.startsWith('0001-01-01');
-                if (!isMinValue) {
-                    hasValidTrial = true;
-                    trialActive = currentDate <= trialEndDate; // Trial is active if current date is before or equal to trial end
-                }
-            }
-
-            // Check payment date - if payment is still valid, NOT expired
-            let paymentActive = false;
-            let hasValidPayment = false;
-            if (actualSubscription && actualSubscription.nextPaymentDue) {
-                const nextPaymentDue = new Date(actualSubscription.nextPaymentDue);
-                const isMinValue = nextPaymentDue.getFullYear() <= 1970 || isNaN(nextPaymentDue.getTime()) || actualSubscription.nextPaymentDue.startsWith('0001-01-01');
-                if (!isMinValue) {
-                    hasValidPayment = true;
-                    paymentActive = currentDate <= nextPaymentDue; // Payment is active if current date is before or equal to next payment due
-                }
-            }
-
-            // 🔥 CORRECT LOGIC with MinValue handling:
-            if (!hasValidTrial && !hasValidPayment) {
-                // Both dates are MinValue/invalid - assume building is ACTIVE (no subscription constraints)
-                isExpired = false;
-            } else if (trialActive || paymentActive) {
-                // At least one valid date is still active - building is ACTIVE
-                isExpired = false;
-            } else {
-                // All valid dates have expired - building is EXPIRED
-                isExpired = true;
-            }
-            
-        }
-    } else if (subscriptionData.hasOwnProperty('isExpired')) {
-        // Direct subscription data (fallback)
-        isExpired = Boolean(subscriptionData.isExpired);
-    } else {
-        // Default to expired if we can't determine status
-        isExpired = true;
-    }
-
-    return isExpired;
+// System admin: the building chosen for this browser session (sessionStorage, so a new session asks again)
+const ADMIN_BUILDING_KEY = 'adminSelectedBuilding';
+const ADMIN_ROLES = { isVaad: 'כן', isManager: 'כן', isTenant: 'לא' };
+const asAdminBuilding = (b) => ({ ...b, userRoles: ADMIN_ROLES });
+const readAdminBuilding = () => {
+    try { return JSON.parse(sessionStorage.getItem(ADMIN_BUILDING_KEY) || 'null'); } catch { return null; }
 };
 
 const Layout = ({ userData, onLogout }) => {
@@ -812,6 +186,8 @@ const Layout = ({ userData, onLogout }) => {
     }, [selectedBuildingId, location.pathname]);
     const [isBuildingsLoading, setIsBuildingsLoading] = useState(false);
     const [hasNoAccess, setHasNoAccess] = useState(false);
+    // Building picker: null | 'required' (admin, right after login, cannot be dismissed) | 'switch'
+    const [buildingPicker, setBuildingPicker] = useState(null);
 
     // Cross-building notification state
     const [hasNewMessages, setHasNewMessages] = useState(false);
@@ -839,14 +215,18 @@ const Layout = ({ userData, onLogout }) => {
             const buildingStatuses = await Promise.all(availableBuildings.map(async (b) => {
                 const buildingId = Number(b.buildingID ?? b.buildingId);
                 let sub = null;
+                let unavailable = false;
                 try {
                     const res = await getBuildingSubscription(buildingId);
                     sub = res?.data || null;
-                } catch {
-                    sub = null; // no subscription row (404) -> "Unknown", as before
+                } catch (err) {
+                    // 404 = the building has no subscription row ("Unknown", needs payment).
+                    // Network error / server down / 5xx = status unknown: never show "נדרש תשלום" for that.
+                    if (err?.status !== 404) unavailable = true;
                 }
                 return {
                     buildingId,
+                    unavailable,
                     address: b.address,
                     city: b.city,
                     addressNumber: b.addressNumber ?? '',
@@ -859,6 +239,21 @@ const Layout = ({ userData, onLogout }) => {
 
             if (buildingStatuses.length > 0) {
                 const subscriptionResults = buildingStatuses.map(buildingStatus => {
+                    // Status could not be read: keep the last known one, else show nothing (no pill, not "needs payment")
+                    if (buildingStatus.unavailable) {
+                        const previous = buildingSubscriptions.find(s => s.building?.buildingID === buildingStatus.buildingId);
+                        if (previous) return previous;
+                        return {
+                            building: {
+                                buildingId: buildingStatus.buildingId,
+                                buildingID: buildingStatus.buildingId,
+                                address: buildingStatus.address,
+                                city: buildingStatus.city,
+                                addressNumber: String(buildingStatus.addressNumber ?? '')
+                            },
+                            subscription: { subscription: null, isExpired: false, correctedStatus: null, unavailable: true }
+                        };
+                    }
                     const subscriptionData = {
                         trialStartDate: buildingStatus.trialStartDate,
                         trialEndDate: buildingStatus.trialEndDate,
@@ -1212,6 +607,22 @@ const Layout = ({ userData, onLogout }) => {
 
                 const buildings = await getUserBuildings(userId);
 
+                // System admin: works in one chosen building per session (any building in the system)
+                if (isAdmin()) {
+                    const memberships = Array.isArray(buildings) ? buildings : [];
+                    const chosen = readAdminBuilding();
+                    if (!chosen) {
+                        setAvailableBuildings(memberships);
+                        setBuildingPicker('required');
+                        return;
+                    }
+                    const merged = [asAdminBuilding(chosen), ...memberships.filter(b => b.buildingID !== chosen.buildingID)];
+                    setAvailableBuildings(merged);
+                    setSelectedBuildingId(chosen.buildingID);
+                    updateLocalStorageBuilding(merged[0], merged);
+                    return;
+                }
+
 
                 if (!buildings || buildings.length === 0) {
                     setHasNoAccess(true);
@@ -1293,43 +704,44 @@ const Layout = ({ userData, onLogout }) => {
     };
 
 
-    // Handle building selection change with CORRECTED logic
-    const handleBuildingChange = (selectedBuilding) => {
+    // Admin picked a building (after login, or "החלף בניין" in the account menu)
+    const handleAdminBuildingPick = (picked) => {
+        const building = asAdminBuilding(picked);
+        sessionStorage.setItem(ADMIN_BUILDING_KEY, JSON.stringify(building));
+        localStorage.removeItem('buildingNeedPay');
+        const merged = [building, ...availableBuildings.filter(b => b.buildingID !== building.buildingID)];
+        setAvailableBuildings(merged);
+        setSelectedBuildingId(building.buildingID);
+        updateLocalStorageBuilding(building, merged);
+        setBuildingPicker(null);
+        navigate('/app/dashboard');
+    };
 
-        // Use the same logic as isBuildingExpired function
-        const isExpired = isBuildingExpired(selectedBuilding, buildingSubscriptions, isTrialBypassUser(userData?.email));
+    // Subscription of one of the user's buildings has expired (trial and payment both over)
+    const buildingNeedsPayment = (building) =>
+        buildingSubscriptions.some(s => s.building?.buildingID === building.buildingID && s.subscription?.isExpired === true);
 
-        if (isExpired) {
-
-            // Store building address info for payment form
-            const buildingNeedPay = {
-                address: selectedBuilding.address || '',
-                addressNumber: selectedBuilding.addressNumber || '',
-                city: selectedBuilding.city || '',
-                displayAddress: getBuildingDisplayAddress(selectedBuilding)
-            };
-            localStorage.setItem('buildingNeedPay', JSON.stringify(buildingNeedPay));
-
-            // Show payment modal or navigate to payment
+    // Manager of several buildings picked one of their own buildings ("החלף בניין")
+    const handleOwnBuildingPick = (building) => {
+        setBuildingPicker(null);
+        if (building.buildingID === selectedBuildingId) return;
+        if (buildingNeedsPayment(building)) {
+            const displayAddress = getBuildingDisplayAddress(building);
+            localStorage.setItem('buildingNeedPay', JSON.stringify({
+                address: building.address || '',
+                addressNumber: building.addressNumber || '',
+                city: building.city || '',
+                displayAddress
+            }));
             navigate('/subscription-payment', {
-                state: {
-                    buildingId: selectedBuilding.buildingID,
-                    reason: 'building_expired',
-                    returnTo: '/app/dashboard',
-                    buildingName: getBuildingDisplayAddress(selectedBuilding)
-                }
+                state: { buildingId: building.buildingID, reason: 'building_expired', returnTo: '/app/dashboard', buildingName: displayAddress }
             });
             return;
         }
-
-
-        // Clear any existing buildingNeedPay data since this building is paid
         localStorage.removeItem('buildingNeedPay');
-
-        // Update selected building ID first
-        setSelectedBuildingId(selectedBuilding.buildingID);
-        updateLocalStorageBuilding(selectedBuilding, availableBuildings);
-
+        setSelectedBuildingId(building.buildingID);
+        updateLocalStorageBuilding(building, availableBuildings);
+        navigate('/app/dashboard');
     };
 
     // Load buildings on mount
@@ -1461,7 +873,7 @@ const Layout = ({ userData, onLogout }) => {
                 icon: <Info size={20} />,
                 path: '/app/personal-information',
                 color: '#06b6d4',
-                requiresAccess: false
+                requiresAccess: true // vaad / managers only (server enforces it too)
             },
             {
                 id: 'notifications',
@@ -1469,6 +881,14 @@ const Layout = ({ userData, onLogout }) => {
                 icon: <Bell size={20} />,
                 path: '/app/notifications',
                 color: '#f97316',
+                requiresAccess: true
+            },
+            {
+                id: 'history',
+                label: 'היסטוריית שינויים',
+                icon: null,
+                path: '/app/history',
+                color: '#64748b',
                 requiresAccess: true
             },
             {
@@ -1517,6 +937,22 @@ const Layout = ({ userData, onLogout }) => {
         }
     };
 
+    // Account menu (avatar): profile, building & system settings, logout
+    const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+    const profileMenuRef = useRef(null);
+    useEffect(() => {
+        if (!profileMenuOpen) return undefined;
+        const onPointer = (e) => { if (!profileMenuRef.current?.contains(e.target)) setProfileMenuOpen(false); };
+        const onKey = (e) => { if (e.key === 'Escape') setProfileMenuOpen(false); };
+        document.addEventListener('mousedown', onPointer);
+        document.addEventListener('touchstart', onPointer);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onPointer);
+            document.removeEventListener('touchstart', onPointer);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [profileMenuOpen]);
     const handleUserProfileClick = () => {
         navigate('/app/profile');
         if (isMobile) {
@@ -1530,6 +966,7 @@ const Layout = ({ userData, onLogout }) => {
             // Clear specific localStorage items
             localStorage.removeItem('buildingNeedPay');
             localStorage.removeItem('buildingSubscriptions');
+            sessionStorage.removeItem(ADMIN_BUILDING_KEY);
 
             // Clear profile picture cache
             sessionStorage.removeItem('userProfilePicture');
@@ -1553,11 +990,13 @@ const Layout = ({ userData, onLogout }) => {
     };
 
     // ---- 2026 shell redesign (Stitch vaad_1 / vaad_2) ----
+    // Settings live in the account (avatar) menu, not in the main navigation
+    const navItems = menuItems.filter(item => item.id !== 'settings');
     const groupedNav = NAV_GROUPS.map(group => ({
         ...group,
-        items: menuItems.filter(item => group.ids.includes(item.id)),
+        items: navItems.filter(item => group.ids.includes(item.id)),
     }));
-    const ungrouped = menuItems.filter(item => !NAV_GROUPS.some(g => g.ids.includes(item.id)));
+    const ungrouped = navItems.filter(item => !NAV_GROUPS.some(g => g.ids.includes(item.id)));
     if (ungrouped.length) groupedNav[groupedNav.length - 1].items.push(...ungrouped);
     const bottomNavItems = BOTTOM_NAV_IDS.map(id => menuItems.find(item => item.id === id)).filter(Boolean);
     const isActive = (item) => location.pathname === item.path;
@@ -1578,7 +1017,7 @@ const Layout = ({ userData, onLogout }) => {
         <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs text-right">
             <BrandIcon size={isMobile ? 32 : 38} />
             <span className="flex flex-col">
-                <span className="font-title text-title-md text-light-on-surface leading-none dark:text-dark-on-surface">בילדי</span>
+                <span className="font-title text-title-md text-light-on-surface leading-none dark:text-dark-on-surface">וועד AI</span>
                 <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">ניהול ועד בית</span>
             </span>
         </button>
@@ -1615,6 +1054,57 @@ const Layout = ({ userData, onLogout }) => {
         </nav>
     );
 
+    // Subscription of the selected building (header pill + side menu) and the way to its payment page
+    const selectedSubscription = selectedBuildingId ? pillStatusFor(findSubscriptionEntry(buildingSubscriptions, selectedBuildingId)) : null;
+    const goToSubscriptionPayment = () => {
+        if (!selectedBuildingId) return;
+        if (isMobile) setSidebarOpen(false);
+        const selectedBuilding = availableBuildings.find(b => b.buildingID === selectedBuildingId);
+        if (selectedBuilding) {
+            localStorage.setItem('buildingNeedPay', JSON.stringify({
+                address: selectedBuilding.address || '',
+                addressNumber: selectedBuilding.addressNumber || '',
+                city: selectedBuilding.city || '',
+                displayAddress: getBuildingDisplayAddress(selectedBuilding)
+            }));
+        }
+        navigate('/subscription-payment', {
+            state: {
+                buildingId: selectedBuildingId,
+                reason: selectedSubscription?.kind === 'late' ? 'payment_overdue' : undefined,
+                returnTo: location.pathname,
+                buildingName: selectedBuilding ? getBuildingDisplayAddress(selectedBuilding) : 'בניין'
+            }
+        });
+    };
+
+    // Side menu: "מנוי ותשלום" above logout, always there so the vaad can pay / renew ahead at any time
+    const trialDaysLeft = selectedSubscription?.kind === 'trial' ? selectedSubscription.days : null;
+    const subscriptionMenuButton = selectedBuildingId && !hasNoAccess ? (
+        <button
+            type="button"
+            onClick={goToSubscriptionPayment}
+            aria-current={location.pathname.includes('subscription-payment') ? 'page' : undefined}
+            className="w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right text-light-on-sidebar hover:bg-light-sidebar-hover hover:text-light-on-surface transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-low dark:hover:text-dark-on-surface"
+        >
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">workspace_premium</span>
+            <span className="flex-1">מנוי ותשלום</span>
+            {trialDaysLeft !== null && (
+                <span
+                    className={`h-5 px-2 rounded-full font-label text-label-sm tabular-nums inline-flex items-center whitespace-nowrap ${
+                        trialDaysLeft < TRIAL_WARNING_DAYS ? 'bg-amber-100 text-amber-900' : 'bg-light-primary-soft text-light-on-primary-soft'
+                    }`}
+                    aria-label={`תקופת ניסיון: נותרו ${trialDaysLeft} ימים`}
+                >
+                    {trialDaysLeft} ימים
+                </span>
+            )}
+            {selectedSubscription?.kind === 'late' && (
+                <span className="w-2 h-2 rounded-full bg-light-error shrink-0" aria-label="נדרש תשלום" />
+            )}
+        </button>
+    ) : null;
+
     const logoutButton = (
         <button
             type="button"
@@ -1628,21 +1118,20 @@ const Layout = ({ userData, onLogout }) => {
 
     const iconButton = 'relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface-variant';
 
-    const buildingSelector = (
-        <div className="flex items-center gap-gutter-sm min-w-0">
-            {/* Existing selector keeps its subscription/payment-alert behaviour. */}
-            <BuildingDropdown
-                buildings={availableBuildings}
-                selectedBuildingId={selectedBuildingId}
-                onBuildingChange={handleBuildingChange}
-                isLoading={isBuildingsLoading || isLoadingSubscriptions}
-                hasNoAccess={hasNoAccess}
-                subscriptions={buildingSubscriptions}
-                t={t}
-                bypassSubscriptionCheck={isTrialBypassUser(userData?.email)}
-            />
+    // Current building (read-only). Regular users always work in their own building;
+    // a system admin switches through the account menu → "החלף בניין".
+    const currentBuilding = availableBuildings.find(b => b.buildingID === selectedBuildingId);
+    const currentBuildingText = isBuildingsLoading
+        ? t('loadingBuildings')
+        : currentBuilding
+            ? getBuildingDisplayAddress(currentBuilding)
+            : hasNoAccess ? t('noPermissions') : '';
+    const buildingLabel = currentBuildingText ? (
+        <div className="flex items-center gap-gutter-sm min-w-0 font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" title={currentBuildingText}>
+            <span className="material-symbols-outlined text-[20px] shrink-0 text-light-primary dark:text-dark-primary" aria-hidden="true">apartment</span>
+            <span className="truncate">{currentBuildingText}</span>
         </div>
-    );
+    ) : null;
 
     return (
         <div dir="rtl" className="h-screen flex bg-light-surface overflow-hidden relative dark:bg-dark-surface">
@@ -1667,7 +1156,10 @@ const Layout = ({ userData, onLogout }) => {
                 <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-light-sidebar border-l border-light-sidebar-border font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
                     <div className="shrink-0 p-gutter-lg pb-gutter-md">{brand}</div>
                     <div className="flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-lg">{navList}</div>
-                    <div className="shrink-0 p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant">{logoutButton}</div>
+                    <div className="shrink-0 p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+                        {subscriptionMenuButton}
+                        {logoutButton}
+                    </div>
                 </aside>
             )}
 
@@ -1682,10 +1174,11 @@ const Layout = ({ userData, onLogout }) => {
                                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
                             </button>
                         </div>
-                        <div className="p-gutter-lg border-b border-light-sidebar-border dark:border-dark-outline-variant">{buildingSelector}</div>
+                        {buildingLabel && <div className="px-gutter-lg py-gutter-md border-b border-light-sidebar-border dark:border-dark-outline-variant">{buildingLabel}</div>}
                         <div className="flex-1 overflow-y-auto p-gutter-lg">{navList}</div>
                         <div className="p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
                             <InstallMenuItem />
+                            {subscriptionMenuButton}
                             {logoutButton}
                         </div>
                     </aside>
@@ -1702,97 +1195,98 @@ const Layout = ({ userData, onLogout }) => {
                                     <button type="button" className={iconButton} onClick={() => setSidebarOpen(true)} aria-label="פתח תפריט צידי">
                                         <span className="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
                                     </button>
-                                    <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="shrink-0" aria-label="בילדי - לוח בקרה">
+                                    <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="shrink-0" aria-label="וועד AI - לוח בקרה">
                                         <BrandIcon size={32} />
                                     </button>
                                     <span className="font-title text-title-md text-light-on-surface truncate dark:text-dark-on-surface">{getCurrentPageTitle()}</span>
                                 </>
                             ) : (
-                                buildingSelector
+                                buildingLabel
                             )}
                         </div>
 
                         <div className="flex items-center gap-gutter-md shrink-0">
-                            {/* Subscription Status - shows when 3 days or less remaining */}
-                            <SubscriptionStatusWrapper
-                                key={`subscription-${selectedBuildingId}`}
-                                selectedBuildingId={selectedBuildingId}
-                                buildingSubscriptions={buildingSubscriptions}
-                                availableBuildings={availableBuildings}
-                                onGoToPayment={(buildingId) => {
-                                    const selectedBuilding = availableBuildings.find(b => b.buildingID === buildingId);
-                                    if (selectedBuilding) {
-                                        const buildingNeedPay = {
-                                            address: selectedBuilding.address || '',
-                                            addressNumber: selectedBuilding.addressNumber || '',
-                                            city: selectedBuilding.city || '',
-                                            displayAddress: getBuildingDisplayAddress(selectedBuilding)
-                                        };
-                                        localStorage.setItem('buildingNeedPay', JSON.stringify(buildingNeedPay));
-                                    }
-
-                                    navigate('/subscription-payment', {
-                                        state: {
-                                            buildingId: buildingId,
-                                            reason: 'expiring_soon',
-                                            returnTo: location.pathname,
-                                            buildingName: selectedBuilding ? getBuildingDisplayAddress(selectedBuilding) : 'בניין'
-                                        }
-                                    });
-                                }}
-                            />
-
-                            <button
-                                type="button"
-                                className={iconButton}
-                                onClick={handleNotificationClick}
-                                aria-label={hasNewMessages ? 'יש הודעות חדשות' : 'הודעות'}
-                                title={hasNewMessages ? 'יש לך הודעות חדשות' : 'אין הודעות חדשות'}
-                            >
-                                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
-                                {hasNewMessages && <span className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary" />}
-                            </button>
-
-                            {/* System management (admin only): separate app */}
-                            {isAdmin() && (
-                                <a
-                                    href={process.env.REACT_APP_ADMIN_URL || '/admin/'}
-                                    className={iconButton}
-                                    title="ניהול מערכת"
-                                    aria-label="ניהול מערכת"
-                                >
-                                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
-                                </a>
+                            {/* Subscription status: trial days left / active / late - a click opens the payment page */}
+                            {selectedSubscription && (
+                                <SubscriptionPill
+                                    key={`subscription-${selectedBuildingId}`}
+                                    status={selectedSubscription}
+                                    compact={isMobile}
+                                    onGoToPayment={goToSubscriptionPayment}
+                                />
                             )}
 
+                            {/* Notification bell: building alerts (insurance, checks, service calls) + new vaad messages */}
+                            <NotificationBell
+                                buildingId={selectedBuildingId}
+                                isMobile={isMobile}
+                                iconButtonClass={iconButton}
+                                hasNewMessages={hasNewMessages}
+                                onOpenMessages={handleNotificationClick}
+                            />
+
                             {userData && (
-                                <button
-                                    type="button"
-                                    onClick={handleUserProfileClick}
-                                    title="פרופיל"
-                                    className={`flex items-center gap-gutter-sm text-right ${isMobile ? '' : 'pr-gutter-md border-r border-light-outline-variant dark:border-dark-outline-variant'}`}
-                                >
-                                    <span className="w-9 h-9 rounded-full overflow-hidden bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center font-headline text-label-lg shrink-0 dark:bg-dark-surface-container dark:text-dark-primary">
-                                        {isLoadingProfilePic ? (
-                                            <Spinner size="sm" decorative />
-                                        ) : userProfilePicture ? (
-                                            <img
-                                                src={userProfilePicture}
-                                                alt="תמונת פרופיל"
-                                                className="w-full h-full object-cover"
-                                                onError={() => setUserProfilePicture(null)}
-                                            />
-                                        ) : (
-                                            <span>{initials || <span className="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>}</span>
-                                        )}
-                                    </span>
-                                    {!isMobile && (
-                                        <span className="flex flex-col">
-                                            <span className="font-label text-label-lg text-light-on-surface leading-tight dark:text-dark-on-surface">{userData.name || t('user')}</span>
-                                            <span className="font-label text-label-md text-light-on-surface-variant leading-tight dark:text-dark-on-surface-variant">{roleLabel}</span>
+                                <div ref={profileMenuRef} className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() => setProfileMenuOpen(o => !o)}
+                                        title="חשבון"
+                                        aria-haspopup="menu"
+                                        aria-expanded={profileMenuOpen}
+                                        className={`flex items-center gap-gutter-sm text-right ${isMobile ? '' : 'pr-gutter-md border-r border-light-outline-variant dark:border-dark-outline-variant'}`}
+                                    >
+                                        <span className="w-9 h-9 rounded-full overflow-hidden bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center font-headline text-label-lg shrink-0 dark:bg-dark-surface-container dark:text-dark-primary">
+                                            {isLoadingProfilePic ? (
+                                                <Spinner size="sm" decorative />
+                                            ) : userProfilePicture ? (
+                                                <img
+                                                    src={userProfilePicture}
+                                                    alt="תמונת פרופיל"
+                                                    className="w-full h-full object-cover"
+                                                    onError={() => setUserProfilePicture(null)}
+                                                />
+                                            ) : (
+                                                <span>{initials || <span className="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>}</span>
+                                            )}
                                         </span>
+                                        {!isMobile && (
+                                            <span className="flex flex-col">
+                                                <span className="font-label text-label-lg text-light-on-surface leading-tight dark:text-dark-on-surface">{userData.name || t('user')}</span>
+                                                <span className="font-label text-label-md text-light-on-surface-variant leading-tight dark:text-dark-on-surface-variant">{roleLabel}</span>
+                                            </span>
+                                        )}
+                                    </button>
+                                    {profileMenuOpen && (
+                                        <div role="menu" className="absolute left-0 top-full mt-gutter-xs z-50 w-60 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
+                                            {[
+                                                { key: 'profile', icon: 'person', label: 'הפרופיל שלי', onSelect: handleUserProfileClick },
+                                                { key: 'settings', icon: 'settings', label: 'הגדרות בניין ומערכת', onSelect: () => handleMenuItemClick({ path: '/app/settings' }) },
+                                                ...((isAdmin() || availableBuildings.length > 1) ? [{ key: 'switch-building', icon: 'swap_horiz', label: 'החלף בניין', onSelect: () => setBuildingPicker('switch') }] : []),
+                                            ].map(item => (
+                                                <button
+                                                    key={item.key}
+                                                    type="button"
+                                                    role="menuitem"
+                                                    onClick={() => { setProfileMenuOpen(false); item.onSelect(); }}
+                                                    className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low"
+                                                >
+                                                    <span className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">{item.icon}</span>
+                                                    {item.label}
+                                                </button>
+                                            ))}
+                                            <div role="separator" className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => { setProfileMenuOpen(false); handleLogout(); }}
+                                                className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-error hover:bg-light-error-container dark:text-dark-error"
+                                            >
+                                                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+                                                {t('logout')}
+                                            </button>
+                                        </div>
                                     )}
-                                </button>
+                                </div>
                             )}
                         </div>
                     </div>
@@ -1805,6 +1299,17 @@ const Layout = ({ userData, onLogout }) => {
                     </div>
                 </main>
             </div>
+
+            {buildingPicker && (
+                <AdminBuildingPicker
+                    required={buildingPicker === 'required'}
+                    currentBuildingId={selectedBuildingId}
+                    buildings={isAdmin() ? null : availableBuildings}
+                    needsPayment={buildingNeedsPayment}
+                    onSelect={isAdmin() ? handleAdminBuildingPick : handleOwnBuildingPick}
+                    onClose={() => setBuildingPicker(null)}
+                />
+            )}
 
             {/* Mobile: bottom navigation */}
             {isMobile && (

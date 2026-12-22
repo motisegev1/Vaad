@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Vaad_Api.Services;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
 
@@ -13,11 +14,21 @@ namespace Vaad_Api.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<BankController> _logger;
+        private readonly IBuildingAccess _access;
 
-        public BankController(ApplicationDbContext context, ILogger<BankController> logger)
+        public BankController(ApplicationDbContext context, ILogger<BankController> logger, IBuildingAccess access)
         {
             _context = context;
             _logger = logger;
+            _access = access;
+        }
+
+        // Reads: admin, or any active member of the building
+        private async Task<bool> IsBuildingMemberAsync(int buildingId)
+        {
+            if (_access.IsAdmin(User)) return true;
+            if (_access.UserId(User) is not int userId) return false;
+            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive);
         }
 
         // GET: api/Bank/building/{buildingId}
@@ -26,6 +37,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
                 var banks = await _context.Banks
                     .Where(b => b.BuildingID == buildingId)
                     .OrderByDescending(b => b.Year)
@@ -76,6 +89,8 @@ namespace Vaad_Api.Controllers
                     return NotFound("רשומת בנק לא נמצאה");
                 }
 
+                if (!await _access.CanManageAsync(User, bank.BuildingID)) return _access.Forbidden();
+
                 return Ok(bank);
             }
             catch (Exception ex)
@@ -100,6 +115,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest("מזהה בניין לא תקין");
                 }
+
+                if (!await _access.CanManageAsync(User, dto.BuildingID)) return _access.Forbidden();
 
                 var bank = new Bank
                 {
@@ -143,6 +160,8 @@ namespace Vaad_Api.Controllers
                 {
                     return NotFound("רשומת בנק לא נמצאה");
                 }
+
+                if (!await _access.CanManageAsync(User, bank.BuildingID)) return _access.Forbidden();
 
                 if (!string.IsNullOrWhiteSpace(dto.BankName))
                 {
@@ -198,6 +217,8 @@ namespace Vaad_Api.Controllers
                     return NotFound("רשומת בנק לא נמצאה");
                 }
 
+                if (!await _access.CanManageAsync(User, bank.BuildingID)) return _access.Forbidden();
+
                 _context.Banks.Remove(bank);
                 await _context.SaveChangesAsync();
 
@@ -216,6 +237,8 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await IsBuildingMemberAsync(buildingId)) return _access.Forbidden();
+
                 var bank = await _context.Banks
                     .Where(b => b.BuildingID == buildingId)
                     .OrderByDescending(b => b.Year)
@@ -241,13 +264,15 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        // GET: api/Bank/external/latest/{buildingId} - For External Dashboard (no auth required)
+        // GET: api/Bank/external/latest/{buildingId} - For External Dashboard (staff JWT of the building or a signed dashboard token)
         [AllowAnonymous]
         [HttpGet("external/latest/{buildingId}")]
         public async Task<IActionResult> GetLatestBankExternal(int buildingId)
         {
             try
             {
+                if (!await _access.CanReadBuildingAsync(HttpContext, buildingId)) return _access.Forbidden();
+
                 var bank = await _context.Banks
                     .Where(b => b.BuildingID == buildingId)
                     .OrderByDescending(b => b.Year)

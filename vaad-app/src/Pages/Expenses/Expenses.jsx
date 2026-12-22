@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import './InvoiceScanner.css'; // Import scanner styles
 import InvoiceScanner from './InvoiceScanner'; // Import the scanner component
 import ExpenseExcelUpload from './ExpenseExcelUpload'; // Import the Excel upload component
@@ -7,9 +8,10 @@ import ExpenseForm from './ExpenseForm'; // Add / edit expense dialog
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, ToggleRow, btnPrimary, btnOutline, Spinner, SkeletonLoader } from '../../components/ui/kit';
 import {
-  TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useConfirm
+  TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu
 } from '../../components/ui/TablePage';
-import { addExpenses, updateExpenses, deleteExpenses, getExpenses } from '../../Fetch/fetchExpenses';
+import { toast, confirmAction } from '../../components/ui/feedback';
+import { addExpenses, updateExpenses, deleteExpenses, getExpenses, updateCheckStatus } from '../../Fetch/fetchExpenses';
 import { deleteImage, getImage } from '../../Fetch/fetchUploadImage';
 
 // ---------------------------------------------------------------------------
@@ -148,9 +150,129 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, position, onClose, onSort, c
   );
 };
 
+// ---- Checks: every check is saved as its own expense (PaymentMethod צ'ק) with a clearing status ----
+const CHECK_METHOD = "צ'ק";
+const EMPTY_CHECK = { checkNumber: '', checkMaturityDate: '', amount: '', checkStatus: 'pending' };
+const isCheckExpense = (expense) => expense?.paymentMethod === CHECK_METHOD;
+const isCheckCleared = (expense) => expense?.checkStatus === 'cleared';
+
+const CheckStatusBadge = ({ expense }) => {
+  const cleared = isCheckCleared(expense);
+  return (
+    <span
+      className={`inline-flex items-center gap-[2px] px-gutter-sm py-[1px] rounded-full font-label text-label-sm whitespace-nowrap ${
+        cleared ? 'bg-light-primary-soft text-light-on-primary-soft' : 'bg-light-on-tertiary-container text-light-tertiary'
+      }`}
+    >
+      <Icon name={cleared ? 'check_circle' : 'schedule'} className="text-[14px]" />
+      {cleared ? 'נפרע' : 'לא נפרע'}
+    </span>
+  );
+};
+
+// "אמצעי תשלום" cell content: the method, plus the clearing status for a check
+const PaymentMethodLabel = ({ expense }) => (
+  <span className="inline-flex items-center gap-gutter-xs">
+    {expense.paymentMethod || '-'}
+    {isCheckExpense(expense) && <CheckStatusBadge expense={expense} />}
+  </span>
+);
+
+// Focused list of checks not yet cleared, oldest maturity date first, with one-click "סמן כנפרע"
+const PendingChecksPanel = ({ checks, clearingId, onMarkCleared, onOpen }) => {
+  const total = checks.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const isDue = (c) => c.date && new Date(c.date) <= today;
+  const markButton = (c, extra = '') => (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onMarkCleared(c); }}
+      disabled={clearingId === c.expenseID}
+      className={`${btnOutline} ${extra}`}
+    >
+      {clearingId === c.expenseID ? <Spinner size="sm" decorative /> : <Icon name="check_circle" className="text-light-primary" />}
+      סמן כנפרע
+    </button>
+  );
+
+  return (
+    <div className="flex flex-col">
+      {/* Summary */}
+      <div className="flex flex-wrap items-center gap-x-gutter-xl gap-y-gutter-xs px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface-container-low/50">
+        <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
+          <Icon name="schedule" className="text-[18px] text-light-tertiary" />
+          {checks.length.toLocaleString('he-IL')} צ׳קים שלא נפרעו
+        </span>
+        <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface-variant">
+          סה״כ סכום פתוח:
+          <span className="font-mono text-mono-md text-light-on-surface tabular-nums" dir="ltr">{formatAmount(total)}</span>
+        </span>
+      </div>
+
+      {checks.length === 0 ? (
+        <div className="py-section flex flex-col items-center gap-gutter-sm text-light-on-surface-variant">
+          <Icon name="task_alt" className="text-[32px] text-light-primary" />
+          <span className="font-label text-label-lg">כל הצ׳קים נפרעו</span>
+        </div>
+      ) : (
+        <>
+          {/* Desktop table */}
+          <table className={`${table.table} hidden md:table`}>
+            <thead className={table.thead}>
+              <tr>
+                <th scope="col" className={table.th}>מספר צ׳ק</th>
+                <th scope="col" className={table.th}>תאריך פירעון</th>
+                <th scope="col" className={table.th}>תיאור ההוצאה</th>
+                <th scope="col" className={table.th}>ספק</th>
+                <th scope="col" className={table.th}>סכום</th>
+                <th scope="col" className={table.th}><span className="sr-only">פעולות</span></th>
+              </tr>
+            </thead>
+            <tbody className={table.tbody}>
+              {checks.map(c => (
+                <tr key={c.expenseID} {...clickableRow(() => onOpen(c.expenseID), `עריכת ${c.description || 'הוצאה'}`)} className={table.tr}>
+                  <td className={`${table.td} font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap`} dir="ltr">{c.checkNumber || '-'}</td>
+                  <td className={`${table.td} whitespace-nowrap`}>
+                    <span className={`font-mono text-mono-md tabular-nums ${isDue(c) ? 'text-light-error' : 'text-light-on-surface-variant'}`} dir="ltr">{formatDate(c.date)}</span>
+                  </td>
+                  <td className={`${table.td} font-label text-label-lg text-light-on-surface min-w-[180px]`}>{c.description}</td>
+                  <td className={`${table.td} font-body text-body-md text-light-on-surface`}>{c.vendor || c.paidTo || '-'}</td>
+                  <td className={`${table.td} font-mono text-mono-md text-light-error tabular-nums whitespace-nowrap`} dir="ltr">{formatAmount(c.amount)}</td>
+                  <td className={`${table.td} text-left`}>{markButton(c, 'min-h-[36px] py-gutter-xs')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Mobile cards */}
+          <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
+            {checks.map(c => (
+              <article key={c.expenseID} className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="flex items-start justify-between gap-gutter-sm">
+                  <span className="font-label text-label-lg text-light-on-surface min-w-0 break-words">{c.description}</span>
+                  <span className="font-mono text-mono-md text-light-error tabular-nums shrink-0" dir="ltr">{formatAmount(c.amount)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-gutter-sm text-light-on-surface-variant">
+                  <span className="font-body text-label-md truncate">
+                    צ׳ק <span className="font-mono tabular-nums" dir="ltr">{c.checkNumber || '-'}</span>
+                    {(c.vendor || c.paidTo) && ` · ${c.vendor || c.paidTo}`}
+                  </span>
+                  <span className={`font-mono text-label-sm tabular-nums shrink-0 ${isDue(c) ? 'text-light-error' : ''}`} dir="ltr">{formatDate(c.date)}</span>
+                </div>
+                {markButton(c, 'w-full')}
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 // Mobile expense card (vaad_4): tapping the card opens the edit dialog (edit / invoice / delete live there)
 const MobileExpenseCard = ({ expense, onOpen, deleting = false }) => {
   const meta = [expense.category || 'ללא קטגוריה', expense.paymentMethod].filter(Boolean).join(' • ');
+  const check = isCheckExpense(expense);
 
   return (
     <article
@@ -166,7 +288,10 @@ const MobileExpenseCard = ({ expense, onOpen, deleting = false }) => {
         </span>
       </div>
       <div className="flex items-center justify-between gap-gutter-sm w-full text-light-on-surface-variant">
-        <span className="font-body text-label-md truncate">{meta}</span>
+        <span className="flex items-center gap-gutter-xs min-w-0">
+          <span className="font-body text-label-md truncate">{meta}</span>
+          {check && <CheckStatusBadge expense={expense} />}
+        </span>
         <span className="font-mono text-label-sm tabular-nums shrink-0" dir="ltr">{formatDate(expense.date)}</span>
       </div>
       {(expense.vendor || hasInvoiceFile(expense)) && (
@@ -238,6 +363,11 @@ const Expenses = () => {
   const [selectedCategory, setSelectedCategory] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const [editingExpense, setEditingExpense] = useState(null); // Changed from editingId
+  // "צ׳קים שלא נפרעו" view + the check being marked as cleared right now
+  // Opened from the notification bell ("צ׳קים שלא נפרעו") -> start on that view
+  const location = useLocation();
+  const [showPendingChecks, setShowPendingChecks] = useState(() => !!location.state?.pendingChecks);
+  const [clearingCheckId, setClearingCheckId] = useState(null);
   const [newExpense, setNewExpense] = useState({
     date: '',
     description: '',
@@ -259,12 +389,11 @@ const Expenses = () => {
   const [deletingId, setDeletingId] = useState(null);
   const [loadingInvoice, setLoadingInvoice] = useState(null);
   const [selectedInvoiceImage, setSelectedInvoiceImage] = useState(null);
-  const [showDropdown, setShowDropdown] = useState(false);
   const [sortOrder, setSortOrder] = useState('date-desc');
   const [sortField, setSortField] = useState('date');
 
   // Check payment state
-  const [checks, setChecks] = useState([{ checkNumber: '', checkMaturityDate: '', amount: '' }]);
+  const [checks, setChecks] = useState([{ ...EMPTY_CHECK }]);
 
   // Validation state
   const [validationErrors, setValidationErrors] = useState({});
@@ -469,34 +598,6 @@ const Expenses = () => {
     };
   }, []);
 
-  const handleDropdownToggle = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setShowDropdown(!showDropdown);
-  };
-
-  // Close dropdown when clicking outside
-  const actionGroupRef = useRef(null);
-  useEffect(() => {
-    if (!showDropdown) return undefined;
-
-    const handleClickOutside = (event) => {
-      if (actionGroupRef.current && !actionGroupRef.current.contains(event.target)) {
-        setShowDropdown(false);
-      }
-    };
-
-    // Small delay to prevent immediate closing
-    const timer = setTimeout(() => {
-      document.addEventListener('click', handleClickOutside);
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('click', handleClickOutside);
-    };
-  }, [showDropdown]);
-
   // Lock page scroll while the add / edit dialog is open (ESC is handled by ExpenseForm)
   useEffect(() => {
     if (!(showForm || editingExpense)) return undefined;
@@ -664,7 +765,7 @@ const Expenses = () => {
       uploadedFile: null
     });
     // Reset checks array
-    setChecks([{ checkNumber: '', checkMaturityDate: '', amount: '' }]);
+    setChecks([{ ...EMPTY_CHECK }]);
     // Clear validation errors
     setValidationErrors({});
     // Clear file inputs
@@ -685,9 +786,6 @@ const Expenses = () => {
   const lazy = useLazyList(filteredExpenses, {
     resetKeys: [searchTerm, selectedCategory, selectedMonth, selectedYear, activeTab, sortOrder]
   });
-
-  // Delete confirmation dialog (replaces window.confirm)
-  const [confirm, confirmDialog] = useConfirm();
 
   // Fetch expenses from database
   const fetchExpenses = async () => {
@@ -755,7 +853,7 @@ const Expenses = () => {
       const dataToExport = exportAllPages ? filteredExpenses : currentExpenses;
 
       if (dataToExport.length === 0) {
-        alert('אין נתונים לייצוא');
+        toast.info('אין נתונים לייצוא');
         return;
       }
 
@@ -808,13 +906,13 @@ const Expenses = () => {
       // Save file
       XLSX.writeFile(wb, filename);
 
-      alert(exportAllPages 
-        ? `יוצא בהצלחה! ${dataToExport.length} הוצאות`
-        : `יוצא בהצלחה! ${dataToExport.length} הוצאות (עמוד ${currentPage})`
+      toast.success('הייצוא הושלם', exportAllPages
+        ? `${dataToExport.length} הוצאות יוצאו לקובץ Excel`
+        : `${dataToExport.length} הוצאות (עמוד ${currentPage}) יוצאו לקובץ Excel`
       );
 
     } catch (error) {
-      alert('שגיאה בייצוא הקובץ: ' + error.message);
+      toast.error('שגיאה בייצוא הקובץ', error.message);
     } finally {
       setIsExporting(false);
     }
@@ -829,19 +927,19 @@ const Expenses = () => {
     const currentBuildingId = buildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
-      alert('שגיאה: לא נמצא מזהה בניין. אנא התחבר מחדש.');
+      toast.error('לא נמצא מזהה בניין', 'אנא התחבר מחדש.');
       return;
     }
 
     const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'application/pdf'];
     if (!allowedTypes.includes(file.type)) {
-      alert('סוג קובץ לא נתמך. אנא בחר תמונה או קובץ PDF.');
+      toast.error('סוג קובץ לא נתמך', 'אנא בחר תמונה או קובץ PDF.');
       return;
     }
 
     const maxSize = 10 * 1024 * 1024;
     if (file.size > maxSize) {
-      alert('הקובץ גדול מדי. גודל מקסימלי: 10MB');
+      toast.error('הקובץ גדול מדי', 'גודל מקסימלי: 10MB');
       return;
     }
 
@@ -890,16 +988,16 @@ const Expenses = () => {
           }
         }));
 
-        alert('קובץ הועלה בהצלחה לשרת!');
+        toast.success('הקובץ הועלה בהצלחה');
       } else {
         throw new Error(uploadResult.message || 'Upload failed');
       }
 
     } catch (error) {
       if (error.message.includes('401')) {
-        alert('שגיאה באימות. אנא התחבר מחדש.');
+        toast.error('שגיאה באימות', 'אנא התחבר מחדש.');
       } else {
-        alert('שגיאה בהעלאת הקובץ: ' + error.message);
+        toast.error('שגיאה בהעלאת הקובץ', error.message);
       }
     } finally {
       setIsUploading(false);
@@ -923,7 +1021,7 @@ const Expenses = () => {
     const currentBuildingId = buildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
-      alert('שגיאה: לא נמצא מזהה בניין. אנא התחבר מחדש.');
+      toast.error('לא נמצא מזהה בניין', 'אנא התחבר מחדש.');
       return;
     }
 
@@ -972,16 +1070,16 @@ const Expenses = () => {
           }
         }));
 
-        alert('תמונה נצולמה והועלתה בהצלחה לשרת!');
+        toast.success('התמונה צולמה והועלתה בהצלחה');
       } else {
         throw new Error(uploadResult.message || 'Upload failed');
       }
 
     } catch (error) {
       if (error.message.includes('401')) {
-        alert('שגיאה באימות. אנא התחבר מחדש.');
+        toast.error('שגיאה באימות', 'אנא התחבר מחדש.');
       } else {
-        alert('שגיאה בעיבוד התמונה: ' + error.message);
+        toast.error('שגיאה בעיבוד התמונה', error.message);
       }
     } finally {
       setIsUploading(false);
@@ -1035,7 +1133,7 @@ const Expenses = () => {
         }
       }
     } catch (error) {
-      alert('שגיאה בטעינת התמונה: ' + error.message);
+      toast.error('שגיאה בטעינת התמונה', error.message);
     } finally {
       setLoadingInvoice(null);
     }
@@ -1089,7 +1187,7 @@ const Expenses = () => {
     const activeBuildingId = buildingId || JSON.parse(localStorage.getItem('user'))?.buildingId;
 
     if (!activeBuildingId) {
-      alert('שגיאה: לא נמצא מזהה בניין');
+      toast.error('לא נמצא מזהה בניין');
       return;
     }
 
@@ -1115,7 +1213,8 @@ const Expenses = () => {
           InvoiceImage: newExpense.invoiceImage,
           CheckNumber: check.checkNumber,
           CheckMaturityDate: check.checkMaturityDate ? new Date(check.checkMaturityDate).toISOString() : null,
-          CheckAmount: check.amount ? parseFloat(check.amount) : null
+          CheckAmount: check.amount ? parseFloat(check.amount) : null,
+          CheckStatus: check.checkStatus === 'cleared' ? 'cleared' : 'pending'
         }));
 
         // Call the new endpoint for multiple check expenses
@@ -1168,7 +1267,7 @@ const Expenses = () => {
       showSuccessMessage();
 
     } catch (err) {
-      alert('שגיאה בהוספת ההוצאה: ' + err.message);
+      toast.error('שגיאה בהוספת ההוצאה', err.message);
     } finally {
       setLoading(false);
     }
@@ -1176,10 +1275,10 @@ const Expenses = () => {
 
 
   const handleDeleteExpense = async (id) => {
-    const confirmed = await confirm({
+    const confirmed = await confirmAction({
       title: 'מחיקת הוצאה',
-      message: 'האם אתה בטוח שברצונך למחוק הוצאה זו? הפעולה אינה ניתנת לביטול.',
-      confirmLabel: 'מחיקה'
+      message: 'ההוצאה והקבלה המצורפת יימחקו. הפעולה אינה ניתנת לביטול.',
+      confirmLabel: 'מחק הוצאה'
     });
     if (confirmed) {
       setDeletingId(id);
@@ -1197,7 +1296,7 @@ const Expenses = () => {
         closeModal();
         await fetchExpenses();
       } catch (err) {
-        alert('שגיאה במחיקת ההוצאה: ' + err.message);
+        toast.error('שגיאה במחיקת ההוצאה', err.message);
       } finally {
         setDeletingId(null);
       }
@@ -1209,7 +1308,7 @@ const Expenses = () => {
     const expenseToEdit = expenses.find(expense => expense.expenseID === id);
 
     if (!expenseToEdit) {
-      alert('לא נמצאה הוצאה לעריכה');
+      toast.error('לא נמצאה הוצאה לעריכה');
       return;
     }
 
@@ -1242,6 +1341,16 @@ const Expenses = () => {
     };
 
 
+    // A check expense holds exactly one check: show it (number, maturity = expense date, amount, status)
+    setChecks([isCheckExpense(expenseToEdit)
+      ? {
+        checkNumber: expenseToEdit.checkNumber || '',
+        checkMaturityDate: toDateInputValue(expenseToEdit.date),
+        amount: expenseToEdit.amount ?? '',
+        checkStatus: isCheckCleared(expenseToEdit) ? 'cleared' : 'pending'
+      }
+      : { ...EMPTY_CHECK }]);
+
     setEditingExpense(editData);
     setShowForm(false);
     if (showScanner) setShowScanner(false);
@@ -1249,15 +1358,27 @@ const Expenses = () => {
 
 
   const handleSaveEdit = async () => {
-    if (!editingExpense.date || !editingExpense.description || !editingExpense.amount) {
-      alert('נא למלא את כל השדות הנדרשים');
+    const editedCheck = editingExpense.paymentMethod === CHECK_METHOD ? checks[0] : null;
+    if (editedCheck) {
+      const checkFieldErrors = {};
+      if (!editedCheck.checkNumber?.toString().trim()) checkFieldErrors.checkNumber = 'נדרש מספר צ\'ק';
+      if (!editedCheck.checkMaturityDate) checkFieldErrors.checkMaturityDate = 'נדרש תאריך פירעון';
+      if (!editedCheck.amount || parseFloat(editedCheck.amount) <= 0) checkFieldErrors.amount = 'נדרש סכום תקין';
+      if (Object.keys(checkFieldErrors).length > 0) {
+        setValidationErrors({ checks: { check_0: checkFieldErrors } });
+        return;
+      }
+    }
+
+    if (!editingExpense.description || (!editedCheck && (!editingExpense.date || !editingExpense.amount))) {
+      toast.info('נא למלא את כל השדות הנדרשים');
       return;
     }
 
     const expenseId = editingExpense.expenseID;
 
     if (!expenseId) {
-      alert('שגיאה: לא נמצא מזהה הוצאה');
+      toast.error('לא נמצא מזהה הוצאה');
       return;
     }
 
@@ -1280,7 +1401,14 @@ const Expenses = () => {
         InvoiceNumber: editingExpense.invoiceNumber,
         ReceiptImageURL: editingExpense.receiptImageURL,
         SupplierID: editingExpense.supplierID || null,
-        InvoiceImage: editingExpense.invoiceImage
+        InvoiceImage: editingExpense.invoiceImage,
+        // A check expense: its date / amount are the check's maturity date / amount
+        ...(editedCheck ? {
+          Date: new Date(editedCheck.checkMaturityDate).toISOString(),
+          Amount: parseFloat(editedCheck.amount),
+          CheckNumber: editedCheck.checkNumber.toString().trim(),
+          CheckStatus: editedCheck.checkStatus === 'cleared' ? 'cleared' : 'pending'
+        } : { CheckNumber: null })
       };
 
 
@@ -1290,7 +1418,7 @@ const Expenses = () => {
       showSuccessMessage();
 
     } catch (err) {
-      alert('שגיאה בעדכון ההוצאה: ' + err.message);
+      toast.error('שגיאה בעדכון ההוצאה', err.message);
     } finally {
       setLoading(false);
     }
@@ -1337,12 +1465,12 @@ const Expenses = () => {
 
       // Reset checks array when payment method changes away from צ'ק or set first check date from main date when switching to צ'ק
       if (value !== 'צ\'ק') {
-        setChecks([{ checkNumber: '', checkMaturityDate: '', amount: '' }]);
+        setChecks([{ ...EMPTY_CHECK }]);
       } else if (value === 'צ\'ק') {
         // When switching to צ'ק, use the main date for first check
         const mainDate = prev.date || '';
         const mainAmount = prev.amount || '';
-        setChecks([{ checkNumber: '', checkMaturityDate: mainDate, amount: mainAmount }]);
+        setChecks([{ ...EMPTY_CHECK, checkMaturityDate: mainDate, amount: mainAmount }]);
       }
 
       return { ...prev, [name]: value };
@@ -1381,14 +1509,12 @@ const Expenses = () => {
 
   const handleAddExpenseClick = () => {
     setShowForm(true);
-    setShowDropdown(false);
     if (showScanner) setShowScanner(false);
     if (editingExpense) setEditingExpense(null);
   };
 
   const handleScannerClick = () => {
     setShowScanner(true);
-    setShowDropdown(false);
     if (showForm) setShowForm(false);
     if (editingExpense) setEditingExpense(null);
   };
@@ -1396,7 +1522,6 @@ const Expenses = () => {
   // Handle Excel upload click - NEW FUNCTION
   const handleExcelUploadClick = () => {
     setShowExpenseUpload(true);
-    setShowDropdown(false);
     if (showForm) setShowForm(false);
     if (showScanner) setShowScanner(false);
     if (editingExpense) setEditingExpense(null);
@@ -1405,7 +1530,6 @@ const Expenses = () => {
   // Handle Excel upload completion - NEW FUNCTION
   const handleExpenseUploadComplete = () => {
     setShowExpenseUpload(false);
-    setShowDropdown(false);
     fetchExpenses(); // Refresh the expenses list
   };
 
@@ -1426,6 +1550,27 @@ const Expenses = () => {
 
   const isFormOpen = showForm || !!editingExpense;
   const hasActiveSearch = !!(searchTerm || selectedCategory || selectedMonth || selectedYear);
+
+  // Checks not yet cleared, oldest maturity date first (the same list as GET api/Expenses/PendingChecks)
+  const pendingChecks = React.useMemo(() => (Array.isArray(expenses) ? expenses : [])
+    .filter(e => isCheckExpense(e) && !isCheckCleared(e))
+    .sort((a, b) => new Date(a.date) - new Date(b.date) || (a.expenseID || 0) - (b.expenseID || 0)), [expenses]);
+
+  // One click: mark as cleared in the DB; the row leaves the list right away (restored if the save fails)
+  const handleMarkCheckCleared = async (check) => {
+    const setStatus = (status) => setExpenses(prev => prev.map(e => (e.expenseID === check.expenseID ? { ...e, checkStatus: status } : e)));
+    setClearingCheckId(check.expenseID);
+    try {
+      await updateCheckStatus(check.expenseID, 'cleared');
+      setStatus('cleared');
+      toast.success('הצ׳ק סומן כנפרע', `צ׳ק ${check.checkNumber || ''} · ${formatAmount(check.amount)}`);
+    } catch (err) {
+      setStatus('pending');
+      toast.error('עדכון סטטוס הצ׳ק נכשל', err.message);
+    } finally {
+      setClearingCheckId(null);
+    }
+  };
   const thisMonthAmount = Array.isArray(filteredExpenses)
     ? filteredExpenses.reduce((sum, expense) => {
       const expenseDate = new Date(expense.date);
@@ -1478,7 +1623,6 @@ const Expenses = () => {
         <TableCard>
           <SkeletonLoader label="טוען הוצאות..." variant="table" columns={Math.max(Math.min(visibleColumnKeys.length, 7), 3)} rows={8} bare />
         </TableCard>
-        {confirmDialog}
       </TablePage>
     );
   }
@@ -1502,7 +1646,6 @@ const Expenses = () => {
     );
   }
 
-  const dropdownItem = 'w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed';
   const compactSelect = 'w-[120px]';
   const categoryOptions = [{ value: '', label: 'הכל' }, ...uniqueCategories.map(category => ({ value: category, label: category }))];
   const summary = `סה״כ ${formatAmount(totalAmount)} · החודש: ${thisMonthExpenses.toLocaleString('he-IL')} (${formatAmount(thisMonthAmount)})`;
@@ -1515,108 +1658,28 @@ const Expenses = () => {
           שמור סדר עמודות
         </button>
       )}
-      <button
-        type="button"
-        onClick={() => setShowColumnSettings(true)}
-        className={`${btnOutline} hidden md:inline-flex text-light-on-surface-variant`}
-        title="הגדרות עמודות"
-        aria-label="הגדרות עמודות"
-      >
-        <Icon name="view_column" />
+      <button type="button" className={btnPrimary} onClick={handleAddExpenseClick}>
+        <Icon name="add" />
+        <span>הוסף הוצאה</span>
       </button>
-      <button
-        type="button"
-        className={btnOutline}
-        onClick={() => exportToExcel(true)}
-        disabled={isExporting || filteredExpenses.length === 0}
-        aria-busy={isExporting || undefined}
-        title={`ייצוא ${filteredExpenses.length} הוצאות לאקסל`}
-      >
-        {isExporting ? <Spinner size="sm" decorative /> : <Icon name="download" />}
-        <span>{isExporting ? 'מייצא...' : 'ייצא לאקסל'}</span>
-      </button>
-
-      <div ref={actionGroupRef} className="relative flex items-stretch">
-        <button type="button" className={`${btnPrimary} rounded-l-none`} onClick={handleAddExpenseClick}>
-          <Icon name="add" />
-          <span>הוסף הוצאה</span>
-        </button>
-        <button
-          type="button"
-          className="inline-flex items-center justify-center px-gutter-sm min-h-[40px] rounded rounded-r-none border-r border-light-on-primary/25 bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change"
-          onClick={handleDropdownToggle}
-          onTouchEnd={handleDropdownToggle}
-          title="אפשרויות נוספות"
-          aria-label="אפשרויות נוספות"
-          aria-haspopup="menu"
-          aria-expanded={showDropdown}
-        >
-          <Icon name="expand_more" className={`transition-transform duration-state-change ${showDropdown ? 'rotate-180' : ''}`} />
-        </button>
-
-        {showDropdown && (
-          <div role="menu" className="absolute left-0 top-full mt-gutter-xs z-[60] w-64 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg">
-            <button
-              type="button"
-              role="menuitem"
-              className={dropdownItem}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleScannerClick();
-              }}
-            >
-              <Icon name="document_scanner" className="text-light-primary" />
-              סריקת חשבונית
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={dropdownItem}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleExcelUploadClick();
-              }}
-            >
-              <Icon name="upload_file" className="text-light-primary" />
-              העלאה מקובץ Excel/CSV
-            </button>
-            <div className="my-gutter-xs border-t border-light-outline-variant" />
-            <button
-              type="button"
-              role="menuitem"
-              className={dropdownItem}
-              onClick={(e) => {
-                e.stopPropagation();
-                exportToExcel(false);
-                setShowDropdown(false);
-              }}
-              disabled={isExporting || currentExpenses.length === 0}
-            >
-              <Icon name="table_view" className="text-light-primary" />
-              <span className="flex-1">ייצוא העמוד הנוכחי</span>
-              <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{currentExpenses.length}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={dropdownItem}
-              onClick={(e) => {
-                e.stopPropagation();
-                exportToExcel(true);
-                setShowDropdown(false);
-              }}
-              disabled={isExporting || filteredExpenses.length === 0}
-            >
-              <Icon name="download" className="text-light-primary" />
-              <span className="flex-1">ייצוא כל הנתונים</span>
-              <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">{filteredExpenses.length}</span>
-            </button>
-          </div>
-        )}
-      </div>
+      <ToolbarMenu
+        busy={isExporting}
+        groups={[
+          [
+            { key: 'scan', icon: 'document_scanner', label: 'סריקת חשבונית', onSelect: handleScannerClick }
+          ],
+          [
+            { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredExpenses.length})`, onSelect: () => exportToExcel(true), disabled: isExporting || filteredExpenses.length === 0 },
+            { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${currentExpenses.length})`, onSelect: () => exportToExcel(false), disabled: isExporting || currentExpenses.length === 0 },
+            { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: handleExcelUploadClick }
+          ],
+          [
+            { key: 'columns', icon: 'view_column', label: 'עמודות גלויות', onSelect: () => setShowColumnSettings(true), desktopOnly: true }
+          ]
+        ]}
+      />
     </>
   );
-
   const emptyState = (
     <div className="flex flex-col items-center gap-gutter-sm text-light-on-surface-variant">
       <Icon name={hasActiveSearch ? 'search_off' : 'receipt_long'} className="text-[32px]" />
@@ -1649,7 +1712,20 @@ const Expenses = () => {
           ) : null}
           actions={toolbarActions}
         >
-          <div className="flex items-center gap-gutter-xs">
+          <button
+            type="button"
+            onClick={() => setShowPendingChecks(v => !v)}
+            aria-pressed={showPendingChecks}
+            className={`inline-flex items-center gap-gutter-xs h-8 px-gutter-md rounded-full border font-label text-label-md whitespace-nowrap transition-colors duration-state-change ${
+              showPendingChecks
+                ? 'bg-light-primary text-light-on-primary border-light-primary'
+                : 'bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant hover:bg-light-surface-container-low'
+            }`}
+          >
+            <Icon name="schedule" className="text-[16px]" />
+            צ׳קים שלא נפרעו ({pendingChecks.length.toLocaleString('he-IL')})
+          </button>
+          <div className={`flex items-center gap-gutter-xs ${showPendingChecks ? 'hidden' : ''}`}>
             <SearchableSelect
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
@@ -1686,6 +1762,16 @@ const Expenses = () => {
           </div>
         </TableToolbar>
 
+        {showPendingChecks ? (
+          <TableCard>
+            <PendingChecksPanel
+              checks={pendingChecks}
+              clearingId={clearingCheckId}
+              onMarkCleared={handleMarkCheckCleared}
+              onOpen={handleEditMode}
+            />
+          </TableCard>
+        ) : (
         <TableCard footer={<PaginationFooter {...pager} unit="הוצאות" summary={summary} desktopOnly />}>
           {loading ? (
             <SkeletonLoader label="טוען הוצאות..." variant="table" columns={Math.max(Math.min(visibleColumnKeys.length, 7), 3)} rows={8} bare />
@@ -1754,7 +1840,7 @@ const Expenses = () => {
                             case 'expenseType':
                               return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface-variant whitespace-nowrap`}>{expense.expenseType || '-'}</td>;
                             case 'paymentMethod':
-                              return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface-variant whitespace-nowrap`}>{expense.paymentMethod || '-'}</td>;
+                              return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface-variant whitespace-nowrap`}><PaymentMethodLabel expense={expense} /></td>;
                             case 'vendor':
                               return <td key={columnKey} className={`${cell} font-body text-body-md text-light-on-surface`}>{expense.vendor || '-'}</td>;
                             case 'amount':
@@ -1808,6 +1894,7 @@ const Expenses = () => {
             </>
           )}
         </TableCard>
+        )}
       </TablePage>
 
       {expenseForm}
@@ -1851,9 +1938,6 @@ const Expenses = () => {
         isDragEnabled={isDragEnabled}
         toggleDragEnabled={toggleDragEnabled}
       />
-
-      {/* Delete confirmation */}
-      {confirmDialog}
 
       {/* Toasts: invoice loading / saved */}
       {(loadingInvoice || showSuccessAnimation) && createPortal(

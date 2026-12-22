@@ -1,117 +1,136 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
+using Microsoft.Extensions.Caching.Memory;
 using VaadReact.Server.Data;
-using VaadReact.Server.Models;
+using Vaad_Api.Services;
 
 namespace Vaad_Api.Middleware
 {
+    /*
+     * Hard paywall: while a building's subscription is locked (SubscriptionRules.IsLocked - trial over, payment more
+     * than GraceDays late, Overdue / Suspended), its data can be neither read nor changed through the API.
+     *
+     *   - A request that names a building (route or query "buildingId") is blocked when that building is locked.
+     *   - A request that names none (ids in the body, apartment / expense ids...) is blocked when every building
+     *     the user belongs to is locked.
+     *   - Blocked = 402 with { code: "subscription_locked" }; the client then shows the lock screen.
+     *
+     * Always open: sign-in / token refresh (api/Auth), the subscription & payment-report endpoints (api/Subscription), help requests (api/Issue),
+     * the tenant portal (tenants don't pay the subscription), site analytics, public share links, and system admins.
+     * A building without a subscription row is not locked here (legacy buildings keep working).
+     * Lock states are cached for CacheSeconds, so an approved payment opens access within that time.
+     */
     public class BuildingAccessMiddleware
     {
-        private readonly RequestDelegate _next;
-        private readonly IServiceScopeFactory _scopeFactory;
+        public const string LockedCode = "subscription_locked";
+        private const int CacheSeconds = 30;
 
-        public BuildingAccessMiddleware(RequestDelegate next, IServiceScopeFactory scopeFactory)
+        private static readonly string[] OpenPrefixes =
+        {
+            "/api/auth",
+            "/api/subscription",
+            "/api/issue", // help requests stay open, also for a locked building
+            "/api/tenantauth",
+            "/api/tenantportal",
+            "/api/siteanalytics",
+            "/api/externaldashboard",
+            "/api/externaltask",
+        };
+
+        private readonly RequestDelegate _next;
+
+        public BuildingAccessMiddleware(RequestDelegate next)
         {
             _next = next;
-            _scopeFactory = scopeFactory;
         }
 
-        public async Task InvokeAsync(HttpContext context)
+        public async Task InvokeAsync(HttpContext context, ApplicationDbContext db, IMemoryCache cache)
         {
-            // Only check building access for authenticated API requests
-            if (context.Request.Path.StartsWithSegments("/api") &&
-                context.User.Identity.IsAuthenticated)
+            if (!await IsBlockedAsync(context, db, cache))
             {
-                var buildingId = GetBuildingIdFromContext(context);
+                await _next(context);
+                return;
+            }
 
+            context.Response.StatusCode = StatusCodes.Status402PaymentRequired;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                success = false,
+                code = LockedCode,
+                message = "הגישה למערכת חסומה עד להסדרת תשלום המנוי"
+            });
+        }
+
+        private static async Task<bool> IsBlockedAsync(HttpContext context, ApplicationDbContext db, IMemoryCache cache)
+        {
+            var path = context.Request.Path;
+            if (!path.StartsWithSegments("/api") || context.User?.Identity?.IsAuthenticated != true) return false;
+            if (HttpMethods.IsOptions(context.Request.Method)) return false;
+            if (OpenPrefixes.Any(p => path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase))) return false;
+            if (context.User.FindFirst("isAdmin")?.Value == "true") return false;
+
+            try
+            {
+                var buildingId = BuildingIdFromRequest(context);
                 if (buildingId.HasValue)
                 {
-                    using var scope = _scopeFactory.CreateScope();
-                    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-
-                    var hasAccess = await CheckBuildingAccess(dbContext, buildingId.Value);
-
-                    if (!hasAccess)
-                    {
-                        context.Response.StatusCode = 402; // Payment Required
-                        await context.Response.WriteAsync("Building access is locked due to subscription issues. Please update your payment information.");
-                        return;
-                    }
+                    return await IsBuildingLockedAsync(db, cache, buildingId.Value);
                 }
-            }
 
-            await _next(context);
+                // No building named: block only when every building of the user is locked
+                if (!int.TryParse(context.User.FindFirst("userId")?.Value, out var userId)) return false;
+                var buildingIds = await cache.GetOrCreateAsync($"paywall:user:{userId}", entry =>
+                {
+                    entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(CacheSeconds);
+                    return db.UserBuildings.AsNoTracking()
+                        .Where(ub => ub.UserID == userId && ub.IsActive)
+                        .Select(ub => ub.BuildingID)
+                        .Distinct()
+                        .ToListAsync();
+                }) ?? new List<int>();
+                if (buildingIds.Count == 0) return false;
+
+                foreach (var id in buildingIds)
+                {
+                    if (!await IsBuildingLockedAsync(db, cache, id)) return false;
+                }
+                return true;
+            }
+            catch
+            {
+                // A failed check must not take the whole system down; the client guard still shows the lock screen
+                return false;
+            }
         }
 
-        private int? GetBuildingIdFromContext(HttpContext context)
+        private static async Task<bool> IsBuildingLockedAsync(ApplicationDbContext db, IMemoryCache cache, int buildingId)
         {
-            // Try to get building ID from route values
-            if (context.Request.RouteValues.TryGetValue("buildingId", out var routeBuildingId))
+            return await cache.GetOrCreateAsync($"paywall:building:{buildingId}", async entry =>
             {
-                if (int.TryParse(routeBuildingId?.ToString(), out int parsedRouteId))
-                {
-                    return parsedRouteId;
-                }
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(CacheSeconds);
+                var subscription = await db.Subscriptions.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.BuildingID == buildingId);
+                return subscription != null && SubscriptionRules.IsLocked(subscription, DateTime.Now);
+            });
+        }
+
+        private static int? BuildingIdFromRequest(HttpContext context)
+        {
+            if (context.Request.RouteValues.TryGetValue("buildingId", out var routeValue) &&
+                int.TryParse(routeValue?.ToString(), out var routeId))
+            {
+                return routeId;
             }
 
-            // Try to get building ID from query parameters
-            if (context.Request.Query.TryGetValue("buildingId", out var queryBuildingId))
+            if (context.Request.Query.TryGetValue("buildingId", out var queryValue) &&
+                int.TryParse(queryValue.FirstOrDefault(), out var queryId))
             {
-                if (int.TryParse(queryBuildingId.FirstOrDefault(), out int parsedQueryId))
-                {
-                    return parsedQueryId;
-                }
-            }
-
-            // Try to get building ID from JWT claims
-            var buildingIdClaim = context.User.FindFirst("buildingId")?.Value;
-            if (!string.IsNullOrEmpty(buildingIdClaim) && int.TryParse(buildingIdClaim, out int claimBuildingId))
-            {
-                return claimBuildingId;
+                return queryId;
             }
 
             return null;
         }
-
-        private async Task<bool> CheckBuildingAccess(ApplicationDbContext context, int buildingId)
-        {
-            try
-            {
-                var subscription = await context.Subscriptions
-                    .FirstOrDefaultAsync(s => s.BuildingID == buildingId);
-
-                if (subscription == null)
-                {
-                    return false; // No subscription = no access
-                }
-
-                return !IsSubscriptionLocked(subscription);
-            }
-            catch
-            {
-                return false; // If there's an error, deny access
-            }
-        }
-
-        private bool IsSubscriptionLocked(Subscription subscription)
-        {
-            if (subscription.SubscriptionStatus == "Trial")
-            {
-                return DateTime.Now > subscription.TrialEndDate;
-            }
-
-            if (subscription.SubscriptionStatus == "Active")
-            {
-                return subscription.NextPaymentDue.HasValue &&
-                       DateTime.Now > subscription.NextPaymentDue.Value.AddDays(7); // 7 days grace period
-            }
-
-            return subscription.SubscriptionStatus == "Overdue" ||
-                   subscription.SubscriptionStatus == "Suspended";
-        }
     }
 
-    // Extension method to register the middleware
     public static class BuildingAccessMiddlewareExtensions
     {
         public static IApplicationBuilder UseBuildingAccessControl(this IApplicationBuilder builder)

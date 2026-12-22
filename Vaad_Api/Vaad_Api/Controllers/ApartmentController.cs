@@ -15,12 +15,14 @@ namespace Vaad_Api.Controllers
         private readonly IConfiguration _config;
         public ApplicationDbContext _context;
         private readonly ILoggerService _loggerService;
+        private readonly IBuildingAccess _access;
 
-        public ApartmentController(IConfiguration config, ApplicationDbContext context, ILoggerService loggerService)
+        public ApartmentController(IConfiguration config, ApplicationDbContext context, ILoggerService loggerService, IBuildingAccess access)
         {
             _config = config;
             _context = context;
             _loggerService = loggerService;
+            _access = access;
         }
 
         [Authorize]
@@ -36,6 +38,9 @@ namespace Vaad_Api.Controllers
                     _loggerService.LogWarningAsync("ApartmentController", "GetListApartmentByBuildingId", "Building ID is null");
                     return BadRequest("BuildingId ID cannot be null");
                 }
+
+                // Only the building's managers / vaad (or a system admin)
+                if (!await _access.CanManageAsync(User, buildingId.Value)) return _access.Forbidden();
 
                 var apartments = await _context.Apartments
                     .Where(x => x.BuildingID == buildingId)
@@ -70,7 +75,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("ApartmentController", "GetListApartmentByBuildingId", ex, $"Building ID: {buildingId}");
-                return StatusCode(500, $"Internal server error: {ex.Message}");
+                return StatusCode(500, "Internal server error");
             }
         }
     }

@@ -7,6 +7,8 @@ import { Calendar, Mail, MessageSquare, X } from 'lucide-react';
 import { sendWhatsAppReminder } from '../../Fetch/fetchWhatsAppNotification';
 import styles from './Dashboard.module.css';
 import DashboardView from './DashboardView';
+import InsuranceAlertBanner from '../../components/alerts/InsuranceAlertBanner';
+import { useBuildingAlerts, useCurrentBuildingId } from '../../hooks/useBuildingAlerts';
 import Spinner from '../../components/ui/Spinner';
 
 // Import fetch functions
@@ -399,6 +401,9 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
 
 export default function Dashboard({ userData }) {
     const navigate = useNavigate();
+    // Insurance banner: only while the policy is within its reminder window or expired (server-computed alert)
+    const alertsBuildingId = useCurrentBuildingId();
+    const { insuranceAlert } = useBuildingAlerts(alertsBuildingId);
     const { language } = useLanguage();
     const { t } = useTranslation(language);
 
@@ -987,8 +992,14 @@ export default function Dashboard({ userData }) {
                 tasks={tasksData?.tasks || []}
                 events={eventsData || []}
                 parseDate={safeParseDate}
+                topBanner={insuranceAlert && (
+                    <InsuranceAlertBanner
+                        alert={insuranceAlert}
+                        onUpdate={() => navigate('/app/personal-information', { state: { focus: 'insurance', edit: true } })}
+                    />
+                )}
                 actions={{
-                    onEditBuilding: () => navigate('/app/settings', { state: { activeTab: 'editBuilding' } }),
+                    onEditBuilding: () => navigate('/app/settings', { state: { activeTab: 'building' } }),
                     onOpenBank: () => navigate('/app/bank-status'),
                     onNewTask: () => navigate('/app/tasks'),
                     onOpenTasks: () => navigate('/app/tasks'),

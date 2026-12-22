@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { useAnchoredPopover } from '../../components/ui/useAnchoredPopover';
 import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
 import { Button } from '../../components/ui/kit';
@@ -18,6 +17,7 @@ import {
   useLazyList,
   LazyListFooter,
   useIsMdUp,
+  ToolbarMenu,
 } from '../../components/ui/TablePage';
 
 /*
@@ -62,6 +62,33 @@ const Required = () => <span className="text-light-error dark:text-dark-error"> 
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
 /* ------------------------------------------------------------------ */
+
+/* Check clearing status of a vaad payment made by check ("pending" = לא נפרע, "cleared" = נפרע). */
+export const CHECK_METHOD = "צ'ק";
+export const paymentIdOf = (p) => p.paymentID ?? p.PaymentID ?? p.paymentId;
+export const checkStatusOf = (p) => p.checkStatus ?? p.CheckStatus ?? null;
+export const isCheckPayment = (p) => (p.paymentMethod ?? p.PaymentMethod) === CHECK_METHOD;
+export const isPendingCheck = (p) => isCheckPayment(p) && checkStatusOf(p) === 'pending';
+// The checks of a payment's batch (PaymentChecks; on check rows of the payments list)
+export const checksOf = (p) => p.checks ?? p.Checks ?? [];
+export const checkIdOf = (c) => c.paymentCheckId ?? c.PaymentCheckId;
+
+// Compact labels for the per-month method tags
+const METHOD_SHORT = { 'מזומן': 'מזומן', Cash: 'מזומן', "צ'ק": 'צ׳ק', 'העברה בנקאית': 'העברה', 'אשראי': 'אשראי', 'כרטיס אשראי': 'אשראי', 'Credit Card': 'אשראי' };
+export const methodShort = (m) => METHOD_SHORT[m] || m || '';
+
+export function CheckStatusBadge({ cleared, count }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-[2px] px-gutter-sm py-[1px] rounded-full font-label text-label-sm whitespace-nowrap ${
+        cleared ? 'bg-light-primary-soft text-light-on-primary-soft' : 'bg-light-on-tertiary-container text-light-tertiary'
+      }`}
+    >
+      <Icon name={cleared ? 'check_circle' : 'schedule'} className="!text-[14px]" />
+      {cleared ? 'נפרע' : count > 1 ? `${count} צ׳קים לא נפרעו` : 'צ׳ק לא נפרע'}
+    </span>
+  );
+}
 
 /** 12 month cells, January on the left (dir=ltr), like a calendar strip. */
 function MonthsBar({ months, year }) {
@@ -125,82 +152,6 @@ function ReceiptBadges({ group }) {
   );
 }
 
-/** Small anchored menu (portal), used for row actions and the page's extra actions. */
-function MenuButton({ label, icon = 'more_horiz', items, buttonClassName, showLabel = false, disabled = false }) {
-  const [open, setOpen] = useState(false);
-  const anchorRef = useRef(null);
-  const menuRef = useRef(null);
-  const close = React.useCallback(() => setOpen(false), []);
-  const { popoverStyle } = useAnchoredPopover(anchorRef, menuRef, open, close, { minWidth: 200 });
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        anchorRef.current?.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
-
-  return (
-    <>
-      <button
-        ref={anchorRef}
-        type="button"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className={buttonClassName}
-      >
-        <Icon name={icon} className="!text-[18px]" />
-        {showLabel && <span>{label}</span>}
-      </button>
-      {open &&
-        createPortal(
-          <div
-            ref={menuRef}
-            role="menu"
-            data-ui-popover=""
-            dir="rtl"
-            style={popoverStyle}
-            onClick={(e) => e.stopPropagation()}
-            className="tw min-w-[200px] py-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant"
-          >
-            {items.filter(Boolean).map((item) =>
-              item.separator ? (
-                <div key={item.key} className={`my-gutter-xs border-t ${divider}`} role="separator" />
-              ) : (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled}
-                  onClick={() => {
-                    setOpen(false);
-                    item.onClick();
-                  }}
-                  className={`w-full px-gutter-md py-gutter-sm flex items-center gap-gutter-sm text-right font-body text-body-md ${strong} hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}
-                >
-                  <Icon name={item.icon} className={`!text-[18px] ${muted}`} />
-                  <span>{item.label}</span>
-                </button>
-              )
-            )}
-          </div>,
-          document.body
-        )}
-    </>
-  );
-}
-
 const groupKey = (g) => `${g.apartmentNumber}-${g.year}`;
 const groupLabel = (g) => `פרטי תשלומים – ${g.tenantName || g.tenantEmail || ''}, דירה ${g.apartmentNumber}, ${g.year}`;
 
@@ -210,6 +161,7 @@ const MODE_OPTIONS = [
   { value: 'unpaid', label: 'לא שילמו החודש' },
   { value: 'oneTime', label: 'חד פעמי' },
   { value: 'unpaidOneTime', label: 'לא שילמו חד פעמי' },
+  { value: 'pendingChecks', label: 'צ׳קים שלא נפרעו' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -240,8 +192,12 @@ export function PaymentsListView({
   onOpenGroup,
   pageActions,
   unpaidOneTime,
+  pendingChecksCount = 0,
 }) {
   const showUnpaidOneTime = mode === 'unpaidOneTime';
+  const modeOptions = MODE_OPTIONS.map((o) =>
+    o.value === 'pendingChecks' ? { ...o, label: `${o.label} (${pendingChecksCount.toLocaleString('he-IL')})` } : o
+  );
   const unpaidPager = usePagination(unpaidOneTime.users, { resetKeys: [mode] });
   // Mobile (below md): cards load 50 at a time on scroll instead of paging. md–lg still shows paged cards.
   const isMdUp = useIsMdUp();
@@ -253,49 +209,30 @@ export function PaymentsListView({
   const emptyText = hasActiveFilters ? 'לא נמצאו תוצאות' : 'לא נמצאו תשלומים';
   const columns = ['שנה', 'דייר', 'דירה', 'חודשים ששולמו', 'סה״כ סכום', 'אמצעי תשלום', 'קבלות'];
 
+  const unpaidActionsAvailable = showUnpaidOneTime && !unpaidOneTime.isLoading && unpaidOneTime.users.length > 0;
   const actions = (
     <>
-      {showUnpaidOneTime && !unpaidOneTime.isLoading && unpaidOneTime.users.length > 0 && (
-        <>
-          <Button variant="outline" icon="print" onClick={unpaidOneTime.onPrint}>
-            הדפסה
-          </Button>
-          <MenuButton
-            label="שליחה ב-WhatsApp"
-            icon="chat"
-            showLabel
-            buttonClassName={`${secondaryBtn} min-h-[40px] !px-gutter-md`}
-            items={[
-              { key: 'no-phones', icon: 'chat', label: 'ללא מספרי טלפון', onClick: () => unpaidOneTime.onWhatsApp(false) },
-              { key: 'phones', icon: 'contact_phone', label: 'כולל מספרי טלפון', onClick: () => unpaidOneTime.onWhatsApp(true) },
-            ]}
-          />
-        </>
-      )}
-      <Button
-        variant="outline"
-        icon="download"
-        className="hidden sm:inline-flex"
-        onClick={pageActions.onExportAll}
-        loading={pageActions.isExporting}
-        loadingText="מייצא..."
-        disabled={pagination.total === 0}
-      >
-        ייצא לאקסל
-      </Button>
       <Button icon="add" onClick={pageActions.onNewPayment}>
         הוסף תשלום
       </Button>
-      <MenuButton
-        label="פעולות נוספות"
-        icon="more_vert"
-        buttonClassName={`${secondaryBtn} min-h-[40px] !px-gutter-sm`}
-        items={[
-          { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onClick: pageActions.onOpenYearly },
-          { key: 'upload', icon: 'upload_file', label: 'העלה מ-Excel', onClick: pageActions.onOpenExcelUpload },
-          { key: 'sep', separator: true },
-          { key: 'export-page', icon: 'download', label: 'ייצא עמוד נוכחי', onClick: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
-          { key: 'export-all', icon: 'table_view', label: 'ייצא את כל הנתונים', onClick: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
+      <ToolbarMenu
+        busy={pageActions.isExporting}
+        groups={[
+          ...(unpaidActionsAvailable
+            ? [[
+                { key: 'unpaid-print', icon: 'print', label: 'הדפסת רשימת החייבים', onSelect: unpaidOneTime.onPrint },
+                { key: 'unpaid-wa', icon: 'chat', label: 'שליחה ב-WhatsApp (ללא טלפונים)', onSelect: () => unpaidOneTime.onWhatsApp(false) },
+                { key: 'unpaid-wa-phones', icon: 'contact_phone', label: 'שליחה ב-WhatsApp (כולל טלפונים)', onSelect: () => unpaidOneTime.onWhatsApp(true) },
+              ]]
+            : []),
+          [
+            { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${pagination.total})`, onSelect: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
+            { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${groups.length})`, onSelect: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
+            { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: pageActions.onOpenExcelUpload },
+          ],
+          [
+            { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onSelect: pageActions.onOpenYearly },
+          ],
         ]}
       />
     </>
@@ -313,7 +250,7 @@ export function PaymentsListView({
         title="ניהול תשלומי וועד"
         count={isLoading ? undefined : totalCount}
         search={showUnpaidOneTime ? undefined : { value: search, onChange: onSearch, placeholder: 'חיפוש לפי שם דייר או דירה...' }}
-        filters={<SegmentedPills ariaLabel="סינון תשלומים" options={MODE_OPTIONS} value={mode} onChange={onMode} />}
+        filters={<SegmentedPills ariaLabel="סינון תשלומים" options={modeOptions} value={mode} onChange={onMode} />}
         actions={actions}
       >
         {!showUnpaidOneTime && years.length > 0 && (
@@ -381,12 +318,13 @@ export function PaymentsListView({
                         {ils(g.totalAmount)}
                       </td>
                       <td className={table.td}>
-                        <div className="flex flex-wrap gap-gutter-xs">
+                        <div className="flex flex-wrap items-center gap-gutter-xs">
                           {g.paymentMethods.filter(Boolean).map((m) => (
                             <span key={m} className={neutralPill}>
                               {m}
                             </span>
                           ))}
+                          {g.pendingChecks > 0 && <CheckStatusBadge cleared={false} count={g.pendingChecks} />}
                         </div>
                       </td>
                       <td className={table.td}>
@@ -423,7 +361,10 @@ export function PaymentsListView({
                     </div>
                     <MonthsBar months={g.months} year={g.year} />
                     <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t ${divider}`}>
-                      <span className={`${neutralPill} truncate`}>{g.paymentMethods.filter(Boolean).join(' · ') || '—'}</span>
+                      <span className="flex items-center gap-gutter-xs min-w-0">
+                        <span className={`${neutralPill} truncate`}>{g.paymentMethods.filter(Boolean).join(' · ') || '—'}</span>
+                        {g.pendingChecks > 0 && <CheckStatusBadge cleared={false} count={g.pendingChecks} />}
+                      </span>
                       <ReceiptBadges group={g} />
                     </div>
                   </article>
@@ -569,8 +510,14 @@ export function PaymentFormModal({
   paymentMethod,
   paymentMethods,
   onPaymentMethod,
-  checkNumber,
-  onCheckNumber,
+  monthMethods = {},
+  onMonthMethod,
+  paidMonthMethods = {},
+  methodMix,
+  showChecks,
+  checks = [],
+  onChecks,
+  checksExpectedTotal = 0,
   email,
   onEmail,
   notes,
@@ -695,10 +642,12 @@ export function PaymentFormModal({
                   const isPaid = paid.has(m.value);
                   const isChecked = selected.has(m.value);
                   const disabled = isProcessing || isPaid || isEdit;
+                  const paidMethod = isPaid ? paidMonthMethods[m.value] : null;
+                  const showMethodPicker = !isPaid && isChecked && !isEdit && !!onMonthMethod;
                   return (
                     <div
                       key={m.value}
-                      className={`flex items-center justify-between gap-gutter-xs px-gutter-md py-gutter-sm rounded border ${
+                      className={`flex flex-col gap-gutter-xs px-gutter-md py-gutter-sm rounded border ${
                         isPaid
                           ? 'border-light-primary/30 bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary'
                           : isChecked
@@ -706,14 +655,24 @@ export function PaymentFormModal({
                             : 'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant'
                       }`}
                     >
+                      <div className="flex items-center justify-between gap-gutter-xs min-w-0">
                       <label className={`flex flex-1 items-center justify-between gap-gutter-xs min-w-0 ${disabled ? 'cursor-default' : 'cursor-pointer'}`}>
                         <span className="font-label text-label-md truncate">
                           <span className="font-mono tabular-nums">{i + 1}</span> · {m.label}
                           {isPaid && (
                             <>
-                              <span className="hidden sm:inline"> (שולם)</span>
-                              <span className="sr-only sm:hidden"> (שולם)</span>
+                              <span className={paidMethod ? 'sr-only' : 'hidden sm:inline'}> (שולם{paidMethod ? ` ב${paidMethod}` : ''})</span>
+                              {!paidMethod && <span className="sr-only sm:hidden"> (שולם)</span>}
                             </>
+                          )}
+                          {paidMethod && (
+                            <span
+                              aria-hidden="true"
+                              title={`שולם ב${paidMethod}`}
+                              className="ms-gutter-xs inline-flex items-center px-1.5 rounded-full border border-light-primary/25 bg-light-surface-container-lowest text-[11px] leading-[18px] text-light-primary align-middle dark:bg-dark-surface-container-lowest dark:text-dark-primary"
+                            >
+                              {methodShort(paidMethod)}
+                            </span>
                           )}
                         </span>
                         <input
@@ -736,6 +695,19 @@ export function PaymentFormModal({
                         >
                           {deletingMonth === m.value ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" className="!text-[16px]" />}
                         </button>
+                      )}
+                      </div>
+                      {showMethodPicker && (
+                        <select
+                          aria-label={`אמצעי תשלום עבור ${m.label}`}
+                          value={monthMethods[m.value] || paymentMethod}
+                          onChange={(e) => onMonthMethod(m.value, e.target.value)}
+                          className={`w-full h-7 px-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface cursor-pointer ${focusRing} dark:bg-dark-surface-container-low dark:text-dark-on-surface dark:border-dark-outline-variant`}
+                        >
+                          {paymentMethods.map((o) => (
+                            <option key={o.id} value={o.id}>{o.name}</option>
+                          ))}
+                        </select>
                       )}
                     </div>
                   );
@@ -791,33 +763,31 @@ export function PaymentFormModal({
                 <Required />
               </span>
               <SearchableSelect
-                value={paymentMethod}
+                value={methodMix ? '' : paymentMethod}
                 onValueChange={onPaymentMethod}
                 aria-labelledby="payment-method-label"
+                placeholder={methodMix ? methodMix.label : undefined}
                 options={paymentMethods.map((m) => ({ value: m.id, label: m.name }))}
                 required
               />
+              {methodMix ? (
+                <span className="flex flex-wrap items-center gap-gutter-xs" aria-live="polite">
+                  <span className={`${pill} !py-0.5 bg-light-primary-soft text-light-on-primary-soft border border-light-primary/20 dark:bg-dark-surface-container dark:text-dark-primary`}>
+                    <Icon name="call_split" className="!text-[14px]" />
+                    משולב: {methodMix.detail}
+                  </span>
+                  <span className={`font-body text-label-md ${muted}`}>בחירה כאן תחיל אמצעי אחד על כל החודשים</span>
+                </span>
+              ) : (
+                onMonthMethod && !isEdit && selectedMonths.length > paid.size && (
+                  <span className={`font-body text-label-md ${muted}`}>ניתן לשנות אמצעי תשלום לכל חודש בנפרד ברשימת החודשים</span>
+                )
+              )}
             </div>
           </div>
 
-          {paymentMethod === 'check' && (
-            <div className="flex flex-col gap-gutter-xs sm:w-1/2 sm:pl-gutter-sm">
-              <label htmlFor="payment-check-number" className={labelCls}>
-                מספר צ׳ק
-                <Required />
-              </label>
-              <input
-                id="payment-check-number"
-                type="text"
-                inputMode="numeric"
-                dir="ltr"
-                value={checkNumber}
-                onChange={(e) => onCheckNumber(e.target.value)}
-                placeholder="הזן מספר צ׳ק"
-                required
-                className={`${inputBase} px-gutter-md font-mono tabular-nums text-left`}
-              />
-            </div>
+          {showChecks && onChecks && (
+            <ChecksEditor checks={checks} onChange={onChecks} expectedTotal={checksExpectedTotal} disabled={isProcessing} />
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
@@ -887,6 +857,154 @@ export function PaymentFormModal({
         </button>
       </footer>
     </ModalFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Checks of a payment (several per payment)                           */
+/* ------------------------------------------------------------------ */
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const addMonthIso = (iso) => {
+  const [y, m, d] = (iso || todayIso()).split('-').map(Number);
+  const next = new Date(y, m, Math.min(d, 28));
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+};
+let checkKeySeq = 0;
+/** A new editable check row: { key, paymentCheckId?, checkNumber, amount, dueDate (yyyy-mm-dd), status } */
+export const newCheckRow = (fields = {}) => ({
+  key: `chk-${Date.now()}-${(checkKeySeq += 1)}`,
+  checkNumber: '',
+  amount: '',
+  dueDate: todayIso(),
+  status: 'pending',
+  ...fields,
+});
+export const checksTotal = (rows) => rows.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
+/** Null when every row can be saved, else a Hebrew message (same rules as the server). */
+export const checksError = (rows) => {
+  if (!rows.length) return 'יש להזין לפחות צ׳ק אחד';
+  const label = (i) => (rows.length > 1 ? ` (צ׳ק ${i + 1})` : '');
+  for (let i = 0; i < rows.length; i += 1) {
+    const c = rows[i];
+    if (!String(c.checkNumber || '').trim()) return `יש להזין מספר צ׳ק${label(i)}`;
+    if (!(parseFloat(c.amount) > 0)) return `יש להזין סכום צ׳ק${label(i)}`;
+    if (!c.dueDate) return `יש להזין תאריך פירעון${label(i)}`;
+  }
+  return null;
+};
+
+function ChecksEditor({ checks, onChange, expectedTotal, disabled }) {
+  const total = checksTotal(checks);
+  const update = (key, patch) => onChange(checks.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  const remove = (key) => onChange(checks.filter((c) => c.key !== key));
+  const add = () => {
+    const last = checks[checks.length - 1];
+    const remaining = Math.round((expectedTotal - total) * 100) / 100;
+    onChange([...checks, newCheckRow({ dueDate: last ? addMonthIso(last.dueDate) : todayIso(), amount: remaining > 0 ? String(remaining) : '' })]);
+  };
+  const mismatch = expectedTotal > 0 && checks.length > 0 && Math.abs(total - expectedTotal) > 0.005;
+  const field = `${inputBase} px-gutter-sm h-10`;
+
+  return (
+    <section aria-labelledby="payment-checks-title" className={`p-gutter-md sm:p-gutter-lg rounded-md border ${divider} bg-light-surface-container-low flex flex-col gap-gutter-md dark:bg-dark-surface-container-low`}>
+      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div className="flex flex-wrap items-center gap-gutter-sm min-w-0">
+          <h3 id="payment-checks-title" className={`font-headline text-title-md ${strong}`}>פרטי צ׳קים</h3>
+          <span className={`${neutralPill} tabular-nums`} aria-live="polite">
+            {checks.length === 1 ? 'צ׳ק אחד' : `${checks.length} צ׳קים`} · סה״כ <span dir="ltr">{ils(total)}</span>
+          </span>
+        </div>
+        <button type="button" onClick={add} disabled={disabled || checks.length >= 60} className={smallBtn}>
+          <Icon name="add" className="!text-[16px]" />
+          הוסף צ׳ק
+        </button>
+      </div>
+
+      <ul className="flex flex-col gap-gutter-sm">
+        {checks.map((c, i) => {
+          const n = i + 1;
+          return (
+            <li key={c.key} className={`p-gutter-sm sm:p-0 rounded border sm:border-0 ${divider} grid grid-cols-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_auto] gap-gutter-sm items-end`}>
+              <label className="flex flex-col gap-gutter-xs min-w-0">
+                <span className={`font-label text-label-sm ${muted} ${i > 0 ? 'sm:sr-only' : ''}`}>מספר צ׳ק<Required /></span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  maxLength={30}
+                  value={c.checkNumber}
+                  onChange={(e) => update(c.key, { checkNumber: e.target.value })}
+                  placeholder="מס׳ צ׳ק"
+                  aria-label={`מספר צ׳ק ${n}`}
+                  className={`${field} font-mono tabular-nums text-left`}
+                />
+              </label>
+              <label className="flex flex-col gap-gutter-xs min-w-0">
+                <span className={`font-label text-label-sm ${muted} ${i > 0 ? 'sm:sr-only' : ''}`}>סכום (₪)<Required /></span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  dir="ltr"
+                  value={c.amount}
+                  onChange={(e) => update(c.key, { amount: e.target.value })}
+                  onWheel={(e) => e.target.blur()}
+                  placeholder="0.00"
+                  aria-label={`סכום צ׳ק ${n}`}
+                  className={`${field} font-mono tabular-nums text-left`}
+                />
+              </label>
+              <label className="flex flex-col gap-gutter-xs min-w-0">
+                <span className={`font-label text-label-sm ${muted} ${i > 0 ? 'sm:sr-only' : ''}`}>תאריך פירעון<Required /></span>
+                <input
+                  type="date"
+                  value={c.dueDate}
+                  onChange={(e) => update(c.key, { dueDate: e.target.value })}
+                  aria-label={`תאריך פירעון צ׳ק ${n}`}
+                  className={`${field} tabular-nums`}
+                />
+              </label>
+              <label className="flex flex-col gap-gutter-xs min-w-0">
+                <span className={`font-label text-label-sm ${muted} ${i > 0 ? 'sm:sr-only' : ''}`}>סטטוס צ׳ק</span>
+                <select
+                  value={c.status}
+                  onChange={(e) => update(c.key, { status: e.target.value })}
+                  aria-label={`סטטוס צ׳ק ${n}`}
+                  className={`${field} cursor-pointer`}
+                >
+                  <option value="pending">לא נפרע</option>
+                  <option value="cleared">נפרע</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => remove(c.key)}
+                disabled={disabled || checks.length <= 1}
+                aria-label={`מחק צ׳ק ${n}`}
+                title={checks.length <= 1 ? 'נדרש לפחות צ׳ק אחד' : 'מחק צ׳ק'}
+                className={`col-span-2 sm:col-span-1 justify-self-end w-10 h-10 inline-flex items-center justify-center rounded text-light-error hover:bg-light-error-container disabled:opacity-40 disabled:cursor-not-allowed ${focusRing} dark:text-dark-error`}
+              >
+                <Icon name="delete" className="!text-[18px]" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {mismatch && (
+        <p className="flex items-start gap-gutter-xs font-body text-label-md text-amber-800 dark:text-amber-300" role="status">
+          <Icon name="info" className="!text-[16px] mt-px" />
+          <span>
+            סכום הצ׳קים (<span dir="ltr" className="tabular-nums">{ils(total)}</span>) שונה מסכום החודשים בצ׳ק (<span dir="ltr" className="tabular-nums">{ils(expectedTotal)}</span>)
+          </span>
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -992,6 +1110,8 @@ const METHOD_META = {
   "צ'ק": { label: "צ'ק", icon: 'receipt_long' },
   'העברה בנקאית': { label: 'העברה בנקאית', icon: 'account_balance' },
   'Credit Card': { label: 'כרטיס אשראי', icon: 'credit_card' },
+  'אשראי': { label: 'אשראי', icon: 'credit_card' },
+  'כרטיס אשראי': { label: 'כרטיס אשראי', icon: 'credit_card' },
 };
 
 function DetailsCard({ icon, title, children }) {
@@ -1020,7 +1140,37 @@ function DetailLine({ label, children, mono, ltr, stacked }) {
   );
 }
 
-export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, onViewEmail, onWhatsApp }) {
+export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, onViewEmail, onWhatsApp, onCheckStatus, updatingCheckId }) {
+  const checkPayments = (group.paymentDetails || [])
+    .filter(isCheckPayment)
+    .sort((a, b) => new Date(a.date ?? a.Date) - new Date(b.date ?? b.Date));
+  // One entry per check (a batch's checks are on each of its check rows); rows without checks show as one (legacy)
+  const checkEntries = [];
+  const seenChecks = new Set();
+  checkPayments.forEach((p) => {
+    const rowChecks = checksOf(p);
+    const months = (group.paymentDetails || [])
+      .filter((o) => isCheckPayment(o) && (o.referenceNumber ?? o.ReferenceNumber) === (p.referenceNumber ?? p.ReferenceNumber))
+      .map((o) => MONTH_NAMES[new Date(o.date ?? o.Date).getMonth()]);
+    if (rowChecks.length === 0) {
+      checkEntries.push({ key: `row-${paymentIdOf(p)}`, payment: p, number: p.checkNumber ?? p.CheckNumber, amount: p.amount ?? p.Amount,
+        due: p.date ?? p.Date, cleared: checkStatusOf(p) === 'cleared', busyId: paymentIdOf(p), months: [MONTH_NAMES[new Date(p.date ?? p.Date).getMonth()]] });
+      return;
+    }
+    rowChecks.forEach((c) => {
+      const id = checkIdOf(c);
+      if (seenChecks.has(id)) return;
+      seenChecks.add(id);
+      checkEntries.push({ key: `chk-${id}`, check: c, number: c.checkNumber ?? c.CheckNumber, amount: c.amount ?? c.Amount,
+        due: c.dueDate ?? c.DueDate, cleared: (c.status ?? c.Status) === 'cleared', busyId: `check-${id}`, months });
+    });
+  });
+  checkEntries.sort((a, b) => new Date(a.due) - new Date(b.due));
+  const monthMethod = {};
+  (group.paymentDetails || []).forEach((p) => {
+    const d = new Date(p.date ?? p.Date);
+    if (!Number.isNaN(d.getTime())) monthMethod[d.getMonth() + 1] = p.paymentMethod ?? p.PaymentMethod;
+  });
   const paidMonths = new Set((group.months || []).map(Number));
   const monthsCount = group.months?.length || 0;
   const fullYear = paidMonths.size >= 12;
@@ -1101,8 +1251,8 @@ export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, on
                   return (
                     <li
                       key={m}
-                      title={`${MONTH_NAMES[m - 1]}${paid ? ' — שולם' : ' — לא שולם'}`}
-                      aria-label={`${MONTH_NAMES[m - 1]}: ${paid ? 'שולם' : 'לא שולם'}`}
+                      title={`${MONTH_NAMES[m - 1]}${paid ? ` — שולם${monthMethod[m] ? ` ב${monthMethod[m]}` : ''}` : ' — לא שולם'}`}
+                      aria-label={`${MONTH_NAMES[m - 1]}: ${paid ? `שולם${monthMethod[m] ? ` ב${monthMethod[m]}` : ''}` : 'לא שולם'}`}
                       className={`h-9 inline-flex items-center justify-center rounded border font-mono text-mono-md tabular-nums ${
                         paid
                           ? 'bg-light-surface-container border-light-primary/30 text-light-primary dark:bg-dark-surface-container dark:text-dark-primary'
@@ -1130,6 +1280,44 @@ export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, on
             </DetailLine>
           </DetailsCard>
         </div>
+
+        {checkEntries.length > 0 && (
+          <DetailsCard icon="request_quote" title={`צ׳קים (${checkEntries.length})`}>
+            {checkEntries.map((entry) => {
+              const busy = updatingCheckId === entry.busyId;
+              const due = new Date(entry.due);
+              return (
+                <div key={entry.key} className={`py-gutter-md border-b last:border-b-0 ${divider} flex flex-wrap items-center justify-between gap-gutter-sm`}>
+                  <div className="flex flex-col min-w-0">
+                    <span className={`font-label text-label-lg ${strong}`}>
+                      {entry.number ? <>צ׳ק מס׳ <span className="font-mono tabular-nums">{entry.number}</span></> : 'ללא מספר צ׳ק'}
+                      <span className={`font-body text-body-md ${muted}`}> · </span>
+                      <span className="tabular-nums" dir="ltr">{ils(entry.amount)}</span>
+                    </span>
+                    <span className={`font-body text-label-md ${muted}`}>
+                      פירעון: <span className="tabular-nums">{Number.isNaN(due.getTime()) ? '—' : due.toLocaleDateString('he-IL')}</span>
+                      {entry.months.length > 0 && <> · עבור {entry.months.join(', ')}</>}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-gutter-sm">
+                    <CheckStatusBadge cleared={entry.cleared} />
+                    {onCheckStatus && (
+                      <button
+                        type="button"
+                        className={smallBtn}
+                        disabled={busy}
+                        onClick={() => onCheckStatus(entry.check ? { check: entry.check } : entry.payment, entry.cleared ? 'pending' : 'cleared')}
+                      >
+                        {busy ? <Spinner size="sm" decorative /> : <Icon name={entry.cleared ? 'undo' : 'check'} className="!text-[16px]" />}
+                        {entry.cleared ? 'סמן כלא נפרע' : 'סמן כנפרע'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </DetailsCard>
+        )}
       </div>
 
       {/* Footer */}

@@ -3,7 +3,8 @@ import { getListUsers } from '../../Fetch/fetchUser';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import SimpleUserForm from './SimpleUserForm';
 import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnPrimary, btnOutline } from '../../components/ui/kit';
-import { TablePage, TableToolbar, TableCard, table, clickableRow, usePagination, PaginationFooter, useConfirm } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 
 const getRoleList = (user) => {
   const roles = [];
@@ -95,10 +96,8 @@ const Managers = () => {
   const [filteredManagers, setFilteredManagers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [editingUser, setEditingUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [removing, setRemoving] = useState(false);
-  const [confirm, confirmDialog] = useConfirm();
 
   // User details modal state
   const [userDetailsModal, setUserDetailsModal] = useState({
@@ -106,17 +105,16 @@ const Managers = () => {
     user: null
   });
 
-  // ESC closes the details dialog (the add form handles its own ESC; not while a confirmation is open)
-  const confirmOpen = !!confirmDialog;
+  // ESC closes the details dialog (the add form handles its own ESC; an open confirmation swallows its own ESC)
   useEffect(() => {
-    if (!userDetailsModal.isOpen || confirmOpen || removing) return undefined;
+    if (!userDetailsModal.isOpen || removing) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]')) return;
       setUserDetailsModal({ isOpen: false, user: null });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [userDetailsModal.isOpen, confirmOpen, removing]);
+  }, [userDetailsModal.isOpen, removing]);
 
   // Statistics
   const totalManagers = managers.length;
@@ -179,7 +177,7 @@ const Managers = () => {
         IsVaad: user.isVaad || user.IsVaad || false,
         IsTenant: user.isTenant || user.IsTenant || false,
         IsManager: user.isManager || user.IsManager || false,
-        RelationshipType: user.relationshipType || user.RelationshipType || 'שוכר',
+        RelationshipType: user.relationshipType || user.RelationshipType || 'בעלים',
         ApartmentNumber: user.apartmentNumber || user.ApartmentNumber || 'לא צוין',
         FloorNumber: user.floorNumber || user.FloorNumber || 'לא צוין',
         VaadMonthly: user.vaadMonthly || user.VaadMonthly || 0,
@@ -193,7 +191,7 @@ const Managers = () => {
 
     } catch (error) {
       setManagers([]);
-      alert('שגיאה בטעינת המשתמשים: ' + error.message);
+      toast.error('שגיאה בטעינת המשתמשים', error.message);
     } finally {
       setLoading(false);
     }
@@ -232,17 +230,17 @@ const Managers = () => {
   // Pagination
   const pager = usePagination(filteredManagers, { resetKeys: [searchTerm, managers] });
   const currentManagers = pager.pageItems;
+  const lazy = useLazyList(filteredManagers, { resetKeys: [searchTerm, managers] });
 
   const handleAddManager = () => {
-    setEditingUser(null);
     setShowForm(true);
   };
 
   // Asks for confirmation in a dialog; the removal itself is removeUserFromBuilding
   const handleRemoveManagerRole = async (user) => {
-    const ok = await confirm({
+    const ok = await confirmAction({
       title: 'הסרת משתמש מהבניין',
-      message: `האם אתה בטוח שברצונך להסיר את ${user.FullName} מהבניין לחלוטין? (פעולה זו תסיר אותם מכל הדירות ומהבניין)`,
+      message: `${user.FullName} יוסר מכל הדירות ומהבניין לחלוטין.`,
       confirmLabel: 'הסר מהבניין',
     });
     if (!ok) return;
@@ -278,8 +276,8 @@ const Managers = () => {
       if (response.ok) {
         const result = await response.json();
         console.log('✅ API Response:', result);
-        alert(result.message || 'המשתמש הוסר מהבניין בהצלחה');
-        await loadManagers();
+        toast.success(result.message || 'המשתמש הוסר מהבניין בהצלחה');
+      await loadManagers();
       } else {
         const errorData = await response.json();
         console.error('❌ API Error:', errorData);
@@ -287,7 +285,7 @@ const Managers = () => {
       }
     } catch (error) {
       console.error('❌ Error removing user from building:', error);
-      alert(`שגיאה: ${error.message}`);
+      toast.error('שגיאה בהסרת המשתמש', error.message);
     }
   };
 
@@ -299,17 +297,14 @@ const Managers = () => {
     });
   };
 
-  const handleUserSaved = async (savedUser) => {
+  // The form already shows the success message (and a temporary password, if one was generated)
+  const handleUserSaved = async () => {
     try {
-      const action = editingUser ? 'עודכן' : 'נוצר';
       setShowForm(false);
-      setEditingUser(null);
       await loadManagers();
-      alert(`משתמש ${action} בהצלחה`);
     } catch (error) {
       setShowForm(false);
-      setEditingUser(null);
-      alert('המשתמש נשמר בהצלחה, אך יש בעיה ברענון הרשימה. אנא רענן את הדף.');
+      toast.info('המשתמש נשמר בהצלחה', 'יש בעיה ברענון הרשימה. אנא רענן את הדף.');
     }
   };
 
@@ -332,7 +327,7 @@ const Managers = () => {
           )}
         </TableToolbar>
 
-        <TableCard footer={<PaginationFooter {...pager} unit="מנהלים" summary={loading ? null : 'משתמשים עם הרשאת מנהל בלבד'} />}>
+        <TableCard footer={<PaginationFooter {...pager} unit="מנהלים" summary={loading ? null : 'משתמשים עם הרשאת מנהל בלבד'} desktopOnly />}>
           {loading ? (
             <>
               {/* Desktop: table skeleton inside the card */}
@@ -374,8 +369,8 @@ const Managers = () => {
               </table>
 
               {/* Mobile cards */}
-              <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
-                {currentManagers.length > 0 ? currentManagers.map((user, index) => (
+              <div className="md:hidden w-full overflow-x-hidden flex flex-col gap-gutter-sm p-gutter-sm">
+                {lazy.visibleItems.length > 0 ? lazy.visibleItems.map((user, index) => (
                   <article
                     key={`${user.UserID}-${user.Email}-${index}`}
                     {...clickableRow(() => handleRowClick(user), `פרטי ${user.FullName}`)}
@@ -394,6 +389,7 @@ const Managers = () => {
                 )) : (
                   <EmptyState icon={searchTerm ? 'search_off' : 'admin_panel_settings'} text={emptyText} />
                 )}
+                <LazyListFooter {...lazy} />
               </div>
             </>
           )}
@@ -417,8 +413,6 @@ const Managers = () => {
         onRemove={handleRemoveManagerRole}
         removing={removing}
       />
-
-      {confirmDialog}
     </>
   );
 };

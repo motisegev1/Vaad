@@ -19,8 +19,10 @@ namespace Vaad_Api.Services
           int monthsUnpaidCount, decimal estimatedAmount);
 
         // NEW: Welcome email for new users
+        // No password in the e-mail: residents log in with phone + national ID; staff (vaad / manager) set a password
+        // through "שכחתי סיסמה" with their e-mail
         Task<bool> SendWelcomeEmailAsync(string toEmail, string fullName, string apartmentNumber,
-          string buildingNumber, string relationshipType, string temporaryPassword,
+          string buildingNumber, string relationshipType, bool isStaff,
           string buildingAddress);
 
         // NEW: Event invitation email

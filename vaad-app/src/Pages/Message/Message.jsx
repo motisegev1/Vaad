@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { CompactPager } from '../../components/ui/TablePage';
+import { CompactPager, clickableRow, useLazyList, LazyListFooter, useIsMdUp } from '../../components/ui/TablePage';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import { getMessages, createMessage, updateMessage, deleteMessage, sendMessageEmails } from '../../Fetch/fetchMessage';
-import { Icon, Dialog, KpiCard, EmptyState, Spinner, SkeletonLoader, skeletonBar, Button, btnPrimary, btnOutline, iconButton, inputBase } from '../../components/ui/kit';
+import { Icon, Dialog, KpiCard, EmptyState, Spinner, SkeletonLoader, skeletonBar, Button, btnPrimary, btnOutline, inputBase } from '../../components/ui/kit';
 
-// Message form: `inline` renders as the quick-compose card, otherwise as a dialog
-const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
+// Message form: `inline` renders as the quick-compose card, otherwise as a dialog.
+// onDelete (edit dialog only): delete button in the footer; the parent confirms.
+const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, inline = false }) => {
   const [formData, setFormData] = useState({
     title: message?.title || '',
     body: message?.body || ''
@@ -57,7 +59,7 @@ const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
       const buildingId = userData?.buildingId;
 
       if (!buildingId) {
-        alert('שגיאה: לא נמצא מזהה בניין');
+        toast.error('לא נמצא מזהה בניין');
         return;
       }
 
@@ -78,7 +80,7 @@ const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
         setFormData({ title: '', body: '' });
       }
     } catch (error) {
-      alert('שגיאה בשמירת ההודעה: ' + error.message);
+      toast.error('שגיאה בשמירת ההודעה', error.message);
     } finally {
       setLoading(false);
     }
@@ -88,11 +90,11 @@ const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
   useEffect(() => {
     if (inline) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !loading) onCancel();
+      if (e.key === 'Escape' && !loading && !deleting) onCancel();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [inline, loading, onCancel]);
+  }, [inline, loading, deleting, onCancel]);
 
   const fieldClass = (name) => `${inputBase} ${errors[name] ? '!border-light-error focus:!ring-light-error/20' : ''}`;
   const formId = `${idPrefix}message-form`;
@@ -165,11 +167,16 @@ const MessageForm = ({ message, onSave, onCancel, inline = false }) => {
       subtitle={message ? message.title : 'הודעה לדיירי הבניין'}
       icon={message ? 'edit_note' : 'campaign'}
       onClose={onCancel}
-      closeDisabled={loading}
+      closeDisabled={loading || deleting}
       size="sm:max-w-xl"
       footer={(
         <>
-          <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={onCancel} disabled={loading}>ביטול</button>
+          {message && onDelete && (
+            <Button variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => onDelete(message)} loading={deleting} loadingText="מוחק..." disabled={loading}>
+              מחיקה
+            </Button>
+          )}
+          <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={onCancel} disabled={loading || deleting}>ביטול</button>
           {submitButton}
         </>
       )}
@@ -189,21 +196,8 @@ const Messages = () => {
   const [editingMessage, setEditingMessage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [buildingId, setBuildingId] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [emailTarget, setEmailTarget] = useState(null);
   const [rowAction, setRowAction] = useState(null); // { id, type: 'delete' | 'email' } while the request runs
-
-  // ESC closes the confirm dialogs (the message form handles its own ESC)
-  useEffect(() => {
-    if (!deleteTarget && !emailTarget) return undefined;
-    const onKey = (e) => {
-      if (e.key !== 'Escape' || rowAction) return;
-      setDeleteTarget(null);
-      setEmailTarget(null);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [deleteTarget, emailTarget, rowAction]);
+  const isMdUp = useIsMdUp();
 
   // Statistics
   const totalMessages = messages.length;
@@ -273,7 +267,7 @@ const Messages = () => {
 
     } catch (error) {
       setMessages([]);
-      alert('שגיאה בטעינת ההודעות: ' + error.message);
+      toast.error('שגיאה בטעינת ההודעות', error.message);
     } finally {
       setLoading(false);
     }
@@ -308,6 +302,9 @@ const Messages = () => {
   const indexOfFirstMessage = indexOfLastMessage - messagesPerPage;
   const currentMessages = filteredMessages.slice(indexOfFirstMessage, indexOfLastMessage);
   const totalPages = Math.ceil(filteredMessages.length / messagesPerPage);
+  // Mobile: cards load on scroll instead of pages
+  const lazy = useLazyList(filteredMessages, { resetKeys: [searchTerm, messages] });
+  const visibleMessages = isMdUp ? currentMessages : lazy.visibleItems;
 
   const paginate = (pageNumber) => {
     if (pageNumber > 0 && pageNumber <= totalPages) {
@@ -325,15 +322,24 @@ const Messages = () => {
     setShowForm(true);
   };
 
-  // Confirmation happens in the delete dialog
-  const handleDeleteMessage = async (id) => {
+  // Delete from inside the edit dialog (with confirmation)
+  const handleDeleteMessage = async (message) => {
+    const ok = await confirmAction({
+      title: 'מחיקת הודעה',
+      message: `ההודעה "${message.title}" תימחק מלוח ההודעות של הבניין.`,
+      confirmLabel: 'מחק הודעה',
+    });
+    if (!ok) return;
+    const { id } = message;
     try {
       setRowAction({ id, type: 'delete' });
       await deleteMessage(id);
-      const updatedMessages = messages.filter(message => message.id !== id);
-      setMessages(updatedMessages);
+      setMessages(prev => prev.filter(m => m.id !== id));
+      setShowForm(false);
+      setEditingMessage(null);
+      toast.success('ההודעה נמחקה');
     } catch (error) {
-      alert('שגיאה במחיקת ההודעה: ' + error.message);
+      toast.error('שגיאה במחיקת ההודעה', error.message);
     } finally {
       setRowAction(null);
     }
@@ -359,19 +365,27 @@ const Messages = () => {
     window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   };
 
-  // Confirmation happens in the email dialog
   const handleSendEmails = async (message) => {
+    const ok = await confirmAction({
+      tone: 'primary',
+      icon: 'forward_to_inbox',
+      confirmIcon: 'send',
+      title: 'שליחת ההודעה במייל',
+      message: `ההודעה "${message.title}" תישלח במייל לכל הדיירים בבניין.`,
+      confirmLabel: 'שלח לכל הדיירים',
+    });
+    if (!ok) return;
     setRowAction({ id: message.id, type: 'email' });
     try {
       const result = await sendMessageEmails(buildingId, message.id);
 
       if (result.success) {
-        alert(`ההודעה נשלחה בהצלחה! ${result.sentCount} מתוך ${result.totalCount} מיילים נשלחו.`);
+        toast.success('ההודעה נשלחה בהצלחה', `${result.sentCount} מתוך ${result.totalCount} מיילים נשלחו.`);
       } else {
-        alert(`שגיאה בשליחת ההודעה: ${result.message}`);
+        toast.error('שגיאה בשליחת ההודעה', result.message);
       }
     } catch (error) {
-      alert(`שגיאה בשליחת ההודעה: ${error.message}`);
+      toast.error('שגיאה בשליחת ההודעה', error.message);
     } finally {
       setRowAction(null);
     }
@@ -410,6 +424,7 @@ const Messages = () => {
   const isRowBusy = (message, type) => rowAction?.id === message.id && rowAction?.type === type;
   const kpiSkeleton = <span className={`${skeletonBar} inline-block align-middle h-8 w-12 rounded-sm`} aria-hidden="true" />;
   const emptyText = searchTerm ? 'לא נמצאו הודעות התואמות לחיפוש' : 'אין הודעות';
+  const cardClass = 'p-gutter-md lg:p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm cursor-pointer hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 transition-colors';
   const actionButton = 'inline-flex items-center gap-gutter-xs px-gutter-sm min-h-[32px] rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50';
 
   return (
@@ -461,13 +476,13 @@ const Messages = () => {
 
           {loading ? (
             <SkeletonLoader label="טוען הודעות..." rows={5} />
-          ) : currentMessages.length === 0 ? (
+          ) : visibleMessages.length === 0 ? (
             <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest">
               <EmptyState icon={searchTerm ? 'search_off' : 'campaign'} text={emptyText} />
             </div>
           ) : (
-            currentMessages.map((message) => (
-              <article key={message.id} className="p-gutter-md lg:p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
+            visibleMessages.map((message) => (
+              <article key={message.id} {...clickableRow(() => handleEditMessage(message), `עריכת ההודעה ${message.title}`)} className={cardClass}>
                 <div className="flex items-start justify-between gap-gutter-sm">
                   <h3 className="font-headline text-title-md text-light-on-surface break-words min-w-0">{message.title}</h3>
                   <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums shrink-0 pt-[2px]">{formatDate(message.createDate)}</span>
@@ -479,25 +494,20 @@ const Messages = () => {
                       <Icon name="share" className="text-light-primary" />
                       WhatsApp
                     </button>
-                    <button type="button" className={`${actionButton} [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90`} onClick={() => setEmailTarget(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'email') || undefined}>
+                    <button type="button" className={`${actionButton} [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90`} onClick={() => handleSendEmails(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'email') || undefined}>
                       {isRowBusy(message, 'email') ? <Spinner size="sm" decorative /> : <Icon name="forward_to_inbox" className="text-light-primary" />}
                       {isRowBusy(message, 'email') ? 'שולח...' : 'שליחה במייל'}
                     </button>
                   </div>
-                  <div className="flex items-center gap-gutter-xs">
-                    <button type="button" className={iconButton} onClick={() => handleEditMessage(message)} disabled={!!rowAction} aria-label={`עריכת ההודעה ${message.title}`} title="עריכה">
-                      <Icon name="edit" />
-                    </button>
-                    <button type="button" className={`${iconButton} hover:!text-light-error hover:!bg-light-error-container`} onClick={() => setDeleteTarget(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'delete') || undefined} aria-label={isRowBusy(message, 'delete') ? 'מוחק...' : `מחיקת ההודעה ${message.title}`} title={isRowBusy(message, 'delete') ? 'מוחק...' : 'מחיקה'}>
-                      {isRowBusy(message, 'delete') ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
-                    </button>
-                  </div>
+                  <Icon name="chevron_left" className="text-light-on-surface-variant" />
                 </div>
               </article>
             ))
           )}
 
-          {filteredMessages.length > 0 && (
+          {!loading && !isMdUp && <LazyListFooter {...lazy} />}
+
+          {filteredMessages.length > 0 && isMdUp && (
             <nav aria-label="ניווט בין עמודים" className="flex flex-wrap items-center justify-between gap-gutter-md">
               <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
                 מציג {indexOfFirstMessage + 1}–{Math.min(indexOfLastMessage, filteredMessages.length)} מתוך {filteredMessages.length} הודעות
@@ -534,71 +544,9 @@ const Messages = () => {
           message={editingMessage}
           onSave={handleMessageSaved}
           onCancel={() => setShowForm(false)}
+          onDelete={handleDeleteMessage}
+          deleting={!!editingMessage && isRowBusy(editingMessage, 'delete')}
         />
-      )}
-
-      {/* Delete confirmation */}
-      {deleteTarget && (
-        <Dialog
-          title="מחיקת הודעה"
-          subtitle={deleteTarget.title}
-          icon="delete"
-          iconTone="error"
-          onClose={() => setDeleteTarget(null)}
-          closeDisabled={!!rowAction}
-          footer={(
-            <>
-              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setDeleteTarget(null)} disabled={!!rowAction}>ביטול</button>
-              <Button
-                variant="danger"
-                className="flex-1 sm:flex-none"
-                icon="delete"
-                loading={isRowBusy(deleteTarget, 'delete')}
-                loadingText="מוחק..."
-                onClick={async () => {
-                  await handleDeleteMessage(deleteTarget.id);
-                  setDeleteTarget(null);
-                }}
-              >
-                מחק
-              </Button>
-            </>
-          )}
-        >
-          <p className="font-body text-body-md text-light-on-surface">האם אתה בטוח שברצונך למחוק הודעה זו?</p>
-        </Dialog>
-      )}
-
-      {/* Email confirmation */}
-      {emailTarget && (
-        <Dialog
-          title="שליחת ההודעה במייל"
-          subtitle={emailTarget.title}
-          icon="forward_to_inbox"
-          onClose={() => setEmailTarget(null)}
-          closeDisabled={!!rowAction}
-          footer={(
-            <>
-              <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={() => setEmailTarget(null)} disabled={!!rowAction}>ביטול</button>
-              <Button
-                className="flex-1 sm:flex-none"
-                icon="send"
-                loading={isRowBusy(emailTarget, 'email')}
-                loadingText="שולח לדיירים..."
-                onClick={async () => {
-                  await handleSendEmails(emailTarget);
-                  setEmailTarget(null);
-                }}
-              >
-                שלח לכל הדיירים
-              </Button>
-            </>
-          )}
-        >
-          <p className="font-body text-body-md text-light-on-surface">
-            האם אתה בטוח שברצונך לשלוח את ההודעה "{emailTarget.title}" לכל הדיירים בבניין?
-          </p>
-        </Dialog>
       )}
     </div>
   );

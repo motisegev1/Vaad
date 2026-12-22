@@ -4,13 +4,20 @@ using Google.Apis.Auth.OAuth2.Flows;
 using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Gmail.v1;
 using Google.Apis.Util.Store;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
+// Connects the system's Gmail sender account - system admins only. The OAuth callback is the one anonymous action
+// (Google redirects the browser there); it accepts only the `state` this server issued in Authorize (one-time cookie).
 [ApiController]
 [Route("api/auth/gmail")]
+[Authorize(Policy = "AdminOnly")]
 public class GmailAuthController : ControllerBase
 {
+    private const string StateCookie = "gmail_oauth_state";
     private readonly IConfiguration _configuration;
     private readonly ILogger<GmailAuthController> _logger;
     private readonly IDataStore _dataStore;
@@ -69,8 +76,18 @@ public class GmailAuthController : ControllerBase
                 DataStore = _dataStore
             });
 
-            // Create authorization URL
+            // Create authorization URL, bound to this browser by a one-time random state (checked in the callback)
+            var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            Response.Cookies.Append(StateCookie, state, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Lax,
+                Path = "/api/auth/gmail",
+                MaxAge = TimeSpan.FromMinutes(10)
+            });
             var authRequest = flow.CreateAuthorizationCodeRequest(redirectUri);
+            authRequest.State = state;
             var authUrl = authRequest.Build().ToString();
 
             _logger.LogInformation("Gmail authorization URL created: {Url}", authUrl);
@@ -81,15 +98,27 @@ public class GmailAuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to create Gmail authorization URL");
-            return StatusCode(500, $"Failed to create authorization URL: {ex.Message}");
+            return StatusCode(500, "Failed to create authorization URL");
         }
     }
 
+    [AllowAnonymous] // Google redirects the browser here; protected by the state check below
     [HttpGet("callback")]
-    public async Task<IActionResult> AuthorizationCallback([FromQuery] string? code = null, [FromQuery] string? error = null)
+    public async Task<IActionResult> AuthorizationCallback([FromQuery] string? code = null, [FromQuery] string? error = null,
+        [FromQuery] string? state = null)
     {
         try
         {
+            // The state must be the one this server issued to this browser in Authorize (one use only)
+            var expectedState = Request.Cookies[StateCookie];
+            Response.Cookies.Delete(StateCookie, new CookieOptions { Path = "/api/auth/gmail", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Lax });
+            if (string.IsNullOrEmpty(state) || string.IsNullOrEmpty(expectedState) ||
+                !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(expectedState)))
+            {
+                _logger.LogWarning("Gmail authorization callback with a missing or invalid state");
+                return BadRequest("בקשת הרשאה לא תקינה");
+            }
+
             if (!string.IsNullOrEmpty(error))
             {
                 _logger.LogWarning("Gmail authorization error: {Error}", error);
@@ -157,7 +186,7 @@ public class GmailAuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Authorization callback failed");
-            return StatusCode(500, $"Authorization failed: {ex.Message}");
+            return StatusCode(500, "Authorization failed");
         }
     }
 
@@ -192,7 +221,7 @@ public class GmailAuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to check Gmail authorization status");
-            return StatusCode(500, $"Failed to check authorization status: {ex.Message}");
+            return StatusCode(500, "Failed to check authorization status");
         }
     }
 
@@ -215,7 +244,7 @@ public class GmailAuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to revoke Gmail authorization");
-            return StatusCode(500, $"Failed to revoke authorization: {ex.Message}");
+            return StatusCode(500, "Failed to revoke authorization");
         }
     }
 }
