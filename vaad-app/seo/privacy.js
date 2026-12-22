@@ -1,16 +1,22 @@
-// Content of the privacy policy page (/privacy/), built by seo/build.js like the articles.
+// Content of the privacy policy page (/privacy/), built by seo/build.js with the same template as /terms/.
 // Set `updated` (YYYY-MM-DD) whenever the policy changes in substance.
 // sections: each becomes an <h2 id="..."> and an entry in the table of contents at the top of the page.
 
 const CONTACT_EMAIL = 'support@vaad-ai.co.il';
 
 module.exports = {
+  slug: 'privacy',
   title: 'מדיניות פרטיות — Vaad AI',
   metaTitle: 'מדיניות פרטיות | וועד AI',
+  crumb: 'מדיניות פרטיות',
+  chip: 'פרטיות ואבטחת מידע',
+  chipIcon: 'shield_lock',
   description:
     'מדיניות הפרטיות של וועד AI: איזה מידע נאסף על נציגי ועד ודיירים, איך משתמשים בו, עוגיות ומדידת שימוש, אבטחת מידע וזכויותיכם.',
   updated: '2026-12-22',
   contactEmail: CONTACT_EMAIL,
+  contactTitle: 'שאלות על פרטיות?',
+  contactText: 'לעיון, תיקון או מחיקה של המידע שלכם, כתבו לנו ונחזור אליכם.',
   sections: [
     {
       id: 'general',

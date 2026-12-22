@@ -33,7 +33,7 @@ const plans = [
   {
     name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
     description: 'הבחירה המועדפת לבניינים משותפים סטנדרטיים.',
-    points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים והתאמות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
+    points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים ומעקב יתרות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
   },
   {
     name: 'בניין גדול / מגדל', size: '41+ דירות', price: 149,
@@ -49,7 +49,8 @@ const plans = [
 const faqs = [
   {
     q: 'איך עובדת גביית דמי ועד בית במערכת?',
-    a: 'הוועד קובע את דמי הוועד החודשיים, וכל דייר משלם מהפורטל האישי שלו בכרטיס אשראי, ישירות מהטלפון. על כל תשלום נשלחת קבלה במייל, ודיירים שטרם שילמו מקבלים תזכורת אוטומטית. תשלומים במזומן, בהעברה בנקאית או בצ׳ק הוועד רושם במערכת או מייבא מקובץ אקסל, כך שכל הגבייה מרוכזת במקום אחד ורואים בכל רגע מי שילם על איזה חודש.',
+    // Tenants pay the committee directly (no card gateway in the product); the committee records it
+    a: 'הוועד קובע את דמי הוועד החודשיים, והדיירים משלמים לוועד כרגיל: בהעברה בנקאית, באשראי, במזומן או בצ׳ק. הוועד רושם כל תשלום במערכת, או מייבא את כולם בבת אחת מקובץ אקסל, והדייר מקבל קבלה במייל ורואה את התשלום בפורטל האישי שלו. דיירים שטרם שילמו מקבלים תזכורת אוטומטית, והוועד רואה בכל רגע מי שילם על איזה חודש.',
   },
   {
     q: 'האם הדיירים צריכים להוריד אפליקציה או לזכור סיסמה?',
@@ -446,7 +447,7 @@ const LandingPage = ({
   const features = [
     { icon: 'payments', title: 'גבייה וקבלות אוטומטיות', text: 'תיעוד תשלומים, תזכורות חכמות לחייבים והפקת קבלה דיגיטלית בלחיצה.' },
     { icon: 'person_pin', title: 'פורטל אישי לדייר', text: 'כניסה מהירה עם פלאפון ות.ז., צפייה בחודשים ששולמו ופתיחת קריאות שירות.' },
-    { icon: 'account_balance', title: 'הוצאות וסטטוס בנק', text: 'סריקת חשבוניות, התאמת תנועות בנק ודוחות הכנסות מול הוצאות.' },
+    { icon: 'account_balance', title: 'הוצאות וסטטוס בנק', text: 'תיעוד הוצאות עם חשבוניות, מעקב יתרות בנק ודוחות הכנסות מול הוצאות.' },
     { icon: 'ev_station', title: 'משימות ורכבים חשמליים', text: 'לוח משימות ותחזוקה משולב עם קריאות דיירים וניהול מוני טעינה בחניון.' },
   ];
 
@@ -744,8 +745,9 @@ const LandingPage = ({
             <a href="/articles/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">מדריכים ומאמרים</a>
             <button type="button" onClick={showLogin} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">כניסה למערכת</button>
             <button type="button" onClick={showRegistry} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">הרשמה</button>
-            {/* Static HTML page from seo/build.js (seo/privacy.js), not a React route */}
+            {/* Static HTML pages from seo/build.js (seo/privacy.js, seo/terms.js), not React routes */}
             <a href="/privacy/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">מדיניות פרטיות</a>
+            <a href="/terms/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">תנאי שימוש</a>
             <button type="button" onClick={showIssue} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">צור קשר</button>
           </nav>
           <p className="w-full font-label text-label-sm text-light-on-surface-variant">
