@@ -1,5 +1,6 @@
 // fetchUploadImage.js - API functions for image upload management for payments
 import { enhancedTokenManager } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -8,7 +9,7 @@ const getAuthHeaders = () => {
   const token = enhancedTokenManager.getToken();
   
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -22,7 +23,7 @@ const getAuthHeadersForFormData = () => {
   const token = enhancedTokenManager.getToken();
   
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -48,13 +49,9 @@ export const saveEmailContentAsFile = async (emailContent, buildingId, paymentId
       })
     });
 
-    const data = await response.json();
+    if (!response.ok) throw await apiError(response, 'שמירת תוכן המייל נכשלה');
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to save email content');
-    }
-
-    return data;
+    return await response.json();
   } catch (error) {
     throw error;
   }
@@ -66,7 +63,7 @@ export const getEmailContentFile = async (filePath) => {
     const token = enhancedTokenManager.getToken();
     
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/UploadImage/GetImage?filePath=${encodeURIComponent(filePath)}`, {
@@ -78,7 +75,7 @@ export const getEmailContentFile = async (filePath) => {
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.message || 'Failed to get email content file');
+      throw new Error(errorData.message || 'טעינת הקובץ נכשלה');
     }
 
     return response;
@@ -128,6 +125,7 @@ export const downloadEmailContentFile = async (filePath, fileName = null) => {
 // Upload profile picture with userId
 export const uploadProfilePicture = async (file, buildingId, userId, description = '') => {
   try {
+    if (!buildingId || !userId) throw new Error('לא נמצאו פרטי המשתמש או הבניין. יש להתחבר מחדש.');
     const formData = new FormData();
     formData.append('file', file);
     formData.append('buildingId', buildingId.toString());
@@ -141,13 +139,9 @@ export const uploadProfilePicture = async (file, buildingId, userId, description
       body: formData,
     });
 
-    const data = await response.json();
+    if (!response.ok) throw await apiError(response, 'העלאת התמונה נכשלה. יש לבחור תמונת JPG, PNG או GIF עד 5MB.');
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Profile picture upload failed');
-    }
-
-    return data;
+    return await response.json();
   } catch (error) {
     throw error;
   }
@@ -165,13 +159,9 @@ export const deleteProfilePicture = async (filePath, userId) => {
       })
     });
 
-    const data = await response.json();
+    if (!response.ok) throw await apiError(response, 'מחיקת התמונה נכשלה. אנא נסה שוב.');
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Profile picture delete failed');
-    }
-
-    return data;
+    return await response.json();
   } catch (error) {
     throw error;
   }
@@ -193,6 +183,7 @@ export const getProfilePictureAsBlob = async (filePath) => {
 // Upload new image/file for payments
 export const uploadImage = async (file, buildingId, description = '', subFolder = 'general') => {
   try {
+    if (!buildingId) throw new Error('לא נמצא מזהה בניין. יש להתחבר מחדש.');
     const formData = new FormData();
     formData.append('file', file);
     formData.append('buildingId', buildingId.toString());
@@ -205,13 +196,9 @@ export const uploadImage = async (file, buildingId, description = '', subFolder 
       body: formData,
     });
 
-    const data = await response.json();
+    if (!response.ok) throw await apiError(response, 'העלאת הקובץ נכשלה. ניתן להעלות תמונה או PDF עד 10MB.');
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Upload failed');
-    }
-
-    return data;
+    return await response.json();
   } catch (error) {
     throw error;
   }
@@ -255,13 +242,9 @@ export const deleteImage = async (filePath, buildingId = null, userId = null) =>
       body: JSON.stringify(requestBody)
     });
 
-    const data = await response.json();
+    if (!response.ok) throw await apiError(response, 'מחיקת הקובץ נכשלה. אנא נסה שוב.');
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Delete failed');
-    }
-
-    return data;
+    return await response.json();
   } catch (error) {
     throw error;
   }
@@ -273,7 +256,7 @@ export const getImage = async (filePath) => {
     const token = enhancedTokenManager.getToken();
     
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/UploadImage/GetImage?filePath=${encodeURIComponent(filePath)}`, {
@@ -285,7 +268,7 @@ export const getImage = async (filePath) => {
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.message || 'Failed to get image');
+      throw new Error(errorData.message || 'טעינת התמונה נכשלה');
     }
 
     return response;
@@ -300,7 +283,7 @@ export const viewImage = async (filePath) => {
     const token = enhancedTokenManager.getToken();
     
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/UploadImage/ViewImage?filePath=${encodeURIComponent(filePath)}`, {
@@ -311,7 +294,7 @@ export const viewImage = async (filePath) => {
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to view image: ${response.status} ${response.statusText}`);
+      throw await apiError(response, 'טעינת התמונה נכשלה');
     }
 
     return response;
@@ -355,7 +338,7 @@ export const createFolder = async (customFolderName = null, targetDate = null, s
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || 'Create folder failed');
+      throw new Error(data.message || 'יצירת התיקייה נכשלה');
     }
 
     return data;
@@ -370,7 +353,7 @@ export const getFolderContents = async (folderName = null, subFolder = 'general'
     const token = enhancedTokenManager.getToken();
     
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     let url = `${API_URL}/api/UploadImage/GetFolderContents?subFolder=${encodeURIComponent(subFolder)}`;
@@ -390,7 +373,7 @@ export const getFolderContents = async (folderName = null, subFolder = 'general'
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || 'Get folder contents failed');
+      throw new Error(data.message || 'טעינת התיקייה נכשלה');
     }
 
     return data;
@@ -405,7 +388,7 @@ export const getAllFolders = async (subFolder = 'general') => {
     const token = enhancedTokenManager.getToken();
     
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/UploadImage/GetAllFolders?subFolder=${encodeURIComponent(subFolder)}`, {
@@ -419,7 +402,7 @@ export const getAllFolders = async (subFolder = 'general') => {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || 'Get all folders failed');
+      throw new Error(data.message || 'טעינת התיקיות נכשלה');
     }
 
     return data;
@@ -550,96 +533,38 @@ export const viewImageInNewTab = async (filePath) => {
 
 // ============ PAYMENT RECEIPT API FUNCTIONS ============
 
-// Generate receipt for payment
-export const generatePaymentReceipt = async (paymentId, buildingContactEmail = '', companyName = 'ועד הבית', buildingAddress = '') => {
-  try {
-    const token = enhancedTokenManager.getToken();
-    const response = await fetch(`${API_URL}/api/PaymentReceipt/GenerateReceipt`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        PaymentId: paymentId,
-        BuildingContactEmail: buildingContactEmail,
-        CompanyName: companyName,
-        BuildingAddress: buildingAddress
-      })
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to generate receipt');
-    }
-
-    return data;
-  } catch (error) {
-    throw error;
-  }
-};
-
-// Fetch payment receipts for building
-export const fetchPaymentReceipts = async (buildingId) => {
-  try {
-    const token = enhancedTokenManager.getToken();
-    const response = await fetch(`${API_URL}/api/PaymentReceipt/GetPaymentReceipts/${buildingId}`, {
-      headers: {
-        'Authorization': `Bearer ${token}`
-      }
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to fetch receipts');
-    }
-
-    return data;
-  } catch (error) {
-    throw error;
-  }
+// The server builds the receipt page from the saved payment (no stored file)
+const fetchPaymentReceipt = async (paymentId) => {
+  const response = await fetch(`${API_URL}/api/PaymentReceipt/ViewReceipt/${paymentId}`, {
+    headers: { 'Authorization': `Bearer ${enhancedTokenManager.getToken()}` }
+  });
+  if (!response.ok) throw await apiError(response, 'טעינת הקבלה נכשלה. אנא נסה שוב.');
+  return URL.createObjectURL(await response.blob());
 };
 
 // Download payment receipt
 export const downloadPaymentReceipt = async (paymentId) => {
-  try {
-    const token = enhancedTokenManager.getToken();
-    const response = await fetch(`${API_URL}/api/PaymentReceipt/DownloadReceipt/${paymentId}`, {
-      headers: {
-        'Authorization': `Bearer ${token}`
-      }
-    });
-
-    if (response.ok) {
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `receipt_${paymentId}.html`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      return { success: true, message: 'Receipt downloaded successfully' };
-    } else {
-      const errorData = await response.json();
-      throw new Error(errorData.message || 'Failed to download receipt');
-    }
-  } catch (error) {
-    throw error;
-  }
+  const url = await fetchPaymentReceipt(paymentId);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `receipt_${paymentId}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
 
 // View payment receipt in new tab
 export const viewPaymentReceiptInNewTab = async (paymentId) => {
+  // Opened before the request: after an await the browser blocks it as a popup
+  const tab = window.open('', '_blank');
+  if (!tab) throw new Error('הדפדפן חסם את פתיחת הקבלה. יש לאפשר חלונות קופצים לאתר או להוריד את הקבלה.');
   try {
-    const token = enhancedTokenManager.getToken();
-    const url = `${API_URL}/api/PaymentReceipt/ViewReceipt/${paymentId}?token=${token}`;
-    window.open(url, '_blank');
-    return { success: true, message: 'Receipt opened in new tab' };
+    const url = await fetchPaymentReceipt(paymentId);
+    tab.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) {
+    tab.close();
     throw error;
   }
 };
@@ -662,15 +587,15 @@ export const validateFile = (file) => {
   const maxSize = 10 * 1024 * 1024; // 10MB
 
   if (!file) {
-    return { valid: false, error: 'No file selected' };
+    return { valid: false, error: 'לא נבחר קובץ' };
   }
 
   if (!allowedTypes.includes(file.type)) {
-    return { valid: false, error: 'Invalid file type. Only images and PDFs are allowed.' };
+    return { valid: false, error: 'סוג הקובץ אינו נתמך. ניתן להעלות תמונה (JPG, PNG, GIF) או PDF.' };
   }
 
   if (file.size > maxSize) {
-    return { valid: false, error: 'File size exceeds 10MB limit.' };
+    return { valid: false, error: 'הקובץ גדול מדי. גודל מקסימלי: 10MB.' };
   }
 
   return { valid: true };
@@ -793,8 +718,6 @@ export default {
   uploadPaymentReceiptWithFolderCheck,
   
   // Payment receipt functions
-  generatePaymentReceipt,
-  fetchPaymentReceipts,
   downloadPaymentReceipt,
   viewPaymentReceiptInNewTab,
   

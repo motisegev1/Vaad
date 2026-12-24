@@ -39,17 +39,17 @@ public class IssueController : ControllerBase
             // Validate the request
             if (string.IsNullOrWhiteSpace(request.FullName))
             {
-                return BadRequest(new { message = "Full name is required" });
+                return BadRequest(new { message = "שם מלא הוא שדה חובה" });
             }
 
             if (string.IsNullOrWhiteSpace(request.Subject))
             {
-                return BadRequest(new { message = "Subject is required" });
+                return BadRequest(new { message = "נושא הפנייה הוא שדה חובה" });
             }
 
             if (string.IsNullOrWhiteSpace(request.Email))
             {
-                return BadRequest(new { message = "Email is required" });
+                return BadRequest(new { message = "דואר אלקטרוני הוא שדה חובה" });
             }
 
             // Public form (also the landing-page contact widget): keep fields bounded and the reply address sane
@@ -652,9 +652,9 @@ public class IssueRequest
 {
     public string FullName { get; set; }
     public string Email { get; set; }
-    public string Phone { get; set; }
+    public string? Phone { get; set; }
     public string Subject { get; set; }
-    public string Text { get; set; }
+    public string? Text { get; set; }
 
     // Filled by AddSupportIssue (display names), not read from the public form
     [System.Text.Json.Serialization.JsonIgnore] public string? Category { get; set; }

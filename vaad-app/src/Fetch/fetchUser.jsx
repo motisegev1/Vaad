@@ -3,6 +3,8 @@ import React from "react";
 import { authenticatedFetchWithRefresh, enhancedTokenManager } from '../utils/enhancedTokenManager';
 import { dashboardReadHeaders } from '../utils/dashboardToken';
 import { visitorHeaders } from '../utils/siteAnalytics';
+import { apiError, messageFromBody } from '../utils/apiError';
+import { isValidDate, toInt } from '../utils/formValidation';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -32,6 +34,9 @@ const convertToHebrewBoolean = (value) => {
   return 'לא'; // Default to 'לא'
 };
 
+// The server expects these as JSON strings (a number is rejected); undefined / null stay as they are
+const toText = (value) => (value === undefined || value === null ? value : String(value).trim());
+
 
 
 export const getListUsersExternalDashboard = async (buildingId) => {
@@ -57,7 +62,7 @@ export const getListUsersExternalDashboard = async (buildingId) => {
       } catch (textError) {
       }
 
-      throw new Error(`Failed to fetch users: ${errorMessage}`);
+      throw new Error(messageFromBody(errorMessage, response.status, 'טעינת המשתמשים נכשלה'));
     }
 
     // Check if response has content
@@ -75,7 +80,7 @@ export const getListUsersExternalDashboard = async (buildingId) => {
   } catch (error) {
 
     // Don't throw error for network issues, return empty array
-    if (error.message === 'Failed to fetch') {
+    if (error.message === 'Failed to fetch' || error.name === 'TypeError') {
       return [];
     }
 
@@ -85,7 +90,7 @@ export const getListUsersExternalDashboard = async (buildingId) => {
     }
 
     // Re-throw other errors
-    throw new Error(`Failed to fetch users: ${error.message}`);
+    throw error;
   }
 };
 
@@ -151,7 +156,7 @@ export const getUserByPhone = async (phone) => {
         const errorJson = JSON.parse(errorText);
         throw new Error(errorJson.message || errorText);
       } catch (parseError) {
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
+        throw new Error(messageFromBody(errorText, response.status, 'טעינת הנתונים נכשלה'));
       }
     }
 
@@ -179,13 +184,7 @@ export const createUser = async (userData) => {
       throw new Error('מספר טלפון הוא שדה חובה');
     }
 
-    if (!userData.PasswordHash?.trim() && !userData.Password?.trim()) {
-      throw new Error('סיסמה היא שדה חובה');
-    }
-
-    if (!userData.Email?.trim() && !userData.Phone?.trim()) {
-      throw new Error('נדרש לפחות אמצעי קשר אחד - דוא"ל או טלפון');
-    }
+    // No password is required: the user form does not ask for one and the server generates it
 
     // Clean and format the data properly
     const cleanedData = {
@@ -200,8 +199,8 @@ export const createUser = async (userData) => {
       // Building and apartment info
       BuildingId: userData.BuildingId || userData.BuildingID,
       ApartmentID: userData.ApartmentID || userData.ApartmentId,
-      ApartmentNumber: userData.ApartmentNumber,
-      FloorNumber: userData.FloorNumber,
+      ApartmentNumber: toText(userData.ApartmentNumber),
+      FloorNumber: toInt(userData.FloorNumber),
 
       // Role permissions - ALWAYS convert to Hebrew strings
       IsManager: convertToHebrewBoolean(userData.IsManager),
@@ -214,10 +213,10 @@ export const createUser = async (userData) => {
       OwnerPhone: userData.OwnerPhone?.trim() || null,
       TenantName: userData.TenantName?.trim() || null,
       TenantPhone: userData.TenantPhone?.trim() || null,
-      VaadMonthly: userData.VaadMonthly || 0,
+      VaadMonthly: toInt(userData.VaadMonthly) ?? 0,
 
       // Parking and Charging Station
-      ParkingNumber: userData.ParkingNumber || '',
+      ParkingNumber: toText(userData.ParkingNumber) || '',
       ChargingStation: userData.ChargingStation || false,
 
       // Add _users field if backend requires it (empty array as default)
@@ -240,28 +239,7 @@ export const createUser = async (userData) => {
     });
 
 
-    if (!response.ok) {
-      const errorText = await response.text();
-
-      let errorMessage = 'שגיאה בשמירת המשתמש';
-
-      try {
-        const errorJson = JSON.parse(errorText);
-
-        if (errorJson.message) {
-          errorMessage = errorJson.message;
-        } else if (errorJson.error) {
-          errorMessage = errorJson.error;
-        } else if (errorJson.errors) {
-          const validationErrors = Object.values(errorJson.errors).flat();
-          errorMessage = validationErrors.join(', ');
-        }
-      } catch (parseError) {
-        errorMessage = errorText || `שגיאת שרת: ${response.status}`;
-      }
-
-      throw new Error(errorMessage);
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בשמירת המשתמש');
 
     const contentType = response.headers.get('content-type');
 
@@ -295,6 +273,10 @@ export const updateUserForManagement = async (userData) => {
       throw new Error('מזהה משתמש חסר');
     }
 
+    if (!userData.FullName?.trim()) {
+      throw new Error('שם מלא הוא שדה חובה');
+    }
+
     if (!userData.Email?.trim() && !userData.Phone?.trim()) {
       throw new Error('נדרש לפחות אמצעי קשר אחד - דוא"ל או טלפון');
     }
@@ -319,8 +301,8 @@ export const updateUserForManagement = async (userData) => {
       BuildingId: userData.BuildingId || userData.BuildingID,
       BuildingID: userData.BuildingId || userData.BuildingID,
       ApartmentID: userData.ApartmentID || userData.ApartmentId,
-      ApartmentNumber: userData.ApartmentNumber,
-      FloorNumber: userData.FloorNumber,
+      ApartmentNumber: toText(userData.ApartmentNumber),
+      FloorNumber: toInt(userData.FloorNumber),
 
       // Role permissions - ALWAYS convert to Hebrew strings
       IsManager: convertToHebrewBoolean(userData.IsManager),
@@ -333,10 +315,10 @@ export const updateUserForManagement = async (userData) => {
       OwnerPhone: userData.OwnerPhone?.trim() || null,
       TenantName: userData.TenantName?.trim() || null,
       TenantPhone: userData.TenantPhone?.trim() || null,
-      VaadMonthly: userData.VaadMonthly || 0,
+      VaadMonthly: toInt(userData.VaadMonthly) ?? 0,
 
       // Parking and Charging Station
-      ParkingNumber: userData.ParkingNumber || '',
+      ParkingNumber: toText(userData.ParkingNumber) || '',
       ChargingStation: userData.ChargingStation || false,
 
       // Add _users field if backend requires it
@@ -359,28 +341,7 @@ export const updateUserForManagement = async (userData) => {
     });
 
 
-    if (!response.ok) {
-      const errorText = await response.text();
-
-      let errorMessage = 'שגיאה בעדכון המשתמש';
-
-      try {
-        const errorJson = JSON.parse(errorText);
-
-        if (errorJson.message) {
-          errorMessage = errorJson.message;
-        } else if (errorJson.error) {
-          errorMessage = errorJson.error;
-        } else if (errorJson.errors) {
-          const validationErrors = Object.values(errorJson.errors).flat();
-          errorMessage = validationErrors.join(', ');
-        }
-      } catch (parseError) {
-        errorMessage = errorText || `שגיאת שרת: ${response.status}`;
-      }
-
-      throw new Error(errorMessage);
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בעדכון המשתמש');
 
     const contentType = response.headers.get('content-type');
 
@@ -456,25 +417,7 @@ export const updateUserProfile = async (userData) => {
       body: JSON.stringify(cleanedData),
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-
-      let errorMessage = 'שגיאה בעדכון הפרופיל';
-
-      try {
-        const errorJson = JSON.parse(errorText);
-        if (errorJson.message) {
-          errorMessage = errorJson.message;
-        } else if (errorJson.errors) {
-          const validationErrors = Object.values(errorJson.errors).flat();
-          errorMessage = validationErrors.join(', ');
-        }
-      } catch (parseError) {
-        errorMessage = errorText || `שגיאת שרת: ${response.status}`;
-      }
-
-      throw new Error(errorMessage);
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בעדכון הפרופיל');
 
     const contentType = response.headers.get('content-type');
 
@@ -729,7 +672,7 @@ const getUserByIdDetails = async (userId, buildingId) => {
       };
     }
     
-    throw new Error('User not found in building');
+    throw new Error('הדייר לא נמצא בבניין');
   } catch (error) {
     console.error('Error getting user details:', error);
     throw error;
@@ -1047,125 +990,88 @@ const handleResponse = async (response) => {
   return null;
 };
 
-export const registerUser = async (userData) => {
+// Failed answers become a Hebrew message whatever the server returned (JSON, HTML error page, empty body)
+const readAuthResponse = async (response, fallback) => {
+  if (!response.ok) throw await apiError(response, fallback);
   try {
-    const userPayload = {
-      FullName: userData.fullName,
-      Email: userData.email,
-      Password: userData.password,
-      Phone: userData.phone,
-      IsManager: "כן",
-      IsVaad: userData.isVaad,
-      IsTenant: "לא",
-      City: userData.city,
-      Address: userData.address,
-      AddressNumber: userData.addressNumber,
-      ApartmentNumber: userData.apartmentNumber || null,
-      NumApartments: parseInt(userData.numApartments) || null,
-      NumFloors: parseInt(userData.numFloors) || null,
-      CreateDate: userData.createDate ? new Date(userData.createDate).toISOString() : new Date().toISOString(),
-      CreateDateString: userData.createDate
-    };
-
-    const response = await fetch(`${API_URL}/api/Auth/register`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(userPayload)
-    });
-
-    return await handleResponse(response);
-  } catch (error) {
-    throw error;
+    return await response.json();
+  } catch {
+    throw new Error(fallback);
   }
+};
+
+export const registerUser = async (userData) => {
+  const createDate = isValidDate(userData.createDate) ? new Date(userData.createDate) : new Date();
+  const userPayload = {
+    FullName: userData.fullName,
+    Email: userData.email,
+    Password: userData.password,
+    Phone: userData.phone,
+    IsManager: "כן",
+    IsVaad: userData.isVaad,
+    IsTenant: "לא",
+    City: userData.city,
+    Address: userData.address,
+    AddressNumber: String(userData.addressNumber ?? ''),
+    ApartmentNumber: userData.apartmentNumber || null,
+    NumApartments: toInt(userData.numApartments),
+    NumFloors: toInt(userData.numFloors),
+    CreateDate: createDate.toISOString()
+  };
+
+  const response = await publicFetch(`${API_URL}/api/Auth/register`, {
+    method: 'POST',
+    body: JSON.stringify(userPayload)
+  });
+  return readAuthResponse(response, 'שגיאה בתהליך ההרשמה. אנא נסה שוב.');
 };
 
 export const verifyEmail = async (email, code) => {
-  try {
-    const response = await publicFetch(`${API_URL}/api/auth/verify-email`, {
-      method: 'POST',
-      body: JSON.stringify({ email, code }),
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.message || 'Verification failed');
-    }
-
-    return data;
-  } catch (error) {
-    console.error('❌ verifyEmail error:', error);
-    throw error;
-  }
+  const response = await publicFetch(`${API_URL}/api/auth/verify-email`, {
+    method: 'POST',
+    body: JSON.stringify({ email, code }),
+  });
+  return readAuthResponse(response, 'אימות הקוד נכשל. אנא נסה שוב.');
 };
 
 export const resendVerificationCode = async (email) => {
-  try {
-    const response = await publicFetch(`${API_URL}/api/auth/resend-verification`, {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to resend code');
-    }
-
-    return data;
-  } catch (error) {
-    throw error;
-  }
+  const response = await publicFetch(`${API_URL}/api/auth/resend-verification`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+  return readAuthResponse(response, 'שגיאה בשליחת קוד חדש. אנא נסה שוב.');
 };
 
 export const completeRegistration = async (email) => {
-  try {
-    const response = await publicFetch(`${API_URL}/api/auth/complete-registration`, {
-      method: 'POST',
-      headers: visitorHeaders(), // links this browser's anonymous site visits to the new account (SiteAnalytics)
-      body: JSON.stringify({ email }),
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to complete registration');
-    }
-
-    return data;
-  } catch (error) {
-    console.error('❌ completeRegistration error:', error);
-    throw error;
-  }
+  const response = await publicFetch(`${API_URL}/api/auth/complete-registration`, {
+    method: 'POST',
+    headers: visitorHeaders(), // links this browser's anonymous site visits to the new account (SiteAnalytics)
+    body: JSON.stringify({ email }),
+  });
+  return readAuthResponse(response, 'שגיאה בהשלמת ההרשמה. אנא נסה שוב.');
 };
 
 export const loginUser = async (credentials) => {
-  try {
-    const response = await publicFetch(`${API_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: visitorHeaders(),
-      body: JSON.stringify(credentials)
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      if (data.requiresVerification) {
-        const error = new Error(data.message);
+  const response = await publicFetch(`${API_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: visitorHeaders(),
+    body: JSON.stringify({ ...credentials, email: credentials.email?.trim() })
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    const error = new Error(response.status === 401
+      ? messageFromBody(text, 0, 'דואר אלקטרוני או סיסמה שגויים.')
+      : messageFromBody(text, response.status, 'ההתחברות נכשלה. אנא נסה שוב.'));
+    try {
+      const data = JSON.parse(text);
+      if (data?.requiresVerification) {
         error.requiresVerification = true;
         error.email = data.email;
-        throw error;
       }
-      throw new Error(data.message || 'Login failed');
-    }
-
-    return data;
-  } catch (error) {
-    console.error('❌ loginUser error:', error);
+    } catch { /* not JSON */ }
     throw error;
   }
+  return response.json();
 };
 
 export const getUserBuildingRole = async (userId, buildingId) => {
@@ -1176,7 +1082,7 @@ export const getUserBuildingRole = async (userId, buildingId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to get user building role');
+      throw new Error(data.message || 'טעינת הרשאות המשתמש נכשלה');
     }
 
     return await response.json();
@@ -1193,7 +1099,7 @@ export const getUserBuildings = async (userId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to get user buildings');
+      throw new Error(data.message || 'טעינת הבניינים נכשלה');
     }
 
     return await response.json();
@@ -1211,7 +1117,7 @@ export const removeUserFromBuilding = async (userBuildingId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to remove user from building');
+      throw new Error(data.message || 'הסרת המשתמש מהבניין נכשלה');
     }
 
     return await response.json();
@@ -1225,13 +1131,13 @@ export const getCurrentProfile = async (userData) => {
     const email = typeof userData === 'string' ? userData : userData.email || userData.Email;
 
     if (!email) {
-      throw new Error('Email is required to fetch user profile');
+      throw new Error('חסרה כתובת דואר אלקטרוני');
     }
 
 
     const token = enhancedTokenManager.getToken();
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/users/GetUserByEmail`, {
@@ -1250,7 +1156,7 @@ export const getCurrentProfile = async (userData) => {
         const errorJson = JSON.parse(errorText);
         throw new Error(errorJson.message || errorText);
       } catch (parseError) {
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
+        throw new Error(messageFromBody(errorText, response.status, 'טעינת הנתונים נכשלה'));
       }
     }
 
@@ -1306,7 +1212,7 @@ export const changePassword = async (passwordData) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to change password');
+      throw new Error(data.message || 'שינוי הסיסמה נכשל');
     }
 
     return await response.json();
@@ -1315,108 +1221,24 @@ export const changePassword = async (passwordData) => {
   }
 };
 
-export const forgotPassword = async (email) => {
+const postPasswordReset = async (path, body, fallback) => {
   try {
-
-    const response = await publicFetch(`${API_URL}/api/auth/forgot-password`, {
-      method: 'POST',
-      body: JSON.stringify({ email: email.trim() })
-    });
-
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      if (response.status === 400 && data.message) {
-        throw new Error(data.message);
-      } else if (response.status === 500) {
-        throw new Error('שגיאה בשרת. אנא נסה שוב מאוחר יותר.');
-      } else {
-        throw new Error(data.message || 'שגיאה בשליחת קוד האיפוס');
-      }
-    }
-
-    return data;
+    const response = await publicFetch(`${API_URL}/api/auth/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    return await readAuthResponse(response, fallback);
   } catch (error) {
-
-    if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
-      throw new Error('שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.');
-    }
-
+    if (error.message === 'NETWORK_ERROR') throw new Error('שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.');
     throw error;
   }
 };
 
-export const verifyResetCode = async (email, code) => {
-  try {
+export const forgotPassword = (email) =>
+  postPasswordReset('forgot-password', { email: email.trim() }, 'שגיאה בשליחת קוד האיפוס. אנא נסה שוב.');
 
-    const response = await publicFetch(`${API_URL}/api/auth/verify-reset-code`, {
-      method: 'POST',
-      body: JSON.stringify({
-        email: email.trim(),
-        code: code.trim()
-      })
-    });
+export const verifyResetCode = (email, code) =>
+  postPasswordReset('verify-reset-code', { email: email.trim(), code: code.trim() }, 'קוד אימות שגוי');
 
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      if (response.status === 400 && data.message) {
-        throw new Error(data.message);
-      } else if (response.status === 500) {
-        throw new Error('שגיאה בשרת. אנא נסה שוב מאוחר יותר.');
-      } else {
-        throw new Error(data.message || 'קוד אימות שגוי');
-      }
-    }
-
-    return data;
-  } catch (error) {
-
-    if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
-      throw new Error('שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.');
-    }
-
-    throw error;
-  }
-};
-
-export const resetPassword = async (email, code, newPassword) => {
-  try {
-
-    const response = await publicFetch(`${API_URL}/api/auth/reset-password`, {
-      method: 'POST',
-      body: JSON.stringify({
-        email: email.trim(),
-        code: code.trim(),
-        newPassword: newPassword
-      })
-    });
-
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      if (response.status === 400 && data.message) {
-        throw new Error(data.message);
-      } else if (response.status === 500) {
-        throw new Error('שגיאה בשרת. אנא נסה שוב מאוחר יותר.');
-      } else {
-        throw new Error(data.message || 'שגיאה בשינוי הסיסמה');
-      }
-    }
-
-    return data;
-  } catch (error) {
-
-    if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
-      throw new Error('שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.');
-    }
-
-    throw error;
-  }
-};
+export const resetPassword = (email, code, newPassword) =>
+  postPasswordReset('reset-password', { email: email.trim(), code: code.trim(), newPassword }, 'שגיאה בשינוי הסיסמה. אנא נסה שוב.');
 
 export const refreshUserToken = async () => {
   try {
@@ -1475,7 +1297,7 @@ export const getAllUsersForAdmin = async (page = 1, pageSize = 10, search = '') 
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to fetch users for admin');
+      throw new Error(data.message || 'טעינת המשתמשים נכשלה');
     }
 
     return await response.json();
@@ -1492,7 +1314,7 @@ export const checkUserDependencies = async (userId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to check user dependencies');
+      throw new Error(data.message || 'בדיקת המשתמש נכשלה');
     }
 
     return await response.json();
@@ -1510,7 +1332,7 @@ export const softDeleteUser = async (userId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to soft delete user');
+      throw new Error(data.message || 'מחיקת המשתמש נכשלה');
     }
 
     return await response.json();
@@ -1540,7 +1362,7 @@ export const deleteUserEnhanced = async (userId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to delete user');
+      throw new Error(data.message || 'מחיקת המשתמש נכשלה');
     }
 
     const result = await response.json();
@@ -1613,8 +1435,8 @@ export const createUsersFromExcel = async (usersData) => {
         // Building and apartment info
         BuildingId: userData.BuildingId || userData.BuildingID,
         ApartmentID: userData.ApartmentID || userData.ApartmentId,
-        ApartmentNumber: userData.ApartmentNumber,
-        FloorNumber: userData.FloorNumber,
+        ApartmentNumber: toText(userData.ApartmentNumber),
+        FloorNumber: toInt(userData.FloorNumber),
 
         // Role permissions - convert to Hebrew strings
         IsManager: convertToHebrewBoolean(userData.IsManager || false),
@@ -1626,7 +1448,7 @@ export const createUsersFromExcel = async (usersData) => {
         OwnerName: userData.OwnerName?.trim() || null,
         OwnerPhone: userData.OwnerPhone?.trim() || null,
         ...(userData.NationalId && { NationalId: String(userData.NationalId).replace(/\D/g, '') }),
-        VaadMonthly: userData.VaadMonthly || 0
+        VaadMonthly: toInt(userData.VaadMonthly) ?? 0
       };
     });
 
@@ -1635,29 +1457,7 @@ export const createUsersFromExcel = async (usersData) => {
       body: JSON.stringify(cleanedUsersData),
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Excel upload error response:', errorText);
-
-      let errorMessage = 'שגיאה בשמירת המשתמשים';
-
-      try {
-        const errorJson = JSON.parse(errorText);
-
-        if (errorJson.message) {
-          errorMessage = errorJson.message;
-        } else if (errorJson.error) {
-          errorMessage = errorJson.error;
-        } else if (errorJson.errors) {
-          const validationErrors = Object.values(errorJson.errors).flat();
-          errorMessage = validationErrors.join(', ');
-        }
-      } catch (parseError) {
-        errorMessage = errorText || `שגיאת שרת: ${response.status}`;
-      }
-
-      throw new Error(errorMessage);
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בשמירת המשתמשים');
 
     const contentType = response.headers.get('content-type');
 
@@ -1752,13 +1552,9 @@ export const addUserManager = async (userData) => {
       body: JSON.stringify(userData)
     });
 
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to add user manager');
-    }
-    
-    return data;
+    if (!response.ok) throw await apiError(response, 'שגיאה בהוספת המשתמש');
+
+    return await response.json().catch(() => ({}));
   } catch (error) {
     console.error('addUserManager error:', error);
     throw error;
@@ -1783,19 +1579,7 @@ export const updateVaadMonthlyForBuilding = async (buildingId, amount, operation
       })
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      let errorMessage = 'שגיאה בעדכון סכום ועד בית';
-
-      try {
-        const errorJson = JSON.parse(errorText);
-        errorMessage = errorJson.message || errorMessage;
-      } catch {
-        errorMessage = errorText || errorMessage;
-      }
-
-      throw new Error(errorMessage);
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בעדכון סכום ועד בית');
 
     const result = await response.json();
     return result;

@@ -27,6 +27,7 @@ import { getTasks } from '../../Fetch/fetchTasks';
 import { getListPaymentsByBuildingId, getVaadMonthlySimple } from '../../Fetch/fetchPayment';
 import { getListUsers } from '../../Fetch/fetchUser';
 import { getBuildingById } from '../../Fetch/fetchBuilding';
+import { isBlank } from '../../utils/formValidation';
 
 // Helper function to parse payment details
 const parsePaymentDetails = (details, type) => {
@@ -218,7 +219,7 @@ const Notifications = () => {
         const vaadMonthly = vaadMonthlyMap[apartmentNumber] ||
           apartmentUsers[0]?.vaadMonthly ||
           apartmentUsers[0]?.VaadMonthly ||
-          500;
+          0;
 
         const apartmentData = {
           apartmentNumber: apartmentNumber,
@@ -267,7 +268,7 @@ const Notifications = () => {
       
       notifications.push({
         id: `payment-${apartment.apartmentNumber}`,
-        title: `דירה ${apartment.apartmentNumber} - חוב ${apartment.monthsUnpaidCount} חודשים (₪${apartment.totalDebt.toLocaleString()})`,
+        title: `דירה ${apartment.apartmentNumber} - חוב ${apartment.monthsUnpaidCount} חודשים${apartment.totalDebt > 0 ? ` (₪${apartment.totalDebt.toLocaleString()})` : ''}`,
         date: new Date().toLocaleDateString('he-IL'),
         priority: priority,
         type: 'תשלום',
@@ -483,7 +484,7 @@ const Notifications = () => {
   };
   
   const handleSaveNotification = () => {
-    if (formValues.title.trim() === '' || formValues.date.trim() === '') {
+    if (isBlank(formValues.title) || isBlank(formValues.date)) {
       toast.info('חסרים פרטים', 'נא למלא כותרת ותאריך.');
       return;
     }

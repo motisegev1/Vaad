@@ -8,6 +8,8 @@ import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow
 import { toast, confirmAction } from '../../components/ui/feedback';
 import DatePicker from '../../components/ui/DatePicker';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
+import { apiError } from '../../utils/apiError';
+import { validateFields } from '../../utils/formValidation';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 
 // External link utilities - Create this file if it doesn't exist
@@ -25,7 +27,7 @@ const generateExternalTaskLink = async (buildingId, taskId) => {
     });
 
     if (!response.ok) {
-      throw new Error('שגיאה ביצירת הקישור החיצוני');
+      throw await apiError(response, 'שגיאה ביצירת הקישור החיצוני');
     }
 
     const data = await response.json();
@@ -618,16 +620,13 @@ ${externalUrl}
 
   // Validate task data
   const validateTaskData = (taskData) => {
-    if (!taskData.Description?.trim()) {
-      return "תיאור המשימה הוא שדה חובה";
-    }
-    if (!taskData.Date) {
-      return "תאריך יעד הוא שדה חובה";
-    }
-    if (!taskData.TaskUser?.trim()) {
-      return "שם האחראי הוא שדה חובה";
-    }
-    return null;
+    // Lengths are the database column sizes
+    const { firstError } = validateFields(taskData, {
+      Description: { label: 'תיאור המשימה', required: true, maxLength: 1000 },
+      Date: { label: 'תאריך יעד', type: 'date', required: true },
+      TaskUser: { label: 'שם האחראי', required: true, maxLength: 100 },
+    });
+    return firstError || null;
   };
 
   // Add new task
@@ -644,6 +643,8 @@ ${externalUrl}
 
       const taskToAdd = {
         ...newTask,
+        Description: newTask.Description.trim(),
+        TaskUser: newTask.TaskUser.trim(),
         BuildingID: activeBuildingId,
         Date: newTask.Date ? new Date(newTask.Date).toISOString() : null
       };
@@ -691,6 +692,8 @@ ${externalUrl}
 
       const taskToUpdate = {
         ...editingTask,
+        Description: editingTask.Description.trim(),
+        TaskUser: editingTask.TaskUser.trim(),
         Date: editingTask.Date ? new Date(editingTask.Date).toISOString() : null
       };
 

@@ -8,8 +8,8 @@ namespace Vaad_Api.Models
         public string Email { get; set; }
         public string TenantName { get; set; }
         public string ApartmentNumber { get; set; }
-        public string BuildingNumber { get; set; }
-        public string[] UnpaidMonths { get; set; }
+        public string? BuildingNumber { get; set; }
+        public string[] UnpaidMonths { get; set; } = Array.Empty<string>();
         public int MonthsUnpaidCount { get; set; }
         public decimal EstimatedAmount { get; set; }
     }
@@ -70,10 +70,10 @@ namespace Vaad_Api.Models
         public string? BuildingNumber { get; set; }
         public DateTime Date { get; set; }
         public decimal Amount { get; set; }
-        public string PaymentMethod { get; set; }
-        public string PaymentType { get; set; }
+        public string? PaymentMethod { get; set; }
+        public string? PaymentType { get; set; }
         public string? AdditionalDetails { get; set; }
-        public string TenantEmail { get; set; }
+        public string? TenantEmail { get; set; }
         public string? CardLastFour { get; set; }
         public int PaymentMonth { get; set; }
         public int PaymentYear { get; set; }

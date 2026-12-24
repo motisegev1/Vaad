@@ -31,14 +31,19 @@ function initialForm(building) {
 function validate(form) {
   const errors = {};
   if (!form.address.trim()) errors.address = 'כתובת היא שדה חובה';
+  else if (form.address.trim().length > 200) errors.address = 'כתובת: עד 200 תווים';
   if (!form.addressNumber.trim()) errors.addressNumber = 'מספר בית הוא שדה חובה';
+  else if (form.addressNumber.trim().length > 10) errors.addressNumber = 'מספר בית: עד 10 תווים';
   if (!form.city.trim()) errors.city = 'עיר היא שדה חובה';
+  else if (form.city.trim().length > 100) errors.city = 'עיר: עד 100 תווים';
+  if (form.zipCode.trim().length > 10) errors.zipCode = 'מיקוד: עד 10 תווים';
 
-  const floors = parseInt(form.numFloors, 10);
-  if (!form.numFloors || Number.isNaN(floors) || floors < 1) errors.numFloors = 'מספר קומות חייב להיות 1 לפחות';
+  // Floors are optional (a building may be registered without them)
+  const floors = Number(form.numFloors);
+  if (!Number.isInteger(floors) || floors < 0 || floors > 200) errors.numFloors = 'מספר קומות חייב להיות מספר שלם בין 0 ל-200';
 
-  const apartments = parseInt(form.numApartments, 10);
-  if (!form.numApartments || Number.isNaN(apartments) || apartments < 1) errors.numApartments = 'מספר דירות חייב להיות 1 לפחות';
+  const apartments = Number(form.numApartments);
+  if (!Number.isInteger(apartments) || apartments < 1 || apartments > 1000) errors.numApartments = 'מספר דירות חייב להיות מספר שלם בין 1 ל-1000';
 
   if (!form.createDate || !form.createDate.trim()) {
     errors.createDate = 'תאריך יצירה הוא שדה חובה';
@@ -84,9 +89,9 @@ export default function BuildingDetailsForm({ building, onSaved }) {
     const payload = {
       Address: form.address.trim(),
       City: form.city.trim(),
-      AddressNumber: parseInt(form.addressNumber, 10) || 0,
-      NumFloors: parseInt(form.numFloors, 10) || 0,
-      NumApartments: parseInt(form.numApartments, 10) || 0,
+      AddressNumber: form.addressNumber.trim(), // text: "12א" is valid
+      NumFloors: Number(form.numFloors),
+      NumApartments: Number(form.numApartments),
       ZipCode: form.zipCode.trim(),
       CreateDate: form.createDate,
       AccountNumber: building?.accountNumber ?? null,
@@ -127,7 +132,7 @@ export default function BuildingDetailsForm({ building, onSaved }) {
           {(p) => <input {...p} type="text" className={inputCls('address')} value={form.address} onChange={set('address')} placeholder="רחוב" autoComplete="off" />}
         </Field>
         <Field label="מספר בית" required error={errors.addressNumber}>
-          {(p) => <input {...p} type="number" inputMode="numeric" className={inputCls('addressNumber')} value={form.addressNumber} onChange={set('addressNumber')} placeholder="מספר" />}
+          {(p) => <input {...p} type="text" maxLength={10} className={inputCls('addressNumber')} value={form.addressNumber} onChange={set('addressNumber')} placeholder="מספר" />}
         </Field>
       </div>
 
@@ -141,8 +146,8 @@ export default function BuildingDetailsForm({ building, onSaved }) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-        <Field label="מספר קומות" required error={errors.numFloors}>
-          {(p) => <input {...p} type="number" inputMode="numeric" min="1" max="100" className={inputCls('numFloors')} value={form.numFloors} onChange={set('numFloors')} placeholder="קומות" />}
+        <Field label="מספר קומות" error={errors.numFloors}>
+          {(p) => <input {...p} type="number" inputMode="numeric" min="0" max="200" className={inputCls('numFloors')} value={form.numFloors} onChange={set('numFloors')} placeholder="קומות" />}
         </Field>
         <Field label="מספר דירות" required error={errors.numApartments} hint={price ? `מחיר מנוי: ₪${price} · ${plan}` : undefined}>
           {(p) => <input {...p} type="number" inputMode="numeric" min="1" max="1000" className={inputCls('numApartments')} value={form.numApartments} onChange={set('numApartments')} placeholder="דירות" />}

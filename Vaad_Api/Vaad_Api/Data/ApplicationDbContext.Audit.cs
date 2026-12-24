@@ -142,21 +142,39 @@ namespace VaadReact.Server.Data
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             if (_writingAudit) return base.SaveChanges(acceptAllChangesOnSuccess);
-            RotateSecurityStamps();
-            var pending = PrepareAuditAsync(useAsync: false, CancellationToken.None).GetAwaiter().GetResult();
-            var result = base.SaveChanges(acceptAllChangesOnSuccess);
-            WriteAuditAsync(pending, useAsync: false, CancellationToken.None).GetAwaiter().GetResult();
-            return result;
+            try
+            {
+                RotateSecurityStamps();
+                Vaad_Api.Validation.SaveGuard.Check(ChangeTracker);
+                var pending = PrepareAuditAsync(useAsync: false, CancellationToken.None).GetAwaiter().GetResult();
+                var result = base.SaveChanges(acceptAllChangesOnSuccess);
+                WriteAuditAsync(pending, useAsync: false, CancellationToken.None).GetAwaiter().GetResult();
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Vaad_Api.Validation.SaveGuard.Remember(_httpContextAccessor?.HttpContext, ex);
+                throw;
+            }
         }
 
         public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
             if (_writingAudit) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-            RotateSecurityStamps();
-            var pending = await PrepareAuditAsync(useAsync: true, cancellationToken);
-            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-            await WriteAuditAsync(pending, useAsync: true, cancellationToken);
-            return result;
+            try
+            {
+                RotateSecurityStamps();
+                Vaad_Api.Validation.SaveGuard.Check(ChangeTracker);
+                var pending = await PrepareAuditAsync(useAsync: true, cancellationToken);
+                var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+                await WriteAuditAsync(pending, useAsync: true, cancellationToken);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Vaad_Api.Validation.SaveGuard.Remember(_httpContextAccessor?.HttpContext, ex);
+                throw;
+            }
         }
 
         /// <summary>A new password (any code path) gets a new security stamp, which revokes the user's existing tokens.</summary>

@@ -6,6 +6,17 @@ import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress
 import { useNavigate } from 'react-router-dom';
 import _ from 'lodash';
 import Spinner from '../../components/ui/Spinner';
+import { toInt, validateFields } from '../../utils/formValidation';
+import { messageFromBody } from '../../utils/apiError';
+
+// Same limits as the server (Building model)
+const BUILDING_RULES = {
+    city: { label: 'עיר', required: true, maxLength: 100 },
+    address: { label: 'רחוב', required: true, maxLength: 200 },
+    addressNumber: { label: 'מספר בית', required: true, maxLength: 10 },
+    numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+};
 
 export default function AddBuilding() {
     const navigate = useNavigate();
@@ -219,21 +230,9 @@ export default function AddBuilding() {
         setSuccessMessage('');
 
         // Validate form fields
-        if (!formData.city || !formData.address || !formData.addressNumber || !formData.numFloors || !formData.numApartments) {
-            setError('אנא מלא את כל השדות');
-            setIsLoading(false);
-            return;
-        }
-
-        // Validate numbers
-        if (isNaN(formData.numFloors) || parseInt(formData.numFloors) <= 0) {
-            setError('מספר קומות לא תקין');
-            setIsLoading(false);
-            return;
-        }
-
-        if (isNaN(formData.numApartments) || parseInt(formData.numApartments) <= 0) {
-            setError('מספר דירות לא תקין');
+        const { isValid, firstError } = validateFields(formData, BUILDING_RULES);
+        if (!isValid) {
+            setError(firstError);
             setIsLoading(false);
             return;
         }
@@ -247,22 +246,22 @@ export default function AddBuilding() {
 
             // Prepare building data for the new endpoint
             const buildingData = {
-                city: formData.city,
-                address: formData.address,
-                addressNumber: formData.addressNumber,
-                numApartments: parseInt(formData.numApartments),
-                numFloors: parseInt(formData.numFloors)
+                city: formData.city.trim(),
+                address: formData.address.trim(),
+                addressNumber: formData.addressNumber.trim(),
+                numApartments: toInt(formData.numApartments),
+                numFloors: toInt(formData.numFloors)
             };
 
             // Call the new building API endpoint
             const result = await addBuildingForUser(buildingData);
 
             // Set success message
-            setSuccessMessage(result.message || 'הבניין נוסף בהצלחה!');
-            
+            setSuccessMessage(result?.message || 'הבניין נוסף בהצלחה!');
+
             // Dispatch event to notify Layout to refresh building list
             window.dispatchEvent(new CustomEvent('buildingAdded', {
-                detail: { newBuilding: result.building }
+                detail: { newBuilding: result?.building }
             }));
             
             // Navigate back to dashboard after a moment
@@ -271,7 +270,7 @@ export default function AddBuilding() {
             }, 2000);
 
         } catch (error) {
-            setError(error.message || 'שגיאה בהוספת הבניין. אנא נסה שוב.');
+            setError(messageFromBody(error.message, 0, 'שגיאה בהוספת הבניין. בדוק את החיבור לאינטרנט ונסה שוב.'));
         } finally {
             setIsLoading(false);
         }
@@ -500,7 +499,7 @@ export default function AddBuilding() {
                                             placeholder="הזן מספר"
                                             value={formData.numFloors}
                                             onChange={handleChange}
-                                            min="1"
+                                            min="0"
                                             required
                                         />
                                         <div className={styles.inputIconWrapper}>
@@ -533,7 +532,7 @@ export default function AddBuilding() {
                             <button
                                 type="submit"
                                 className={`${styles.submitButton} ${isLoading ? styles.disabled : ''} flex items-center justify-center gap-2`}
-                                disabled={isLoading}
+                                disabled={isLoading || !!successMessage}
                                 aria-busy={isLoading || undefined}
                             >
                                 {isLoading && <Spinner size="sm" tone="onPrimary" decorative />}

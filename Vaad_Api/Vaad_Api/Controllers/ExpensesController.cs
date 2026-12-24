@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Services;
+using Vaad_Api.Validation;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
 
@@ -46,6 +47,26 @@ namespace Vaad_Api.Controllers
             expense.CheckStatus = normalized;
         }
 
+        private ObjectResult Invalid(string message) => BadRequest(new { success = false, message });
+
+        // Checks shared by every save; null when valid
+        private async Task<string?> ExpenseErrorAsync(int? buildingId, string? description, decimal amount, DateTime? date, int? supplierId)
+        {
+            if (buildingId is null or <= 0) return "לא נבחר בניין";
+            if (string.IsNullOrWhiteSpace(description)) return "תיאור הוא שדה חובה";
+            if (InputRules.Amount(amount) is string amountError) return amountError;
+            if (date is DateTime d && !InputRules.IsDate(d)) return "התאריך אינו תקין";
+            // Including a deleted supplier: an old expense that points at one can still be edited
+            if (supplierId > 0 && !await _context.Suppliers.IgnoreQueryFilters().AnyAsync(s => s.SupplierID == supplierId))
+                return "הספק שנבחר לא נמצא";
+            return null;
+        }
+
+        // The form sends "" / 0 for "no supplier"
+        private static int? SupplierOrNull(int? id) => id > 0 ? id : null;
+
+        private static string TextOr(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
         private ObjectResult NoBuildingAccess() =>
             StatusCode(403, new { success = false, message = "אין לך הרשאה לבניין זה" });
 
@@ -69,7 +90,7 @@ namespace Vaad_Api.Controllers
                 if (requests == null || !requests.Any())
                 {
                     await _loggerService.LogWarningAsync("ExpensesController", "AddMultipleCheckExpenses", "No check expenses provided");
-                    return BadRequest("No check expenses provided");
+                    return Invalid("לא התקבלו צ'קים לשמירה");
                 }
 
                 foreach (var buildingId in requests.Where(r => r.BuildingID > 0).Select(r => r.BuildingID!.Value).Distinct())
@@ -79,23 +100,17 @@ namespace Vaad_Api.Controllers
 
                 var createdExpenses = new List<ExpensesCheckDTO>();
 
+                // All or nothing: one bad check reports its row, and nothing is saved
+                for (var i = 0; i < requests.Count; i++)
+                {
+                    var check = requests[i];
+                    var error = await ExpenseErrorAsync(check.BuildingID, check.Description, check.CheckAmount, check.CheckMaturityDate, check.SupplierID);
+                    if (error == null && check.PaymentMethod == CheckMethod && string.IsNullOrWhiteSpace(check.CheckNumber)) error = "יש להזין מספר צ'ק";
+                    if (error != null) return Invalid(requests.Count > 1 ? $"צ'ק {i + 1}: {error}" : error);
+                }
+
                 foreach (var request in requests)
                 {
-                    if (request.BuildingID <= 0 || string.IsNullOrWhiteSpace(request.Description) || request.CheckAmount <= 0)
-                    {
-                        await _loggerService.LogWarningAsync("ExpensesController", "AddMultipleCheckExpenses",
-                            $"Skipping invalid check - BuildingID: {request.BuildingID}, Description: {request.Description}, CheckAmount: {request.CheckAmount}");
-                        continue;
-                    }
-
-                    // Validate check-specific fields
-                    if (request.PaymentMethod == "צ'ק" && (string.IsNullOrWhiteSpace(request.CheckNumber) || request.CheckAmount <= 0))
-                    {
-                        await _loggerService.LogWarningAsync("ExpensesController", "AddMultipleCheckExpenses",
-                            "Check payment requires CheckNumber and CheckAmount");
-                        continue;
-                    }
-
                     // For check payments, use CheckMaturityDate as the expense Date and CheckAmount as Amount
                     DateTime expenseDate = request.CheckMaturityDate.HasValue ? request.CheckMaturityDate.Value : DateTime.Now;
                     decimal expenseAmount = request.CheckAmount;
@@ -104,14 +119,14 @@ namespace Vaad_Api.Controllers
                     {
                         BuildingID = (int)request.BuildingID,
                         Date = expenseDate,
-                        Category = request.Category ?? "תחזוקה שוטפת",
+                        Category = TextOr(request.Category, "תחזוקה שוטפת"),
                         Description = request.Description,
                         Amount = expenseAmount,
-                        PaidTo = request.PaidTo,
-                        ExpenseType = request.ExpenseType,
-                        PaymentMethod = request.PaymentMethod ?? "מזומן",
+                        PaidTo = request.PaidTo ?? "",
+                        ExpenseType = request.ExpenseType ?? "",
+                        PaymentMethod = TextOr(request.PaymentMethod, "מזומן"),
                         ReceiptImageURL = request.ReceiptImageURL,
-                        SupplierID = request.SupplierID,
+                        SupplierID = SupplierOrNull(request.SupplierID),
                         Vendor = request.Vendor,
                         InvoiceNumber = request.InvoiceNumber,
                         StopPermanentPayment = request.StopPermanentPayment,
@@ -120,7 +135,6 @@ namespace Vaad_Api.Controllers
                     ApplyCheckStatus(expense, request.CheckStatus);
 
                     _context.Expenses.Add(expense);
-                    await _context.SaveChangesAsync();
 
                     createdExpenses.Add(new ExpensesCheckDTO
                     {
@@ -142,16 +156,18 @@ namespace Vaad_Api.Controllers
                     });
                 }
 
+                await _context.SaveChangesAsync();
+
                 return Ok(new {
                     success = true,
                     data = createdExpenses,
-                    message = $"{createdExpenses.Count} check expenses added successfully"
+                    message = $"נוספו {createdExpenses.Count} צ'קים בהצלחה"
                 });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding multiple check expenses: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -166,14 +182,14 @@ namespace Vaad_Api.Controllers
                 if (request == null)
                 {
                     await _loggerService.LogWarningAsync("ExpensesController", "AddExpenses", "Invalid expense data - request is null");
-                    return BadRequest("Invalid expense data");
+                    return Invalid("לא התקבלו נתוני הוצאה");
                 }
 
                 // Enhanced validation logging
                 if (!request.BuildingID.HasValue || request.BuildingID <= 0)
                 {
                     await _loggerService.LogWarningAsync("ExpensesController", "AddExpenses", $"Invalid BuildingID: {request.BuildingID}");
-                    return BadRequest("Invalid BuildingID");
+                    return Invalid("לא נבחר בניין");
                 }
 
                 if (!await CanManageBuildingAsync(request.BuildingID.Value))
@@ -181,16 +197,10 @@ namespace Vaad_Api.Controllers
                     return NoBuildingAccess();
                 }
 
-                if (string.IsNullOrWhiteSpace(request.Description))
+                if (await ExpenseErrorAsync(request.BuildingID, request.Description, request.Amount, request.Date, request.SupplierID) is string invalid)
                 {
-                    await _loggerService.LogWarningAsync("ExpensesController", "AddExpenses", $"Invalid Description: {request.Description}");
-                    return BadRequest("Invalid Description");
-                }
-
-                if (request.Amount <= 0)
-                {
-                    await _loggerService.LogWarningAsync("ExpensesController", "AddExpenses", $"Invalid Amount: {request.Amount}");
-                    return BadRequest("Invalid Amount");
+                    await _loggerService.LogWarningAsync("ExpensesController", "AddExpenses", $"Invalid expense: {invalid}");
+                    return Invalid(invalid);
                 }
 
                 DateTime expenseDate;
@@ -207,14 +217,14 @@ namespace Vaad_Api.Controllers
                 {
                     BuildingID = (int)request.BuildingID,
                     Date = expenseDate,
-                    Category = request.Category ?? "תחזוקה שוטפת",
+                    Category = TextOr(request.Category, "תחזוקה שוטפת"),
                     Description = request.Description,
                     Amount = request.Amount,
-                    PaidTo = request.PaidTo,
-                    ExpenseType = request.ExpenseType,
-                    PaymentMethod = request.PaymentMethod ?? "מזומן",
+                    PaidTo = request.PaidTo ?? "",
+                    ExpenseType = request.ExpenseType ?? "",
+                    PaymentMethod = TextOr(request.PaymentMethod, "מזומן"),
                     ReceiptImageURL = request.ReceiptImageURL,
-                    SupplierID = request.SupplierID,
+                    SupplierID = SupplierOrNull(request.SupplierID),
                     Vendor = request.Vendor,
                     InvoiceNumber = request.InvoiceNumber,
                     StopPermanentPayment = request.StopPermanentPayment, // Add new field
@@ -246,12 +256,12 @@ namespace Vaad_Api.Controllers
                     CheckClearedDate = expense.CheckClearedDate
                 };
 
-                return Ok(new { success = true, data = responseDto, message = "Expense added successfully" });
+                return Ok(new { success = true, data = responseDto, message = "ההוצאה נוספה בהצלחה" });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding expense: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -262,18 +272,19 @@ namespace Vaad_Api.Controllers
             {
                 if (request == null || request.ExpenseID == 0)
                 {
-                    return BadRequest("Invalid expense data or missing expense ID");
+                    return Invalid("לא נבחרה הוצאה לעדכון");
                 }
 
                 var existingExpense = await _context.Expenses.FindAsync(request.ExpenseID);
                 if (existingExpense == null)
                 {
-                    return NotFound("Expense not found");
+                    return NotFound(new { success = false, message = "ההוצאה לא נמצאה" });
                 }
 
-                if (request.BuildingID <= 0 || string.IsNullOrWhiteSpace(request.Description) || request.Amount <= 0)
+                request.BuildingID ??= existingExpense.BuildingID;
+                if (await ExpenseErrorAsync(request.BuildingID, request.Description, request.Amount, request.Date, request.SupplierID) is string invalid)
                 {
-                    return BadRequest("Missing required fields");
+                    return Invalid(invalid);
                 }
 
                 // Both the expense's current building and the one it is saved to
@@ -286,15 +297,15 @@ namespace Vaad_Api.Controllers
 
                 // Update all expense properties including the new field
                 existingExpense.BuildingID = (int)request.BuildingID;
-                existingExpense.Date = DateTime.Parse(request.Date.ToString());
-                existingExpense.Category = request.Category;
+                existingExpense.Date = request.Date ?? existingExpense.Date; // not sent = unchanged
+                existingExpense.Category = TextOr(request.Category, existingExpense.Category);
                 existingExpense.Description = request.Description;
                 existingExpense.Amount = (decimal)request.Amount;
-                existingExpense.PaidTo = request.PaidTo;
-                existingExpense.ExpenseType = request.ExpenseType;
-                existingExpense.PaymentMethod = request.PaymentMethod;
+                existingExpense.PaidTo = request.PaidTo ?? "";
+                existingExpense.ExpenseType = request.ExpenseType ?? existingExpense.ExpenseType;
+                existingExpense.PaymentMethod = TextOr(request.PaymentMethod, existingExpense.PaymentMethod);
                 existingExpense.ReceiptImageURL = request.ReceiptImageURL;
-                existingExpense.SupplierID = request.SupplierID;
+                existingExpense.SupplierID = SupplierOrNull(request.SupplierID);
                 existingExpense.InvoiceNumber = request.InvoiceNumber;
                 existingExpense.Vendor = request.Vendor;
                 existingExpense.StopPermanentPayment = request.StopPermanentPayment; // Update new field
@@ -328,12 +339,12 @@ namespace Vaad_Api.Controllers
                     CheckClearedDate = existingExpense.CheckClearedDate
                 };
 
-                return Ok(new { success = true, data = responseDto, message = "Expense updated successfully" });
+                return Ok(new { success = true, data = responseDto, message = "ההוצאה עודכנה בהצלחה" });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating expense: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -344,13 +355,13 @@ namespace Vaad_Api.Controllers
             {
                 if (request == null || request.ExpenseID == 0)
                 {
-                    return BadRequest("Invalid request or missing expense ID");
+                    return Invalid("לא נבחרה הוצאה למחיקה");
                 }
 
                 var expenseToDelete = await _context.Expenses.FindAsync(request.ExpenseID);
                 if (expenseToDelete == null)
                 {
-                    return NotFound("Expense not found");
+                    return NotFound(new { success = false, message = "ההוצאה לא נמצאה" });
                 }
 
                 if (!await CanManageBuildingAsync(expenseToDelete.BuildingID))
@@ -361,11 +372,11 @@ namespace Vaad_Api.Controllers
                 _context.Expenses.Remove(expenseToDelete);
                 await _context.SaveChangesAsync();
 
-                return Ok(new { success = true, message = "Expense deleted successfully" });
+                return Ok(new { success = true, message = "ההוצאה נמחקה בהצלחה" });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -408,7 +419,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -444,7 +455,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting pending checks: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -485,7 +496,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating check status: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -566,7 +577,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting recurring expenses due: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -578,7 +589,7 @@ namespace Vaad_Api.Controllers
             {
                 if (expenses == null || !expenses.Any())
                 {
-                    return BadRequest("No expense IDs provided");
+                    return Invalid("לא נבחרו הוצאות");
                 }
 
                 var createdExpenses = new List<ExpensesDTO>();
@@ -594,7 +605,7 @@ namespace Vaad_Api.Controllers
                     var newExpense = new Expense
                     {
                         BuildingID = originalExpense.BuildingID,
-                        Date = expense.Date.Value.AddMonths(1), // First day of current month
+                        Date = (expense.Date is DateTime sent && InputRules.IsDate(sent) ? sent : originalExpense.Date).AddMonths(1), // First day of current month
                         Category = originalExpense.Category,
                         Description = originalExpense.Description,
                         Amount = originalExpense.Amount,
@@ -634,13 +645,13 @@ namespace Vaad_Api.Controllers
                 {
                     success = true,
                     data = createdExpenses,
-                    message = $"Successfully created {createdExpenses.Count} recurring expenses"
+                    message = $"נוצרו {createdExpenses.Count} הוצאות קבועות"
                 });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating recurring expenses: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -653,7 +664,7 @@ namespace Vaad_Api.Controllers
                 var expense = await _context.Expenses.FindAsync(expenseId);
                 if (expense == null)
                 {
-                    return NotFound("Expense not found");
+                    return NotFound(new { success = false, message = "ההוצאה לא נמצאה" });
                 }
 
                 if (!await CanManageBuildingAsync(expense.BuildingID))
@@ -665,12 +676,12 @@ namespace Vaad_Api.Controllers
                 _context.Entry(expense).State = EntityState.Modified;
                 await _context.SaveChangesAsync();
 
-                return Ok(new { success = true, message = "Permanent payment stopped successfully" });
+                return Ok(new { success = true, message = "התשלום הקבוע הופסק" });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error stopping permanent payment: {Message}", ex.Message);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
     }

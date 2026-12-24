@@ -1227,8 +1227,8 @@ namespace Vaad_Api.Services
                             <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" class=""amount-badge"">
                                 <tr>
                                     <td>
-                                        <p>סכום לתשלום משוער:</p>
-                                        <div class=""amount"">₪{estimatedAmount:N2}</div>
+                                        {(estimatedAmount > 0 ? $@"<p>סכום לתשלום משוער:</p>
+                                        <div class=""amount"">₪{estimatedAmount:N2}</div>" : "")}
                                         <p class=""months-count"">({monthsUnpaidCount} חודשים לא שולמו)</p>
                                     </td>
                                 </tr>
@@ -1322,7 +1322,7 @@ namespace Vaad_Api.Services
 דירה: {apartmentNumber}{buildingPart}
 שם הדייר: {tenantName}
 מספר חודשים לא שולמו: {monthsUnpaidCount}
-סכום לתשלום משוער: ₪{estimatedAmount:N2}
+{(estimatedAmount > 0 ? $"סכום לתשלום משוער: ₪{estimatedAmount:N2}" : "")}
 
 {(unpaidMonths != null && unpaidMonths.Length > 0 ? $"חודשים שלא שולמו: {unpaidMonthsList}" : "")}
 

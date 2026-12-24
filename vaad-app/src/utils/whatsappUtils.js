@@ -85,7 +85,7 @@ export const createDebtMessage = (apartmentData, buildingData) => {
     const mainTenant = apartmentData.users[0];
     const tenantName = mainTenant?.name || 'דייר';
     
-    const monthlyFee = apartmentData.vaadMonthly || 500;
+    const monthlyFee = apartmentData.vaadMonthly || 0;
     const unpaidCount = apartmentData.monthsUnpaidCount;
     const totalDebt = unpaidCount * monthlyFee;
     
@@ -108,9 +108,9 @@ export const createDebtMessage = (apartmentData, buildingData) => {
     message += `${'─'.repeat(25)}\n\n`;
 
     message += `💰 *סיכום חוב:*\n`;
-    message += `• דמי ועד חודשיים: ₪${monthlyFee.toLocaleString()}\n`;
+    if (monthlyFee > 0) message += `• דמי ועד חודשיים: ₪${monthlyFee.toLocaleString()}\n`;
     message += `• חודשים לא שולמו: ${unpaidCount} מתוך ${buildingAge}\n`;
-    message += `• סכום חוב כולל: ₪${totalDebt.toLocaleString()}\n`;
+    if (totalDebt > 0) message += `• סכום חוב כולל: ₪${totalDebt.toLocaleString()}\n`;
     message += `• אחוז חוב: ${Math.round((unpaidCount / buildingAge) * 100)}%\n\n`;
 
     message += `📅 *חודשים שלא שולמו:*\n${unpaidMonthsList}\n\n`;
@@ -145,7 +145,7 @@ export const createSummaryReport = (unpaidApartments, buildingData, bankData = n
     
     const totalUnpaidApartments = unpaidApartments.length;
     const totalUnpaidMonths = unpaidApartments.reduce((sum, apt) => sum + apt.monthsUnpaidCount, 0);
-    const totalDebt = unpaidApartments.reduce((sum, apt) => sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 500))), 0);
+    const totalDebt = unpaidApartments.reduce((sum, apt) => sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 0))), 0);
     const totalResidents = unpaidApartments.reduce((sum, apt) => sum + apt.usersCount, 0);
 
     let message = `🏠 *דוח חובות ועד הבית ${buildingInfo}*\n`;
@@ -168,7 +168,7 @@ export const createSummaryReport = (unpaidApartments, buildingData, bankData = n
             message += `🟢 מספר דירות: ${lowPriority.length} דירות\n`;
         }
         message += `\n`;
-        message += `📊 *סה"כ חוב משוער:${' '.repeat(12 - totalDebt.toLocaleString().length)}₪${totalDebt.toLocaleString()}*\n`;
+        message += `📊 *סה"כ חוב משוער:${' '.repeat(Math.max(0, 12 - totalDebt.toLocaleString().length))}₪${totalDebt.toLocaleString()}*\n`;
         message += `${'─'.repeat(30)}\n\n`;
     }
 
@@ -182,7 +182,7 @@ export const createSummaryReport = (unpaidApartments, buildingData, bankData = n
     });
 
     sortedApartments.forEach((apartment, index) => {
-        const apartmentDebt = apartment.totalDebt || (apartment.monthsUnpaidCount * (apartment.vaadMonthly || 500));
+        const apartmentDebt = apartment.totalDebt || (apartment.monthsUnpaidCount * (apartment.vaadMonthly || 0));
         const aptNum = apartment.apartmentNumber.toString();
         const indexNum = (index + 1).toString();
         
@@ -193,7 +193,7 @@ export const createSummaryReport = (unpaidApartments, buildingData, bankData = n
         const aptSpaces = ' '.repeat(Math.max(0, 3 - aptNum.length));
 
         message += `${indexPrefix}${indexNum}. *דירה ${aptSpaces}${aptNum}*\n`;
-        message += `    💰 ${apartment.monthsUnpaidCount} חודשים (₪${apartmentDebt.toLocaleString()})\n`;
+        message += `    💰 ${apartment.monthsUnpaidCount} חודשים${apartmentDebt > 0 ? ` (₪${apartmentDebt.toLocaleString()})` : ''}\n`;
 
         if (apartment.usersCount > 1) {
             message += `    👥 ${apartment.usersCount} דיירים\n`;
@@ -244,7 +244,7 @@ export const createSummaryReportWithPhones = (unpaidApartments, buildingData, ba
     
     const totalUnpaidApartments = unpaidApartments.length;
     const totalUnpaidMonths = unpaidApartments.reduce((sum, apt) => sum + apt.monthsUnpaidCount, 0);
-    const totalDebt = unpaidApartments.reduce((sum, apt) => sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 500))), 0);
+    const totalDebt = unpaidApartments.reduce((sum, apt) => sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 0))), 0);
     const totalResidents = unpaidApartments.reduce((sum, apt) => sum + apt.usersCount, 0);
     const totalPhoneNumbers = unpaidApartments.reduce((sum, apt) => sum + apt.users.filter(user => user.phone).length, 0);
 
@@ -268,7 +268,7 @@ export const createSummaryReportWithPhones = (unpaidApartments, buildingData, ba
             message += `🟢 מספר דירות: ${lowPriority.length} דירות\n`;
         }
         message += `\n`;
-        message += `📊 *סה"כ חוב משוער:${' '.repeat(12 - totalDebt.toLocaleString().length)}₪${totalDebt.toLocaleString()}*\n`;
+        message += `📊 *סה"כ חוב משוער:${' '.repeat(Math.max(0, 12 - totalDebt.toLocaleString().length))}₪${totalDebt.toLocaleString()}*\n`;
         message += `📞 *סה"כ מספרי טלפון:${' '.repeat(8 - totalPhoneNumbers.toString().length)}${totalPhoneNumbers} מספרים*\n`;
         message += `${'─'.repeat(30)}\n\n`;
     }
@@ -283,7 +283,7 @@ export const createSummaryReportWithPhones = (unpaidApartments, buildingData, ba
     });
 
     sortedApartments.forEach((apartment, index) => {
-        const apartmentDebt = apartment.totalDebt || (apartment.monthsUnpaidCount * (apartment.vaadMonthly || 500));
+        const apartmentDebt = apartment.totalDebt || (apartment.monthsUnpaidCount * (apartment.vaadMonthly || 0));
         const aptNum = apartment.apartmentNumber.toString();
         const indexNum = (index + 1).toString();
         
@@ -294,7 +294,7 @@ export const createSummaryReportWithPhones = (unpaidApartments, buildingData, ba
         const aptSpaces = ' '.repeat(Math.max(0, 3 - aptNum.length));
 
         message += `${indexPrefix}${indexNum}. *דירה ${aptSpaces}${aptNum}*\n`;
-        message += `    💰 ${apartment.monthsUnpaidCount} חודשים (₪${apartmentDebt.toLocaleString()})\n`;
+        message += `    💰 ${apartment.monthsUnpaidCount} חודשים${apartmentDebt > 0 ? ` (₪${apartmentDebt.toLocaleString()})` : ''}\n`;
 
         // Show all residents with their phone numbers
         if (apartment.users && apartment.users.length > 0) {

@@ -53,7 +53,7 @@ export const searchStreets = async (query) => {
     
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(errorText || 'Failed to search streets');
+      throw new Error(errorText || 'חיפוש הרחובות נכשל');
     }
     
     return await response.json();

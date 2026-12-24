@@ -1,11 +1,59 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { Upload, FileSpreadsheet, X, Download, DollarSign, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
-import { createPaymentsFromExcel, validateExcelPaymentsData, getUsersForExcelUpload } from '../../Fetch/fetchPayment';
+import { createPaymentsFromExcel, getUsersForExcelUpload } from '../../Fetch/fetchPayment';
 import styles from './PaymentExcelUpload.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
 import { toast } from '../../components/ui/feedback';
+import { toInt, toNumber, isBlank, MAX_AMOUNT } from '../../utils/formValidation';
 import * as XLSX from 'xlsx';
+
+/** Amount cell -> number ('1,500', '₪350.50', '350 ש"ח'); null when it is not a clear number (never a partial one). */
+export const parseExcelAmount = (value) => {
+  const text = String(value ?? '').replace(/[\s₪\u200e\u200f]|ש["״']{0,2}ח|ILS|NIS/gi, '');
+  if (text.includes(',') && !/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return null;
+  return toNumber(text.replace(/,/g, ''));
+};
+
+/** Date cell -> 'yyyy-mm-ddT12:00:00' (no time zone, so the day never shifts); null when it is not a real date.
+ *  Accepts an Excel serial number, yyyy-mm-dd, dd/mm/yyyy (also with - or .), mm/yyyy, and dates with a month name. */
+export const parseExcelDate = (value) => {
+  const text = String(value ?? '').trim();
+  let y; let m; let d;
+  let match;
+  if (/^\d{5}(\.\d+)?$/.test(text)) {
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(text)) * 86400000);
+    [y, m, d] = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+  } else if ((match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/))) {
+    [y, m, d] = match.slice(1).map(Number);
+  } else if ((match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?:\s.*)?$/))) {
+    [d, m, y] = match.slice(1).map(Number);
+    if (y < 100) y += 2000;
+  } else if ((match = text.match(/^(\d{1,2})[-/.](\d{4})$/))) {
+    [m, y] = match.slice(1).map(Number);
+    d = 1;
+  } else if (/[a-z]{3}/i.test(text) && /\d{4}/.test(text)) {
+    const date = new Date(text);
+    [y, m, d] = [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+  }
+  const check = new Date(y, m - 1, d);
+  if (!(y >= 1900 && y <= 2100) || check.getMonth() !== m - 1 || check.getDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00`;
+};
+
+const todayNoon = () => {
+  const now = new Date();
+  return parseExcelDate(`${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`);
+};
+
+// The server's per-row errors are in English
+const rowErrorText = (error) => {
+  const text = String(error || '');
+  if (/[\u0590-\u05FF]/.test(text)) return text;
+  if (/already exists/i.test(text)) return 'כבר קיים תשלום לדירה זו בחודש של תאריך התשלום';
+  if (/apartment relationship/i.test(text)) return 'הדייר אינו משויך לדירה פעילה בבניין';
+  return 'השורה לא נשמרה. אנא בדוק את הנתונים ונסה שוב';
+};
 
 const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
   const [file, setFile] = useState(null);
@@ -28,6 +76,10 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
   const [results, setResults] = useState({ success: [], errors: [] });
   const [currentStep, setCurrentStep] = useState(1); // 1: Upload, 2: Header Selection, 3: Mapping, 4: Processing, 5: Results
   const [users, setUsers] = useState([]); // Store users data for ID lookup
+  const [rowNumbers, setRowNumbers] = useState([]); // The file's row number of each excelData row
+  const [hasCreated, setHasCreated] = useState(false); // Payments were saved, the list must be refreshed on close
+  // onPaymentsCreated also closes this dialog, so with row errors it waits until the user has seen them
+  const handleClose = () => (hasCreated ? onPaymentsCreated() : onClose());
 
   // Fetch users when component mounts
   useEffect(() => {
@@ -142,18 +194,21 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
   const updateHeadersAndData = useCallback((data, headerIndex) => {
     if (data.length <= headerIndex) return;
 
-    const headerRow = data[headerIndex].map(header =>
+    // Array.from: empty cells are holes in the row, map() would keep them undefined
+    const headerRow = Array.from(data[headerIndex] || [], header =>
       header ? String(header).trim() : ''
     );
 
     const dataRows = data.slice(headerIndex + 1)
-      .filter(row => row && row.some(cell => cell !== undefined && cell !== null && cell !== ''))
-      .map(row => row.map(cell =>
-        cell !== undefined && cell !== null ? String(cell).trim() : ''
-      ));
+      .map((row, index) => ({
+        number: headerIndex + index + 2,
+        cells: Array.from(row || [], cell => (cell !== undefined && cell !== null ? String(cell).trim() : ''))
+      }))
+      .filter(row => row.cells.some(cell => cell !== ''));
 
     setHeaders(headerRow);
-    setExcelData(dataRows);
+    setExcelData(dataRows.map(row => row.cells));
+    setRowNumbers(dataRows.map(row => row.number));
   }, []);
 
   // Handle header row selection change
@@ -190,17 +245,14 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
 
       if (uploadedFile.name.match(/\.csv$/)) {
         // Handle CSV files
-        const text = await uploadedFile.text();
-        const lines = text.split('\n').filter(line => line.trim());
+        // (parsed by xlsx: a plain split(',') breaks a quoted "1,500" into two cells; raw keeps the text as typed)
+        const workbook = XLSX.read(await uploadedFile.text(), { type: 'string', raw: true });
+        processedData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
 
-        if (lines.length < 2) {
+        if (processedData.length < 2) {
           toast.info('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
           return;
         }
-
-        processedData = lines.map(line =>
-          line.split(',').map(cell => cell.trim().replace(/"/g, ''))
-        ).filter(row => row.some(cell => cell !== ''));
 
       } else if (uploadedFile.name.match(/\.xlsx?$/)) {
         // Handle Excel files using xlsx library
@@ -241,168 +293,11 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
     }
   }, [updateHeadersAndData]);
 
-  // Convert Excel serial date to JavaScript Date
-  const excelSerialDateToJSDate = (serial) => {
-    // Excel serial date system:
-    // - Excel stores dates as numbers representing days since December 30, 1899
-    // - Serial 1 = January 1, 1900
-    // - Serial 2 = January 2, 1900, etc.
-    
-    // Known test values:
-    // 44927 = January 1, 2023
-    // 45292 = January 1, 2024
-    // 45658 = January 1, 2025
-    // 45901 = August 1, 2025
-    
-    console.log(`🔢 Converting Excel serial: ${serial}`);
-    
-    // Excel's epoch: December 31, 1899 at midnight
-    // Serial 1 = January 1, 1900
-    // So we start from Dec 31, 1899 and add (serial - 1) days
-    const excelEpoch = new Date(1899, 11, 31); // December 31, 1899
-    
-    // Adjust for Excel's leap year bug
-    // Excel incorrectly considers 1900 a leap year, so it has Feb 29, 1900
-    // We need to subtract 1 day for all dates after Feb 28, 1900 (serial 60)
-    let daysToAdd = serial - 1; // Subtract 1 because serial 1 = Jan 1, 1900
-    if (serial >= 61) { // Serial 61 = March 1, 1900
-      daysToAdd = serial - 2; // Subtract an extra day for the leap year bug
-    }
-    
-    // Calculate the date by adding days to epoch
-    const msPerDay = 24 * 60 * 60 * 1000;
-    const resultDate = new Date(excelEpoch.getTime() + (daysToAdd * msPerDay));
-    
-    // Format the date for logging
-    const formattedDate = `${resultDate.getDate()}/${resultDate.getMonth() + 1}/${resultDate.getFullYear()}`;
-    
-    // Manual verification for debugging
-    // Test with known Excel serial dates
-    if (serial === 45658) {
-      const testDate = new Date(2025, 0, 1); // Jan 1, 2025
-      const diff = Math.abs(resultDate.getTime() - testDate.getTime()) / msPerDay;
-      if (diff > 1) {
-        console.error(`❌ Serial 45658 conversion error! Expected Jan 1, 2025, got ${formattedDate}`);
-      }
-    } else if (serial === 45657) {
-      console.log('📍 Serial 45657 detected - this should be Dec 31, 2024');
-      const testDate = new Date(2024, 11, 31); // Dec 31, 2024
-      const diff = Math.abs(resultDate.getTime() - testDate.getTime()) / msPerDay;
-      if (diff > 1) {
-        console.error(`❌ Serial 45657 conversion error! Expected Dec 31, 2024, got ${formattedDate}`);
-      }
-    } else if (serial >= 45627 && serial <= 45657) {
-      console.log(`📅 Serial ${serial} is in December 2024 range`);
-    }
-    
-    // Log the result
-    console.log(`📊 Excel serial ${serial} converted to: ${formattedDate} (ISO: ${resultDate.toISOString()})`);
-    
-    // Verify the year makes sense
-    const year = resultDate.getFullYear();
-    if (year < 2020 || year > 2030) {
-      console.warn(`⚠️ Unexpected year ${year} from serial ${serial}. Check date conversion!`);
-    }
-    
-    return resultDate;
-  };
-
-  // Parse date from various formats
-  const parseDate = (dateString) => {
-    if (!dateString) {
-      console.warn('⚠️ No date provided, defaulting to current date');
-      return new Date().toISOString();
-    }
-    
-    console.log('📅 Parsing date string:', dateString);
-    
-    // Special check for problematic values
-    if (dateString && (dateString === '45657' || dateString === '45656')) {
-      console.warn(`🔍 Found potentially problematic serial: ${dateString} - this will convert to Dec 2024`);
-    }
-    
-    const dateStr = dateString.toString().trim();
-    
-    // First, try standard date formats before checking for serial dates
-    const formats = [
-      { pattern: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, type: 'DD/MM/YYYY' }, // DD/MM/YYYY
-      { pattern: /^(\d{1,2})-(\d{1,2})-(\d{4})$/, type: 'DD-MM-YYYY' }, // DD-MM-YYYY
-      { pattern: /^(\d{4})-(\d{1,2})-(\d{1,2})$/, type: 'YYYY-MM-DD' }, // YYYY-MM-DD
-      { pattern: /^(\d{1,2})\/(\d{4})$/, type: 'MM/YYYY' }, // MM/YYYY
-      { pattern: /^(\d{1,2})-(\d{4})$/, type: 'MM-YYYY' }, // MM-YYYY
-    ];
-    
-    // Try format patterns first
-    for (const format of formats) {
-      const match = dateStr.match(format.pattern);
-      if (match) {
-        console.log('📝 Detected regular date format:', format.type);
-        let parsedDate;
-        
-        if (format.type === 'YYYY-MM-DD') {
-          // YYYY-MM-DD format
-          parsedDate = new Date(match[1], match[2] - 1, match[3]);
-        } else if (format.type === 'MM/YYYY' || format.type === 'MM-YYYY') {
-          // MM/YYYY or MM-YYYY format - set to first day of month
-          parsedDate = new Date(match[2], match[1] - 1, 1);
-        } else {
-          // DD/MM/YYYY or DD-MM-YYYY format
-          parsedDate = new Date(match[3], match[2] - 1, match[1]);
-        }
-        
-        console.log('✅ Parsed regular date successfully:', parsedDate.toISOString());
-        return parsedDate.toISOString();
-      }
-    }
-    
-    // If no pattern matched, check if it's an Excel serial date
-    const numericValue = parseFloat(dateStr);
-    // Excel dates typically range from 1 (1/1/1900) to ~50000 (for dates around 2036)
-    // Common range for current dates: 44000-46000 (2020-2025)
-    if (!isNaN(numericValue) && 
-        numericValue >= 1 && 
-        numericValue < 50000 && 
-        !dateStr.includes('/') && 
-        !dateStr.includes('-') && 
-        !dateStr.includes('.') && 
-        !dateStr.includes(' ')) {
-      console.log('📊 Detected Excel serial date:', numericValue);
-      
-      // Check if this looks like a reasonable date range (1900-2100)
-      // Excel serial 44197 = Jan 1, 2021
-      // Excel serial 45658 = Jan 1, 2025
-      // Excel serial 47119 = Jan 1, 2029
-      if (numericValue < 1 || numericValue > 73415) { // 73415 = year 2100
-        console.warn('⚠️ Serial number out of reasonable date range:', numericValue);
-      }
-      
-      try {
-        const jsDate = excelSerialDateToJSDate(numericValue);
-        return jsDate.toISOString();
-      } catch (error) {
-        console.error('❌ Failed to convert Excel serial date:', error);
-      }
-    }
-    
-    // Try to parse as-is for other formats
-    if (isNaN(numericValue)) {
-      const date = new Date(dateStr);
-      if (!isNaN(date.getTime())) {
-        console.log('✅ Parsed date as-is:', date.toISOString());
-        return date.toISOString();
-      }
-    }
-    
-    // Default to current date if parsing fails
-    console.warn('❌ Date parsing failed, defaulting to current date. Original:', dateString);
-    return new Date().toISOString();
-  };
-
   // Map payment method
   const mapPaymentMethod = (method) => {
     if (!method) return 'מזומן';
     
-    const methodLower = method.toLowerCase();
+    const methodLower = method.toLowerCase().replace(/[׳’`]/g, "'"); // צ׳ק = צ'ק
     if (methodLower.includes('cash') || methodLower.includes('מזומן')) return 'מזומן';
     if (methodLower.includes('check') || methodLower.includes('צ\'ק') || methodLower.includes('צק')) return 'צ\'ק';
     if (methodLower.includes('bank') || methodLower.includes('העברה') || methodLower.includes('בנקאית')) return 'העברה בנקאית';
@@ -467,36 +362,35 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
         const paymentMethod = methodIndex >= 0 ? row[methodIndex]?.toString().trim() : '';
         const description = descriptionIndex >= 0 ? row[descriptionIndex]?.toString().trim() : '';
 
-        // Parse amount
-        const amount = parseFloat(amountStr.replace(/[^0-9.-]/g, ''));
-        if (isNaN(amount) || amount <= 0) {
-          continue; // Skip invalid amounts
-        }
-
-        // Get user ID
+        // A bad cell fails only its own row
+        const amount = parseExcelAmount(amountStr);
         const userId = getUserId(tenantName, apartmentNumber);
-        if (!userId) {
-          // Add to errors if user not found
-          const userDisplay = tenantName && apartmentNumber ? `${tenantName} (דירה ${apartmentNumber})` :
-                              tenantName ? tenantName : 
-                              apartmentNumber ? `דירה ${apartmentNumber}` : 'לא צוין';
+        let parsedPaymentDate = isBlank(paymentDate) ? todayNoon() : parseExcelDate(paymentDate);
+        const userDisplay = tenantName && apartmentNumber ? `${tenantName} (דירה ${apartmentNumber})` :
+                            tenantName ? tenantName :
+                            apartmentNumber ? `דירה ${apartmentNumber}` : 'לא צוין';
+
+        const rowError =
+          !userId ? `משתמש לא נמצא: ${userDisplay}` :
+          !paymentType ? 'סוג תשלום חסר' :
+          isBlank(amountStr) ? 'סכום חסר' :
+          !(amount > 0 && amount <= MAX_AMOUNT) ? `סכום לא תקין: "${amountStr}"` :
+          !parsedPaymentDate ? `תאריך תשלום לא תקין: "${paymentDate}"` : null;
+        if (rowError) {
           paymentsToCreate.push({
             _error: true,
             _rowIndex: i,
-            _originalRowNumber: i + headerRowIndex + 2,
+            _originalRowNumber: rowNumbers[i],
             userValue: userDisplay,
-            error: `משתמש לא נמצא: ${userDisplay}`
+            error: rowError
           });
           continue;
         }
 
-        let parsedPaymentDate = parseDate(paymentDate);
-        
         // Auto-fix: If description says January but date is December 2024, adjust to January 2025
         if (description && description.includes('ינואר') && parsedPaymentDate.includes('2024-12')) {
           console.warn(`🔧 Auto-fixing January payment with Dec 2024 date to Jan 2025`);
-          const adjustedDate = new Date(2025, 0, 1); // January 1, 2025
-          parsedPaymentDate = adjustedDate.toISOString();
+          parsedPaymentDate = '2025-01-01T12:00:00';
         }
         
         const paymentData = {
@@ -506,14 +400,12 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
           PaymentDate: parsedPaymentDate,
           PaymentMethod: mapPaymentMethod(paymentMethod),
           Description: description || '',
-          BuildingId: buildingId,
+          BuildingId: toInt(buildingId),
           Status: 'שולם',
           // Add row index for error tracking
           _rowIndex: i,
-          _originalRowNumber: i + headerRowIndex + 2,
-          _userValue: tenantName && apartmentNumber ? `${tenantName} (דירה ${apartmentNumber})` :
-                      tenantName ? tenantName : 
-                      apartmentNumber ? `דירה ${apartmentNumber}` : 'לא צוין'
+          _originalRowNumber: rowNumbers[i],
+          _userValue: userDisplay
         };
 
         // Log payment data for debugging
@@ -573,29 +465,31 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
       }))];
 
       // Handle success results
-      if (result.successes && Array.isArray(result.successes)) {
+      if (Array.isArray(result?.successes)) {
         result.successes.forEach(success => {
           const originalPayment = validPayments[success.paymentIndex - 1];
           successResults.push({
             row: originalPayment?._originalRowNumber || success.paymentIndex,
             user: originalPayment?._userValue || 'לא ידוע',
-            amount: success.Amount,
-            paymentType: success.PaymentType,
-            paymentMethod: success.PaymentMethod,
-            paymentDate: success.PaymentDate,
+            // The API answers in camelCase; what was sent is the fallback
+            amount: success.amount ?? originalPayment?.Amount,
+            paymentType: success.paymentType ?? originalPayment?.PaymentType,
+            paymentMethod: success.paymentMethod ?? originalPayment?.PaymentMethod,
+            paymentDate: success.paymentDate ?? originalPayment?.PaymentDate,
             message: 'נוצר בהצלחה'
           });
         });
       }
 
       // Handle error results
-      if (result.errors && Array.isArray(result.errors)) {
+      if (Array.isArray(result?.errors)) {
         result.errors.forEach(error => {
+          const originalPayment = validPayments[error.paymentIndex - 1];
           errorResults.push({
-            row: error.paymentIndex,
-            user: error.user || 'לא ידוע',
+            row: originalPayment?._originalRowNumber || error.paymentIndex,
+            user: originalPayment?._userValue || error.user || 'לא ידוע',
             amount: error.amount || 0,
-            error: error.error
+            error: rowErrorText(error.error)
           });
         });
       }
@@ -604,9 +498,10 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
       setIsProcessing(false);
       setCurrentStep(5); // Results step
 
-      // Notify parent component to refresh payments list
+      // Notify parent component to refresh payments list (it closes this dialog: with row errors, only on close)
       if (successResults.length > 0) {
-        onPaymentsCreated();
+        setHasCreated(true);
+        if (errorResults.length === 0) onPaymentsCreated();
       }
 
     } catch (error) {
@@ -678,7 +573,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
             <FileSpreadsheet size={24} />
             העלאת תשלומים מקובץ Excel או CSV
           </h2>
-          <button className={styles.closeButton} onClick={onClose}>
+          <button className={styles.closeButton} onClick={handleClose}>
             <X size={20} />
           </button>
         </div>
@@ -1107,7 +1002,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
               <button className={styles.backButton} onClick={resetUpload}>
                 העלאה חדשה
               </button>
-              <button className={styles.closeButton} onClick={onClose}>
+              <button className={styles.closeButton} onClick={handleClose}>
                 סגור
               </button>
             </div>

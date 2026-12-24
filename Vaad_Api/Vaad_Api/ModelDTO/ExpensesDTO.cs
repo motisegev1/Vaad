@@ -17,19 +17,19 @@ namespace Vaad_Api.ModelDTO
         public DateTime? ExpenseDate
         {
             get => Date;
-            set => Date = value;
+            set => Date = value ?? Date;
         }
 
-        public string Category { get; set; }
-        public string Description { get; set; }
+        public string? Category { get; set; }
+        public string? Description { get; set; }
         public decimal Amount { get; set; }
-        public string PaidTo { get; set; }
-        public string ExpenseType { get; set; }
-        public string PaymentMethod { get; set; }
-        public string ReceiptImageURL { get; set; }
+        public string? PaidTo { get; set; }
+        public string? ExpenseType { get; set; }
+        public string? PaymentMethod { get; set; }
+        public string? ReceiptImageURL { get; set; }
         public int? SupplierID { get; set; }
-        public string Vendor { get; set; }
-        public string InvoiceNumber { get; set; }
+        public string? Vendor { get; set; }
+        public string? InvoiceNumber { get; set; }
 
         public bool StopPermanentPayment { get; set; } = false;
 

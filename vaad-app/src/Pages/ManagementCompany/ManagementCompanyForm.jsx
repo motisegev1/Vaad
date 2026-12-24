@@ -3,6 +3,7 @@ import { createManagementCompany, updateManagementCompany, validateManagementCom
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
 import { Icon, Dialog, ToggleRow, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
+import { messageFromBody } from '../../utils/apiError';
 
 // onDelete (optional, edit mode): shows a delete button in the footer; the parent handles confirmation
 const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete, deleting = false }) => {
@@ -77,8 +78,13 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
     
     if (isSubmitting) return;
 
+    // Trimmed copy: the server rejects an e-mail with spaces around it
+    const payload = Object.fromEntries(
+      Object.entries(formData).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+    );
+
     // Validate form data
-    const validation = validateManagementCompanyData(formData);
+    const validation = validateManagementCompanyData(payload);
     
     if (!validation.isValid) {
       setGeneralError(validation.errors.join(', '));
@@ -95,12 +101,12 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
       if (company) {
         // Update existing company
         result = await executeWithErrorHandling(
-          () => updateManagementCompany(formData)
+          () => updateManagementCompany(payload)
         );
       } else {
         // Create new company
         result = await executeWithErrorHandling(
-          () => createManagementCompany(formData)
+          () => createManagementCompany(payload)
         );
       }
 
@@ -140,7 +146,7 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
         } else if (error.message.includes('Building')) {
           setGeneralError('שגיאה בשדה Building - בדוק שהמודל מעודכן');
         } else {
-          setGeneralError(error.message || 'שגיאה בשמירת חברת הניהול');
+          setGeneralError(messageFromBody(error.message, 0, 'שגיאה בשמירת חברת הניהול'));
         }
       }
     } finally {

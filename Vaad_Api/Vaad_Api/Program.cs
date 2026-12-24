@@ -11,6 +11,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Vaad_Api.Middleware;
 using Vaad_Api.Services;
+using Vaad_Api.Validation;
 using VaadReact.Server.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,7 +29,9 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<Vaad_Api.Filters.GlobalExceptionFilter>();
     // Add global logging action filter
     options.Filters.Add<Vaad_Api.Filters.LoggingActionFilter>();
-});
+})
+// Empty / mistyped form values, Hebrew validation messages, readable save errors
+.AddFriendlyValidation();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 

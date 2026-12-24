@@ -2,18 +2,13 @@
 //   GET/PUT/DELETE api/BuildingInsurance/building/{buildingId}
 //   GET            api/Alerts/building/{buildingId}
 import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 const readJson = async (response, fallback) => {
-  let data = null;
-  try { data = await response.json(); } catch { /* empty body */ }
-  if (!response.ok) {
-    const error = new Error((data && data.message) || fallback);
-    error.status = response.status;
-    throw error;
-  }
-  return data;
+  if (!response.ok) throw await apiError(response, fallback);
+  try { return await response.json(); } catch { return null; /* empty body */ }
 };
 
 /** Fired after the policy changes, so the bell and the dashboard banner refresh right away. */

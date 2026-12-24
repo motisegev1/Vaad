@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Validation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.ModelDTO;
@@ -58,7 +59,7 @@ namespace Vaad_Api.Controllers
                 if (eventItem == null)
                 {
                     _loggerService.LogWarningAsync("EventController", "GetEvent", $"Event not found with ID: {id}");
-                    return NotFound(new { message = "Event not found" });
+                    return NotFound(new { message = "האירוע לא נמצא" });
                 }
                 if (!await _access.CanManageAsync(User, eventItem.BuildingID)) return _access.Forbidden();
                 return Ok(eventItem);
@@ -88,8 +89,10 @@ namespace Vaad_Api.Controllers
                 if (eventDto.BuildingId == 0)
                 {
                     _loggerService.LogWarningAsync("EventController", "Create", "Building ID is 0");
-                    return BadRequest(ModelState);
+                    return BadRequest(new { message = "לא נבחר בניין" });
                 }
+
+                if (InputRules.ParseDate(eventDto.Date) == null) return BadRequest(new { message = "התאריך אינו תקין" });
 
                 if (!await _access.CanManageAsync(User, eventDto.BuildingId)) return _access.Forbidden();
 
@@ -100,7 +103,7 @@ namespace Vaad_Api.Controllers
                     Name = eventDto.Name,
                     Status = eventDto.Status,
                     ConfirmUsersNumber = eventDto.ConfirmUsersNumber,
-                    Value = eventDto.Value,
+                    Value = eventDto.Value ?? "",
                     Date = eventDto.Date,
                     Time = eventDto.Time,
                     Location = eventDto.Location,
@@ -122,7 +125,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "Create", ex, $"Building ID: {eventDto?.BuildingId}");
-                return StatusCode(500, new { message = "Error creating event" });
+                return StatusCode(500, new { message = "שגיאה ביצירת האירוע. אנא נסה שוב." });
             }
         }
         [Authorize]
@@ -144,16 +147,18 @@ namespace Vaad_Api.Controllers
                 if (existingEvent == null)
                 {
                     _loggerService.LogWarningAsync("EventController", "Edit", $"Event not found with ID: {id}");
-                    return NotFound(new { message = "Event not found" });
+                    return NotFound(new { message = "האירוע לא נמצא" });
                 }
 
                 if (!await _access.CanManageAsync(User, existingEvent.BuildingID)) return _access.Forbidden();
+
+                if (InputRules.ParseDate(eventDto.Date) == null) return BadRequest(new { message = "התאריך אינו תקין" });
 
                 // Update the event properties
                 existingEvent.Name = eventDto.Name;
                 existingEvent.Status = eventDto.Status;
                 existingEvent.ConfirmUsersNumber = eventDto.ConfirmUsersNumber;
-                existingEvent.Value = eventDto.Value;
+                existingEvent.Value = eventDto.Value ?? "";
                 existingEvent.Date = eventDto.Date;
                 existingEvent.Time = eventDto.Time;
                 existingEvent.Location = eventDto.Location;
@@ -172,7 +177,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "Edit", ex, $"Event ID: {id}");
-                return StatusCode(500, new { message = "Error updating event" });
+                return StatusCode(500, new { message = "שגיאה בעדכון האירוע. אנא נסה שוב." });
             }
         }
         [Authorize]
@@ -188,7 +193,7 @@ namespace Vaad_Api.Controllers
                 if (eventToDelete == null)
                 {
                     _loggerService.LogWarningAsync("EventController", "Delete", $"Event not found with ID: {id}");
-                    return NotFound(new { message = "Event not found" });
+                    return NotFound(new { message = "האירוע לא נמצא" });
                 }
 
                 if (!await _access.CanManageAsync(User, eventToDelete.BuildingID)) return _access.Forbidden();
@@ -197,12 +202,12 @@ namespace Vaad_Api.Controllers
                 await _context.SaveChangesAsync();
                 
                 _loggerService.LogInfoAsync("EventController", "Delete", $"Event deleted successfully with ID: {id}");
-                return Ok(new { message = "Event deleted successfully", id = id });
+                return Ok(new { message = "האירוע נמחק בהצלחה", id = id });
             }
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("EventController", "Delete", ex, $"Event ID: {id}");
-                return StatusCode(500, new { message = "Error deleting event" });
+                return StatusCode(500, new { message = "שגיאה במחיקת האירוע. אנא נסה שוב." });
             }
         }
         [Authorize]

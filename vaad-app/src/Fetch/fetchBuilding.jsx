@@ -1,5 +1,8 @@
 // Improved fetchBuilding.jsx - Fixed API URL to match other files
 
+import { apiError } from '../utils/apiError';
+import { isBlank, toInt } from '../utils/formValidation';
+
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204'; // Changed from 7084 to 7204
 
 // Rest of your fetchBuilding.jsx code remains the same...
@@ -58,12 +61,9 @@ export const addBuildingForUser = async (buildingData) => {
       body: JSON.stringify(buildingData)
     });
 
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || 'Failed to add building');
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בהוספת הבניין. אנא נסה שוב.');
 
-    return await response.json();
+    return await response.json().catch(() => ({}));
   } catch (err) {
     throw err;
   }
@@ -121,21 +121,27 @@ export const getBuildingById = async (id) => {
 export const updateBuilding = async (id, buildingData) => {
     try {
         // Validate required fields before sending
-        if (!buildingData.Address || !buildingData.City) {
+        if (isBlank(buildingData.Address) || isBlank(buildingData.City)) {
             throw new Error('כתובת ועיר הם שדות חובה');
         }
 
-        // Ensure numeric fields are valid
-        if (isNaN(buildingData.AddressNumber) || buildingData.AddressNumber <= 0) {
-            throw new Error('מספר בית חייב להיות מספר חיובי');
+        // The house number is text ("12א"), up to 10 characters
+        if (isBlank(buildingData.AddressNumber)) {
+            throw new Error('מספר בית הוא שדה חובה');
         }
-        
-        if (isNaN(buildingData.NumFloors) || buildingData.NumFloors <= 0) {
-            throw new Error('מספר קומות חייב להיות מספר חיובי');
+        if (String(buildingData.AddressNumber).trim().length > 10) {
+            throw new Error('מספר בית: עד 10 תווים');
         }
-        
-        if (isNaN(buildingData.NumApartments) || buildingData.NumApartments <= 0) {
-            throw new Error('מספר דירות חייב להיות מספר חיובי');
+
+        // Ensure numeric fields are valid (same ranges as the server)
+        const floors = toInt(buildingData.NumFloors);
+        if (floors === null || floors < 0 || floors > 200) {
+            throw new Error('מספר קומות חייב להיות בין 0 ל-200. ניתן לעדכן בכרטיס "מידע על הבניין"');
+        }
+
+        const apartments = toInt(buildingData.NumApartments);
+        if (apartments === null || apartments < 1 || apartments > 1000) {
+            throw new Error('מספר דירות חייב להיות בין 1 ל-1000. ניתן לעדכן בכרטיס "מידע על הבניין"');
         }
 
 
@@ -146,10 +152,7 @@ export const updateBuilding = async (id, buildingData) => {
         });
         
         
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP ${response.status}: Update building failed`);
-        }
+        if (!response.ok) throw await apiError(response, 'שגיאה בעדכון פרטי הבניין');
         
         return await handleResponse(response);
     } catch (error) {

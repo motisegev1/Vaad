@@ -332,11 +332,11 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
                     <div className={styles.debtSummary}>
                         <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '0.5rem' }}>
                             <span>דמי ועד חודשיים:</span>
-                            <span>₪{(apartmentData.vaadMonthly || 500).toLocaleString()}</span>
+                            <span>{apartmentData.vaadMonthly ? `₪${apartmentData.vaadMonthly.toLocaleString()}` : 'לא הוגדרו'}</span>
                         </div>
                         <div className={styles.debtItem}>
                             <span className={styles.debtLabel}>סכום חוב משוער:</span>
-                            <span className={styles.debtAmount}>₪{(apartmentData.monthsUnpaidCount * (apartmentData.vaadMonthly || 500)).toLocaleString()}</span>
+                            <span className={styles.debtAmount}>₪{(apartmentData.monthsUnpaidCount * (apartmentData.vaadMonthly || 0)).toLocaleString()}</span>
                         </div>
                         <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#64748b', marginTop: '0.5rem' }}>
                             <span>אחוז חוב:</span>
@@ -672,7 +672,7 @@ export default function Dashboard({ userData }) {
                 const vaadMonthly = vaadMonthlyMap[apartmentNumber] ||
                     apartmentUsers[0]?.vaadMonthly ||
                     apartmentUsers[0]?.VaadMonthly ||
-                    500;
+                    0; // no fee was set: never invent an amount
 
                 const apartmentData = {
                     id: `apartment-${apartmentNumber}`,
@@ -888,7 +888,7 @@ export default function Dashboard({ userData }) {
             } else {
                 const totalUnpaidApartments = unpaidApartments.length;
                 const totalDebt = unpaidApartments.reduce((sum, apt) =>
-                    sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 500))), 0
+                    sum + (apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 0))), 0
                 );
                 const totalPhoneNumbers = unpaidApartments.reduce((sum, apt) =>
                     sum + apt.users.filter(user => user.phone).length, 0

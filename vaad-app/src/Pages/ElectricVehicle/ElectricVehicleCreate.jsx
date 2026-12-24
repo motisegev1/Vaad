@@ -6,6 +6,7 @@ import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
 import { tenantOption } from '../../utils/tenantOption';
+import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
 import { EvFormShell, EvSection, EvField, EvCalculation, EvBalance, EvActions, evInput, evNumberInput, evReadOnly } from './EvFormParts';
 
 // Today as yyyy-mm-dd in local time (toISOString gives yesterday's date before 03:00 in Israel)
@@ -149,7 +150,7 @@ const ElectricVehicleCreate = () => {
       userName: tenant.fullName || '',
       phoneNumber: tenant.phone || '',
       userID: tenant.userID || tenant.userId || tenant.id || '',
-      parkingNumber: tenant.parkingNumber || ''
+      parkingNumber: String(tenant.parkingNumber ?? '')
     }));
 
     // טעינת המונה האחרון של המשתמש הזה
@@ -195,25 +196,46 @@ const ElectricVehicleCreate = () => {
         return;
       }
 
-      // המרת הערכים למספרים והמרה לפורמט PascalCase
-      // For parkingNumber: if it contains comma, take first number, otherwise parse the whole string
-      const parkingNumberValue = formData.parkingNumber.includes(',')
-        ? parseInt(formData.parkingNumber.split(',')[0].trim())
-        : parseInt(formData.parkingNumber);
+      if (!toInt(formData.userID)) {
+        setError('יש לבחור דייר');
+        return;
+      }
 
+      // For parkingNumber: if it contains comma, take first number
+      const parkingNumberValue = String(formData.parkingNumber ?? '').split(',')[0].trim();
+      const { isValid, firstError } = validateFields({ ...formData, parkingNumber: parkingNumberValue }, {
+        parkingNumber: { label: 'מספר חניה', type: 'int', required: true, min: 0 },
+        date: { label: 'תאריך', type: 'date', required: true },
+        previousCounter: { label: 'מונה חודש קודם', type: 'number' },
+        counter: { label: 'מונה נוכחי', type: 'number', required: true, min: 0 },
+        powerConsumption: { label: 'מחיר לקוט״ש', type: 'number', required: true, min: 0, max: MAX_AMOUNT },
+        totalMoneyPaid: { label: 'סכום ששולם', type: 'number', max: MAX_AMOUNT },
+        dateCharged: { label: 'תאריך חיוב', type: 'date' },
+      });
+      if (!isValid) {
+        setError(firstError);
+        return;
+      }
+      // A lower reading gives a negative charge, which the server refuses
+      if (formData.totalMoneyNeedPay < 0) {
+        setError('המונה הנוכחי נמוך מהמונה של החודש הקודם. אם המונה הוחלף, יש להזין 0 במונה חודש קודם.');
+        return;
+      }
+
+      // המרת הערכים למספרים והמרה לפורמט PascalCase
       const dataToSubmit = {
         Date: formData.date,
-        Counter: parseFloat(formData.counter) || 0,
-        PowerConsumption: parseFloat(formData.powerConsumption) || 0,
-        ParkingNumber: parkingNumberValue || 0,
+        Counter: toNumber(formData.counter),
+        PowerConsumption: toNumber(formData.powerConsumption),
+        ParkingNumber: toInt(parkingNumberValue),
         PhoneNumber: formData.phoneNumber || '',
         TotalPowerConsumptionPerMonth: parseFloat(formData.totalPowerConsumptionPerMonth) || 0,
         TotalMoneyNeedPay: parseFloat(formData.totalMoneyNeedPay) || 0,
         DateCharged: formData.dateCharged && formData.dateCharged !== '' ? formData.dateCharged : null,
-        TotalMoneyPaid: parseFloat(formData.totalMoneyPaid) || 0,
-        BuildingID: buildingId,
-        ApartmentNumber: parseInt(formData.apartmentNumber) || 0,
-        UserID: parseInt(formData.userID) || 0,
+        TotalMoneyPaid: toNumber(formData.totalMoneyPaid) ?? 0,
+        BuildingID: toInt(buildingId),
+        ApartmentNumber: String(formData.apartmentNumber ?? '').trim(),
+        UserID: toInt(formData.userID),
         UserName: formData.userName || ''
       };
 
@@ -271,7 +293,7 @@ const ElectricVehicleCreate = () => {
             </div>
 
             <EvField label="מספר דירה" htmlFor="apartmentNumber" required>
-              <input id="apartmentNumber" type="number" name="apartmentNumber" value={formData.apartmentNumber} readOnly required className={`${evNumberInput} ${evReadOnly}`} />
+              <input id="apartmentNumber" type="text" name="apartmentNumber" value={formData.apartmentNumber} readOnly required className={`${evNumberInput} ${evReadOnly}`} />
             </EvField>
             <EvField label="שם" htmlFor="userName" required>
               <input id="userName" type="text" name="userName" value={formData.userName} readOnly required className={`${evInput} ${evReadOnly}`} />

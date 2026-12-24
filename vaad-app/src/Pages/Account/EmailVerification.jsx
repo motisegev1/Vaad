@@ -3,6 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { verifyEmail, resendVerificationCode, completeRegistration } from '../../Fetch/fetchUser';
 import AuthShell, { AuthIcon, AuthNotice, AuthHero, AuthPrimaryButton } from '../../components/auth/AuthShell';
 import Spinner from '../../components/ui/Spinner';
+import { apiError } from '../../utils/apiError';
+
+const errorText = (error, fallback) => error.message === 'NETWORK_ERROR' || error.name === 'TypeError'
+    ? 'אין חיבור לשרת. בדוק את החיבור לאינטרנט ונסה שוב.'
+    : error.message || fallback;
 
 export default function EmailVerification({ 
     email: propEmail, 
@@ -18,6 +23,8 @@ export default function EmailVerification({
     const [isResending, setIsResending] = useState(false);
     const [timeLeft, setTimeLeft] = useState(0);
     const [isCompleting, setIsCompleting] = useState(false);
+    // The code was accepted (it is single-use) but the account was not created yet: a retry only repeats that part
+    const [codeAccepted, setCodeAccepted] = useState(false);
     
     const inputRefs = useRef([]);
     const navigate = useNavigate();
@@ -93,7 +100,33 @@ export default function EmailVerification({
         }
     };
 
+    const finishRegistration = async () => {
+        setIsCompleting(true);
+        setError('');
+        try {
+            const result = await completeRegistration(email);
+            setSuccess('ההרשמה הושלמה בהצלחה! מעביר אותך לדף ההתחברות...');
+
+            setTimeout(() => {
+                if (onVerificationComplete) {
+                    onVerificationComplete(result);
+                } else {
+                    localStorage.removeItem('pendingVerification');
+                    goToLogin();
+                }
+            }, 2000);
+        } catch (error) {
+            setError(errorText(error, 'שגיאה בהשלמת ההרשמה. אנא נסה שוב.'));
+            setIsCompleting(false); // on success the button stays busy until the redirect
+        }
+    };
+
     const handleVerification = async (verificationCode = null) => {
+        if (codeAccepted) {
+            await finishRegistration();
+            return;
+        }
+
         const codeToVerify = verificationCode || code.join('');
         
         if (codeToVerify.length !== 6) {
@@ -120,10 +153,7 @@ export default function EmailVerification({
                     }),
                 });
 
-                if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.message || 'אימות נכשל');
-                }
+                if (!response.ok) throw await apiError(response, 'אימות נכשל. אנא נסה שוב.');
 
                 setSuccess('האימות הושלם בהצלחה!');
                 
@@ -153,55 +183,10 @@ export default function EmailVerification({
                 // Normal email verification - use regular verifyEmail
                 const verificationResult = await verifyEmail(email, codeToVerify);
                 
-                // Check if this is a new registration that needs completion
-                // or an existing user just verifying their email
-                const pendingVerificationData = localStorage.getItem('pendingVerification');
-                let isNewRegistration = false;
-                let fromLogin = false;
-                
-                try {
-                    if (pendingVerificationData) {
-                        const pendingData = JSON.parse(pendingVerificationData);
-                        fromLogin = pendingData.fromLogin === true;
-                        // If there's pending data and it's not from login, it's a new registration
-                        isNewRegistration = !fromLogin;
-                    } else {
-                        // No pending data means it's an existing user
-                        isNewRegistration = false;
-                    }
-                } catch {
-                    isNewRegistration = false;
-                }
-
-                if (isNewRegistration) {
-                    // This is a new registration - complete the registration
-                    setIsCompleting(true);
-                    try {
-                        const result = await completeRegistration(email);
-                        setSuccess('האימות הושלם בהצלחה! מעביר אותך לדף ההתחברות...');
-                        
-                        // Store success message and redirect to login
-                        setTimeout(() => {
-                            if (onVerificationComplete) {
-                                onVerificationComplete(result);
-                            } else {
-                                setCurrentPage ? setCurrentPage('login') : navigate('/login');
-                            }
-                        }, 2000);
-                    } catch (registrationError) {
-                        console.warn('Complete registration failed, but verification succeeded. User might already exist.');
-                        // Fall back to treating as existing user verification
-                        setSuccess('האימות הושלם בהצלחה! מעביר אותך לדף ההתחברות...');
-                        localStorage.setItem('registrationSuccess', 'כתובת המייל אומתה בהצלחה!');
-                        
-                        setTimeout(() => {
-                            if (onVerificationComplete) {
-                                onVerificationComplete(verificationResult);
-                            } else {
-                                setCurrentPage ? setCurrentPage('login') : navigate('/login');
-                            }
-                        }, 2000);
-                    }
+                // A new registration still has to be completed (nothing exists before that). The server knows which it is.
+                if (verificationResult.pendingRegistration) {
+                    setCodeAccepted(true);
+                    await finishRegistration();
                 } else {
                     // This is an existing user just verifying email - skip complete registration
                     setSuccess('האימות הושלם בהצלחה! מעביר אותך לדף ההתחברות...');
@@ -221,12 +206,11 @@ export default function EmailVerification({
             }
 
         } catch (error) {
-            setError(error.message || 'אימות נכשל. אנא נסה שוב.');
+            setError(errorText(error, 'אימות נכשל. אנא נסה שוב.'));
             setCode(['', '', '', '', '', '']);
             inputRefs.current[0]?.focus();
         } finally {
             setIsLoading(false);
-            setIsCompleting(false);
         }
     };
 
@@ -237,12 +221,13 @@ export default function EmailVerification({
 
         try {
             await resendVerificationCode(email);
+            setCodeAccepted(false);
             setSuccess('קוד חדש נשלח לכתובת המייל שלך');
             setTimeLeft(60); // 60 seconds cooldown
             setCode(['', '', '', '', '', '']);
             inputRefs.current[0]?.focus();
         } catch (error) {
-            setError(error.message || 'שגיאה בשליחת קוד חדש');
+            setError(errorText(error, 'שגיאה בשליחת קוד חדש'));
         } finally {
             setIsResending(false);
         }
@@ -382,7 +367,7 @@ export default function EmailVerification({
                     loadingText={isCompleting && !fromForgotPassword ? 'משלים רישום...' : 'מאמת קוד...'}
                     disabled={busy || codeIncomplete}
                 >
-                    {fromForgotPassword ? 'אמת והמשך' : 'אמת והמשך למערכת'}
+                    {codeAccepted ? 'השלם את ההרשמה' : fromForgotPassword ? 'אמת והמשך' : 'אמת והמשך למערכת'}
                 </AuthPrimaryButton>
 
                 {/* Resend row */}

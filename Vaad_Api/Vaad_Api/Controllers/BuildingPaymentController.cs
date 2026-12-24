@@ -52,7 +52,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -82,7 +82,7 @@ namespace Vaad_Api.Controllers
 
                 if (payment == null)
                 {
-                    return NotFound($"Payment with ID {id} not found");
+                    return NotFound(new { message = "התשלום לא נמצא" });
                 }
 
                 return Ok(payment);
@@ -90,7 +90,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -104,7 +104,7 @@ namespace Vaad_Api.Controllers
                 var building = await _context.Buildings.FindAsync(createDto.BuildingId);
                 if (building == null)
                 {
-                    return BadRequest($"Building with ID {createDto.BuildingId} not found");
+                    return BadRequest(new { message = "הבניין לא נמצא" });
                 }
 
                 // Check if payment for this building, year, and month already exists
@@ -115,7 +115,7 @@ namespace Vaad_Api.Controllers
 
                 if (existingPayment != null)
                 {
-                    return BadRequest($"Payment for building {createDto.BuildingId} already exists for {createDto.Month}/{createDto.Year}");
+                    return BadRequest(new { message = $"כבר קיים תשלום לבניין זה עבור {createDto.Month}/{createDto.Year}" });
                 }
 
                 var payment = new BuildingPayment
@@ -150,7 +150,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -163,14 +163,14 @@ namespace Vaad_Api.Controllers
                 var payment = await _context.BuildingPayments.FindAsync(id);
                 if (payment == null)
                 {
-                    return NotFound($"Payment with ID {id} not found");
+                    return NotFound(new { message = "התשלום לא נמצא" });
                 }
 
                 // Check if building exists
                 var building = await _context.Buildings.FindAsync(updateDto.BuildingId);
                 if (building == null)
                 {
-                    return BadRequest($"Building with ID {updateDto.BuildingId} not found");
+                    return BadRequest(new { message = "הבניין לא נמצא" });
                 }
 
                 // Check if another payment for this building, year, and month already exists
@@ -182,7 +182,7 @@ namespace Vaad_Api.Controllers
 
                 if (existingPayment != null)
                 {
-                    return BadRequest($"Another payment for building {updateDto.BuildingId} already exists for {updateDto.Month}/{updateDto.Year}");
+                    return BadRequest(new { message = $"כבר קיים תשלום לבניין זה עבור {updateDto.Month}/{updateDto.Year}" });
                 }
 
                 payment.BuildingId = updateDto.BuildingId;
@@ -199,7 +199,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -212,7 +212,7 @@ namespace Vaad_Api.Controllers
                 var payment = await _context.BuildingPayments.FindAsync(id);
                 if (payment == null)
                 {
-                    return NotFound($"Payment with ID {id} not found");
+                    return NotFound(new { message = "התשלום לא נמצא" });
                 }
 
                 _context.BuildingPayments.Remove(payment);
@@ -223,7 +223,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -258,7 +258,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -293,7 +293,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -336,7 +336,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -446,7 +446,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -603,7 +603,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
     }

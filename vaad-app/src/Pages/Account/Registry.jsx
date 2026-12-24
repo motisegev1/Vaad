@@ -7,6 +7,20 @@ import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress
 import EmailVerification from './EmailVerification'; // Import the verification component
 import _ from 'lodash'; // Make sure lodash is installed
 import Spinner from '../../components/ui/Spinner';
+import { validateFields } from '../../utils/formValidation';
+
+// Same limits as the server (Vaad_Api/Validation/InputRules.cs)
+const REGISTRATION_RULES = {
+    fullName: { label: 'שם מלא', required: true, minLength: 2, maxLength: 100 },
+    email: { label: 'דואר אלקטרוני', type: 'email', required: true, maxLength: 255 },
+    phone: { label: 'טלפון', type: 'phone', required: true },
+    isVaad: { label: 'תפקיד', required: true },
+    city: { label: 'עיר', required: true, maxLength: 100 },
+    address: { label: 'רחוב', required: true, maxLength: 200 },
+    addressNumber: { label: 'מספר רחוב', required: true, maxLength: 10 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
+};
 
 export default function Registry({ 
     setIsLoggedIn, 
@@ -77,6 +91,10 @@ export default function Registry({
         if (password.length < 8) {
             errors.push('הסיסמה חייבת להכיל לפחות 8 תווים');
         }
+
+        if (password.length > 100) {
+            errors.push('הסיסמה ארוכה מדי (עד 100 תווים)');
+        }
         
         if (!/[a-z]/.test(password)) {
             errors.push('הסיסמה חייבת להכיל לפחות אות קטנה באנגלית');
@@ -91,8 +109,8 @@ export default function Registry({
 
     // Function to format phone number with dash
     const formatPhoneNumber = (value) => {
-        // Remove all non-digits
-        const phoneNumber = value.replace(/\D/g, '');
+        // Digits only; an autofilled +972 number becomes a local one
+        const phoneNumber = value.replace(/\D/g, '').replace(/^9720?/, '0');
         
         // Apply formatting based on length
         if (phoneNumber.length <= 3) {
@@ -302,35 +320,30 @@ export default function Registry({
             return;
         }
 
-        // Validate form fields (removed createDate from validation since it's auto-set)
-        if (!formData.fullName || !formData.email || !formData.password || !formData.phone || !formData.city || !formData.address || !formData.addressNumber) {
-            setError('אנא מלא את כל השדות הנדרשים');
-            setIsLoading(false);
-            return;
-        }
-
-        // Validate phone number
-        const cleanPhone = getCleanPhoneNumber(formData.phone);
-        if (cleanPhone.length < 9 || cleanPhone.length > 10) {
-            setError('מספר טלפון לא תקין (9-10 ספרות)');
+        const { isValid, firstError } = validateFields(formData, REGISTRATION_RULES);
+        if (!isValid) {
+            setError(firstError);
             setIsLoading(false);
             return;
         }
 
         try {
-            // Prepare form data with clean phone number for backend
-            const submissionData = {
+            // Trimmed values and a digits-only phone for the backend
+            const email = formData.email.trim();
+            await registerUser({
                 ...formData,
-                phone: cleanPhone // Send clean phone number to backend
-            };
-
-            // Call registration API
-            const result = await registerUser(submissionData);
+                fullName: formData.fullName.trim(),
+                email,
+                city: formData.city.trim(),
+                address: formData.address.trim(),
+                addressNumber: formData.addressNumber.trim(),
+                phone: getCleanPhoneNumber(formData.phone)
+            });
 
             // Store pending verification info
-            setPendingEmail(formData.email);
+            setPendingEmail(email);
             localStorage.setItem('pendingVerification', JSON.stringify({
-                email: formData.email,
+                email,
                 timestamp: Date.now()
             }));
 
@@ -338,7 +351,9 @@ export default function Registry({
             setVerificationStep('verification');
 
         } catch (error) {
-            setError(error.message || 'שגיאה בתהליך ההרשמה. אנא נסה שוב.');
+            setError(error.message === 'NETWORK_ERROR'
+                ? 'אין חיבור לשרת. בדוק את החיבור לאינטרנט ונסה שוב.'
+                : error.message || 'שגיאה בתהליך ההרשמה. אנא נסה שוב.');
         } finally {
             setIsLoading(false);
         }

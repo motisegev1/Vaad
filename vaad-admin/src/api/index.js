@@ -24,9 +24,12 @@ export const fetchBuildings = (page = 1, pageSize = 10, search = '') =>
 
 export function updateBuilding(id, building) {
   if (!building.Address || !building.City) throw new Error('כתובת ועיר הם שדות חובה');
-  if (Number.isNaN(Number(building.AddressNumber)) || building.AddressNumber <= 0) throw new Error('מספר בית חייב להיות מספר חיובי');
-  if (Number.isNaN(Number(building.NumFloors)) || building.NumFloors <= 0) throw new Error('מספר קומות חייב להיות מספר חיובי');
-  if (Number.isNaN(Number(building.NumApartments)) || building.NumApartments <= 0) throw new Error('מספר דירות חייב להיות מספר חיובי');
+  // Same rules as BuildingDetailsForm. The house number is text ("12א").
+  const houseNumber = String(building.AddressNumber ?? '').trim();
+  if (!houseNumber) throw new Error('מספר בית הוא שדה חובה');
+  if (houseNumber.length > 10) throw new Error('מספר בית: עד 10 תווים');
+  if (!Number.isInteger(building.NumFloors) || building.NumFloors < 0 || building.NumFloors > 200) throw new Error('מספר קומות חייב להיות מספר שלם בין 0 ל-200');
+  if (!Number.isInteger(building.NumApartments) || building.NumApartments < 1 || building.NumApartments > 1000) throw new Error('מספר דירות חייב להיות מספר שלם בין 1 ל-1000');
   return request(`/api/Building/admin/buildings/${id}`, { method: 'PUT', body: building });
 }
 

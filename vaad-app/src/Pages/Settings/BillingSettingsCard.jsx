@@ -5,6 +5,9 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { getBillingSettings, updateBillingSettings, sendPaymentRemindersNow } from '../../Fetch/fetchBuildingSettings';
 import { SettingsCard, DetailField, Notice } from './SettingsCard';
+import { messageFromBody } from '../../utils/apiError';
+
+const CONNECTION_ERROR = 'בדוק את החיבור לאינטרנט ונסה שוב.';
 
 const invalid = 'border-light-error focus:border-light-error focus:ring-light-error/20';
 const DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} בחודש` }));
@@ -52,7 +55,7 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
     try {
       setSettings(await getBillingSettings(buildingId));
     } catch (err) {
-      setLoadError(err.message);
+      setLoadError(messageFromBody(err.message, 0, `שגיאה בטעינת הגדרות הגבייה. ${CONNECTION_ERROR}`));
     }
   }, [buildingId]);
 
@@ -103,7 +106,7 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
       }
       toast.success('הגדרות הגבייה נשמרו');
     } catch (err) {
-      toast.error('שמירת הגדרות הגבייה נכשלה', err.message);
+      toast.error('שמירת הגדרות הגבייה נכשלה', messageFromBody(err.message, 0, CONNECTION_ERROR));
     } finally {
       setSaving(false);
     }
@@ -130,7 +133,7 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
         (r.emailsFailed ? toast.info : toast.success)(`תזכורות נשלחו ל-${r.apartmentsWithDebt} דירות`, parts.join(' · '));
       }
     } catch (err) {
-      toast.error('שליחת התזכורות נכשלה', err.message);
+      toast.error('שליחת התזכורות נכשלה', messageFromBody(err.message, 0, CONNECTION_ERROR));
     } finally {
       setSending(false);
     }

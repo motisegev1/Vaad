@@ -16,16 +16,22 @@ export const validateBuilding = (buildingData) => {
         errors.city = 'עיר לא יכולה להיות יותר מ-100 תווים';
     }
     
-    if (!buildingData.addressNumber || buildingData.addressNumber <= 0) {
-        errors.addressNumber = 'מספר בית חייב להיות גדול מ-0';
+    // Text on the server: "12א" is a valid house number
+    const addressNumber = String(buildingData.addressNumber ?? '').trim();
+    if (!addressNumber) {
+        errors.addressNumber = 'מספר בית חובה';
+    } else if (addressNumber.length > 10) {
+        errors.addressNumber = 'מספר בית לא יכול להיות יותר מ-10 תווים';
     }
-    
-    if (!buildingData.numFloors || buildingData.numFloors < 1 || buildingData.numFloors > 100) {
-        errors.numFloors = 'מספר קומות חייב להיות בין 1 ל-100';
+
+    const numFloors = Number(buildingData.numFloors ?? 0);
+    if (!Number.isInteger(numFloors) || numFloors < 0 || numFloors > 200) {
+        errors.numFloors = 'מספר קומות חייב להיות מספר שלם בין 0 ל-200';
     }
-    
-    if (!buildingData.numApartments || buildingData.numApartments < 1 || buildingData.numApartments > 1000) {
-        errors.numApartments = 'מספר דירות חייב להיות בין 1 ל-1000';
+
+    const numApartments = Number(buildingData.numApartments);
+    if (!Number.isInteger(numApartments) || numApartments < 1 || numApartments > 1000) {
+        errors.numApartments = 'מספר דירות חייב להיות מספר שלם בין 1 ל-1000';
     }
     
     if (buildingData.zipCode && buildingData.zipCode.length > 10) {

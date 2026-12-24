@@ -352,7 +352,7 @@ export default function PersonalInformation() {
       setItems((res.personalInformation || []).map(normalize));
     } catch (err) {
       if (seq !== loadSeq.current) return;
-      setError(/403/.test(err.message) ? 'הכספת זמינה לחברי הוועד ולמנהלי הבניין בלבד.' : `לא הצלחנו לטעון את הכספת: ${err.message}`);
+      setError(err.status === 403 ? 'הכספת זמינה לחברי הוועד ולמנהלי הבניין בלבד.' : `לא הצלחנו לטעון את הכספת: ${err.message}`);
       setItems([]);
     } finally {
       if (seq === loadSeq.current) setLoading(false);

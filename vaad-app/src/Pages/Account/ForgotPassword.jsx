@@ -5,6 +5,8 @@ import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryBu
 import { forgotPassword, verifyResetCode, resetPassword, resendVerificationCode } from '../../Fetch/fetchUser';
 import EmailVerification from './EmailVerification'; // Import the verification component
 import Spinner from '../../components/ui/Spinner';
+import { apiError } from '../../utils/apiError';
+import { isValidEmail } from '../../utils/formValidation';
 
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
@@ -39,11 +41,6 @@ const ForgotPassword = () => {
         }
     }, [location.state]);
 
-    const validateEmail = (email) => {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        return emailRegex.test(email);
-    };
-
     // Clear messages when step changes
     useEffect(() => {
         if (verificationStep === 'form') {
@@ -65,7 +62,7 @@ const ForgotPassword = () => {
             return;
         }
 
-        if (!validateEmail(email)) {
+        if (!isValidEmail(email)) {
             setError('נא להזין כתובת מייל תקינה');
             return;
         }
@@ -188,16 +185,15 @@ const ForgotPassword = () => {
                 body: JSON.stringify({ email: email.trim() }),
             });
 
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.message || 'שגיאה בשליחת קוד האימות');
-            }
+            if (!response.ok) throw await apiError(response, 'שגיאה בשליחת קוד האימות');
             
             // Store pending verification info and move to verification step
             setPendingEmail(email.trim());
             setVerificationStep('verification');
         } catch (error) {
-            setError(error.message || 'שגיאה בשליחת קוד האימות. אנא נסה שוב.');
+            setError(error.name === 'TypeError'
+                ? 'שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.'
+                : error.message || 'שגיאה בשליחת קוד האימות. אנא נסה שוב.');
         } finally {
             setLoading(false);
         }

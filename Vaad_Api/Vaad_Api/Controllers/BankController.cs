@@ -1,3 +1,4 @@
+using Vaad_Api.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -100,6 +101,16 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        // null = not sent (update) or valid
+        private static string? BankError(string? name, int? year, int? month, decimal? money)
+        {
+            if (name?.Trim().Length > 100) return "שם הבנק ארוך מדי (עד 100 תווים)";
+            if (year is int y && !InputRules.IsYear(y)) return "השנה אינה תקינה";
+            if (month is < 1 or > 12) return "החודש אינו תקין";
+            if (money is decimal m && Math.Abs(m) > 1_000_000_000m) return "הסכום שהוזן גדול מדי";
+            return null;
+        }
+
         // POST: api/Bank
         [HttpPost]
         public async Task<IActionResult> CreateBank([FromBody] BankCreateDTO dto)
@@ -116,11 +127,13 @@ namespace Vaad_Api.Controllers
                     return BadRequest("מזהה בניין לא תקין");
                 }
 
+                if (BankError(dto.BankName, dto.Year, dto.Month, dto.MoneyLeft) is string invalid) return BadRequest(new { message = invalid });
+
                 if (!await _access.CanManageAsync(User, dto.BuildingID)) return _access.Forbidden();
 
                 var bank = new Bank
                 {
-                    BankName = dto.BankName,
+                    BankName = dto.BankName.Trim(),
                     Year = dto.Year,
                     Month = dto.Month,
                     MoneyLeft = dto.MoneyLeft,
@@ -163,9 +176,11 @@ namespace Vaad_Api.Controllers
 
                 if (!await _access.CanManageAsync(User, bank.BuildingID)) return _access.Forbidden();
 
+                if (BankError(dto.BankName, dto.Year, dto.Month, dto.MoneyLeft) is string invalid) return BadRequest(new { message = invalid });
+
                 if (!string.IsNullOrWhiteSpace(dto.BankName))
                 {
-                    bank.BankName = dto.BankName;
+                    bank.BankName = dto.BankName.Trim();
                 }
 
                 if (dto.Year.HasValue)

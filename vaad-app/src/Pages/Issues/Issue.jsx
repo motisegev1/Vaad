@@ -102,7 +102,7 @@ const Issue = () => {
   const [contact, setContact] = useState(() => ({
     fullName: userData?.name || userData?.fullName || '',
     email: userData?.email || '',
-    phone: userData?.phone || '',
+    phone: String(userData?.phone || ''),
   }));
   const [editingContact, setEditingContact] = useState(!inApp);
   const [buildingName, setBuildingName] = useState('');
@@ -172,9 +172,13 @@ const Issue = () => {
 
   const validate = () => {
     const found = {};
+    // Lengths as in IssueController on the server
     if (contact.fullName.trim().length < 2) found.fullName = 'יש להזין שם מלא';
+    else if (contact.fullName.trim().length > 100) found.fullName = 'שם מלא: עד 100 תווים';
     if (!emailOk(contact.email)) found.email = 'יש להזין אימייל תקין';
-    if (contact.phone && contact.phone.replace(/\D/g, '').length < 9) found.phone = 'מספר טלפון לא תקין';
+    else if (contact.email.trim().length > 200) found.email = 'אימייל: עד 200 תווים';
+    const phone = contact.phone.trim();
+    if (phone && (phone.replace(/\D/g, '').length < 9 || phone.length > 30)) found.phone = 'מספר טלפון לא תקין';
     if (inApp && !request.category) found.category = 'יש לבחור סוג פנייה';
     if (!request.subject.trim()) found.subject = 'נושא הפנייה הוא שדה חובה';
     // Contact details hidden behind the compact line: open them so the error is visible

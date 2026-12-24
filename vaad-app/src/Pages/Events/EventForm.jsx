@@ -5,6 +5,13 @@ import styles from './EventForm.module.css';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { toInt, validateFields } from '../../utils/formValidation';
+
+// Parsed topics / decisions -> list of texts. Plain text that happens to parse as JSON (e.g. "123") is kept as typed.
+const toTextList = (parsed, raw) => {
+    if (!Array.isArray(parsed)) return [String(raw)];
+    return parsed.length > 0 ? parsed.map(item => String(item ?? '')) : [''];
+};
 
 const EventForm = ({ event, onSave, onCancel }) => {
     const [formData, setFormData] = useState({
@@ -35,15 +42,26 @@ const EventForm = ({ event, onSave, onCancel }) => {
     // Load event data if editing
     useEffect(() => {
         if (event) {
-            setFormData(event);
-            
+            // Old events may miss fields (null): the form and the save need text in all of them
+            setFormData({
+                ...event,
+                name: event.name || '',
+                status: event.status || 'ממתין',
+                confirmUsersNumber: event.confirmUsersNumber ?? 0,
+                value: event.value || event.name || 'ישיבת וועד',
+                date: event.date || '',
+                time: event.time || '',
+                location: event.location || '',
+                createdBy: event.createdBy || ''
+            });
+
             // Parse topics and decisions from strings if they exist
             // Check both capitalized and lowercase versions
             const topicsData = event.TopicsDiscussed || event.topicsDiscussed;
             if (topicsData) {
                 try {
                     const topics = JSON.parse(topicsData);
-                    setTopicsDiscussed(Array.isArray(topics) && topics.length > 0 ? topics : ['']);
+                    setTopicsDiscussed(toTextList(topics, topicsData));
                 } catch (error) {
                     setTopicsDiscussed([topicsData]);
                 }
@@ -55,7 +73,7 @@ const EventForm = ({ event, onSave, onCancel }) => {
             if (decisionsData) {
                 try {
                     const decisions = JSON.parse(decisionsData);
-                    setDecisions(Array.isArray(decisions) && decisions.length > 0 ? decisions : ['']);
+                    setDecisions(toTextList(decisions, decisionsData));
                 } catch (error) {
                     setDecisions([decisionsData]);
                 }
@@ -88,7 +106,14 @@ const EventForm = ({ event, onSave, onCancel }) => {
     }, [formData.name, isInitialLoad]);
 
     const validateForm = () => {
-        const newErrors = {};
+        // Limits and formats as in CreateEventDto on the server
+        const { errors: newErrors } = validateFields(formData, {
+            date: { label: 'תאריך', type: 'date', validate: v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? null : 'התאריך אינו תקין' },
+            time: { label: 'שעה', validate: v => /^\d{2}:\d{2}$/.test(v) ? null : 'השעה אינה תקינה' },
+            location: { label: 'מיקום', maxLength: 300 },
+            createdBy: { label: 'יוצר האירוע', maxLength: 100 },
+            confirmUsersNumber: { label: 'מספר מאשרים', type: 'int', min: 0 }
+        });
 
         // Basic validation
         if (!formData.name || !formData.name.trim()) {
@@ -111,13 +136,8 @@ const EventForm = ({ event, onSave, onCancel }) => {
             newErrors.createdBy = 'יוצר האירוע חובה';
         }
 
-        if (!formData.value) {
-            newErrors.value = 'סוג אירוע חובה';
-        }
-
-        // Validate number of participants
-        if (formData.confirmUsersNumber < 0) {
-            newErrors.confirmUsersNumber = 'מספר מאשרים לא יכול להיות שלילי';
+        if (!event?.id && !toInt(formData.buildingId)) {
+            newErrors.general = 'לא נמצא מזהה בניין. יש לבחור בניין ולנסות שוב.';
         }
 
         setErrors(newErrors);
@@ -136,8 +156,15 @@ const EventForm = ({ event, onSave, onCancel }) => {
         try {
             // Prepare data for submission
             const eventData = {
-                ...formData,
-                confirmUsersNumber: parseInt(formData.confirmUsersNumber) || 0,
+                name: formData.name.trim(),
+                status: formData.status,
+                value: String(formData.value).trim().slice(0, 100),
+                date: formData.date,
+                time: formData.time,
+                location: formData.location.trim(),
+                createdBy: formData.createdBy.trim(),
+                buildingId: toInt(formData.buildingId ?? formData.buildingID) ?? 0, // '' is rejected by the server; not used when editing
+                confirmUsersNumber: toInt(formData.confirmUsersNumber) ?? 0,
             };
 
             // Add topics and decisions as JSON strings if event type is ישיבת וועד

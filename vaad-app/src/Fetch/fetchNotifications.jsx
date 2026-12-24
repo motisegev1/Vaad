@@ -9,7 +9,7 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
   
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -28,7 +28,7 @@ const handleResponse = async (response) => {
     if (contentType && contentType.includes('application/json')) {
       try {
         const errorData = await response.json();
-        errorMessage = errorData.message || errorData.error || 'Request failed';
+        errorMessage = errorData.message || errorData.error || 'הפעולה נכשלה';
       } catch (jsonError) {
         errorMessage = `Request failed with status ${response.status}`;
       }
@@ -48,7 +48,7 @@ const handleResponse = async (response) => {
   if (contentType && contentType.includes('application/json')) {
     return await response.json();
   } else {
-    throw new Error('Expected JSON response but received different content type');
+    throw new Error('התקבלה תשובה לא תקינה מהשרת. אנא נסה שוב.');
   }
 };
 

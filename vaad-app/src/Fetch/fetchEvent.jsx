@@ -1,4 +1,5 @@
 import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { apiError } from '../utils/apiError';
 // fetchEvent.jsx - API utility functions for Event management
 
 // Base configuration
@@ -34,7 +35,7 @@ const mapStatusToHebrew = (englishStatus) => {
 const getHeaders = () => {
     const token = localStorage.getItem('token');
     if (!token) {
-        throw new Error('No authentication token found');
+        throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     return {
@@ -47,22 +48,7 @@ const getHeaders = () => {
 // Error handling utility
 const handleApiError = async (response) => {
     if (!response.ok) {
-        let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-
-        try {
-            const errorData = await response.json();
-            errorMessage = errorData.message || errorData.error || errorMessage;
-
-            // Handle validation errors
-            if (response.status === 400 && errorData.errors) {
-                const validationErrors = Object.values(errorData.errors).flat();
-                errorMessage = validationErrors.join(', ');
-            }
-        } catch (parseError) {
-            // If error response is not JSON, use the default message
-        }
-
-        throw new Error(errorMessage);
+        throw await apiError(response);
     }
     return response;
 };
@@ -72,27 +58,27 @@ const validateEventData = (eventData) => {
     const errors = [];
 
     if (!eventData.name || eventData.name.trim() === '') {
-        errors.push('Event name is required');
+        errors.push('יש לבחור סוג אירוע');
     }
 
     if (!eventData.date || eventData.date.trim() === '') {
-        errors.push('Date is required');
+        errors.push('תאריך חובה');
     }
 
     if (!eventData.time || eventData.time.trim() === '') {
-        errors.push('Time is required');
+        errors.push('שעה חובה');
     }
 
     if (!eventData.location || eventData.location.trim() === '') {
-        errors.push('Location is required');
+        errors.push('מיקום חובה');
     }
 
     if (!eventData.createdBy || eventData.createdBy.trim() === '') {
-        errors.push('Created by is required');
+        errors.push('יוצר האירוע חובה');
     }
 
     if (eventData.confirmUsersNumber < 0) {
-        errors.push('Confirmed users number cannot be negative');
+        errors.push('מספר מאשרים לא יכול להיות שלילי');
     }
 
     // Check both Hebrew and English status values
@@ -100,11 +86,11 @@ const validateEventData = (eventData) => {
     const validHebrewStatuses = ['ממתין', 'מאושר', 'מבוטל', 'הסתיים'];
 
     if (!validEnglishStatuses.includes(eventData.status) && !validHebrewStatuses.includes(eventData.status)) {
-        errors.push('Invalid status. Must be: ממתין, מאושר, מבוטל, or הסתיים');
+        errors.push('יש לבחור סטטוס: ממתין, מאושר, מבוטל או הסתיים');
     }
 
     if (errors.length > 0) {
-        throw new Error(`Validation errors: ${errors.join(', ')}`);
+        throw new Error(errors.join(', '));
     }
 };
 
@@ -145,7 +131,7 @@ export const listEvents = async (buildingId) => {
         // Convert English status to Hebrew for UI
         return prepareEventDataForUI(events);
     } catch (error) {
-        throw new Error(`Failed to fetch events: ${error.message}`);
+        throw error;
     }
 };
 
@@ -153,7 +139,7 @@ export const listEvents = async (buildingId) => {
 export const getEvent = async (eventId) => {
     try {
         if (!eventId) {
-            throw new Error('Event ID is required');
+            throw new Error('האירוע לא נמצא. יש לרענן את הדף.');
         }
 
         const response = await fetch(`${API_URL}/api/Event/${eventId}`, {
@@ -167,7 +153,7 @@ export const getEvent = async (eventId) => {
         // Convert English status to Hebrew for UI
         return prepareEventDataForUI(event);
     } catch (error) {
-        throw new Error(`Failed to fetch event: ${error.message}`);
+        throw error;
     }
 };
 
@@ -193,7 +179,7 @@ export const createEvent = async (eventData) => {
         // Convert English status to Hebrew for UI
         return prepareEventDataForUI(createdEvent);
     } catch (error) {
-        throw new Error(`Failed to create event: ${error.message}`);
+        throw error;
     }
 };
 
@@ -201,7 +187,7 @@ export const createEvent = async (eventData) => {
 export const editEvent = async (eventId, eventData) => {
     try {
         if (!eventId) {
-            throw new Error('Event ID is required for editing');
+            throw new Error('האירוע לא נמצא. יש לרענן את הדף.');
         }
 
 
@@ -223,7 +209,7 @@ export const editEvent = async (eventId, eventData) => {
         // Convert English status to Hebrew for UI
         return prepareEventDataForUI(updatedEvent);
     } catch (error) {
-        throw new Error(`Failed to update event: ${error.message}`);
+        throw error;
     }
 };
 
@@ -231,7 +217,7 @@ export const editEvent = async (eventId, eventData) => {
 export const deleteEvent = async (eventId) => {
     try {
         if (!eventId) {
-            throw new Error('Event ID is required for deletion');
+            throw new Error('האירוע לא נמצא. יש לרענן את הדף.');
         }
 
         const response = await fetch(`${API_URL}/api/Event/Delete/${eventId}`, {
@@ -244,7 +230,7 @@ export const deleteEvent = async (eventId) => {
 
         return result;
     } catch (error) {
-        throw new Error(`Failed to delete event: ${error.message}`);
+        throw error;
     }
 };
 
@@ -252,7 +238,7 @@ export const deleteEvent = async (eventId) => {
 export const deleteEventAlternative = async (eventId) => {
     try {
         if (!eventId) {
-            throw new Error('Event ID is required for deletion');
+            throw new Error('האירוע לא נמצא. יש לרענן את הדף.');
         }
 
 
@@ -266,7 +252,7 @@ export const deleteEventAlternative = async (eventId) => {
 
         return result;
     } catch (error) {
-        throw new Error(`Failed to delete event: ${error.message}`);
+        throw error;
     }
 };
 
@@ -302,7 +288,7 @@ export const batchDeleteEvents = async (eventIds) => {
             results: results
         };
     } catch (error) {
-        throw new Error(`Failed to batch delete events: ${error.message}`);
+        throw error;
     }
 };
 
@@ -340,6 +326,6 @@ export const searchEvents = async (searchParams) => {
         // Convert English status to Hebrew for UI
         return prepareEventDataForUI(events);
     } catch (error) {
-        throw new Error(`Failed to search events: ${error.message}`);
+        throw error;
     }
 };

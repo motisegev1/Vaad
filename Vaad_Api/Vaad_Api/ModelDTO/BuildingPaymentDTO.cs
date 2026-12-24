@@ -23,14 +23,14 @@ namespace Vaad_Api.ModelDTO
         [Required]
         public int BuildingId { get; set; }
 
-        [Required]
+        [Range(2000, 2100)]
         public int Year { get; set; }
 
         [Required]
         [Range(1, 12)]
         public int Month { get; set; }
 
-        [Required]
+        [Range(0, 10000000)]
         public decimal Money { get; set; }
     }
 

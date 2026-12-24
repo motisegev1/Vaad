@@ -171,12 +171,12 @@ namespace Vaad_Api.Controllers
             {
                 if (string.IsNullOrEmpty(request.EmailContent))
                 {
-                    return BadRequest(new { success = false, message = "Email content is required" });
+                    return BadRequest(new { success = false, message = "לא התקבל תוכן" });
                 }
 
                 if (request.BuildingId <= 0)
                 {
-                    return BadRequest(new { success = false, message = "Valid buildingId is required" });
+                    return BadRequest(new { success = false, message = "לא נבחר בניין" });
                 }
 
                 if (!await CanManageBuildingAsync(request.BuildingId))
@@ -224,7 +224,7 @@ namespace Vaad_Api.Controllers
             {
                 _logger.LogError(ex, "Error saving email content");
                 await _loggerService.LogErrorAsync("UploadImageController", "SaveEmailContent", ex);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -239,12 +239,12 @@ namespace Vaad_Api.Controllers
             {
                 if (request.File == null || request.File.Length == 0)
                 {
-                    return BadRequest(new { success = false, message = "No file provided" });
+                    return BadRequest(new { success = false, message = "לא נבחר קובץ" });
                 }
 
                 if (request.BuildingId <= 0)
                 {
-                    return BadRequest(new { success = false, message = "Valid buildingId is required" });
+                    return BadRequest(new { success = false, message = "לא נבחר בניין" });
                 }
 
                 var subFolder = SafeSubFolder(request.SubFolder, "general");
@@ -268,14 +268,14 @@ namespace Vaad_Api.Controllers
                 var fileExtension = Path.GetExtension(request.File.FileName).ToLowerInvariant();
                 if (!AllowedUploadExtensions.Contains(fileExtension))
                 {
-                    return BadRequest(new { success = false, message = "Invalid file type. Allowed: jpg, jpeg, png, gif, pdf" });
+                    return BadRequest(new { success = false, message = "סוג הקובץ אינו נתמך. אפשר להעלות jpg, png, gif או pdf" });
                 }
 
                 // 10MB limit for general files, 5MB for profiles
                 var maxFileSize = isProfile ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
                 if (request.File.Length > maxFileSize)
                 {
-                    return BadRequest(new { success = false, message = $"File size exceeds {maxFileSize / (1024 * 1024)}MB limit" });
+                    return BadRequest(new { success = false, message = $"הקובץ גדול מ-{maxFileSize / (1024 * 1024)}MB" });
                 }
 
                 var now = DateTime.Now;
@@ -342,7 +342,7 @@ namespace Vaad_Api.Controllers
             {
                 _logger.LogError(ex, "Error uploading image");
                 await _loggerService.LogErrorAsync("UploadImageController", "AddImage", ex, $"Building ID: {request?.BuildingId}");
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -353,13 +353,13 @@ namespace Vaad_Api.Controllers
             {
                 if (request == null || string.IsNullOrEmpty(request.FilePath))
                 {
-                    return BadRequest(new { success = false, message = "File path is required" });
+                    return BadRequest(new { success = false, message = "לא נבחר קובץ" });
                 }
 
                 var fullPath = ResolveInsideRoot(request.FilePath);
                 if (fullPath == null)
                 {
-                    return BadRequest(new { success = false, message = "Invalid file path" });
+                    return BadRequest(new { success = false, message = "הקובץ לא נמצא" });
                 }
 
                 if (!await CanAccessFileAsync(request.FilePath, fullPath, forDelete: true))
@@ -386,7 +386,7 @@ namespace Vaad_Api.Controllers
             {
                 _logger.LogError(ex, "Error deleting image");
                 await _loggerService.LogErrorAsync("UploadImageController", "DeleteImage", ex);
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -398,12 +398,12 @@ namespace Vaad_Api.Controllers
                 var fullPath = ResolveInsideRoot(filePath);
                 if (fullPath == null)
                 {
-                    return BadRequest(new { success = false, message = "Invalid file path" });
+                    return BadRequest(new { success = false, message = "הקובץ לא נמצא" });
                 }
 
                 if (!System.IO.File.Exists(fullPath))
                 {
-                    return NotFound(new { success = false, message = "File not found" });
+                    return NotFound(new { success = false, message = "הקובץ לא נמצא" });
                 }
 
                 if (!await CanAccessFileAsync(filePath, fullPath, forDelete: false))
@@ -421,7 +421,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting image");
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -433,12 +433,12 @@ namespace Vaad_Api.Controllers
                 var fullPath = ResolveInsideRoot(filePath);
                 if (fullPath == null)
                 {
-                    return BadRequest(new { success = false, message = "Invalid file path" });
+                    return BadRequest(new { success = false, message = "הקובץ לא נמצא" });
                 }
 
                 if (!System.IO.File.Exists(fullPath))
                 {
-                    return NotFound(new { success = false, message = "File not found" });
+                    return NotFound(new { success = false, message = "הקובץ לא נמצא" });
                 }
 
                 if (!await CanAccessFileAsync(filePath, fullPath, forDelete: false))
@@ -455,7 +455,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error viewing image");
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
     }

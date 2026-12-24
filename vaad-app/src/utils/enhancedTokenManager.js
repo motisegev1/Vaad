@@ -195,7 +195,7 @@ class EnhancedTokenManager {
       try {
         const currentToken = this.getToken();
         if (!currentToken) {
-          throw new Error('No token to refresh');
+          throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
         }
 
         // Get current remember me preference
@@ -210,7 +210,7 @@ class EnhancedTokenManager {
         });
 
         if (!response.ok) {
-          throw new Error('Token refresh failed');
+          throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
         }
 
         const data = await response.json();
@@ -348,7 +348,7 @@ export const authenticatedFetchWithRefresh = async (url, options = {}) => {
     const token = await enhancedTokenManager.validateAndRefreshToken();
     
     if (!token) {
-      throw new Error('Authentication required');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const authOptions = {
@@ -382,14 +382,14 @@ export const authenticatedFetchWithRefresh = async (url, options = {}) => {
         }
       } catch (refreshError) {
         enhancedTokenManager.handleExpiredToken();
-        throw new Error('Authentication failed');
+        throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
       }
     }
     
     return response;
   } catch (error) {
-    if (error.message === 'Failed to fetch') {
-      throw new Error('Network error: Unable to connect to server');
+    if (error.message === 'Failed to fetch' || error.name === 'TypeError') {
+      throw new TypeError('אין חיבור לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.');
     }
     throw error;
   }

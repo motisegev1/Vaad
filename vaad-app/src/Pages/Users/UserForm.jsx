@@ -7,6 +7,10 @@ import { toast, confirmAction } from '../../components/ui/feedback';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import { isValidIsraeliId } from '../../utils/israeliId';
+import { isValidEmail, isValidPhone, toInt, validateFields } from '../../utils/formValidation';
+import { messageFromBody } from '../../utils/apiError';
+
+const PLACEHOLDER_PHONE = '000-0000000';
 
 const fieldInput = (invalid, extra = '') =>
   `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change disabled:opacity-60 ${
@@ -161,8 +165,10 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
   // Function to format phone number with dash
   const formatPhoneNumber = (value) => {
     // Remove all non-digits
-    const phoneNumber = value.replace(/\D/g, '');
-    
+    let phoneNumber = String(value ?? '').replace(/\D/g, '');
+    // International format (+972 50...) becomes local, otherwise it would be cut to 10 wrong digits
+    if (phoneNumber.length > 10 && phoneNumber.startsWith('972')) phoneNumber = `0${phoneNumber.slice(3).replace(/^0/, '')}`;
+
     // Apply formatting based on length
     if (phoneNumber.length <= 3) {
       return phoneNumber;
@@ -176,7 +182,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
 
   // Function to get clean phone number (digits only)
   const getCleanPhoneNumber = (formattedPhone) => {
-    return formattedPhone.replace(/\D/g, '');
+    return String(formattedPhone ?? '').replace(/\D/g, '');
   };
 
 
@@ -208,7 +214,8 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         ParkingNumber: user.ParkingNumber || '',
         ChargingStation: user.ChargingStation || false,
         ApartmentNumber: user.ApartmentNumber || '',
-        FloorNumber: user.FloorNumber || '',
+        // The list shows 'לא צוין' when there is no floor
+        FloorNumber: toInt(user.FloorNumber) ?? '',
         OwnerName: user.OwnerName || '',
         OwnerPhone: user.OwnerPhone || '',
         TenantName: user.TenantName || '',
@@ -245,7 +252,9 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         BuildingId: userData?.buildingId,
         ApartmentID: null,
         ParkingNumber: '',
-        ChargingStation: false
+        ChargingStation: false,
+        NationalId: '',
+        ClearNationalId: false
       });
     }
   }, [user]);
@@ -307,7 +316,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         if (!isNaN(numA) && !isNaN(numB)) {
           return numA - numB;
         }
-        return a.Number.localeCompare(b.Number);
+        return String(a.Number ?? '').localeCompare(String(b.Number ?? ''));
       });
 
       setApartments(transformedApartments);
@@ -348,11 +357,8 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
     // Email - optional for residents, required for managers / vaad members (they log in with it)
     if (!formData.Email?.trim() && isStaff) {
       newErrors.Email = 'חבר ועד או מנהל חייב כתובת דוא"ל לכניסה למערכת';
-    } else if (formData.Email?.trim()) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(formData.Email.trim())) {
-        newErrors.Email = 'כתובת דוא"ל לא תקינה';
-      }
+    } else if (formData.Email?.trim() && !isValidEmail(formData.Email)) {
+      newErrors.Email = 'כתובת דוא"ל לא תקינה';
     }
 
     // National ID (optional) - Israeli check digit
@@ -364,14 +370,24 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
     if (formData.Phone?.trim()) {
       const cleanPhone = getCleanPhoneNumber(formData.Phone);
       const phoneRegex = /^[0-9]{9,10}$/;
-      if (!phoneRegex.test(cleanPhone)) {
-        newErrors.Phone = 'מספר טלפון לא תקין (9-10 ספרות)';
+      // A stored phone in an old format (no leading 0) does not block saving the other fields
+      const unchanged = user && cleanPhone === getCleanPhoneNumber(formatPhoneNumber(user.Phone));
+      if (!phoneRegex.test(cleanPhone) || (!unchanged && !isValidPhone(cleanPhone))) {
+        newErrors.Phone = 'מספר טלפון לא תקין (9-10 ספרות, מתחיל ב-0)';
       }
     }
 
+    // Whole numbers only, same ranges as the server
+    Object.assign(newErrors, validateFields(formData, {
+      FloorNumber: { label: 'קומה', type: 'int', min: -20, max: 300 },
+      VaadMonthly: { label: 'דמי ועד חודשיים', type: 'int', min: 0, max: 100000 },
+    }).errors);
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const messages = Object.values(newErrors);
+    // The field may be out of view in this long form
+    if (messages.length > 0) toast.error('יש לתקן את הפרטים', messages[0]);
+    return messages.length === 0;
   };
 
   const handleInputChange = (e) => {
@@ -563,7 +579,9 @@ const handleSubmit = async (e) => {
   setLoading(true);
   try {
     // Clean phone number
-    const cleanPhone = getCleanPhoneNumber(finalFormData.Phone);
+    const digits = getCleanPhoneNumber(finalFormData.Phone);
+    // The "no phone" placeholder must keep its exact format, the server compares it as text
+    const cleanPhone = /^0+$/.test(digits) ? PLACEHOLDER_PHONE : digits;
 
     // Prepare user data with proper formatting for backend
     const userData = {
@@ -579,7 +597,7 @@ const handleSubmit = async (e) => {
       BuildingId: finalFormData.BuildingId,
       ApartmentID: finalFormData.ApartmentID,
       ApartmentNumber: finalFormData.ApartmentNumber,
-      FloorNumber: parseInt(finalFormData.FloorNumber) || null,
+      FloorNumber: toInt(finalFormData.FloorNumber),
 
       // Parking and Charging Station
       ParkingNumber: finalFormData.ParkingNumber || '',
@@ -591,7 +609,7 @@ const handleSubmit = async (e) => {
       OwnerPhone: finalFormData.OwnerPhone || null,
       TenantName: finalFormData.TenantName || null,
       TenantPhone: finalFormData.TenantPhone || null,
-      VaadMonthly: parseInt(finalFormData.VaadMonthly) || 0,
+      VaadMonthly: toInt(finalFormData.VaadMonthly) ?? 0,
 
       // National ID - only sent when typed (or explicitly cleared); hashed server-side
       ...(finalFormData.NationalId?.trim() && { NationalId: finalFormData.NationalId.replace(/\D/g, '') }),
@@ -651,20 +669,22 @@ const handleSubmit = async (e) => {
         displayError = 'דוא"ל זה כבר קיים במערכת. אנא השתמש בדוא"ל אחר.';
       } else if (error.message.includes('Phone already exists') || error.message.includes('טלפון כבר קיים')) {
         displayError = 'מספר טלפון זה כבר קיים במערכת. אנא השתמש במספר אחר.';
-      } else if (error.message.includes('Network error') || error.message.includes('Failed to fetch')) {
+      } else if (error.name === 'TypeError' || error.message.includes('Network error') || error.message.includes('Failed to fetch')) {
         displayError = 'שגיאת רשת. אנא בדוק את החיבור לאינטרנט ונסה שוב.';
       } else if (error.message.includes('_users field is required')) {
         displayError = 'שגיאה בפורמט הנתונים. אנא נסה שוב.';
       } else if (error.message.includes('could not be converted to System.String')) {
         displayError = 'שגיאה בפורמט נתוני התפקידים. אנא נסה שוב.';
       } else {
-        displayError = error.message;
+        displayError = messageFromBody(error.message, 0, displayError);
       }
     }
-    
-    setErrors({ 
+
+    setErrors({
       general: displayError
     });
+    // The inline message is at the top of the form, usually out of view next to the save button
+    toast.error('שמירת הדייר נכשלה', displayError);
   } finally {
     setLoading(false);
   }
@@ -1017,7 +1037,7 @@ const handleSubmit = async (e) => {
                 </>
               )}
 
-              <Field label="קומה" htmlFor="floorNumber">
+              <Field label="קומה" htmlFor="floorNumber" error={errors.FloorNumber} errorId="floorNumber-error">
                 <input
                   id="floorNumber"
                   type="number"
@@ -1025,14 +1045,14 @@ const handleSubmit = async (e) => {
                   dir="ltr"
                   value={formData.FloorNumber}
                   onChange={handleInputChange}
-                  min="0"
-                  max="50"
-                  className={fieldInput(false, 'font-mono text-mono-md text-right tabular-nums')}
+                  min="-20"
+                  max="300"
+                  className={fieldInput(!!errors.FloorNumber, 'font-mono text-mono-md text-right tabular-nums')}
                   placeholder="מספר קומה"
                 />
               </Field>
 
-              <Field label="דמי ועד חודשיים (₪)" htmlFor="vaadMonthly">
+              <Field label="דמי ועד חודשיים (₪)" htmlFor="vaadMonthly" error={errors.VaadMonthly} errorId="vaadMonthly-error">
                 <input
                   id="vaadMonthly"
                   type="number"
@@ -1041,8 +1061,9 @@ const handleSubmit = async (e) => {
                   value={formData.VaadMonthly}
                   onChange={handleInputChange}
                   min="0"
-                  step="10"
-                  className={fieldInput(false, 'font-mono text-mono-md text-right tabular-nums')}
+                  max="100000"
+                  step="1"
+                  className={fieldInput(!!errors.VaadMonthly, 'font-mono text-mono-md text-right tabular-nums')}
                   placeholder="0"
                 />
               </Field>

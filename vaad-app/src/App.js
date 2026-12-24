@@ -61,6 +61,7 @@ import Spinner, { SpinnerBlock } from './components/ui/Spinner';
 import { FeedbackHost } from './components/ui/feedback';
 import useIdleLogout, { broadcastLogout } from './hooks/useIdleLogout';
 import IdleLogoutDialog from './components/IdleLogoutDialog';
+import { NETWORK_MESSAGE } from './utils/apiError';
 
 // System admin: the token carries isAdmin="true" (set by the API from Admin:Emails)
 const isAdminToken = () => {
@@ -96,7 +97,13 @@ const SUBSCRIPTION_LOCKED_EVENT = 'subscriptionLocked';
 if (typeof window !== 'undefined' && window.fetch && !window.__vaadPaywallFetch) {
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
-    const response = await nativeFetch(...args);
+    let response;
+    try {
+      response = await nativeFetch(...args);
+    } catch (error) {
+      // No connection: the browser's own text is English. Still a TypeError, as the callers check; an aborted request is passed on.
+      throw error?.name === 'TypeError' ? new TypeError(NETWORK_MESSAGE) : error;
+    }
     if (response.status === 402) window.dispatchEvent(new CustomEvent(SUBSCRIPTION_LOCKED_EVENT));
     return response;
   };

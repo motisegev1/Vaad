@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
+using Vaad_Api.Validation;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
 
@@ -557,6 +558,16 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { message = "המשתמש לא נמצא במערכת" });
                 }
 
+                _users.FullName = (_users.FullName ?? user.FullName)?.Trim(); // not sent = unchanged
+                if (string.IsNullOrEmpty(_users.FullName))
+                {
+                    return BadRequest(new { message = "שם מלא הוא שדה חובה" });
+                }
+                if (InputRules.Resident(_users, user.Email) is string invalid)
+                {
+                    return BadRequest(new { message = invalid });
+                }
+
                 // Who may change what:
                 //   the user himself - own name, phone, e-mail, password, ID (never his roles or building/apartment links);
                 //   a system admin, or an active manager / vaad member of BuildingId - users of that building incl. roles.
@@ -736,11 +747,11 @@ namespace Vaad_Api.Controllers
                     if (_users.FloorNumber.HasValue)
                     {
                         newApartment.Floor = (int)_users.FloorNumber;
-                        newApartment.VaadMonthly = (int)_users.VaadMonthly;
+                        newApartment.VaadMonthly = _users.VaadMonthly ?? newApartment.VaadMonthly;
                     }
 
                     // Update parking and charging station
-                    newApartment.ParkingNumber = _users.ParkingNumber;
+                    newApartment.ParkingNumber = _users.ParkingNumber ?? "";
                     newApartment.ChargingStation = _users.ChargingStation;
                     _context.Update(newApartment);
 
@@ -801,7 +812,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return BadRequest(new { message = "UsersController UpdateUser: Error" });
+                return BadRequest(new { message = "שגיאה בעדכון המשתמש. אנא נסה שוב." });
             }
         }
 
@@ -811,10 +822,16 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                _user.Email = _user.Email?.Trim();
+                _user.FullName = _user.FullName?.Trim();
                 if (string.IsNullOrEmpty(_user.Email) || string.IsNullOrEmpty(_user.FullName) ||
-                    string.IsNullOrEmpty(_user.Phone) || !_user.BuildingId.HasValue)
+                    string.IsNullOrWhiteSpace(_user.Phone) || !_user.BuildingId.HasValue)
                 {
                     return BadRequest(new { message = "חסרים נתונים חובה (שם מלא, אימייל, טלפון, מזהה בניין)" });
+                }
+                if (!InputRules.IsEmail(_user.Email))
+                {
+                    return BadRequest(new { message = "כתובת המייל אינה תקינה" });
                 }
 
                 if (!await CanManageBuildingUsersAsync(_user.BuildingId.Value))
@@ -967,7 +984,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return BadRequest(new { message = "UsersController AddUserToBuildingOnly: Error" });
+                return BadRequest(new { message = "שגיאה בהוספת המשתמש. אנא נסה שוב." });
             }
         }
 
@@ -1146,9 +1163,14 @@ namespace Vaad_Api.Controllers
         {
             try
             {
-                if (string.IsNullOrEmpty(_user.FullName) || string.IsNullOrEmpty(_user.Phone))
+                _user.FullName = _user.FullName?.Trim();
+                if (string.IsNullOrEmpty(_user.FullName) || string.IsNullOrWhiteSpace(_user.Phone))
                 {
                     return BadRequest(new { message = "חסרים נתונים חובה (שם מלא וטלפון)" });
+                }
+                if (InputRules.Resident(_user) is string invalid)
+                {
+                    return BadRequest(new { message = invalid });
                 }
 
                 // E-mail is optional for residents, but managers / vaad members log in with it
@@ -1235,6 +1257,14 @@ namespace Vaad_Api.Controllers
                     {
                         return BadRequest(new { message = "הבניין שצוין לא נמצא" });
                     }
+                }
+
+                // Checked before the user is created - otherwise a wrong apartment leaves a user without one
+                if (building != null && (_user.ApartmentID.HasValue || !string.IsNullOrEmpty(_user.ApartmentNumber)) &&
+                    !await _context.Apartments.AnyAsync(a => a.BuildingID == building.BuildingID &&
+                        (_user.ApartmentID.HasValue ? a.ApartmentID == _user.ApartmentID : a.Number == _user.ApartmentNumber)))
+                {
+                    return BadRequest(new { message = "הדירה שנבחרה לא נמצאה בבניין" });
                 }
 
                 string temporaryPassword = _user.PasswordHash;
@@ -1359,12 +1389,12 @@ namespace Vaad_Api.Controllers
 
                         if (_user.FloorNumber.HasValue)
                         {
-                            apartment.VaadMonthly = _user.VaadMonthly;
+                            apartment.VaadMonthly = _user.VaadMonthly ?? apartment.VaadMonthly;
                             apartment.Floor = _user.FloorNumber.Value;
                         }
 
                         // Update parking and charging station
-                        apartment.ParkingNumber = _user.ParkingNumber;
+                        apartment.ParkingNumber = _user.ParkingNumber ?? "";
                         apartment.ChargingStation = _user.ChargingStation;
                         _context.Update(apartment);
 
@@ -1484,7 +1514,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return BadRequest(new { message = "UsersController AddUser: Error" });
+                return BadRequest(new { message = "שגיאה בהוספת המשתמש. אנא נסה שוב." });
             }
         }
 
@@ -1520,9 +1550,13 @@ namespace Vaad_Api.Controllers
                 foreach (var _user in _users)
                 {
                     processedCount++;
+                    _context.ChangeTracker.Clear(); // a row that failed must not be saved again with the next one
 
                     try
                     {
+                        _user.FullName = _user.FullName?.Trim();
+                        _user.Email = _user.Email?.Trim();
+
                         // Excel import adds residents only - management roles are given in the user form
                         _user.IsManager = "לא";
                         _user.IsVaad = "לא";
@@ -1537,6 +1571,19 @@ namespace Vaad_Api.Controllers
                                 email = _user.Email ?? "לא צוין",
                                 phone = _user.Phone ?? "לא צוין",
                                 error = "שם מלא חסר"
+                            });
+                            continue;
+                        }
+
+                        if (InputRules.Resident(_user) is string invalid)
+                        {
+                            errorResults.Add(new
+                            {
+                                userIndex = processedCount,
+                                fullName = _user.FullName,
+                                email = _user.Email ?? "לא צוין",
+                                phone = _user.Phone ?? "לא צוין",
+                                error = invalid
                             });
                             continue;
                         }
@@ -1705,6 +1752,10 @@ namespace Vaad_Api.Controllers
 
                             if (apartment != null)
                             {
+                                // A fee or floor that is not in the file keeps what the apartment already has
+                                var monthlyFee = _user.VaadMonthly
+                                    ?? (apartment.VaadMonthly > 0 ? apartment.VaadMonthly : building.DefaultVaadMonthly) ?? 0;
+
                                 // Check if user already has this apartment relationship (double-check)
                                 var existingUserApartment = await _context.UserApartments
                                     .FirstOrDefaultAsync(x => x.UserID == tempUser.UserID &&
@@ -1720,7 +1771,7 @@ namespace Vaad_Api.Controllers
                                         ApartmentID = apartment.ApartmentID,
                                         RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים",
                                         BuildingID = _user.BuildingId,
-                                        VaadMonthly = _user.VaadMonthly ?? 0,
+                                        VaadMonthly = monthlyFee,
                                         StartDate = DateTime.Now,
                                         IsActive = true,
                                         OwnerName = _user.OwnerName,
@@ -1740,7 +1791,7 @@ namespace Vaad_Api.Controllers
                                     // Reactivate existing apartment relationship
                                     existingUserApartment.IsActive = true;
                                     existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
-                                    existingUserApartment.VaadMonthly = _user.VaadMonthly ?? 0;
+                                    existingUserApartment.VaadMonthly = _user.VaadMonthly ?? (existingUserApartment.VaadMonthly > 0 ? existingUserApartment.VaadMonthly : monthlyFee);
                                     existingUserApartment.OwnerName = _user.OwnerName;
                                     existingUserApartment.OwnerPhone = _user.OwnerPhone;
                                     existingUserApartment.TenantName = _user.FullName;
@@ -1756,12 +1807,8 @@ namespace Vaad_Api.Controllers
                                 }
 
                                 // Update apartment details if provided
-                                if (_user.FloorNumber.HasValue)
-                                {
-                                    apartment.VaadMonthly = _user.VaadMonthly ?? 0;
-                                    apartment.Floor = _user.FloorNumber.Value;
-                                    _context.Update(apartment);
-                                }
+                                if (_user.VaadMonthly.HasValue) apartment.VaadMonthly = _user.VaadMonthly;
+                                if (_user.FloorNumber.HasValue) apartment.Floor = _user.FloorNumber.Value;
 
                                 apartmentNumber = apartment.Number;
                                 apartmentId = apartment.ApartmentID;
@@ -1852,13 +1899,14 @@ namespace Vaad_Api.Controllers
                     }
                     catch (Exception userEx)
                     {
+                        Console.Error.WriteLine(userEx);
                         errorResults.Add(new
                         {
                             userIndex = processedCount,
                             fullName = _user?.FullName ?? "לא ידוע",
                             email = _user?.Email ?? "לא צוין",
                             phone = _user?.Phone ?? "לא צוין",
-                            error = userEx.Message
+                            error = SaveGuard.RowMessage(userEx)
                         });
                     }
                 }
@@ -1881,7 +1929,7 @@ namespace Vaad_Api.Controllers
                 Console.Error.WriteLine(ex);
                 return BadRequest(new
                 {
-                    message = "UsersController AddUsersFromExcel: Error",
+                    message = "שגיאה בהעלאת הקובץ. אנא נסה שוב.",
                     totalProcessed = processedCount,
                     successCount = successResults.Count,
                     errorCount = errorResults.Count,
@@ -2519,9 +2567,9 @@ namespace Vaad_Api.Controllers
 
                 if (!await CanManageBuildingUsersAsync(request.BuildingId)) return _access.Forbidden();
 
-                if (request.Amount <= 0)
+                if (request.Amount is <= 0 or > InputRules.MaxVaadMonthly)
                 {
-                    return BadRequest(new { success = false, message = "סכום לא תקין" });
+                    return BadRequest(new { success = false, message = "יש להזין סכום בין 1 ל-100,000 ₪" });
                 }
 
                 if (request.Operation != "add" && request.Operation != "subtract")
@@ -2547,7 +2595,7 @@ namespace Vaad_Api.Controllers
 
                     if (request.Operation == "add")
                     {
-                        newAmount = currentAmount + request.Amount;
+                        newAmount = Math.Min(InputRules.MaxVaadMonthly, currentAmount + request.Amount);
                     }
                     else // subtract
                     {

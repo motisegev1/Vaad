@@ -10,6 +10,7 @@ import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
 import { clickableRow } from '../../components/ui/TablePage';
 import { confirmAction } from '../../components/ui/feedback';
+import { toInt, validateFields } from '../../utils/formValidation';
 
 const Announcement = () => {
     const [announcements, setAnnouncements] = useState([]);
@@ -42,7 +43,7 @@ const Announcement = () => {
             fetchAnnouncementsForBuilding(userBuildingId);
         } else {
             setLoading(false);
-            setError('User data not found. Please log in again.');
+            setError('פרטי המשתמש לא נמצאו. יש להתחבר מחדש.');
         }
     }, []);
 
@@ -56,7 +57,7 @@ const Announcement = () => {
             setAnnouncements(data);
             setError(null);
         } catch (err) {
-            setError('Failed to load announcements');
+            setError('טעינת ההודעות נכשלה');
         } finally {
             setLoading(false);
         }
@@ -78,6 +79,19 @@ const Announcement = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const { isValid, firstError } = validateFields(formData, {
+            title: { label: 'כותרת', required: true, maxLength: 200 },
+            content: { label: 'תוכן ההודעה', required: true, maxLength: 1000 }
+        });
+        if (!isValid) {
+            setError(firstError);
+            return;
+        }
+        if (toInt(currentUserId) === null || (!editingAnnouncement && toInt(buildingId) === null)) {
+            setError('פרטי המשתמש או הבניין חסרים. יש להתחבר מחדש.');
+            return;
+        }
+        setError(null);
         setSubmitting(true);
         try {
             if (editingAnnouncement) {
@@ -85,24 +99,24 @@ const Announcement = () => {
                 const announcementId = editingAnnouncement.AnnouncementID ?? editingAnnouncement.announcementID;
                 
                 if (!announcementId) {
-                    setError('Unable to update: Announcement ID not found');
+                    setError('ההודעה לא נמצאה. יש לרענן את הדף.');
                     return;
                 }
 
                 const updateData = {
                     AnnouncementID: announcementId,
-                    PostedByUserID: parseInt(currentUserId),
-                    Title: formData.title,
-                    Content: formData.content
+                    PostedByUserID: toInt(currentUserId),
+                    Title: formData.title.trim(),
+                    Content: formData.content.trim()
                 };
                 await updateAnnouncement(updateData);
             } else {
                 // Add new announcement - use CreateAnnouncementDTO structure
                 const newData = {
-                    BuildingID: parseInt(buildingId),
-                    PostedByUserID: parseInt(currentUserId),
-                    Title: formData.title,
-                    Content: formData.content
+                    BuildingID: toInt(buildingId),
+                    PostedByUserID: toInt(currentUserId),
+                    Title: formData.title.trim(),
+                    Content: formData.content.trim()
                 };
                 await addAnnouncement(newData);
             }
@@ -117,7 +131,7 @@ const Announcement = () => {
             await fetchAnnouncements();
 
         } catch (err) {
-            setError(err.message || `Failed to ${editingAnnouncement ? 'update' : 'add'} announcement`);
+            setError(err.message || 'שמירת ההודעה נכשלה. אנא נסה שוב.');
         } finally {
             setSubmitting(false);
         }
@@ -137,7 +151,7 @@ const Announcement = () => {
         const announcementId = announcement.AnnouncementID ?? announcement.announcementID;
 
         if (!announcementId) {
-            setError('Unable to delete: Announcement ID not found');
+            setError('ההודעה לא נמצאה. יש לרענן את הדף.');
             return;
         }
 
@@ -151,7 +165,7 @@ const Announcement = () => {
             handleCancel();
             await fetchAnnouncements();
         } catch (err) {
-            setError(err.message || 'Failed to delete announcement');
+            setError(err.message || 'מחיקת ההודעה נכשלה');
         } finally {
             setDeletingId(null);
         }
@@ -290,7 +304,7 @@ const Announcement = () => {
                                 </div>
 
                                 <div className={styles.announcementContent}>
-                                    {announcement.Content || announcement.content || 'No content'}
+                                    {announcement.Content || announcement.content || 'אין תוכן'}
                                 </div>
 
                                 <div className={styles.announcementFooter}>

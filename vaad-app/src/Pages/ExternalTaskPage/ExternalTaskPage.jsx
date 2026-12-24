@@ -3,6 +3,11 @@ import { useParams } from 'react-router-dom';
 import './ExternalTaskPage.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
+import { apiError } from '../../utils/apiError';
+
+// The server appends the note to the task description (1000 characters in the database) after a time stamp
+const DESCRIPTION_LIMIT = 1000;
+const NOTE_STAMP_LENGTH = 40;
 
 const ExternalTaskPage = () => {
   const { taskId, encryptedBuildingId } = useParams();
@@ -48,7 +53,7 @@ const ExternalTaskPage = () => {
       });
 
       if (!response.ok) {
-        throw new Error('שגיאה בטעינת המשימה');
+        throw await apiError(response, 'שגיאה בטעינת המשימה');
       }
 
       const data = await response.json();
@@ -65,7 +70,7 @@ const ExternalTaskPage = () => {
         setError(data.message || 'שגיאה בטעינת המשימה');
       }
     } catch (err) {
-      setError('שגיאה בחיבור לשרת');
+      setError(err.status ? err.message : 'שגיאה בחיבור לשרת');
     } finally {
       setLoading(false);
     }
@@ -82,8 +87,24 @@ const ExternalTaskPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!formData.status && !formData.taskUser && !formData.updateNote) {
+    const taskUser = formData.taskUser.trim();
+    const updateNote = formData.updateNote.trim();
+
+    if (!formData.status && !taskUser && !updateNote) {
       setError('נדרש לפחות שדה אחד לעדכון');
+      return;
+    }
+
+    if (taskUser.length > 100) {
+      setError('שם האחראי: עד 100 תווים');
+      return;
+    }
+
+    const noteRoom = Math.max(0, DESCRIPTION_LIMIT - NOTE_STAMP_LENGTH - (task.description || '').length);
+    if (updateNote.length > noteRoom) {
+      setError(noteRoom > 0
+        ? `ההערה ארוכה מדי: ניתן להוסיף עד ${noteRoom} תווים`
+        : 'תיאור המשימה מלא ולא ניתן להוסיף הערות. אפשר לעדכן סטטוס ואחראי.');
       return;
     }
 
@@ -95,16 +116,17 @@ const ExternalTaskPage = () => {
       // Prepare update data - only send fields that have changed
       const updateData = {};
       
-      if (formData.status !== task.Status) {
+      // (never a blank status / assignee: the server would save it over the existing value)
+      if (formData.status && formData.status !== task.status) {
         updateData.status = formData.status;
       }
-      
-      if (formData.taskUser !== task.TaskUser) {
-        updateData.taskUser = formData.taskUser;
+
+      if (taskUser && taskUser !== task.taskUser) {
+        updateData.taskUser = taskUser;
       }
-      
-      if (formData.updateNote.trim()) {
-        updateData.updateNote = formData.updateNote.trim();
+
+      if (updateNote) {
+        updateData.updateNote = updateNote;
       }
 
       // Check if there are actually changes to make
@@ -122,7 +144,7 @@ const ExternalTaskPage = () => {
       });
 
       if (!response.ok) {
-        throw new Error('שגיאה בעדכון המשימה');
+        throw await apiError(response, 'שגיאה בעדכון המשימה');
       }
 
       const data = await response.json();
@@ -134,8 +156,12 @@ const ExternalTaskPage = () => {
         // Update task state with new values
         setTask(prev => ({
           ...prev,
-          Status: formData.status,
-          TaskUser: formData.taskUser
+          status: updateData.status || prev.status,
+          taskUser: updateData.taskUser || prev.taskUser,
+          // as the server appends it, so the room left for the next note is right
+          description: updateNote
+            ? `${prev.description || ''}\n\n[עדכון חיצוני - ${new Date().toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}]: ${updateNote}`
+            : prev.description
         }));
 
         // Show success message and scroll to top
@@ -147,7 +173,7 @@ const ExternalTaskPage = () => {
         setError(data.message || 'שגיאה בעדכון המשימה');
       }
     } catch (err) {
-      setError('שגיאה בחיבור לשרת');
+      setError(err.status ? err.message : 'שגיאה בחיבור לשרת');
     } finally {
       setUpdating(false);
     }

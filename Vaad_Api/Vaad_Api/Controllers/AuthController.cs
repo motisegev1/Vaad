@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json;
+using System.ComponentModel.DataAnnotations;
 using System.Drawing;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -14,6 +15,7 @@ using System.Text;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
+using Vaad_Api.Validation;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
 using Microsoft.Extensions.Logging;
@@ -532,18 +534,16 @@ public class AuthController : ControllerBase
     {
         try
         {
+            if (InputRules.Registration(register) is string invalid)
+            {
+                return BadRequest(new { message = invalid });
+            }
+
             // Check if user already exists
             var existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == register.Email);
-            if (existingUser != null)
-            {
-                register.Phone = existingUser.Phone;
-            }
-            else
-            {
-                register.Phone = _phoneNumberService.CleanPhoneNumber(register.Phone);
-            }
-
-
+            register.Phone = string.IsNullOrWhiteSpace(existingUser?.Phone)
+                ? _phoneNumberService.CleanPhoneNumber(register.Phone)
+                : existingUser.Phone;
 
             // Registration creates a NEW building with the registrant as its manager. Joining an existing
             // building must go through its manager (an invitation) - otherwise anyone who knows the address
@@ -587,6 +587,7 @@ public class AuthController : ControllerBase
                     createDate = parsedDate;
                 }
             }
+            if (!InputRules.IsDate(createDate)) createDate = DateTime.Now;
 
             // Store temporary user data in DATABASE (NOT session) - REMOVED ApartmentNumber
             var tempUser = new TempUserRegistration
@@ -692,6 +693,9 @@ public class AuthController : ControllerBase
                 verified = true,
                 email = request.Email,
                 userFound = user != null,
+                // true: the client must call complete-registration (nothing is created before that)
+                pendingRegistration = await _context.TempUserRegistrations
+                    .AnyAsync(t => t.Email == request.Email && t.ExpiresAt >= DateTime.Now),
                 emailVerifiedSet = user?.IsEmailVerified ?? false
             });
         }
@@ -712,6 +716,16 @@ public class AuthController : ControllerBase
             Console.WriteLine("=== COMPLETE REGISTRATION WITH SUBSCRIPTION DEBUG START ===");
             Console.WriteLine($"Email: {request.Email}");
 
+            Users user = null!;
+            TempUserRegistration tempUser = null!;
+
+            // All or nothing: a failure half way must not leave a building without its apartments / manager,
+            // which would also block the next attempt ("הבניין כבר רשום").
+            var failure = await _context.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult?>(async () =>
+            {
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
             var verificationRecord = await _context.EmailVerificationCodes
                 .FirstOrDefaultAsync(c =>
                     c.Email == request.Email &&
@@ -720,11 +734,17 @@ public class AuthController : ControllerBase
 
             if (verificationRecord == null)
             {
+                // The first call succeeded but its answer never arrived (connection lost, double click)
+                if (!await _context.TempUserRegistrations.AnyAsync(t => t.Email == request.Email) &&
+                    await _context.Users.AnyAsync(u => u.Email == request.Email && u.IsEmailVerified))
+                {
+                    return Conflict(new { message = "ההרשמה כבר הושלמה. אפשר להתחבר למערכת." });
+                }
                 return BadRequest(new { message = "קוד אימות לא תקין או לא אומת." });
             }
 
-            var tempUser = await _context.TempUserRegistrations
-                .FirstOrDefaultAsync(t => t.Email == request.Email);
+            tempUser = (await _context.TempUserRegistrations
+                .FirstOrDefaultAsync(t => t.Email == request.Email))!;
 
             if (tempUser == null)
             {
@@ -743,7 +763,7 @@ public class AuthController : ControllerBase
             }
 
             // Create user WITHOUT role properties (those go to UserBuildings table)
-            var user = new Users
+            user = new Users
             {
                 Email = tempUser.Email,
                 FullName = tempUser.FullName,
@@ -771,10 +791,10 @@ public class AuthController : ControllerBase
             {
                 await _context.Users.AddAsync(user);
                 await _context.SaveChangesAsync();
-                user = await _context.Users.FirstOrDefaultAsync(x => x.Email == request.Email);
             }
             else
             {
+                existingUser.IsEmailVerified = true;
                 user = existingUser;
             }
 
@@ -795,7 +815,11 @@ public class AuthController : ControllerBase
             _context.TempUserRegistrations.Remove(tempUser);
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return null;
+            });
 
+            if (failure != null) return failure;
 
             try
             {
@@ -839,6 +863,7 @@ public class AuthController : ControllerBase
 
     private async Task CreateBuildingSubscription(int buildingId)
     {
+        Subscription? subscription = null;
         try
         {
             // Check if subscription already exists
@@ -851,7 +876,7 @@ public class AuthController : ControllerBase
                 return;
             }
 
-            var subscription = new Subscription
+            subscription = new Subscription
             {
                 BuildingID = buildingId,
                 TrialStartDate = DateTime.Now,
@@ -869,7 +894,9 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             Console.WriteLine($"Error creating subscription for building {buildingId}: {ex.Message}");
-            // Don't throw - we don't want registration to fail because of subscription issues
+            // Don't throw - we don't want registration to fail because of subscription issues.
+            // Detached, otherwise the next SaveChanges would try to insert it again and fail.
+            if (subscription != null) _context.Entry(subscription).State = EntityState.Detached;
         }
     }
 
@@ -886,7 +913,11 @@ public class AuthController : ControllerBase
             var existingUser = await _context.Users
                 .FirstOrDefaultAsync(u => u.Email == request.Email);
 
-            if (existingUser != null)
+            // An existing user registering another building waits in TempUserRegistrations, like a new one
+            var hasPendingRegistration = await _context.TempUserRegistrations
+                .AnyAsync(t => t.Email == request.Email && t.ExpiresAt >= DateTime.Now);
+
+            if (existingUser != null && !hasPendingRegistration)
             {
                 // User exists in Users table
                 if (existingUser.IsEmailVerified)
@@ -1249,6 +1280,7 @@ public class AuthController : ControllerBase
                     Number = i.ToString(),
                     Floor = 0,
                     VaadMonthly = 0,
+                    ParkingNumber = "",
                 };
                 apartments.Add(apartment);
             }
@@ -1493,42 +1525,49 @@ public class AuthController : ControllerBase
 // Model classes
 public class LoginModel
 {
-    public string Email { get; set; }
-    public string Password { get; set; }
+    private string? _email;
+    public string? Email { get => _email; set => _email = value?.Trim(); }
+    public string? Password { get; set; }
 }
 
 public class VerifyEmailRequest
 {
-    public string Email { get; set; }
-    public string Code { get; set; }
+    private string _email = "";
+    [Required] public string Email { get => _email; set => _email = value?.Trim()!; }
+    [Required] public string Code { get; set; }
 }
 
 public class ResendCodeRequest
 {
-    public string Email { get; set; }
+    private string _email = "";
+    [Required] public string Email { get => _email; set => _email = value?.Trim()!; }
 }
 
 public class CompleteRegistrationRequest
 {
-    public string Email { get; set; }
+    private string _email = "";
+    [Required] public string Email { get => _email; set => _email = value?.Trim()!; }
 }
 
 public class ForgotPasswordRequest
 {
-    public string Email { get; set; }
+    private string _email = "";
+    [Required] public string Email { get => _email; set => _email = value?.Trim()!; }
 }
 
 public class VerifyResetCodeRequest
 {
-    public string Email { get; set; }
-    public string Code { get; set; }
+    private string _email = "";
+    [Required] public string Email { get => _email; set => _email = value?.Trim()!; }
+    [Required] public string Code { get; set; }
 }
 
 public class ResetPasswordRequest
 {
-    public string Email { get; set; }
-    public string Code { get; set; }
-    public string NewPassword { get; set; }
+    private string _email = "";
+    [Required] public string Email { get => _email; set => _email = value?.Trim()!; }
+    [Required] public string Code { get; set; }
+    [Required] public string NewPassword { get; set; }
 }
 
 public class UpdateUserApartmentBuildingRequest

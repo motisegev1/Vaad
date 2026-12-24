@@ -1,5 +1,6 @@
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { apiError } from '../utils/apiError';
 
 // API functions for expenses management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -14,7 +15,7 @@ export const addExpenses = async (expensesData) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     console.log('AddExpenses - Sending data:', expensesData);
@@ -30,14 +31,7 @@ export const addExpenses = async (expensesData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AddExpenses API Error:', {
-        status: response.status,
-        statusText: response.statusText,
-        errorText: errorText,
-        requestData: expensesData
-      });
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'שמירת ההוצאה נכשלה. אנא בדוק את הפרטים ונסה שוב.');
     }
 
     // Check if response is JSON
@@ -62,13 +56,13 @@ export const updateExpenses = async (expensesData) => {
   try {
     // Ensure ExpenseID is included
     if (!expensesData.ExpenseID) {
-      throw new Error('ExpenseID is required for update');
+      throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Expenses/UpdateExpenses`, {
@@ -82,8 +76,7 @@ export const updateExpenses = async (expensesData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response, 'עדכון ההוצאה נכשל. אנא בדוק את הפרטים ונסה שוב.');
     }
 
     // Check if response is JSON
@@ -108,13 +101,13 @@ export const updateExpenses = async (expensesData) => {
 export const deleteExpenses = async (id, stopPermanentPayment = false) => {
   try {
     if (!id) {
-      throw new Error('Expense ID is required for deletion');
+      throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     // Create ExpensesDTO object for deletion with all required fields
@@ -171,13 +164,13 @@ export const deleteExpenses = async (id, stopPermanentPayment = false) => {
 export const deleteExpenseById = async (id) => {
   try {
     if (!id) {
-      throw new Error('Expense ID is required for deletion');
+      throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Expenses/${id}`, {
@@ -217,11 +210,11 @@ export const getExpenses = async (buildingId) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     if (!buildingId) {
-      throw new Error('Building ID is required');
+      throw new Error('לא נבחר בניין');
     }
 
     const response = await fetch(`${API_URL}/api/Expenses/GetExpenses/${buildingId}`, {
@@ -259,7 +252,7 @@ export const getExpenses = async (buildingId) => {
 export const getExpensesExternalDashboard = async (buildingId) => {
   try {
     if (!buildingId) {
-      throw new Error('Building ID is required');
+      throw new Error('לא נבחר בניין');
     }
 
     const response = await fetch(`${API_URL}/api/ExternalDashboard/GetExpensesExternalDashboard/${buildingId}`, {
@@ -301,11 +294,11 @@ export const updateExpenseInvoiceNumber = async (expenseId, invoiceNumber) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     if (!expenseId) {
-      throw new Error('Expense ID is required');
+      throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
     const response = await fetch(`${API_URL}/api/Expenses/UpdateInvoiceNumber/${expenseId}`, {
@@ -350,15 +343,14 @@ export const deleteExpense = deleteExpenses;
 
 const checkStatusRequest = async (path, options = {}) => {
   const token = localStorage.getItem('token');
-  if (!token) throw new Error('No authentication token found');
+  if (!token) throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers || {}) },
   });
+  if (!response.ok) throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
   const body = await response.json().catch(() => null);
-  if (!response.ok || body?.success === false) {
-    throw new Error(body?.message || `שגיאת שרת: ${response.status}`);
-  }
+  if (body?.success === false) throw new Error(body.message || 'הפעולה נכשלה. אנא נסה שוב.');
   return body;
 };
 

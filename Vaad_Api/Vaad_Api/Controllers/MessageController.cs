@@ -88,7 +88,7 @@ namespace Vaad_Api.Controllers
                 if (message == null)
                 {
                     _loggerService.LogWarningAsync("MessageController", "GetMessage", $"Message not found with ID: {id}");
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 if (message.buildingId is not int messageBuildingId || !await _access.CanManageAsync(User, messageBuildingId))
@@ -126,7 +126,7 @@ namespace Vaad_Api.Controllers
                 var buildingExists = await _context.Buildings.AnyAsync(b => b.BuildingID == request.BuildingId);
                 if (!buildingExists)
                 {
-                    return BadRequest("Building not found");
+                    return BadRequest(new { success = false, message = "הבניין לא נמצא" });
                 }
 
                 var message = new VaadMessage
@@ -154,7 +154,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "CreateMessage", ex, $"Building ID: {request?.BuildingId}");
-                return StatusCode(500, "Error creating message");
+                return StatusCode(500, new { success = false, message = "שגיאה בשמירת ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -173,7 +173,7 @@ namespace Vaad_Api.Controllers
                 var message = await _context.VaadMessages.FindAsync(id);
                 if (message == null)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 if (message.BuildingId is not int messageBuildingId || !await _access.CanManageAsync(User, messageBuildingId))
@@ -200,7 +200,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "UpdateMessage", ex, $"Message ID: {id}");
-                return StatusCode(500, "Error updating message");
+                return StatusCode(500, new { success = false, message = "שגיאה בעדכון ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -214,7 +214,7 @@ namespace Vaad_Api.Controllers
                 var message = await _context.VaadMessages.FindAsync(id);
                 if (message == null)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 if (message.BuildingId is not int messageBuildingId || !await _access.CanManageAsync(User, messageBuildingId))
@@ -230,7 +230,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("MessageController", "DeleteMessage", ex, $"Message ID: {id}");
-                return StatusCode(500, "Error deleting message");
+                return StatusCode(500, new { success = false, message = "שגיאה במחיקת ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -245,13 +245,13 @@ namespace Vaad_Api.Controllers
 
                 if (string.IsNullOrEmpty(request.BuildingId) || request.MessageId <= 0)
                 {
-                    return BadRequest(new { success = false, message = "Missing required parameters" });
+                    return BadRequest(new { success = false, message = "חסרים פרטים לשליחת ההודעה" });
                 }
 
                 // Parse building ID to integer
                 if (!int.TryParse(request.BuildingId, out int buildingIdInt))
                 {
-                    return BadRequest(new { success = false, message = "Invalid building ID format" });
+                    return BadRequest(new { success = false, message = "הבניין אינו תקין" });
                 }
 
                 if (!await _access.CanManageAsync(User, buildingIdInt))
@@ -325,7 +325,7 @@ namespace Vaad_Api.Controllers
             {
                 _logger.LogError(ex, "Error sending message emails");
                 _loggerService.LogErrorAsync("MessageController", "SendMessageEmails", ex, $"Building ID: {request?.BuildingId}, Message ID: {request?.MessageId}");
-                return StatusCode(500, new { success = false, message = "Internal server error" });
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 

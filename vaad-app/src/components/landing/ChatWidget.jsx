@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiError } from '../../utils/apiError';
+import { toInt } from '../../utils/formValidation';
 
 /*
  * Floating chat widget for the landing page (before login).
@@ -167,12 +169,14 @@ function LeadForm({ questions, onSent }) {
   const validate = () => {
     const er = {};
     if (!values.fullName.trim()) er.fullName = 'נא למלא שם מלא';
+    else if (values.fullName.trim().length > 100) er.fullName = 'שם מלא: עד 100 תווים';
     const digits = values.phone.replace(/\D/g, '');
     if (!digits) er.phone = 'נא למלא טלפון';
-    else if (digits.length < 9 || digits.length > 12) er.phone = 'מספר טלפון לא תקין';
+    else if (digits.length < 9 || digits.length > 12 || values.phone.trim().length > 30) er.phone = 'מספר טלפון לא תקין';
     if (!values.email.trim()) er.email = 'נא למלא אימייל';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) er.email = 'כתובת אימייל לא תקינה';
-    if (values.apartments && !(Number(values.apartments) > 0)) er.apartments = 'מספר לא תקין';
+    else if (values.email.trim().length > 200) er.email = 'אימייל: עד 200 תווים';
+    if (values.apartments && !(toInt(values.apartments) > 0)) er.apartments = 'מספר לא תקין';
     setErrors(er);
     return Object.keys(er).length === 0;
   };
@@ -183,7 +187,7 @@ function LeadForm({ questions, onSent }) {
     setSending(true);
     setServerError('');
 
-    const apartments = values.apartments ? Number(values.apartments) : null;
+    const apartments = toInt(values.apartments);
     const message = values.message.trim();
     const lines = [
       'פנייה מצ׳אט האתר (דף הנחיתה)',
@@ -214,10 +218,10 @@ function LeadForm({ questions, onSent }) {
           chatQuestions: questions,
         }),
       });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw await apiError(res, 'השליחה נכשלה. אפשר לנסות שוב בעוד רגע.');
       onSent();
     } catch (err) {
-      setServerError('השליחה נכשלה. אפשר לנסות שוב בעוד רגע.');
+      setServerError(err.status ? err.message : 'השליחה נכשלה. אפשר לנסות שוב בעוד רגע.');
       setSending(false);
     }
   };

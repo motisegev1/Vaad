@@ -7,6 +7,7 @@ import {
 } from '../../Fetch/fetchElectricVehicleConsumption';
 import DatePicker from '../../components/ui/DatePicker';
 import { SkeletonLoader } from '../../components/ui/kit';
+import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
 import { EvFormShell, EvSection, EvField, EvCalculation, EvBalance, EvActions, evInput, evNumberInput, evReadOnly } from './EvFormParts';
 
 const ElectricVehicleEdit = () => {
@@ -66,15 +67,16 @@ const ElectricVehicleEdit = () => {
       const data = await getConsumptionById(id);
 
       // חישוב המונה הקודם מהרשומה הנוכחית
-      const previousCounter = data.counter - data.totalPowerConsumptionPerMonth;
+      // (rounded: a float remainder such as 23.400000000000006 fails the field's step and blocks the save)
+      const previousCounter = Math.round((data.counter - data.totalPowerConsumptionPerMonth) * 100) / 100;
 
       setFormData({
-        date: data.date.split('T')[0],
+        date: (data.date || '').split('T')[0],
         counter: data.counter,
         previousCounter: previousCounter,
         powerConsumption: data.powerConsumption,
         parkingNumber: data.parkingNumber,
-        phoneNumber: data.phoneNumber,
+        phoneNumber: data.phoneNumber || '',
         totalPowerConsumptionPerMonth: data.totalPowerConsumptionPerMonth,
         totalMoneyNeedPay: data.totalMoneyNeedPay,
         dateCharged: data.dateCharged ? data.dateCharged.split('T')[0] : null,
@@ -101,24 +103,46 @@ const ElectricVehicleEdit = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
 
+    const { isValid, firstError } = validateFields(formData, {
+      date: { label: 'תאריך', type: 'date', required: true },
+      parkingNumber: { label: 'מספר חניה', type: 'int', required: true, min: 0 },
+      phoneNumber: { label: 'טלפון', required: true },
+      previousCounter: { label: 'מונה חודש קודם', type: 'number' },
+      counter: { label: 'מונה נוכחי', type: 'number', required: true, min: 0 },
+      powerConsumption: { label: 'מחיר לקוט״ש', type: 'number', required: true, min: 0, max: MAX_AMOUNT },
+      totalMoneyPaid: { label: 'סכום ששולם', type: 'number', max: MAX_AMOUNT },
+      dateCharged: { label: 'תאריך חיוב', type: 'date' },
+    });
+    if (!isValid) {
+      setError(firstError);
+      return;
+    }
+    // A lower reading gives a negative charge, which the server refuses
+    if (formData.totalMoneyNeedPay < 0) {
+      setError('המונה הנוכחי נמוך מהמונה של החודש הקודם. אם המונה הוחלף, יש להזין 0 במונה חודש קודם.');
+      return;
+    }
+
+    setLoading(true);
     try {
       // המרת הערכים למספרים
       const dataToSubmit = {
         ...formData,
-        counter: parseFloat(formData.counter),
-        powerConsumption: parseFloat(formData.powerConsumption),
-        parkingNumber: parseInt(formData.parkingNumber),
-        totalPowerConsumptionPerMonth: parseFloat(formData.totalPowerConsumptionPerMonth),
-        totalMoneyNeedPay: parseFloat(formData.totalMoneyNeedPay),
-        totalMoneyPaid: parseFloat(formData.totalMoneyPaid),
-        apartmentNumber: parseInt(formData.apartmentNumber),
-        userID: parseInt(formData.userID)
+        counter: toNumber(formData.counter),
+        powerConsumption: toNumber(formData.powerConsumption),
+        parkingNumber: toInt(formData.parkingNumber),
+        phoneNumber: String(formData.phoneNumber).trim(),
+        totalPowerConsumptionPerMonth: parseFloat(formData.totalPowerConsumptionPerMonth) || 0,
+        totalMoneyNeedPay: parseFloat(formData.totalMoneyNeedPay) || 0,
+        totalMoneyPaid: toNumber(formData.totalMoneyPaid) ?? 0,
+        dateCharged: formData.dateCharged || null,
+        apartmentNumber: String(formData.apartmentNumber ?? '').trim(),
+        userID: toInt(formData.userID)
       };
 
-      await updateConsumption(id, dataToSubmit);
+      await updateConsumption(toInt(id), dataToSubmit);
       navigate('/app/electric-vehicle');
     } catch (err) {
       setError(err.message);
@@ -161,8 +185,8 @@ const ElectricVehicleEdit = () => {
 
         <EvSection icon="person" title="פרטי דייר">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
-            <EvField label="מספר דירה" htmlFor="apartmentNumber" required>
-              <input id="apartmentNumber" type="number" name="apartmentNumber" value={formData.apartmentNumber} onChange={handleInputChange} placeholder="1" required className={evNumberInput} />
+            <EvField label="מספר דירה" htmlFor="apartmentNumber">
+              <input id="apartmentNumber" type="text" name="apartmentNumber" value={formData.apartmentNumber ?? ''} readOnly className={`${evNumberInput} ${evReadOnly}`} />
             </EvField>
             <EvField label="שם" htmlFor="userName" required>
               <input id="userName" type="text" name="userName" value={formData.userName} onChange={handleInputChange} placeholder="שם מלא" required className={evInput} />

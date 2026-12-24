@@ -1,5 +1,6 @@
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { apiError } from '../utils/apiError';
 
 // fetchPayment.js - API functions for payment management
 
@@ -10,7 +11,7 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
 
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -31,9 +32,7 @@ export const addPaymentVaad = async (paymentData) => {
 
 
     if (!response.ok) {
-      // Try to get error message from response
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP ${response.status}: Add payment failed`);
+      throw await apiError(response, 'התשלום לא נשמר. ייתכן שכבר קיים תשלום לחודשים שנבחרו.');
     }
 
     const result = await response.json();
@@ -75,9 +74,7 @@ export const UpdatePaymentVaad = async (paymentData) => {
 
 
     if (!response.ok) {
-      // Try to get error message from response
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP ${response.status}: Update payment failed`);
+      throw await apiError(response, 'עדכון התשלום נכשל. אנא בדוק את הפרטים ונסה שוב.');
     }
 
     const result = await response.json();
@@ -695,8 +692,7 @@ export const createPaymentsFromExcel = async (paymentsData) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || `Server error: ${response.status}`);
+      throw await apiError(response, 'יצירת התשלומים מהקובץ נכשלה. אנא בדוק את הקובץ ונסה שוב.');
     }
 
     const data = await response.json();
@@ -745,16 +741,15 @@ export const validateExcelPaymentsData = (paymentsData) => {
 /** Marks a vaad payment made by check as 'cleared' (נפרע) or back to 'pending' (לא נפרע). */
 export const updatePaymentCheckStatus = async (paymentId, status) => {
   const token = localStorage.getItem('token');
-  if (!token) throw new Error('No authentication token found');
+  if (!token) throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   const response = await fetch(`${API_URL}/api/Payment/${paymentId}/CheckStatus`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ status }),
   });
+  if (!response.ok) throw await apiError(response, 'עדכון הסטטוס נכשל. אנא נסה שוב.');
   const body = await response.json().catch(() => null);
-  if (!response.ok || body?.success === false) {
-    throw new Error(body?.message || `שגיאת שרת: ${response.status}`);
-  }
+  if (body?.success === false) throw new Error(body.message || 'עדכון הסטטוס נכשל. אנא נסה שוב.');
   // The bell / dashboard alerts count unpaid checks: refresh them now
   window.dispatchEvent(new Event('buildingAlertsChanged'));
   return body;
@@ -763,16 +758,15 @@ export const updatePaymentCheckStatus = async (paymentId, status) => {
 // Status of one check of a vaad payment (PaymentChecks): "cleared" (נפרע) | "pending" (לא נפרע)
 export const updatePaymentCheck = async (checkId, status) => {
   const token = localStorage.getItem('token');
-  if (!token) throw new Error('No authentication token found');
+  if (!token) throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   const response = await fetch(`${API_URL}/api/Payment/checks/${checkId}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ status }),
   });
+  if (!response.ok) throw await apiError(response, 'עדכון הסטטוס נכשל. אנא נסה שוב.');
   const body = await response.json().catch(() => null);
-  if (!response.ok || body?.success === false) {
-    throw new Error(body?.message || `שגיאת שרת: ${response.status}`);
-  }
+  if (body?.success === false) throw new Error(body.message || 'עדכון הסטטוס נכשל. אנא נסה שוב.');
   window.dispatchEvent(new Event('buildingAlertsChanged'));
   return body;
 };

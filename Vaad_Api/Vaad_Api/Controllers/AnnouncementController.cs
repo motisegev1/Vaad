@@ -83,7 +83,7 @@ namespace Vaad_Api.Controllers
                 // Validate the input
                 if (announcementDto == null)
                 {
-                    return BadRequest(new { message = "Announcement data is required" });
+                    return BadRequest(new { message = "לא התקבלו נתוני הודעה" });
                 }
 
                 if (!ModelState.IsValid)
@@ -107,14 +107,14 @@ namespace Vaad_Api.Controllers
                 var building = await _context.Buildings.FindAsync(announcementDto.BuildingID);
                 if (building == null)
                 {
-                    return BadRequest(new { message = "Invalid building ID" });
+                    return BadRequest(new { message = "הבניין לא נמצא" });
                 }
 
                 // Verify that the user exists
                 var user = await _context.Users.FindAsync(announcementDto.PostedByUserID);
                 if (user == null)
                 {
-                    return BadRequest(new { message = "Invalid user ID" });
+                    return BadRequest(new { message = "המשתמש לא נמצא" });
                 }
 
                 // Create new announcement
@@ -132,7 +132,7 @@ namespace Vaad_Api.Controllers
 
                 return Ok(new
                 {
-                    message = "Announcement added successfully",
+                    message = "ההודעה נוספה בהצלחה",
                     announcementId = announcement.AnnouncementID,
                     datePosted = announcement.DatePosted
                 });
@@ -140,7 +140,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "AddAnnouncement", ex, $"Building ID: {announcementDto?.BuildingID}, User ID: {announcementDto?.PostedByUserID}");
-                return StatusCode(500, new { message = "An error occurred while adding the announcement" });
+                return StatusCode(500, new { message = "שגיאה בהוספת ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -152,7 +152,7 @@ namespace Vaad_Api.Controllers
                 // Validate the input
                 if (announcementDto == null)
                 {
-                    return BadRequest(new { message = "Announcement data is required" });
+                    return BadRequest(new { message = "לא התקבלו נתוני הודעה" });
                 }
 
                 if (!ModelState.IsValid)
@@ -164,7 +164,7 @@ namespace Vaad_Api.Controllers
                 var existingAnnouncement = await _context.Announcements.FindAsync(announcementDto.AnnouncementID);
                 if (existingAnnouncement == null)
                 {
-                    return NotFound(new { message = "Announcement not found" });
+                    return NotFound(new { message = "ההודעה לא נמצאה" });
                 }
 
                 // Verify that the caller (from the token, not the body) may update this announcement
@@ -183,14 +183,14 @@ namespace Vaad_Api.Controllers
 
                 return Ok(new
                 {
-                    message = "Announcement updated successfully",
+                    message = "ההודעה עודכנה בהצלחה",
                     announcementId = existingAnnouncement.AnnouncementID
                 });
             }
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "UpdateAnnouncement", ex, $"Announcement ID: {announcementDto?.AnnouncementID}, User ID: {announcementDto?.PostedByUserID}");
-                return StatusCode(500, new { message = "An error occurred while updating the announcement" });
+                return StatusCode(500, new { message = "שגיאה בעדכון ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -201,14 +201,14 @@ namespace Vaad_Api.Controllers
             {
                 if (request == null || request.AnnouncementId <= 0)
                 {
-                    return BadRequest(new { message = "Valid announcement ID is required" });
+                    return BadRequest(new { message = "לא נבחרה הודעה" });
                 }
 
                 // Find the announcement
                 var announcement = await _context.Announcements.FindAsync(request.AnnouncementId);
                 if (announcement == null)
                 {
-                    return NotFound(new { message = "Announcement not found" });
+                    return NotFound(new { message = "ההודעה לא נמצאה" });
                 }
 
                 // Verify that the caller (from the token; request.UserId is ignored) may delete this announcement
@@ -229,7 +229,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "DeleteAnnouncement", ex, $"Announcement ID: {request?.AnnouncementId}, User ID: {request?.UserId}");
-                return StatusCode(500, new { message = "An error occurred while deleting the announcement" });
+                return StatusCode(500, new { message = "שגיאה במחיקת ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -241,14 +241,14 @@ namespace Vaad_Api.Controllers
             {
                 if (announcementId <= 0)
                 {
-                    return BadRequest(new { message = "Valid announcement ID is required" });
+                    return BadRequest(new { message = "לא נבחרה הודעה" });
                 }
 
                 // Find the announcement
                 var announcement = await _context.Announcements.FindAsync(announcementId);
                 if (announcement == null)
                 {
-                    return NotFound(new { message = "Announcement not found" });
+                    return NotFound(new { message = "ההודעה לא נמצאה" });
                 }
 
                 // Verify that the caller (from the token; the userId query value is ignored) may delete this announcement
@@ -269,7 +269,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("AnnouncementController", "DeleteAnnouncementById", ex, $"Announcement ID: {announcementId}, User ID: {userId}");
-                return StatusCode(500, new { message = "An error occurred while deleting the announcement" });
+                return StatusCode(500, new { message = "שגיאה במחיקת ההודעה. אנא נסה שוב." });
             }
         }
     }

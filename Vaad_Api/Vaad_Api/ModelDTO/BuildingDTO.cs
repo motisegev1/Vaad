@@ -7,7 +7,7 @@ namespace Vaad_Api.ModelDTO
     public class BuildingDTO
     {
         public int? BuildingID { get; set; }
-        public string Name { get; set; }
+        public string? Name { get; set; }
         public DateTime? CreateDate { get; set; }
 
         public int? UserID { get; set; }
@@ -15,7 +15,7 @@ namespace Vaad_Api.ModelDTO
         public string Address { get; set; }
         public string AddressNumber { get; set; }
         public string City { get; set; }
-        public string ZipCode { get; set; }
+        public string? ZipCode { get; set; }
 
         // Bank Account Properties
         [StringLength(20)]

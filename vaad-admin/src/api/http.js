@@ -92,17 +92,24 @@ export const refreshSession = () => refreshToken();
 async function parseBody(res) {
   if (res.status === 204) return null;
   const type = res.headers.get('content-type') || '';
-  if (type.includes('application/json')) return res.json();
   const text = await res.text();
+  if (type.includes('json')) { // also application/problem+json
+    try { return text ? JSON.parse(text) : null; } catch { return null; }
+  }
   return text || null;
 }
+
+const HEBREW = /[\u0590-\u05FF]/;
 
 function errorMessage(data, status) {
   if (data && typeof data === 'object') {
     if (data.message) return data.message;
-    if (data.title) return data.title; // ASP.NET validation problem details
+    // ASP.NET validation errors: { errors: { Field: [..] } }, or the fields at the top level
+    const hebrew = Object.values(data.errors || data).flat().find((m) => typeof m === 'string' && HEBREW.test(m));
+    if (hebrew) return hebrew;
+    if (status === 400) return 'אחד השדות אינו תקין. יש לבדוק את הפרטים ולנסות שוב.';
   }
-  if (typeof data === 'string' && data.trim()) return data;
+  if (typeof data === 'string' && data.trim() && !data.trim().startsWith('<')) return data;
   if (status === 403) return 'אין לך הרשאת מנהל מערכת לפעולה זו.';
   return `שגיאת שרת (${status})`;
 }
