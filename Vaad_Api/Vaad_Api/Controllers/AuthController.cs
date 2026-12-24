@@ -32,10 +32,12 @@ public class AuthController : ControllerBase
     private readonly IPhoneNumberService _phoneNumberService;
     private readonly ILogger<AuthController> _logger;
     private readonly ILoggerService _loggerService;
+    private readonly LoginCodeService _loginCodes;
 
 
     public AuthController(IConfiguration config, ApplicationDbContext context, IEmailService emailService , 
-        IPhoneNumberService phoneNumberService, ILogger<AuthController> logger, ILoggerService loggerService)
+        IPhoneNumberService phoneNumberService, ILogger<AuthController> logger, ILoggerService loggerService,
+        LoginCodeService loginCodes)
     {
         _config = config;
         _context = context;
@@ -43,6 +45,7 @@ public class AuthController : ControllerBase
         _phoneNumberService = phoneNumberService;
         _logger = logger;
         _loggerService = loggerService;
+        _loginCodes = loginCodes;
     }
 
     // Login lockout: this many wrong passwords in a row lock the account for LockoutMinutes.
@@ -128,16 +131,7 @@ public class AuthController : ControllerBase
 
             if (!isValid)
             {
-                existingUser.FailedLoginCount++;
-                var lockedNow = existingUser.FailedLoginCount >= MaxFailedLogins;
-                if (lockedNow)
-                {
-                    existingUser.LockoutEndUtc = DateTime.UtcNow.AddMinutes(LockoutMinutes);
-                    existingUser.FailedLoginCount = 0;
-                    _logger.LogWarning("Login locked for user {UserId} after {Count} failed attempts", existingUser.UserID, MaxFailedLogins);
-                }
-                await _context.SaveChangesAsync();
-                return lockedNow
+                return await CountFailedLoginAsync(existingUser)
                     ? Unauthorized(new { message = LockedOutMessage, lockedOut = true })
                     : Unauthorized(new { message = "דואר אלקטרוני או סיסמה שגויים." });
             }
@@ -159,154 +153,7 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Get user's building associations with their specific roles
-            List<object> userBuildings = new List<object>();
-
-            try
-            {
-                // Get buildings from UserBuildings table with building-specific roles
-                var buildingsFromUserBuildings = await _context.UserBuildings
-                    .Where(ub => ub.UserID == existingUser.UserID && ub.IsActive)
-                    .Include(ub => ub.Building)
-                    .Select(ub => new
-                    {
-                        buildingId = ub.BuildingID,
-                        buildingName = ub.Building.Address + " " + ub.Building.AddressNumber,
-                        address = ub.Building.Address + " " + ub.Building.AddressNumber + ", " + ub.Building.City,
-                        isManager = ub.IsManager ?? "לא",
-                        isVaad = ub.IsVaad ?? "לא",
-                        isTenant = ub.IsTenant ?? "לא",
-                        relationshipType = (string)null
-                    })
-                    .ToListAsync();
-
-                // Get buildings from UserApartments table (legacy support)
-                var buildingsFromUserApartments = await _context.UserApartments
-                    .Where(ua => ua.UserID == existingUser.UserID && ua.IsActive && ua.BuildingID.HasValue)
-                    .Include(ua => ua.Building)
-                    .Include(ua => ua.Apartment)
-                    .Select(ua => new
-                    {
-                        buildingId = ua.BuildingID.Value,
-                        buildingName = ua.Building.Address + " " + ua.Building.AddressNumber,
-                        address = ua.Building.Address + " " + ua.Building.AddressNumber + ", " + ua.Building.City,
-                        isManager = "לא", // Default values since no building-specific roles in UserApartments
-                        isVaad = "לא",
-                        isTenant = "לא",
-                        relationshipType = ua.RelationshipType
-                    })
-                    .ToListAsync();
-
-                // Combine and deduplicate buildings
-                var allBuildings = buildingsFromUserBuildings.Cast<object>().ToList();
-
-                // Add apartment buildings that aren't already in UserBuildings
-                foreach (var aptBuilding in buildingsFromUserApartments)
-                {
-                    if (!buildingsFromUserBuildings.Any(ub => ub.buildingId == aptBuilding.buildingId))
-                    {
-                        allBuildings.Add(aptBuilding);
-                    }
-                }
-
-                userBuildings = allBuildings;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error fetching user buildings: {ex.Message}");
-                // Continue without building data if this fails
-            }
-
-            var primaryBuilding = userBuildings.FirstOrDefault();
-            var primaryBuildingId = primaryBuilding != null ?
-                (int)primaryBuilding.GetType().GetProperty("buildingId").GetValue(primaryBuilding) : 0;
-
-            // Create JWT claims using primary building roles
-            var claimsList = new List<Claim>
-        {
-            new Claim(ClaimTypes.Email, existingUser.Email),
-            new Claim(ClaimTypes.Name, existingUser.FullName),
-            new Claim("userId", existingUser.UserID.ToString())
-        };
-
-            // Revoked when the password changes (see UserSecurityStamp)
-            claimsList.Add(new Claim(UserSecurityStamp.ClaimType, await UserSecurityStamp.EnsureAsync(_context, existingUser)));
-
-            // Add primary building roles to claims
-            if (primaryBuilding != null)
-            {
-                claimsList.Add(new Claim("buildingId", primaryBuildingId.ToString()));
-                claimsList.Add(new Claim("isManager", primaryBuilding.GetType().GetProperty("isManager").GetValue(primaryBuilding).ToString()));
-                claimsList.Add(new Claim("isVaad", primaryBuilding.GetType().GetProperty("isVaad").GetValue(primaryBuilding).ToString()));
-                claimsList.Add(new Claim("isTenant", primaryBuilding.GetType().GetProperty("isTenant").GetValue(primaryBuilding).ToString()));
-            }
-            else
-            {
-                // Default values if no buildings found
-                claimsList.Add(new Claim("isManager", "לא"));
-                claimsList.Add(new Claim("isVaad", "לא"));
-                claimsList.Add(new Claim("isTenant", "לא"));
-            }
-
-            // System admin (Admin:Emails in config) - used by the vaad-admin app and the "Admin" policy
-            var isAdmin = IsAdminEmail(existingUser.Email);
-            if (isAdmin)
-            {
-                claimsList.Add(new Claim("isAdmin", "true"));
-            }
-
-            // **Prevent login for users without Manager or Vaad role** (admins may log in without one)
-            if (!isAdmin &&
-                !claimsList.Any(c => c.Type == "isManager" && c.Value == "כן") &&
-                !claimsList.Any(c => c.Type == "isVaad" && c.Value == "כן"))
-            {
-                return Unauthorized(new { message = "אין לך הרשאות להתחבר למערכת." });
-            }
-
-            // Generate JWT token
-            try
-            {
-                var claims = claimsList.ToArray();
-                var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]));
-                var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-                var token = new JwtSecurityToken(
-                    issuer: _config["Jwt:Issuer"],
-                    audience: _config["Jwt:Audience"],
-                    claims: claims,
-                    expires: DateTime.Now.AddHours(24),
-                    signingCredentials: creds);
-
-                var jwt = new JwtSecurityTokenHandler().WriteToken(token);
-
-                Console.WriteLine($"Login successful for user: {existingUser.Email}");
-                await SiteAnalytics.LinkAsync(_context, Request, existingUser.UserID, "login");
-
-                return Ok(new
-                {
-                    token = jwt,
-                    user = new
-                    {
-                        userId = existingUser.UserID,
-                        fullName = existingUser.FullName,
-                        email = existingUser.Email,
-                        buildingId = primaryBuildingId > 0 ? primaryBuildingId : (int?)null,
-                        buildingIds = userBuildings.Select(b => (int)b.GetType().GetProperty("buildingId").GetValue(b)).ToList(),
-                        // Primary building roles
-                        ismanager = primaryBuilding?.GetType().GetProperty("isManager").GetValue(primaryBuilding).ToString() ?? "לא",
-                        isvaad = primaryBuilding?.GetType().GetProperty("isVaad").GetValue(primaryBuilding).ToString() ?? "לא",
-                        istenant = primaryBuilding?.GetType().GetProperty("isTenant").GetValue(primaryBuilding).ToString() ?? "לא",
-                        isAdmin,
-                        // All buildings with their specific roles
-                        buildings = userBuildings
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"JWT token generation error: {ex.Message}");
-                return StatusCode(500, new { message = "שגיאה ביצירת אסימון אימות." });
-            }
+            return await IssueLoginAsync(existingUser);
         }
         catch (Exception ex)
         {
@@ -329,6 +176,251 @@ public class AuthController : ControllerBase
         }
     }
 
+
+    // Counts a wrong password / login code; true when this one locked the account
+    private async Task<bool> CountFailedLoginAsync(Users user)
+    {
+        user.FailedLoginCount++;
+        var lockedNow = user.FailedLoginCount >= MaxFailedLogins;
+        if (lockedNow)
+        {
+            user.LockoutEndUtc = DateTime.UtcNow.AddMinutes(LockoutMinutes);
+            user.FailedLoginCount = 0;
+            _logger.LogWarning("Login locked for user {UserId} after {Count} failed attempts", user.UserID, MaxFailedLogins);
+        }
+        await _context.SaveChangesAsync();
+        return lockedNow;
+    }
+
+    // ---------- login with a one-time code sent by e-mail ----------
+
+    // Always the same answer, so it does not tell which addresses are registered
+    private const string LoginCodeSentMessage = "אם הכתובת רשומה במערכת כחבר ועד או מנהל, נשלח אליה קוד כניסה.";
+
+    [EnableRateLimiting(AuthRateLimit.Policy)]
+    [HttpPost("request-login-code")]
+    public async Task<IActionResult> RequestLoginCode([FromBody] LoginCodeRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(request.Email))
+                return BadRequest(new { message = "כתובת מייל נדרשת." });
+
+            var sent = Ok(new { message = LoginCodeSentMessage, resendSeconds = LoginCodeService.ResendSeconds });
+
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
+            if (user == null) return sent;
+
+            if (user.LockoutEndUtc is DateTime lockEnd && lockEnd > DateTime.UtcNow)
+                return Unauthorized(new { message = LockedOutMessage, lockedOut = true });
+
+            // Same people who may log in with a password
+            if (!IsAdminEmail(user.Email) && !await _context.UserBuildings.AnyAsync(ub =>
+                    ub.UserID == user.UserID && ub.IsActive && (ub.IsManager == "כן" || ub.IsVaad == "כן")))
+                return sent;
+
+            if (!await _loginCodes.SendAsync(user.Email, user.FullName, LoginCodeService.VaadPurpose))
+                return StatusCode(500, new { message = "שגיאה בשליחת קוד הכניסה. אנא נסה שוב." });
+
+            return sent;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "request-login-code failed");
+            return StatusCode(500, new { message = "שגיאה בשליחת קוד הכניסה. אנא נסה שוב." });
+        }
+    }
+
+    [EnableRateLimiting(AuthRateLimit.Policy)]
+    [HttpPost("login-with-code")]
+    public async Task<IActionResult> LoginWithCode([FromBody] LoginWithCodeRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Code))
+                return BadRequest(new { message = "יש להזין כתובת מייל וקוד." });
+
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
+            if (user == null) return Unauthorized(new { message = "הקוד שגוי." });
+
+            if (user.LockoutEndUtc is DateTime lockEnd && lockEnd > DateTime.UtcNow)
+                return Unauthorized(new { message = LockedOutMessage, lockedOut = true });
+
+            var result = await _loginCodes.UseAsync(user.Email, request.Code, LoginCodeService.VaadPurpose);
+            if (!result.Ok)
+            {
+                // Only a guess against a live code counts towards the lockout (an old link must not lock anyone out)
+                return result.WrongGuess && await CountFailedLoginAsync(user)
+                    ? Unauthorized(new { message = LockedOutMessage, lockedOut = true })
+                    : Unauthorized(new { message = result.Error, codeExpired = !result.WrongGuess });
+            }
+
+            user.FailedLoginCount = 0;
+            user.LockoutEndUtc = null;
+            user.IsEmailVerified = true; // the code reached this mailbox
+            await _context.SaveChangesAsync();
+
+            return await IssueLoginAsync(user);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "login-with-code failed");
+            return StatusCode(500, new { message = "שגיאה בכניסה עם קוד. אנא נסה שוב." });
+        }
+    }
+
+    // The user is already identified (password or e-mailed code): roles, buildings and the JWT
+    private async Task<IActionResult> IssueLoginAsync(Users existingUser)
+    {
+        // Get user's building associations with their specific roles
+        List<object> userBuildings = new List<object>();
+
+        try
+        {
+            // Get buildings from UserBuildings table with building-specific roles
+            var buildingsFromUserBuildings = await _context.UserBuildings
+                .Where(ub => ub.UserID == existingUser.UserID && ub.IsActive)
+                .Include(ub => ub.Building)
+                .Select(ub => new
+                {
+                    buildingId = ub.BuildingID,
+                    buildingName = ub.Building.Address + " " + ub.Building.AddressNumber,
+                    address = ub.Building.Address + " " + ub.Building.AddressNumber + ", " + ub.Building.City,
+                    isManager = ub.IsManager ?? "לא",
+                    isVaad = ub.IsVaad ?? "לא",
+                    isTenant = ub.IsTenant ?? "לא",
+                    relationshipType = (string)null
+                })
+                .ToListAsync();
+
+            // Get buildings from UserApartments table (legacy support)
+            var buildingsFromUserApartments = await _context.UserApartments
+                .Where(ua => ua.UserID == existingUser.UserID && ua.IsActive && ua.BuildingID.HasValue)
+                .Include(ua => ua.Building)
+                .Include(ua => ua.Apartment)
+                .Select(ua => new
+                {
+                    buildingId = ua.BuildingID.Value,
+                    buildingName = ua.Building.Address + " " + ua.Building.AddressNumber,
+                    address = ua.Building.Address + " " + ua.Building.AddressNumber + ", " + ua.Building.City,
+                    isManager = "לא", // Default values since no building-specific roles in UserApartments
+                    isVaad = "לא",
+                    isTenant = "לא",
+                    relationshipType = ua.RelationshipType
+                })
+                .ToListAsync();
+
+            // Combine and deduplicate buildings
+            var allBuildings = buildingsFromUserBuildings.Cast<object>().ToList();
+
+            // Add apartment buildings that aren't already in UserBuildings
+            foreach (var aptBuilding in buildingsFromUserApartments)
+            {
+                if (!buildingsFromUserBuildings.Any(ub => ub.buildingId == aptBuilding.buildingId))
+                {
+                    allBuildings.Add(aptBuilding);
+                }
+            }
+
+            userBuildings = allBuildings;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching user buildings: {ex.Message}");
+            // Continue without building data if this fails
+        }
+
+        var primaryBuilding = userBuildings.FirstOrDefault();
+        var primaryBuildingId = primaryBuilding != null ?
+            (int)primaryBuilding.GetType().GetProperty("buildingId").GetValue(primaryBuilding) : 0;
+
+        // Create JWT claims using primary building roles
+        var claimsList = new List<Claim>
+    {
+        new Claim(ClaimTypes.Email, existingUser.Email),
+        new Claim(ClaimTypes.Name, existingUser.FullName),
+        new Claim("userId", existingUser.UserID.ToString())
+    };
+
+        // Revoked when the password changes (see UserSecurityStamp)
+        claimsList.Add(new Claim(UserSecurityStamp.ClaimType, await UserSecurityStamp.EnsureAsync(_context, existingUser)));
+
+        // Add primary building roles to claims
+        if (primaryBuilding != null)
+        {
+            claimsList.Add(new Claim("buildingId", primaryBuildingId.ToString()));
+            claimsList.Add(new Claim("isManager", primaryBuilding.GetType().GetProperty("isManager").GetValue(primaryBuilding).ToString()));
+            claimsList.Add(new Claim("isVaad", primaryBuilding.GetType().GetProperty("isVaad").GetValue(primaryBuilding).ToString()));
+            claimsList.Add(new Claim("isTenant", primaryBuilding.GetType().GetProperty("isTenant").GetValue(primaryBuilding).ToString()));
+        }
+        else
+        {
+            // Default values if no buildings found
+            claimsList.Add(new Claim("isManager", "לא"));
+            claimsList.Add(new Claim("isVaad", "לא"));
+            claimsList.Add(new Claim("isTenant", "לא"));
+        }
+
+        // System admin (Admin:Emails in config) - used by the vaad-admin app and the "Admin" policy
+        var isAdmin = IsAdminEmail(existingUser.Email);
+        if (isAdmin)
+        {
+            claimsList.Add(new Claim("isAdmin", "true"));
+        }
+
+        // **Prevent login for users without Manager or Vaad role** (admins may log in without one)
+        if (!isAdmin &&
+            !claimsList.Any(c => c.Type == "isManager" && c.Value == "כן") &&
+            !claimsList.Any(c => c.Type == "isVaad" && c.Value == "כן"))
+        {
+            return Unauthorized(new { message = "אין לך הרשאות להתחבר למערכת." });
+        }
+
+        // Generate JWT token
+        try
+        {
+            var claims = claimsList.ToArray();
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]));
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var token = new JwtSecurityToken(
+                issuer: _config["Jwt:Issuer"],
+                audience: _config["Jwt:Audience"],
+                claims: claims,
+                expires: DateTime.Now.AddHours(24),
+                signingCredentials: creds);
+
+            var jwt = new JwtSecurityTokenHandler().WriteToken(token);
+
+            Console.WriteLine($"Login successful for user: {existingUser.Email}");
+            await SiteAnalytics.LinkAsync(_context, Request, existingUser.UserID, "login");
+
+            return Ok(new
+            {
+                token = jwt,
+                user = new
+                {
+                    userId = existingUser.UserID,
+                    fullName = existingUser.FullName,
+                    email = existingUser.Email,
+                    buildingId = primaryBuildingId > 0 ? primaryBuildingId : (int?)null,
+                    buildingIds = userBuildings.Select(b => (int)b.GetType().GetProperty("buildingId").GetValue(b)).ToList(),
+                    // Primary building roles
+                    ismanager = primaryBuilding?.GetType().GetProperty("isManager").GetValue(primaryBuilding).ToString() ?? "לא",
+                    isvaad = primaryBuilding?.GetType().GetProperty("isVaad").GetValue(primaryBuilding).ToString() ?? "לא",
+                    istenant = primaryBuilding?.GetType().GetProperty("isTenant").GetValue(primaryBuilding).ToString() ?? "לא",
+                    isAdmin,
+                    // All buildings with their specific roles
+                    buildings = userBuildings
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"JWT token generation error: {ex.Message}");
+            return StatusCode(500, new { message = "שגיאה ביצירת אסימון אימות." });
+        }
+    }
 
     // Helper method to identify transient errors
     private static bool IsTransientError(Exception ex)
@@ -1481,45 +1573,10 @@ public class AuthController : ControllerBase
         return adminEmails.Any(e => string.Equals(e?.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    // Cryptographically random 6-digit code
-    private static string GenerateVerificationCode() =>
-        System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+    private static string GenerateVerificationCode() => LoginCodeService.GenerateCode();
 
-    public const int MaxCodeAttempts = 5;
-
-    // Checks a code against the latest unused one for (email, purpose). Every wrong guess is counted and the
-    // code is burned after MaxCodeAttempts, so a 6-digit code cannot be brute-forced.
-    private async Task<(EmailVerificationCode? Record, string Error)> CheckVerificationCodeAsync(string? email, string? code, string purpose)
-    {
-        const string wrong = "הקוד שגוי.";
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(code)) return (null, wrong);
-
-        var record = await _context.EmailVerificationCodes
-            .Where(c => c.Email == email && c.Purpose == purpose && !c.IsUsed)
-            .OrderByDescending(c => c.CreatedAt)
-            .FirstOrDefaultAsync();
-        if (record == null) return (null, wrong);
-
-        if (record.ExpiresAt < DateTime.Now) return (null, "הקוד פג תוקף. אנא בקש קוד חדש.");
-
-        if (record.FailedAttempts >= MaxCodeAttempts)
-        {
-            return (null, "יותר מדי ניסיונות שגויים. אנא בקש קוד חדש.");
-        }
-
-        var matches = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-            System.Text.Encoding.UTF8.GetBytes(record.Code), System.Text.Encoding.UTF8.GetBytes(code.Trim()));
-        if (!matches)
-        {
-            record.FailedAttempts++;
-            await _context.SaveChangesAsync();
-            return (null, record.FailedAttempts >= MaxCodeAttempts
-                ? "יותר מדי ניסיונות שגויים. אנא בקש קוד חדש."
-                : wrong);
-        }
-
-        return (record, "");
-    }
+    private Task<(EmailVerificationCode? Record, string Error)> CheckVerificationCodeAsync(string? email, string? code, string purpose) =>
+        LoginCodeService.CheckCodeAsync(_context, email, code, purpose);
 }
 
 // Model classes
@@ -1528,6 +1585,17 @@ public class LoginModel
     private string? _email;
     public string? Email { get => _email; set => _email = value?.Trim(); }
     public string? Password { get; set; }
+}
+
+public class LoginCodeRequest
+{
+    private string? _email;
+    public string? Email { get => _email; set => _email = value?.Trim(); }
+}
+
+public class LoginWithCodeRequest : LoginCodeRequest
+{
+    public string? Code { get; set; }
 }
 
 public class VerifyEmailRequest

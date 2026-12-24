@@ -17,6 +17,8 @@ import { getBuildingSubscription } from './Fetch/fetchSubscription';
 // Emails exempt from trial/subscription expiration checks
 import { isTrialBypassUser } from './utils/trialBypass';
 
+import { parseLoginCodeLink } from './utils/loginCodeLink';
+
 // Import subscription warning component
 import SubscriptionWarning from './Pages/Billing/SubscriptionWarning';
 
@@ -524,6 +526,13 @@ const AdminRedirect = () => {
   return <FullScreenLoader />;
 };
 
+// #/login -> the landing page's login view. The link in the login-code e-mail (#/login?email=..&code=..) also hands over
+// the code; the redirect takes it out of the address bar.
+const LoginRedirect = () => {
+  const loginCode = parseLoginCodeLink(useLocation().search);
+  return <Navigate to="/" replace state={{ view: 'login', ...(loginCode && { loginCode }) }} />;
+};
+
 // Enhanced Layout Wrapper with Notifications and CORRECT Subscription Monitoring
 const LayoutWrapper = ({ userData, onLogout, onSessionEnd, children }) => {
   const notifications = useNotifications();
@@ -787,7 +796,7 @@ function AppContent() {
           <Route path="/admin/*" element={<AdminRedirect />} />
 
           {/* Individual public routes redirect to landing page */}
-          <Route path="/login" element={<Navigate to="/" replace state={{ view: 'login' }} />} />
+          <Route path="/login" element={<LoginRedirect />} />
           <Route path="/register" element={<Navigate to="/" replace state={{ view: 'registry' }} />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route
