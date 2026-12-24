@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Validation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.ModelDTO;
@@ -65,8 +66,8 @@ namespace Vaad_Api.Controllers
                 {
                     BuildingID = taskDto.BuildingID.Value,
                     Date = taskDto.Date,
-                    Priority = taskDto.Priority,
-                    Status = taskDto.Status ?? "פתוח",
+                    Priority = string.IsNullOrEmpty(taskDto.Priority) ? "בינוני" : taskDto.Priority,
+                    Status = string.IsNullOrEmpty(taskDto.Status) ? "פתוח" : taskDto.Status,
                     Description = taskDto.Description,
                     TaskImageURL = taskDto.TaskImageURL,
                     TaskUser = taskDto.TaskUser,
@@ -130,8 +131,8 @@ namespace Vaad_Api.Controllers
 
                 // Update task properties
                 existingTask.Date = taskDto.Date;
-                existingTask.Priority = taskDto.Priority;
-                existingTask.Status = taskDto.Status;
+                existingTask.Priority = string.IsNullOrEmpty(taskDto.Priority) ? existingTask.Priority : taskDto.Priority;
+                existingTask.Status = string.IsNullOrEmpty(taskDto.Status) ? existingTask.Status : taskDto.Status;
                 existingTask.Description = taskDto.Description;
                 existingTask.TaskImageURL = taskDto.TaskImageURL;
                 existingTask.TaskUser = taskDto.TaskUser;
@@ -369,12 +370,22 @@ namespace Vaad_Api.Controllers
                 return new ValidationResult(false, "שם האחראי הוא שדה חובה");
             }
 
+            if (task.Description.Length > 1000)
+            {
+                return new ValidationResult(false, "תיאור המשימה ארוך מדי (עד 1,000 תווים)");
+            }
+
+            if (task.TaskUser.Length > 100)
+            {
+                return new ValidationResult(false, "שם האחראי ארוך מדי (עד 100 תווים)");
+            }
+
             if (isNew && (!task.BuildingID.HasValue || task.BuildingID.Value <= 0))
             {
                 return new ValidationResult(false, "מזהה בניין הוא שדה חובה");
             }
 
-            if (task.Date == null)
+            if (!InputRules.IsDate(task.Date))
             {
                 return new ValidationResult(false, "תאריך יעד הוא שדה חובה");
             }

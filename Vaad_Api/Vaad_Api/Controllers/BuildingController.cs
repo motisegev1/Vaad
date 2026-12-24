@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Validation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -100,6 +101,13 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                var (city, address, addressNumber) = (building.City, building.Address, building.AddressNumber);
+                if (InputRules.NewBuilding(ref city!, ref address!, ref addressNumber!, building.NumApartments, building.NumFloors) is string invalid)
+                {
+                    return BadRequest(new { success = false, message = invalid });
+                }
+                (building.City, building.Address, building.AddressNumber) = (city!, address!, addressNumber!);
+
                 Building buildingTemp = new Building();
 
                 buildingTemp.NumFloors = building.NumFloors;
@@ -107,14 +115,14 @@ namespace Vaad_Api.Controllers
                 buildingTemp.AddressNumber = building.AddressNumber;
                 buildingTemp.City = building.City;
                 buildingTemp.NumApartments = building.NumApartments;
-                buildingTemp.ZipCode = building.ZipCode;
+                buildingTemp.ZipCode = building.ZipCode ?? "";
                 // Bank account properties
                 buildingTemp.AccountNumber = building.AccountNumber;
                 buildingTemp.BankNumber = building.BankNumber;
                 buildingTemp.BankName = building.BankName;
                 buildingTemp.BankAccountName = building.BankAccountName;
 
-                if (building.CreateDate.HasValue)
+                if (building.CreateDate.HasValue && InputRules.IsDate(building.CreateDate.Value))
                 {
                     buildingTemp.CreateDate = building.CreateDate.Value;
                 }
@@ -142,7 +150,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -159,6 +167,13 @@ namespace Vaad_Api.Controllers
                 {
                     return Unauthorized(new { message = "משתמש לא מחובר" });
                 }
+
+                var (city, address, addressNumber) = (buildingData.City, buildingData.Address, buildingData.AddressNumber);
+                if (InputRules.NewBuilding(ref city!, ref address!, ref addressNumber!, buildingData.NumApartments, buildingData.NumFloors) is string invalid)
+                {
+                    return BadRequest(new { message = invalid });
+                }
+                (buildingData.City, buildingData.Address, buildingData.AddressNumber) = (city!, address!, addressNumber!);
 
                 // Check if building already exists
                 var existingBuilding = await _context.Buildings.FirstOrDefaultAsync(b =>
@@ -183,6 +198,12 @@ namespace Vaad_Api.Controllers
                         buildingExists = true
                     });
                 }
+
+                // All or nothing: a building saved without its apartments / manager would block the next attempt
+                var buildingId = await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+                {
+                _context.ChangeTracker.Clear();
+                await using var transaction = await _context.Database.BeginTransactionAsync();
 
                 // Create new building
                 var building = new Building
@@ -210,7 +231,8 @@ namespace Vaad_Api.Controllers
                             BuildingID = building.BuildingID,
                             Number = i.ToString(),
                             Floor = 0,
-                            VaadMonthly = 0
+                            VaadMonthly = 0,
+                            ParkingNumber = ""
                         });
                     }
                     await _context.Apartments.AddRangeAsync(apartments);
@@ -229,21 +251,23 @@ namespace Vaad_Api.Controllers
                 };
 
                 await _context.UserBuildings.AddAsync(newUserBuilding);
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+                return building.BuildingID;
+                });
 
                 // Create subscription for the new building  
-                var subscriptionCreated = await _subscriptionService.CreateBuildingSubscription(building.BuildingID);
+                var subscriptionCreated = await _subscriptionService.CreateBuildingSubscription(buildingId);
                 if (!subscriptionCreated)
                 {
                     // Log the error but don't fail the building creation
-                    Console.WriteLine($"Warning: Failed to create subscription for building {building.BuildingID}");
+                    Console.WriteLine($"Warning: Failed to create subscription for building {buildingId}");
                 }
-
-                await _context.SaveChangesAsync();
 
                 return Ok(new 
                 { 
                     message = "הבניין נוצר בהצלחה! התקבל מנוי ניסיון ל-14 יום",
-                    buildingId = building.BuildingID,
+                    buildingId,
                     isNewBuilding = true
                 });
             }
@@ -426,7 +450,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -468,6 +492,7 @@ namespace Vaad_Api.Controllers
                     NumFloors = building.NumFloors,
                     AddressNumber = building.AddressNumber,
                     NumApartments = building.NumApartments,
+                    ZipCode = building.ZipCode,
                     CreateDate = building.CreateDate,
                     AccountNumber = building.AccountNumber,
                     BankNumber = building.BankNumber,
@@ -479,7 +504,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -540,7 +565,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -611,7 +636,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -631,17 +656,17 @@ namespace Vaad_Api.Controllers
                 var building = await _context.Buildings.FindAsync(id);
                 if (building == null)
                 {
-                    return NotFound($"Building with ID {id} not found");
+                    return NotFound(new { success = false, message = "הבניין לא נמצא" });
                 }
 
                 // Update building properties
-                building.Address = updateDto.Address;
-                building.City = updateDto.City;
-                building.AddressNumber = updateDto.AddressNumber.ToString();
+                building.Address = updateDto.Address.Trim();
+                building.City = updateDto.City.Trim();
+                building.AddressNumber = updateDto.AddressNumber.Trim();
                 building.NumFloors = updateDto.NumFloors;
                 building.NumApartments = updateDto.NumApartments;
-                building.ZipCode = updateDto.ZipCode ?? "0";
-                building.CreateDate = updateDto.CreateDate;
+                building.ZipCode = updateDto.ZipCode?.Trim() ?? "0";
+                if (updateDto.CreateDate is DateTime createDate && InputRules.IsDate(createDate)) building.CreateDate = createDate; // else unchanged
                 // Update bank account properties
                 building.AccountNumber = updateDto.AccountNumber;
                 building.BankNumber = updateDto.BankNumber;
@@ -654,7 +679,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
     }
@@ -668,17 +693,19 @@ namespace Vaad_Api.ModelDTO
         [Required]
         [StringLength(200)]
         public string Address { get; set; }
-        public DateTime CreateDate { get; set; }
+        public DateTime? CreateDate { get; set; }
 
         [Required]
         [StringLength(100)]
         public string City { get; set; }
 
+        // Text: "12א" is a valid house number. A JSON number is accepted too.
         [Required]
-        public int AddressNumber { get; set; }
+        [StringLength(10)]
+        public string AddressNumber { get; set; }
 
-        [Required]
-        [Range(1, 100)]
+        // 0 = not known (optional at registration)
+        [Range(0, 200)]
         public int NumFloors { get; set; }
 
         [Required]
@@ -689,9 +716,13 @@ namespace Vaad_Api.ModelDTO
         public string? ZipCode { get; set; }
 
         // Bank Account Properties
+        [StringLength(20)]
         public string? AccountNumber { get; set; }
+        [StringLength(3)]
         public string? BankNumber { get; set; }
+        [StringLength(100)]
         public string? BankName { get; set; }
+        [StringLength(100)]
         public string? BankAccountName { get; set; }
     }
 

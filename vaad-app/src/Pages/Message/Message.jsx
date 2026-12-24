@@ -63,14 +63,15 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
         return;
       }
 
+      const payload = { title: formData.title.trim(), body: formData.body.trim() };
       let savedMessage;
       if (message) {
         // Update existing message
-        savedMessage = await updateMessage(message.id, formData);
+        savedMessage = await updateMessage(message.id, payload);
       } else {
         // Create new message
         savedMessage = await createMessage({
-          ...formData,
+          ...payload,
           buildingId: buildingId
         });
       }

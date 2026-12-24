@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Validation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VaadReact.Server.Data;
@@ -79,7 +80,7 @@ namespace Vaad_Api.Controllers
                         DateCharged = e.DateCharged,
                         TotalMoneyPaid = e.TotalMoneyPaid,
                         BuildingID = e.BuildingID,
-                        ApartmentNumber = e.ApartmentNumber,
+                        ApartmentNumber = e.UserApartment.Apartment.Number ?? "",
                         UserID = e.UserID,
                         UserName = e.UserName
                     })
@@ -115,7 +116,7 @@ namespace Vaad_Api.Controllers
                         DateCharged = e.DateCharged,
                         TotalMoneyPaid = e.TotalMoneyPaid,
                         BuildingID = e.BuildingID,
-                        ApartmentNumber = e.ApartmentNumber,
+                        ApartmentNumber = e.UserApartment.Apartment.Number ?? "",
                         UserID = e.UserID,
                         UserName = e.UserName
                     })
@@ -123,7 +124,7 @@ namespace Vaad_Api.Controllers
 
                 if (consumption == null)
                 {
-                    return NotFound(new { message = $"Consumption with ID {id} not found" });
+                    return NotFound(new { message = "הרשומה לא נמצאה" });
                 }
 
                 if (!await _access.CanManageAsync(User, consumption.BuildingID)) return _access.Forbidden();
@@ -137,6 +138,14 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        private static string? ConsumptionError(DateTime date, DateTime? charged, params float[] amounts)
+        {
+            if (!InputRules.IsDate(date)) return "יש להזין תאריך תקין";
+            if (charged is DateTime c && !InputRules.IsDate(c)) return "תאריך החיוב אינו תקין";
+            if (amounts.Any(a => a < 0 || !float.IsFinite(a))) return "הערכים המספריים חייבים להיות 0 ומעלה";
+            return null;
+        }
+
         [Authorize]
         [HttpPost]
         public async Task<ActionResult<ElectricVehicleConsumption>> Create([FromBody] CreateElectricVehicleConsumptionDTO dto)
@@ -145,10 +154,22 @@ namespace Vaad_Api.Controllers
             {
                 if (dto == null)
                 {
-                    return BadRequest(new { message = "Consumption data is required" });
+                    return BadRequest(new { message = "לא התקבלו נתוני צריכה" });
                 }
 
                 if (!await _access.CanManageAsync(User, dto.BuildingID)) return _access.Forbidden();
+
+                if (ConsumptionError(dto.Date, dto.DateCharged, dto.Counter, dto.PowerConsumption, dto.TotalMoneyNeedPay, dto.TotalMoneyPaid) is string invalid)
+                    return BadRequest(new { message = invalid });
+
+                // The column ApartmentNumber is a foreign key to the resident's UserApartment row (not the number on the door)
+                var links = await _context.UserApartments
+                    .Where(ua => ua.UserID == dto.UserID && ua.BuildingID == dto.BuildingID && ua.IsActive && ua.ApartmentID != null)
+                    .OrderByDescending(ua => ua.UserApartmentID)
+                    .Select(ua => new { ua.UserApartmentID, ua.Apartment.Number })
+                    .ToListAsync();
+                var link = links.FirstOrDefault(l => l.Number == dto.ApartmentNumber?.Trim()) ?? links.FirstOrDefault();
+                if (link == null) return BadRequest(new { message = "הדייר אינו משויך לדירה בבניין זה" });
 
                 // The resident must belong to the same building
                 if (!await _context.UserBuildings.AnyAsync(ub => ub.UserID == dto.UserID && ub.BuildingID == dto.BuildingID))
@@ -162,15 +183,15 @@ namespace Vaad_Api.Controllers
                     Counter = dto.Counter,
                     PowerConsumption = dto.PowerConsumption,
                     ParkingNumber = dto.ParkingNumber,
-                    PhoneNumber = dto.PhoneNumber,
+                    PhoneNumber = dto.PhoneNumber?.Trim() ?? "",
                     TotalPowerConsumptionPerMonth = dto.TotalPowerConsumptionPerMonth,
                     TotalMoneyNeedPay = dto.TotalMoneyNeedPay,
                     DateCharged = dto.DateCharged,
                     TotalMoneyPaid = dto.TotalMoneyPaid,
                     BuildingID = dto.BuildingID,
-                    ApartmentNumber = dto.ApartmentNumber,
+                    ApartmentNumber = link.UserApartmentID,
                     UserID = dto.UserID,
-                    UserName = dto.UserName
+                    UserName = dto.UserName?.Trim() ?? ""
                 };
 
                 _context.ElectricVehicleConsumptions.Add(consumption);
@@ -181,7 +202,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "Create", ex);
-                return StatusCode(500, new { message = "Error creating consumption" });
+                return StatusCode(500, new { message = "שגיאה בשמירת הצריכה. אנא נסה שוב." });
             }
         }
 
@@ -193,23 +214,26 @@ namespace Vaad_Api.Controllers
             {
                 if (id != dto.Id)
                 {
-                    return BadRequest(new { message = "ID mismatch" });
+                    return BadRequest(new { message = "הרשומה אינה תואמת. רענן את הדף ונסה שוב." });
                 }
 
                 var consumption = await _context.ElectricVehicleConsumptions.FindAsync(id);
                 if (consumption == null)
                 {
-                    return NotFound(new { message = $"Consumption with ID {id} not found" });
+                    return NotFound(new { message = "הרשומה לא נמצאה" });
                 }
 
                 if (!await _access.CanManageAsync(User, consumption.BuildingID)) return _access.Forbidden();
+
+                if (ConsumptionError(dto.Date, dto.DateCharged, dto.Counter, dto.PowerConsumption, dto.TotalMoneyNeedPay, dto.TotalMoneyPaid) is string invalid)
+                    return BadRequest(new { message = invalid });
 
                 // Update fields
                 consumption.Date = dto.Date;
                 consumption.Counter = dto.Counter;
                 consumption.PowerConsumption = dto.PowerConsumption;
                 consumption.ParkingNumber = dto.ParkingNumber;
-                consumption.PhoneNumber = dto.PhoneNumber;
+                consumption.PhoneNumber = dto.PhoneNumber?.Trim() ?? consumption.PhoneNumber;
                 consumption.TotalPowerConsumptionPerMonth = dto.TotalPowerConsumptionPerMonth;
                 consumption.TotalMoneyNeedPay = dto.TotalMoneyNeedPay;
                 consumption.DateCharged = dto.DateCharged;
@@ -222,7 +246,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "Update", ex);
-                return StatusCode(500, new { message = "Error updating consumption" });
+                return StatusCode(500, new { message = "שגיאה בעדכון הצריכה. אנא נסה שוב." });
             }
         }
 
@@ -235,7 +259,7 @@ namespace Vaad_Api.Controllers
                 var consumption = await _context.ElectricVehicleConsumptions.FindAsync(id);
                 if (consumption == null)
                 {
-                    return NotFound(new { message = $"Consumption with ID {id} not found" });
+                    return NotFound(new { message = "הרשומה לא נמצאה" });
                 }
 
                 if (!await _access.CanManageAsync(User, consumption.BuildingID)) return _access.Forbidden();
@@ -248,7 +272,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 await _loggerService.LogErrorAsync("ElectricVehicleConsumptionController", "Delete", ex);
-                return StatusCode(500, new { message = "Error deleting consumption" });
+                return StatusCode(500, new { message = "שגיאה במחיקת הצריכה. אנא נסה שוב." });
             }
         }
     }

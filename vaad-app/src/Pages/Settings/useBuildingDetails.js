@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBuildingById, updateBuilding } from '../../Fetch/fetchBuilding';
 import { getUserBuildings } from '../../Fetch/fetchUser';
+import { toInt, validateFields } from '../../utils/formValidation';
 
 // Building details for the settings screen (building card + bank card).
 // Loading logic is the one EditBuilding used: the user's current building from getUserBuildings
@@ -101,6 +102,9 @@ async function loadBuilding() {
         info.bankName = pick(full.bankName, full.BankName);
         info.bankAccountName = pick(full.bankAccountName, full.BankAccountName);
         info.createDate = pick(full.createDate, full.CreateDate, info.createDate);
+        info.numFloors = pick(full.numFloors, full.NumFloors, info.numFloors);
+        info.numApartments = pick(full.numApartments, full.NumApartments, info.numApartments);
+        info.zipCode = pick(full.zipCode, full.ZipCode, info.zipCode);
       }
     } catch {
       // keep what we have
@@ -111,25 +115,21 @@ async function loadBuilding() {
 }
 
 export function validateBuildingDetails(values) {
-  const errors = {};
-  if (!values.numFloors || Number.isNaN(Number(values.numFloors)) || Number(values.numFloors) <= 0) {
-    errors.numFloors = 'מספר קומות חייב להיות מספר חיובי';
-  }
-  if (!values.numApartments || Number.isNaN(Number(values.numApartments)) || Number(values.numApartments) <= 0) {
-    errors.numApartments = 'מספר דירות חייב להיות מספר חיובי';
-  }
-  return errors;
+  return validateFields(values, {
+    numFloors: { label: 'מספר קומות', type: 'int', required: true, min: 0, max: 200 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    zipCode: { label: 'מיקוד', maxLength: 10 },
+  }).errors;
 }
 
 export function validateBankDetails(values) {
-  const errors = {};
-  if (values.accountNumber && !/^\d{6,20}$/.test(values.accountNumber)) {
-    errors.accountNumber = 'מספר חשבון חייב להכיל 6-20 ספרות בלבד';
-  }
-  if (values.bankNumber && !/^\d{3}$/.test(values.bankNumber)) {
-    errors.bankNumber = 'מספר סניף חייב להיות בדיוק 3 ספרות';
-  }
-  return errors;
+  // Blank values are allowed (all bank fields are optional); spaces around a value are trimmed on save
+  return validateFields(values, {
+    accountNumber: { label: 'מספר חשבון', validate: (v) => (/^\d{6,20}$/.test(String(v).trim()) ? null : 'מספר חשבון חייב להכיל 6-20 ספרות בלבד') },
+    bankNumber: { label: 'מספר סניף', validate: (v) => (/^\d{3}$/.test(String(v).trim()) ? null : 'מספר סניף חייב להיות בדיוק 3 ספרות') },
+    bankName: { label: 'שם הבנק', maxLength: 100 },
+    bankAccountName: { label: 'שם בעל החשבון', maxLength: 100 },
+  }).errors;
 }
 
 export default function useBuildingDetails() {
@@ -176,9 +176,10 @@ export default function useBuildingDetails() {
       // Address fields are fixed: always the stored values
       Address: current?.Address || current?.address || data.address,
       City: current?.City || current?.city || data.city,
-      AddressNumber: current?.AddressNumber || current?.addressNumber || data.addressNumber,
-      NumFloors: parseInt(next.numFloors, 10),
-      NumApartments: parseInt(next.numApartments, 10),
+      // Text, not a number: a house number can be "12א"
+      AddressNumber: String(current?.AddressNumber || current?.addressNumber || data.addressNumber || '').trim(),
+      NumFloors: toInt(next.numFloors) ?? toInt(current?.NumFloors ?? current?.numFloors),
+      NumApartments: toInt(next.numApartments) ?? toInt(current?.NumApartments ?? current?.numApartments),
       ZipCode: trim(next.zipCode) || current?.ZipCode || current?.zipCode || '',
       AccountNumber: trim(next.accountNumber) || null,
       BankNumber: trim(next.bankNumber) || null,

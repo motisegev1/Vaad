@@ -4,6 +4,7 @@ import styles from './TaskManagement.module.css';
 import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTasks';
 import { getAllSuppliers } from '../../Fetch/fetchSupplier';
 import { Edit, Trash, MoreVertical, ExternalLink, Link, Mail } from 'lucide-react'; // Add these imports
+import { validateFields } from '../../utils/formValidation';
 import DatePicker from '../../components/ui/DatePicker';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { CompactPager } from '../../components/ui/TablePage';
@@ -551,16 +552,13 @@ ${externalUrl}
 
   // Validate task data
   const validateTaskData = (taskData) => {
-    if (!taskData.Description?.trim()) {
-      return "תיאור המשימה הוא שדה חובה";
-    }
-    if (!taskData.Date) {
-      return "תאריך יעד הוא שדה חובה";
-    }
-    if (!taskData.TaskUser?.trim()) {
-      return "שם האחראי הוא שדה חובה";
-    }
-    return null;
+    // Lengths are the database column sizes
+    const { firstError } = validateFields(taskData, {
+      Description: { label: 'תיאור המשימה', required: true, maxLength: 1000 },
+      Date: { label: 'תאריך יעד', type: 'date', required: true },
+      TaskUser: { label: 'שם האחראי', required: true, maxLength: 100 },
+    });
+    return firstError || null;
   };
 
   // Add new task

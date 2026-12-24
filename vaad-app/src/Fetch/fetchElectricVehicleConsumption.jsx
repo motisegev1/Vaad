@@ -1,4 +1,5 @@
 import React from "react";
+import { apiError } from '../utils/apiError';
 
 // fetchElectricVehicleConsumption.jsx - API functions for electric vehicle consumption management
 
@@ -9,7 +10,7 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
 
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -168,8 +169,7 @@ export const createConsumption = async (consumptionData) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP ${response.status}: Create consumption failed`);
+      throw await apiError(response, 'שמירת הרשומה נכשלה. אנא בדוק את הפרטים ונסה שוב.');
     }
 
     const result = await response.json();
@@ -189,8 +189,7 @@ export const updateConsumption = async (id, consumptionData) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP ${response.status}: Update consumption failed`);
+      throw await apiError(response, 'עדכון הרשומה נכשל. אנא בדוק את הפרטים ונסה שוב.');
     }
 
     return { success: true };

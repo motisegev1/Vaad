@@ -1,4 +1,6 @@
 // Fetch/fetchSubscription.jsx
+import { apiError } from '../utils/apiError';
+
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 // Helper function to get headers with auth token
@@ -13,10 +15,8 @@ const getAuthHeaders = () => {
 // Helper function to handle API responses
 const handleResponse = async (response) => {
     if (!response.ok) {
-        const errorText = await response.text();
-        const error = new Error(errorText || `HTTP error! status: ${response.status}`);
-        error.status = response.status; // callers tell "no subscription" (404) from "server unavailable"
-        throw error;
+        // error.status: callers tell "no subscription" (404) from "server unavailable"
+        throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
     
     const contentType = response.headers.get('content-type');
@@ -103,16 +103,16 @@ export const processPayment = async (paymentRequest) => {
         
         // Validate payment request
         if (!paymentRequest.subscriptionId) {
-            throw new Error('Subscription ID is required');
+            throw new Error('המנוי לא נמצא. יש לרענן את הדף.');
         }
         if (!paymentRequest.amount || paymentRequest.amount <= 0) {
-            throw new Error('Valid amount is required');
+            throw new Error('יש להזין סכום תקין');
         }
         if (!paymentRequest.paymentMethod) {
-            throw new Error('Payment method is required');
+            throw new Error('יש לבחור אמצעי תשלום');
         }
         if (!paymentRequest.nextPaymentDue) {
-            throw new Error('Next payment due date is required');
+            throw new Error('יש לבחור תאריך לתשלום הבא');
         }
 
         const response = await fetch(`${API_BASE_URL}/api/Subscription/payment`, {
@@ -197,9 +197,9 @@ export const reportBankTransfer = async ({ buildingId, fullName, email, referenc
         },
         body: JSON.stringify({ buildingId, fullName, email, reference, months, paymentMethod })
     });
-    let data = null;
+    if (!response.ok) throw await apiError(response, 'שליחת הדיווח נכשלה. נסו שוב.');
+    let data = {}; // the report was saved even if the body cannot be read
     try { data = await response.json(); } catch { /* empty body */ }
-    if (!response.ok) throw new Error((data && data.message) || 'שליחת הדיווח נכשלה. נסו שוב.');
     return data;
 };
 

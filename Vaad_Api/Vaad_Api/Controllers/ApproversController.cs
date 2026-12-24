@@ -1017,10 +1017,16 @@ namespace Vaad_Api.Controllers
                 }
                 else
                 {
+                    // The approval row must belong to a user (foreign key)
+                    if (user == null)
+                    {
+                        return HtmlPage(GenerateErrorPage("מספר הטלפון לא נמצא ברשימת הדיירים של הבניין. בדוק את המספר או פנה לוועד הבית."));
+                    }
+
                     // Create new approval record
                     var approval = new EventApproval
                     {
-                        UserId = user?.UserID ?? 0, // Use 0 if user not found, or make UserId nullable
+                        UserId = user.UserID,
                         BuildingId = buildingIdInt,
                         EventName = request.EventName,
                         DateTime = request.DateTime,

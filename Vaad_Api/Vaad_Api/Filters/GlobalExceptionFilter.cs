@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using System;
 using System.Threading.Tasks;
 using Vaad_Api.Services;
+using Vaad_Api.Validation;
 
 namespace Vaad_Api.Filters
 {
@@ -39,19 +40,18 @@ namespace Vaad_Api.Filters
                 controllerName, 
                 actionName);
 
-            // Return a proper error response
-            var result = new ObjectResult(new
-            {
-                success = false,
-                message = "An error occurred while processing your request.",
-                error = exception.Message,
-                timestamp = DateTime.UtcNow
-            })
-            {
-                StatusCode = 500
-            };
-
-            context.Result = result;
+            // The reason when the data is the problem; otherwise a general message (details are only in the log)
+            context.Result = SaveGuard.Describe(exception) is SaveGuard.Failure failure
+                ? SaveGuard.ToResult(failure)
+                : new ObjectResult(new
+                {
+                    success = false,
+                    message = "אירעה שגיאה בשרת. אנא נסה שוב.",
+                    timestamp = DateTime.UtcNow
+                })
+                {
+                    StatusCode = 500
+                };
             context.ExceptionHandled = true;
         }
     }

@@ -1,14 +1,12 @@
 import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 const readJson = async (response, fallback) => {
+  if (!response.ok) throw await apiError(response, fallback);
   let data = null;
   try { data = await response.json(); } catch { /* empty body */ }
-  if (!response.ok) {
-    if (response.status === 403) throw new Error((data && data.message) || 'אין לך הרשאה לפעולה זו.');
-    throw new Error((data && data.message) || fallback);
-  }
   return data;
 };
 

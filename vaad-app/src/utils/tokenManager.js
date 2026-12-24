@@ -40,7 +40,7 @@ export const tokenManager = {
 export const handleApiResponse = async (response) => {
   if (response.status === 401) {
     tokenManager.handleExpiredToken();
-    throw new Error('Token expired');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
   return response;
 };
@@ -49,7 +49,7 @@ export const handleApiResponse = async (response) => {
 export const authenticatedFetch = async (url, options = {}) => {
   // Check token before making request
   if (!tokenManager.validateToken()) {
-    throw new Error('Token expired');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   const token = tokenManager.getToken();
@@ -68,7 +68,7 @@ export const authenticatedFetch = async (url, options = {}) => {
     // Handle expired token responses
     if (response.status === 401) {
       tokenManager.handleExpiredToken();
-      throw new Error('Token expired');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
     
     return response;

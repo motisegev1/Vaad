@@ -1,4 +1,5 @@
 import React from "react";
+import { apiError } from '../utils/apiError';
 
 // API functions for task management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -19,14 +20,19 @@ export const sendPaymentReminderEmail = async (userDetails) => {
             },
             body: JSON.stringify({
                 email: userDetails.email,
-                tenantName: userDetails.name,
-                apartmentNumber: userDetails.apartmentNumber,
+                tenantName: String(userDetails.name || 'דייר'),
+                apartmentNumber: String(userDetails.apartmentNumber ?? ''), // text on the server: a JSON number is rejected
                 buildingNumber: '', // Add if you have building number
-                unpaidMonths: userDetails.unpaidMonths || [],
+                unpaidMonths: (userDetails.unpaidMonths || []).map(String),
                 monthsUnpaidCount: userDetails.monthsUnpaidCount || 0,
-                estimatedAmount: (userDetails.monthsUnpaidCount || 0) * 500 // 500 NIS per month estimate
+                estimatedAmount: Number(userDetails.estimatedAmount) || 0 // the real debt; 0 = no fee was set, and the e-mail then shows no amount
             })
         });
+
+        // One failed recipient must not stop the caller's loop over the others
+        if (!response.ok) {
+            return { success: false, message: (await apiError(response, 'שליחת התזכורת נכשלה')).message };
+        }
 
         const result = await response.json();
         return result;

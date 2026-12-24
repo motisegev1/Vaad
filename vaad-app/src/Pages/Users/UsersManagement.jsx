@@ -14,6 +14,8 @@ import {
 import { getRelatedTablesSchema } from '../../Fetch/fetchTableSchema';
 import UserForm from './UserForm';
 import ExcelUpload from './ExcelUpload';
+import { toInt } from '../../utils/formValidation';
+import { messageFromBody } from '../../utils/apiError';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -294,8 +296,8 @@ const RelatedTablesModal = ({ isOpen, onClose, onAddColumn, customColumns = [] }
       console.error('Error loading related tables:', err);
       if (err.message.includes('401')) {
         setError('שגיאת הרשאה. אנא וודא שה-Backend API פועל ושאתה מחובר למערכת.');
-      } else if (err.message.includes('Failed to fetch')) {
-        setError('לא ניתן להתחבר ל-API. אנא וודא שה-Backend פועל על https://localhost:7204');
+      } else if (err.name === 'TypeError' || err.message.includes('Failed to fetch')) {
+        setError('אין חיבור לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.');
       } else {
         setError('שגיאה בטעינת הטבלאות. אנא נסה שנית.');
       }
@@ -1656,8 +1658,8 @@ const Users = () => {
     }
   };
 
+  // The import dialog stays open on its results step, so rows that failed can be read
   const handleFileUploadComplete = () => {
-    setShowFileUpload(false);
     loadUsers();
   };
 
@@ -1667,10 +1669,11 @@ const Users = () => {
 
   // Handle VaadMonthly adjustment for all users in building
   const handleVaadMonthlyAdjustment = async (operation) => {
-    const amount = parseFloat(vaadMonthlyModal.amount);
+    // Whole shekels only (the server keeps the fee as an int)
+    const amount = toInt(vaadMonthlyModal.amount);
 
-    if (isNaN(amount) || amount <= 0) {
-      toast.info('אנא הזן סכום תקין');
+    if (amount === null || amount <= 0 || amount > 100000) {
+      toast.info('אנא הזן סכום תקין', 'סכום שלם (ללא אגורות) בין 1 ל-100,000 ₪');
       return;
     }
 
@@ -1706,7 +1709,7 @@ const Users = () => {
       toast.success('סכום ועד הבית עודכן', `${successText} ₪${amount} ל-${result.updatedCount || tenantsOnly.length} משתמשים`);
     } catch (error) {
       console.error('VaadMonthly adjustment error:', error);
-      toast.error('עדכון סכום ועד הבית נכשל', error.message);
+      toast.error('עדכון סכום ועד הבית נכשל', messageFromBody(error.message, 0, 'בדוק את החיבור לאינטרנט ונסה שוב.'));
       setVaadMonthlyModal(prev => ({ ...prev, isProcessing: false }));
     }
   };

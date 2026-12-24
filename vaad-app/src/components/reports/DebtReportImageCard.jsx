@@ -9,7 +9,7 @@ import React from 'react';
 export const HIGH_DEBT_MONTHS = 6;
 
 // Same calculation as the dashboard and the previous text report.
-export const apartmentDebt = (apt) => apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 500));
+export const apartmentDebt = (apt) => apt.totalDebt || (apt.monthsUnpaidCount * (apt.vaadMonthly || 0));
 
 export const formatReportDate = (date = new Date()) => {
   const dd = String(date.getDate()).padStart(2, '0');
@@ -112,7 +112,7 @@ const DebtReportImageCard = React.forwardRef(function DebtReportImageCard({ apar
                     <span className="text-[#475569] tabular-nums">{monthsLabel(apt.monthsUnpaidCount)}</span>
                   )}
                 </span>
-                <span className={`text-left font-semibold tabular-nums ${high ? 'text-[#B91C1C]' : 'text-[#0F172A]'}`}>{ils(apartmentDebt(apt))}</span>
+                <span className={`text-left font-semibold tabular-nums ${high ? 'text-[#B91C1C]' : 'text-[#0F172A]'}`}>{apartmentDebt(apt) > 0 ? ils(apartmentDebt(apt)) : 'לא הוגדר'}</span>
               </div>
             );
           })}

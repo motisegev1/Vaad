@@ -1,5 +1,6 @@
 import React from "react";
 import { authenticatedFetchWithRefresh, enhancedTokenManager } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 
 // API functions for task management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -21,8 +22,7 @@ export const addIssue = async (issueData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response, 'שליחת הפנייה נכשלה. אנא נסה שוב.');
     }
 
     // Check if response is JSON
@@ -41,10 +41,8 @@ export const addIssue = async (issueData) => {
 // ---- In-app help requests (signed in) ----
 
 const readIssueJson = async (response, fallback) => {
-  let data = null;
-  try { data = await response.json(); } catch { /* empty body */ }
-  if (!response.ok) throw new Error((data && data.message) || fallback);
-  return data;
+  if (!response.ok) throw await apiError(response, fallback);
+  try { return await response.json(); } catch { return {}; /* empty body */ }
 };
 
 // { contact: { fullName, email, phone }, buildings: [{ buildingId, name }], issues: [{ id, subject, categoryName, status, statusName, createdAt }] }

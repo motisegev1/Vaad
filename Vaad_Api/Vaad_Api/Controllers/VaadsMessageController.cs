@@ -1,4 +1,5 @@
-﻿using Google.Apis.Gmail.v1;
+﻿using Vaad_Api.Validation;
+using Google.Apis.Gmail.v1;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -122,7 +123,7 @@ namespace Vaad_Api.Controllers
                     .FirstOrDefaultAsync();
                 if (owner == null)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
                 if (!await CanAccessMessageAsync(owner.UserID, owner.BuildingID))
                 {
@@ -159,7 +160,7 @@ namespace Vaad_Api.Controllers
 
                 if (message == null)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 return Ok(message);
@@ -197,14 +198,14 @@ namespace Vaad_Api.Controllers
                 var buildingExists = await _context.Buildings.AnyAsync(b => b.BuildingID == request.BuildingID);
                 if (!buildingExists)
                 {
-                    return BadRequest("Building not found");
+                    return BadRequest(new { success = false, message = "הבניין לא נמצא" });
                 }
 
                 // Validate user exists
                 var userExists = await _context.Users.AnyAsync(u => u.UserID == callerId);
                 if (!userExists)
                 {
-                    return BadRequest("User not found");
+                    return BadRequest(new { success = false, message = "המשתמש לא נמצא" });
                 }
 
                 var message = new VaadsMessages
@@ -254,7 +255,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating vaads message");
-                return StatusCode(500, "Error creating message");
+                return StatusCode(500, new { success = false, message = "שגיאה בשמירת ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -272,7 +273,7 @@ namespace Vaad_Api.Controllers
                 var message = await _context.VaadsMessages.FindAsync(id);
                 if (message == null)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 // Only the author (or an admin) may edit a post
@@ -302,7 +303,7 @@ namespace Vaad_Api.Controllers
                     var buildingExists = await _context.Buildings.AnyAsync(b => b.BuildingID == request.BuildingID.Value);
                     if (!buildingExists)
                     {
-                        return BadRequest("Building not found");
+                        return BadRequest(new { success = false, message = "הבניין לא נמצא" });
                     }
                     message.BuildingID = request.BuildingID;
                 }
@@ -313,14 +314,14 @@ namespace Vaad_Api.Controllers
                     var userExists = await _context.Users.AnyAsync(u => u.UserID == request.UserID.Value);
                     if (!userExists)
                     {
-                        return BadRequest("User not found");
+                        return BadRequest(new { success = false, message = "המשתמש לא נמצא" });
                     }
                     message.UserID = request.UserID;
                 }
 
                 message.HeaderMessage = request.HeaderMessage;
                 message.Description = request.Description;
-                message.Status = request.Status;
+                message.Status = request.Status ?? message.Status;
                 message.UpdatedDate = DateTime.Now;
 
                 await _context.SaveChangesAsync();
@@ -359,7 +360,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error updating vaads message {id}");
-                return StatusCode(500, "Error updating message");
+                return StatusCode(500, new { success = false, message = "שגיאה בעדכון ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -372,7 +373,7 @@ namespace Vaad_Api.Controllers
                 var message = await _context.VaadsMessages.FindAsync(id);
                 if (message == null)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 // Only the author (or an admin) may delete a post
@@ -410,7 +411,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error deleting vaads message {id}");
-                return StatusCode(500, "Error deleting message");
+                return StatusCode(500, new { success = false, message = "שגיאה במחיקת ההודעה. אנא נסה שוב." });
             }
         }
 
@@ -619,6 +620,11 @@ namespace Vaad_Api.Controllers
 
                 return Ok(new { success = true, message = "Messages marked as read", markedCount = readStatusRecords.Count });
             }
+            catch (DbUpdateException ex) when (SaveGuard.IsDuplicate(ex))
+            {
+                // Two tabs marked them at the same moment: they are read
+                return Ok(new { success = true, message = "Messages marked as read", markedCount = 0 });
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error marking messages as read for user {userId} in building {buildingId}");
@@ -672,6 +678,11 @@ namespace Vaad_Api.Controllers
 
                 return Ok(new { success = true, message = "Messages marked as read", markedCount = newReadStatusRecords.Count });
             }
+            catch (DbUpdateException ex) when (SaveGuard.IsDuplicate(ex))
+            {
+                // Two tabs marked them at the same moment: they are read
+                return Ok(new { success = true, message = "Messages marked as read", markedCount = 0 });
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Error marking cross-building messages as read for user {userId}");
@@ -697,7 +708,7 @@ namespace Vaad_Api.Controllers
                 var messageExists = await _context.VaadsMessages.AnyAsync(m => m.Id == messageId);
                 if (!messageExists)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 // Excluded user is always the caller (request.ExcludeUserId is ignored)
@@ -865,7 +876,7 @@ namespace Vaad_Api.Controllers
                 var messageExists = await _context.VaadsMessages.AnyAsync(m => m.Id == messageId);
                 if (!messageExists)
                 {
-                    return NotFound("Message not found");
+                    return NotFound(new { success = false, message = "ההודעה לא נמצאה" });
                 }
 
                 // The answer author is always the caller (request.UserID is overwritten)
@@ -879,7 +890,7 @@ namespace Vaad_Api.Controllers
                 var userExists = await _context.Users.AnyAsync(u => u.UserID == request.UserID);
                 if (!userExists)
                 {
-                    return BadRequest("User not found");
+                    return BadRequest(new { success = false, message = "המשתמש לא נמצא" });
                 }
 
                 // Use execution strategy for transaction handling
@@ -970,7 +981,7 @@ namespace Vaad_Api.Controllers
             public string Description { get; set; }
 
             [MaxLength(50)]
-            public string Status { get; set; } = "פעיל";
+            public string? Status { get; set; } = "פעיל";
 
             [Required]
             public int UserID { get; set; }
@@ -990,7 +1001,7 @@ namespace Vaad_Api.Controllers
             public string Description { get; set; }
 
             [MaxLength(50)]
-            public string Status { get; set; }
+            public string? Status { get; set; }
 
             public int? UserID { get; set; }
 

@@ -48,7 +48,7 @@ namespace Vaad_Api.Controllers
 
                 if (subscription == null)
                 {
-                    return NotFound(new { success = false, message = "Subscription not found" });
+                    return NotFound(new { success = false, message = "המנוי לא נמצא" });
                 }
 
                 var daysRemaining = 0;
@@ -103,13 +103,18 @@ namespace Vaad_Api.Controllers
         {
             try
             {
+                if (!await _context.Buildings.AnyAsync(b => b.BuildingID == request.BuildingId))
+                {
+                    return NotFound(new { success = false, message = "הבניין לא נמצא" });
+                }
+
                 // Check if subscription already exists
                 var existingSubscription = await _context.Subscriptions
                     .FirstOrDefaultAsync(s => s.BuildingID == request.BuildingId);
 
                 if (existingSubscription != null)
                 {
-                    return BadRequest(new { success = false, message = "Subscription already exists for this building" });
+                    return BadRequest(new { success = false, message = "לבניין זה כבר קיים מנוי" });
                 }
 
                 var subscription = new Subscription
@@ -130,7 +135,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, new { success = false, message = "Error creating subscription" });
+                return StatusCode(500, new { success = false, message = "שגיאה ביצירת המנוי. אנא נסה שוב." });
             }
         }
 
@@ -146,8 +151,11 @@ namespace Vaad_Api.Controllers
 
                 if (subscription == null)
                 {
-                    return NotFound(new { success = false, message = "Subscription not found" });
+                    return NotFound(new { success = false, message = "המנוי לא נמצא" });
                 }
+
+                if (request.Amount <= 0 || request.Amount > 100000) return BadRequest(new { success = false, message = "סכום התשלום אינו תקין" });
+                if (string.IsNullOrWhiteSpace(request.PaymentMethod)) return BadRequest(new { success = false, message = "יש לבחור אמצעי תשלום" });
 
                 // Create payment app record
                 var paymentApp = new PaymentApp
@@ -198,7 +206,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return StatusCode(500, new { success = false, message = "Error processing payment" });
+                return StatusCode(500, new { success = false, message = "שגיאה ברישום התשלום. אנא נסה שוב." });
             }
         }
 
@@ -255,10 +263,12 @@ namespace Vaad_Api.Controllers
 
                 if (subscription == null)
                 {
-                    return NotFound(new { success = false, message = "Subscription not found" });
+                    return NotFound(new { success = false, message = "המנוי לא נמצא" });
                 }
 
-                subscription.SubscriptionStatus = request.Status;
+                if (string.IsNullOrWhiteSpace(request.Status)) return BadRequest(new { success = false, message = "יש לבחור סטטוס" });
+
+                subscription.SubscriptionStatus = request.Status.Trim();
                 subscription.LastUpdated = DateTime.Now;
 
                 await _context.SaveChangesAsync();
@@ -267,7 +277,7 @@ namespace Vaad_Api.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Error updating subscription status" });
+                return StatusCode(500, new { success = false, message = "שגיאה בעדכון סטטוס המנוי. אנא נסה שוב." });
             }
         }
 

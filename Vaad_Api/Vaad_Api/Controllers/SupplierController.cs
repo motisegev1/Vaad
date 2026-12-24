@@ -85,7 +85,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "GetSuppliers", ex, $"Page: {page}, PageSize: {pageSize}, Search: {search}");
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -112,7 +112,7 @@ namespace Vaad_Api.Controllers
 
                 if (supplier == null)
                 {
-                    return NotFound($"Supplier with ID {id} not found");
+                    return NotFound(new { message = "הספק לא נמצא" });
                 }
 
                 return Ok(supplier);
@@ -120,7 +120,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "GetSupplier", ex, $"Supplier ID: {id}");
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -137,7 +137,7 @@ namespace Vaad_Api.Controllers
 
                 if (existingSupplier != null)
                 {
-                    return BadRequest($"Supplier with name '{createDto.Name}' already exists");
+                    return BadRequest(new { message = $"כבר קיים ספק בשם {createDto.Name}" });
                 }
 
                 var supplier = new Supplier
@@ -169,7 +169,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "CreateSupplier", ex, $"Supplier Name: {createDto?.Name}");
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -183,7 +183,7 @@ namespace Vaad_Api.Controllers
                 var supplier = await _context.Suppliers.FindAsync(id);
                 if (supplier == null)
                 {
-                    return NotFound($"Supplier with ID {id} not found");
+                    return NotFound(new { message = "הספק לא נמצא" });
                 }
 
                 // Check if another supplier with same name exists
@@ -192,7 +192,7 @@ namespace Vaad_Api.Controllers
 
                 if (existingSupplier != null)
                 {
-                    return BadRequest($"Another supplier with name '{updateDto.Name}' already exists");
+                    return BadRequest(new { message = $"כבר קיים ספק בשם {updateDto.Name}" });
                 }
 
                 supplier.Name = updateDto.Name;
@@ -209,7 +209,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "UpdateSupplier", ex, $"Supplier ID: {id}, Supplier Name: {updateDto?.Name}");
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -223,14 +223,14 @@ namespace Vaad_Api.Controllers
                 var supplier = await _context.Suppliers.FindAsync(id);
                 if (supplier == null)
                 {
-                    return NotFound($"Supplier with ID {id} not found");
+                    return NotFound(new { message = "הספק לא נמצא" });
                 }
 
                 // Check if supplier has associated expenses
                 var hasExpenses = await _context.Expenses.AnyAsync(e => e.SupplierID == id);
                 if (hasExpenses)
                 {
-                    return BadRequest("Cannot delete supplier that has associated expenses. Please remove or reassign expenses first.");
+                    return BadRequest(new { message = "אי אפשר למחוק ספק שמקושרות אליו הוצאות" });
                 }
 
                 _context.Suppliers.Remove(supplier);
@@ -241,7 +241,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "DeleteSupplier", ex, $"Supplier ID: {id}");
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -271,7 +271,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "GetAllSuppliers", ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
 
@@ -293,7 +293,7 @@ namespace Vaad_Api.Controllers
             catch (Exception ex)
             {
                 _loggerService.LogErrorAsync("SupplierController", "GetServiceTypes", ex);
-                return StatusCode(500, "Internal server error");
+                return StatusCode(500, new { success = false, message = "אירעה שגיאה בשרת. אנא נסה שוב." });
             }
         }
     }
@@ -315,9 +315,11 @@ namespace Vaad_Api.ModelDTO
 
     public class SupplierCreateDTO
     {
+        private string _name = "";
+
         [Required]
         [StringLength(200)]
-        public string Name { get; set; }
+        public string Name { get => _name; set => _name = value?.Trim()!; }
 
         [StringLength(200)]
         public string? ContactPerson { get; set; }
@@ -325,9 +327,11 @@ namespace Vaad_Api.ModelDTO
         [StringLength(20)]
         public string? Phone { get; set; }
 
+        private string? _email;
+
         [EmailAddress]
         [StringLength(200)]
-        public string? Email { get; set; }
+        public string? Email { get => _email; set => _email = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); } // "" is not an invalid address
 
         [StringLength(100)]
         public string? ServiceType { get; set; }

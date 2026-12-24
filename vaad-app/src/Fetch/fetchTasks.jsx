@@ -1,5 +1,6 @@
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { apiError } from '../utils/apiError';
 
 // API functions for task management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -9,7 +10,7 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
 
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -33,8 +34,7 @@ export const addTask = async (taskData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -65,8 +65,7 @@ export const updateTask = async (taskData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -97,8 +96,7 @@ export const deleteTask = async (taskData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -122,7 +120,7 @@ export const deleteTask = async (taskData) => {
 export const getTasks = async (buildingId) => {
   try {
     if (!buildingId) {
-      throw new Error('Building ID is required');
+      throw new Error('לא נבחר בניין');
     }
 
     const response = await fetch(`${API_URL}/api/Tasks/GetTasks/${buildingId}`, {
@@ -132,8 +130,7 @@ export const getTasks = async (buildingId) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON

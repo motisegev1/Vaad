@@ -4,6 +4,7 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, EmptyState, SkeletonLoader, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
+import { validateFields, toInt, toNumber } from '../../utils/formValidation';
 
 const BankStatus = () => {
   const [banks, setBanks] = useState([]);
@@ -84,10 +85,10 @@ const BankStatus = () => {
     if (bank) {
       setEditingBank(bank);
       setFormData({
-        bankName: bank.bankName,
+        bankName: bank.bankName || '',
         year: bank.year,
         month: bank.month,
-        moneyLeft: bank.moneyLeft.toString()
+        moneyLeft: String(bank.moneyLeft ?? '')
       });
     } else {
       setEditingBank(null);
@@ -129,13 +130,14 @@ const BankStatus = () => {
       return;
     }
 
-    if (!formData.bankName.trim()) {
-      toast.info('יש להזין שם בנק');
-      return;
-    }
-
-    if (!formData.moneyLeft || parseFloat(formData.moneyLeft) < 0) {
-      toast.info('יש להזין סכום תקין');
+    const { isValid, firstError } = validateFields(formData, {
+      bankName: { label: 'שם בנק', required: true, maxLength: 100 },
+      month: { label: 'חודש', type: 'int', required: true, min: 1, max: 12 },
+      year: { label: 'שנה', type: 'int', required: true, min: 1900, max: 2100 },
+      moneyLeft: { label: 'יתרה בבנק', type: 'number', required: true, min: -1000000000, max: 1000000000 },
+    });
+    if (!isValid) {
+      toast.info('יש לתקן את הפרטים', firstError);
       return;
     }
 
@@ -144,10 +146,10 @@ const BankStatus = () => {
 
       const bankData = {
         bankName: formData.bankName.trim(),
-        year: parseInt(formData.year),
-        month: parseInt(formData.month),
-        moneyLeft: parseFloat(formData.moneyLeft),
-        buildingID: currentBuildingId
+        year: toInt(formData.year),
+        month: toInt(formData.month),
+        moneyLeft: toNumber(formData.moneyLeft),
+        buildingID: toInt(currentBuildingId)
       };
 
       if (editingBank) {
@@ -456,7 +458,6 @@ const BankStatus = () => {
                 onChange={handleInputChange}
                 placeholder="0.00"
                 step="0.01"
-                inputMode="decimal"
                 required
                 className={`${inputBase} min-h-[44px] font-mono tabular-nums`}
               />

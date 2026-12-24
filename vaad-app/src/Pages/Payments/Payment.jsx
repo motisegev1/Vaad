@@ -30,10 +30,8 @@ import {
 } from '../../Fetch/fetchPayment';
 
 import {
-  generatePaymentReceipt,
   downloadPaymentReceipt,
   viewPaymentReceiptInNewTab,
-  fetchPaymentReceipts,
   viewEmailContentInNewTab,
   downloadEmailContentFile
 } from '../../Fetch/fetchUploadImage';
@@ -48,6 +46,7 @@ import {
   checksOf, checkIdOf, newCheckRow, checksError, methodShort, CHECK_METHOD
 } from "./PaymentsView";
 import { toast, confirmAction } from '../../components/ui/feedback';
+import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
 
 // Values from the DB go into the print window's HTML: escape them
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -207,10 +206,19 @@ export default function PaymentPage() {
   const checksPayload = () => checks.map((c) => ({
     PaymentCheckId: c.paymentCheckId || null,
     CheckNumber: String(c.checkNumber || '').trim(),
-    Amount: parseFloat(c.amount) || 0,
+    Amount: toNumber(c.amount),
     DueDate: c.dueDate ? `${c.dueDate}T12:00:00` : null,
     Status: c.status === 'cleared' ? 'cleared' : 'pending',
   }));
+  // Empty when the payment can be sent, else a Hebrew message (the form itself is noValidate)
+  const paymentFormError = (activeBuildingId) => {
+    if (!activeBuildingId) return 'לא נמצא מזהה בניין. יש להתחבר מחדש.';
+    return validateFields({ apartmentNumber, amount, paymentYear }, {
+      apartmentNumber: { label: 'מספר דירה', required: true },
+      amount: { label: 'סכום', type: 'number', required: true, moreThan: 0, max: MAX_AMOUNT },
+      paymentYear: { label: 'שנת תשלום', type: 'int', required: true, min: 2000, max: 2100 },
+    }).firstError;
+  };
   const isoDay = (value) => {
     const d = value ? new Date(value) : null;
     if (!d || Number.isNaN(d.getTime())) return undefined;
@@ -353,7 +361,7 @@ export default function PaymentPage() {
           paymentMethods: new Set(),
           paymentTypes: new Set(),
           paymentDetails: [],
-          hasReceipts: false,
+          hasReceipts: true, // every payment has a receipt (built by the server when opened)
           hasEmailFiles: false
         };
       }
@@ -369,10 +377,6 @@ export default function PaymentPage() {
       grouped[key].paymentMethods.add(payment.paymentMethod || payment.PaymentMethod);
       grouped[key].paymentTypes.add(payment.paymentType || payment.PaymentType);
       grouped[key].paymentDetails.push(payment);
-
-      if (payment.receiptFilePath || payment.ReceiptFilePath) {
-        grouped[key].hasReceipts = true;
-      }
 
       if (payment.emailFilePath || payment.EmailFilePath) {
         grouped[key].hasEmailFiles = true;
@@ -508,11 +512,9 @@ export default function PaymentPage() {
 
     try {
       const groupReceipts = groupedPayment.paymentDetails
-        .filter(payment => payment.receiptFilePath || payment.ReceiptFilePath)
+        .filter(payment => paymentIdOf(payment))
         .map(payment => ({
-          paymentId: payment.id || payment.paymentId || payment.Id || payment.PaymentId,
-          fileName: payment.receiptFileName || payment.ReceiptFileName,
-          filePath: payment.receiptFilePath || payment.ReceiptFilePath,
+          paymentId: paymentIdOf(payment),
           amount: payment.amount || payment.Amount,
           date: payment.date || payment.Date,
           paymentType: payment.paymentType || payment.PaymentType
@@ -735,7 +737,14 @@ export default function PaymentPage() {
         return;
       }
 
-      const monthlyAmount = parseFloat(amount);
+      const formError = paymentFormError(buildingId);
+      if (formError) {
+        toast.error('יש לתקן את פרטי התשלום', formError);
+        setIsProcessing(false);
+        return;
+      }
+
+      const monthlyAmount = toNumber(amount);
       const totalAmount = monthlyAmount * newMonthsToPayFor.length;
       const hasCheckMonth = newMonthsToPayFor.some((m) => monthMethodId(m) === "check");
       if (hasCheckMonth) {
@@ -754,8 +763,8 @@ export default function PaymentPage() {
       const failedPayments = [];
       const paymentData = {
         BuildingId: buildingId,
-        ApartmentNumber: apartmentNumber,
-        BuildingNumber: buildingNumber,
+        ApartmentNumber: String(apartmentNumber),
+        BuildingNumber: String(buildingNumber ?? ''),
         Date: new Date(`${paymentYear}-${newMonthsToPayFor[0].padStart(2, '0')}-01`).toISOString(),
         Amount: monthlyAmount,
         PaymentMethod: getPaymentMethodName(paymentMethod),
@@ -763,10 +772,10 @@ export default function PaymentPage() {
         Checks: hasCheckMonth ? checksPayload() : null,
         PaymentType: paymentType === "one_time" ? "חד פעמי" : "ועד בית",
         AdditionalDetails: additionalPaymentDetails,
-        TenantEmail: email,
-        TenantId: selectedTenant?.userId || selectedTenant?.UserID || selectedTenant?.userID || null,
+        TenantEmail: (email || '').trim(),
+        TenantId: toInt(selectedTenant?.userId || selectedTenant?.UserID || selectedTenant?.userID),
         CardLastFour: null,
-        PaymentYear: parseInt(paymentYear),
+        PaymentYear: toInt(paymentYear),
         SelectedMonths: newMonthsToPayFor
       };
 
@@ -775,25 +784,16 @@ export default function PaymentPage() {
         const created = response.success ? (response.paymentsCreated || []) : [];
         for (const row of created) {
           successfulPayments.push({ month: row.month, paymentId: row.paymentId, paymentMethod: row.paymentMethod, response });
-          try {
-            await generatePaymentReceipt(row.paymentId, userData?.email || 'info@vaad.com', 'ועד הבית', userData?.buildingAddress || '');
-          } catch (receiptError) {
-          }
         }
         const createdMonths = new Set(created.map((row) => Number(row.month)));
         newMonthsToPayFor.forEach((m) => {
           if (!createdMonths.has(parseInt(m))) {
-            failedPayments.push({ month: parseInt(m), error: response.success ? 'קיים כבר תשלום לחודש זה' : (response.message || 'Payment failed') });
+            failedPayments.push({ month: parseInt(m), error: response.success ? 'קיים כבר תשלום לחודש זה' : 'התשלום לא נשמר' });
           }
         });
         if (hasCheckMonth) window.dispatchEvent(new Event('buildingAlertsChanged'));
       } catch (error) {
-        let message = error.message || 'Unknown error';
-        try {
-          message = JSON.parse(message).message || message;
-        } catch {
-          // plain text error
-        }
+        const message = error.message || 'התשלום לא נשמר';
         newMonthsToPayFor.forEach((m) => failedPayments.push({ month: parseInt(m), error: message }));
       }
 
@@ -855,14 +855,11 @@ export default function PaymentPage() {
 
         toast.error('תשלומים הושלמו חלקית',
           `הצליחו (${successfulPayments.length}): ${successMonthNames}\n\n` +
-          `נכשלו (${failedPayments.length}): ${failedMonthNames}\n\n` +
-          `סכום שחויב: ₪${(monthlyAmount * successfulPayments.length).toLocaleString()}\n\n` +
-          `אנא נסה שוב עבור החודשים שנכשלו.`);
+          `לא נשמרו (${failedPayments.length}): ${failedMonthNames} - ${failedPayments[0].error}\n\n` +
+          `סכום שחויב: ₪${(monthlyAmount * successfulPayments.length).toLocaleString()}`);
 
-        // Refresh the payments list to show successful ones
-        if (currentView === "list") {
-          await fetchPayments();
-        }
+        // Refresh the payments: the saved months become "paid" in the open form, so they are not sent again
+        await fetchPayments();
 
       } else {
         // All payments failed
@@ -2110,6 +2107,13 @@ export default function PaymentPage() {
       const userData = JSON.parse(localStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
+      const formError = paymentFormError(buildingId);
+      if (formError) {
+        toast.error('יש לתקן את פרטי התשלום', formError);
+        setIsProcessing(false);
+        return;
+      }
+
       // Get email from multiple sources - current email, original payment, or group (optional)
       const tenantEmail = email ||
         originalPaymentData?.tenantEmail ||
@@ -2130,10 +2134,10 @@ export default function PaymentPage() {
       const updatedPaymentData = {
         PaymentId: editingPaymentId,
         BuildingId: buildingId,
-        ApartmentNumber: apartmentNumber,
-        BuildingNumber: buildingNumber,
+        ApartmentNumber: String(apartmentNumber),
+        BuildingNumber: String(buildingNumber ?? ''),
         Date: new Date(`${paymentYear}-${String(selectedMonth).padStart(2, '0')}-01T12:00:00`).toISOString(),
-        Amount: parseFloat(amount),
+        Amount: toNumber(amount),
         PaymentMethod: getPaymentMethodName(paymentMethod),
         PaymentType: paymentTypeText,
         AdditionalDetails: additionalPaymentDetails,
@@ -2143,7 +2147,7 @@ export default function PaymentPage() {
         TenantEmail: tenantEmail,
         CardLastFour: null,
         PaymentMonth: selectedMonth,
-        PaymentYear: parseInt(paymentYear)
+        PaymentYear: toInt(paymentYear)
       };
 
       const response = await UpdatePaymentVaad(updatedPaymentData);
@@ -2162,23 +2166,12 @@ export default function PaymentPage() {
           setCurrentView("list");
         }, 1000);
       } else {
-        throw new Error(response.message || 'Update failed');
+        throw new Error('התשלום לא עודכן. אנא נסה שוב.');
       }
 
     } catch (error) {
       setIsProcessing(false);
-
-      let errorMessage = 'Unknown error occurred';
-      if (error.message) {
-        try {
-          const errorObj = JSON.parse(error.message);
-          errorMessage = errorObj.message || errorObj.title || error.message;
-        } catch {
-          errorMessage = error.message;
-        }
-      }
-
-      toast.error('שגיאה בעדכון התשלום', errorMessage);
+      toast.error('שגיאה בעדכון התשלום', error.message);
     }
   };
 

@@ -1,5 +1,6 @@
 import React from "react";
 import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 
 // API functions for personal information management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -18,8 +19,7 @@ export const addPersonalInformation = async (personalInfoData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -49,8 +49,7 @@ export const updatePersonalInformation = async (personalInfoData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -80,8 +79,7 @@ export const deletePersonalInformation = async (personalInfoData) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -105,7 +103,7 @@ export const deletePersonalInformation = async (personalInfoData) => {
 export const getPersonalInformation = async (buildingId) => {
   try {
     if (!buildingId) {
-      throw new Error('Building ID is required');
+      throw new Error('לא נבחר בניין');
     }
 
     const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/GetPersonalInformation/${buildingId}`, {
@@ -114,8 +112,7 @@ export const getPersonalInformation = async (buildingId) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON
@@ -139,7 +136,7 @@ export const getPersonalInformation = async (buildingId) => {
 export const getPersonalInformationItem = async (id) => {
   try {
     if (!id) {
-      throw new Error('Personal Information ID is required');
+      throw new Error('הרשומה לא נמצאה. יש לרענן את הדף.');
     }
 
     const response = await authenticatedFetchWithRefresh(`${API_URL}/api/PersonalInformation/GetPersonalInformationItem/${id}`, {
@@ -148,8 +145,7 @@ export const getPersonalInformationItem = async (id) => {
 
     // Check if response is successful
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
+      throw await apiError(response);
     }
 
     // Check if response is JSON

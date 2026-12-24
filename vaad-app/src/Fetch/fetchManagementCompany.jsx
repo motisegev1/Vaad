@@ -1,6 +1,8 @@
 // fetchManagementCompany.jsx - Management Company API functions
 import React from "react";
 import { authenticatedFetchWithRefresh, enhancedTokenManager } from '../utils/enhancedTokenManager';
+import { apiError, messageFromBody } from '../utils/apiError';
+import { isBlank, isValidEmail } from '../utils/formValidation';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -44,7 +46,7 @@ export const getListManagementCompanies = async (buildingId) => {
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`API Error: ${response.status} - ${errorText}`);
+      throw new Error(messageFromBody(errorText, response.status));
     }
 
     const data = await response.json();
@@ -108,7 +110,7 @@ export const createManagementCompany = async (companyData) => {
     const missingFields = requiredFields.filter(field => !companyData[field]);
     
     if (missingFields.length > 0) {
-      throw new Error(`Missing required fields: ${missingFields.join(', ')}`);
+      throw new Error(missingFields.includes('Name') ? 'שם החברה הוא שדה חובה' : 'לא נמצא מזהה בניין');
     }
     
     // Clean the data - remove null/undefined/empty fields except where needed
@@ -129,17 +131,7 @@ export const createManagementCompany = async (companyData) => {
     });
 
     // Check if response is successful
-    if (!response.ok) {
-      const errorText = await response.text();
-      
-      // Try to parse error as JSON if possible
-      try {
-        const errorJson = JSON.parse(errorText);
-        throw new Error(`שגיאת שרת: ${errorJson.message || errorText}`);
-      } catch (parseError) {
-        throw new Error(`שגיאת שרת: ${errorText}`);
-      }
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בהוספת חברת הניהול');
 
     // Check if response is JSON
     const contentType = response.headers.get('content-type');
@@ -150,9 +142,9 @@ export const createManagementCompany = async (companyData) => {
 
     const result = await response.json();
     return result;
-    
+
   } catch (error) {
-    if (error.message === 'Failed to fetch' || error.name === 'NetworkError' || error.name === 'TypeError') {
+    if (error.message === 'Failed to fetch' || error.message?.startsWith('Network error') || error.name === 'NetworkError' || error.name === 'TypeError') {
       throw new Error('NETWORK_ERROR');
     }
     throw error;
@@ -173,10 +165,7 @@ export const updateManagementCompany = async (companyData) => {
     });
 
     // Check if response is successful
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status}`);
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה בעדכון חברת הניהול');
 
     // Check if response is JSON
     const contentType = response.headers.get('content-type');
@@ -187,7 +176,7 @@ export const updateManagementCompany = async (companyData) => {
 
     return await response.json();
   } catch (error) {
-    if (error.message === 'Failed to fetch' || error.name === 'NetworkError' || error.name === 'TypeError') {
+    if (error.message === 'Failed to fetch' || error.message?.startsWith('Network error') || error.name === 'NetworkError' || error.name === 'TypeError') {
       throw new Error('NETWORK_ERROR');
     }
     throw error;
@@ -207,16 +196,7 @@ export const deleteManagementCompany = async (companyId) => {
       body: JSON.stringify({ ManagementCompanyID: companyId })
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      
-      try {
-        const errorJson = JSON.parse(errorText);
-        throw new Error(errorJson.message || 'Failed to delete management company');
-      } catch (parseError) {
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
-      }
-    }
+    if (!response.ok) throw await apiError(response, 'שגיאה במחיקת חברת הניהול');
 
     // Check if response has content
     const contentType = response.headers.get('content-type');
@@ -272,7 +252,7 @@ export const getManagementCompaniesWithFilters = async (params = {}) => {
     } = params;
 
     if (!buildingId) {
-      throw new Error('Building ID is required');
+      throw new Error('לא נבחר בניין');
     }
 
     const requestBody = {
@@ -295,7 +275,7 @@ export const getManagementCompaniesWithFilters = async (params = {}) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to fetch management companies with filters');
+      throw new Error(data.message || 'טעינת חברות הניהול נכשלה');
     }
 
     return await response.json();
@@ -328,7 +308,7 @@ export const bulkManagementCompanyOperations = async (operationData) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Bulk operation failed');
+      throw new Error(data.message || 'הפעולה נכשלה');
     }
 
     return await response.json();
@@ -358,11 +338,8 @@ export const validateManagementCompanyData = (companyData) => {
   }
 
   // Email validation (if provided)
-  if (companyData.Email && companyData.Email.trim().length > 0) {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(companyData.Email)) {
-      errors.push('כתובת דוא"ל לא תקינה');
-    }
+  if (!isBlank(companyData.Email) && !isValidEmail(companyData.Email)) {
+    errors.push('כתובת דוא"ל לא תקינה');
   }
 
   // Phone validation (if provided)
@@ -422,7 +399,7 @@ export const exportManagementCompaniesToCSV = async (buildingId) => {
 
     if (!response.ok) {
       const data = await response.json();
-      throw new Error(data.message || 'Failed to export management companies');
+      throw new Error(data.message || 'ייצוא חברות הניהול נכשל');
     }
 
     return await response.blob();

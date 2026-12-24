@@ -1,4 +1,5 @@
 // Fetch/fetchSupplier.js
+import { apiError } from '../utils/apiError';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7084';
 
@@ -14,8 +15,7 @@ const getAuthHeaders = () => {
 // Helper function to handle API responses
 const handleResponse = async (response) => {
     if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(errorText || `HTTP error! status: ${response.status}`);
+        throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
     
     const contentType = response.headers.get('content-type');

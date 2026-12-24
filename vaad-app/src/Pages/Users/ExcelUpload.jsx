@@ -7,6 +7,13 @@ import styles from './ExcelUpload.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { toast } from '../../components/ui/feedback';
 import * as XLSX from 'xlsx';
+import { isBlank, isValidEmail, isValidPhone, toInt } from '../../utils/formValidation';
+import { messageFromBody } from '../../utils/apiError';
+
+const rowHasData = (row) => !!row && row.some(cell => cell !== undefined && cell !== null && cell !== '');
+
+// Excel drops the leading 0 of a phone kept as a number (521234567 -> 0521234567)
+const restoreLeadingZero = (phone) => (/^[2-9]\d{7,8}$/.test(phone) ? `0${phone}` : phone);
 
 const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
   const [file, setFile] = useState(null);
@@ -137,7 +144,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
     );
 
     const dataRows = data.slice(headerIndex + 1)
-      .filter(row => row && row.some(cell => cell !== undefined && cell !== null && cell !== ''))
+      .filter(rowHasData)
       .map(row => row.map(cell =>
         cell !== undefined && cell !== null ? String(cell).trim() : ''
       ));
@@ -167,6 +174,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
   // Handle file upload
   const handleFileUpload = useCallback(async (event) => {
     const uploadedFile = event.target.files[0];
+    event.target.value = ''; // the same file can be chosen again after it was corrected
     if (!uploadedFile) return;
 
     if (!uploadedFile.name.match(/\.(xlsx|xls|csv)$/)) {
@@ -233,16 +241,6 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
     }
   }, [updateHeadersAndData]);
 
-  // Validate phone number
-  const isValidPhone = (phone) => {
-    if (!phone || phone.trim() === '') return true; // Allow empty phone
-    // Israeli phone validation - accepts various formats
-    const phoneRegex = /^[\d\-\s\+\(\)]{9,15}$/;
-    return phoneRegex.test(phone.trim());
-  };
-
-
-
   // Generate more unique temporary email
   const generateUniqueEmail = (index) => {
     const timestamp = Date.now();
@@ -272,6 +270,14 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
     try {
       // Prepare data for bulk creation
       const usersToCreate = [];
+      // Rows with a bad cell are reported one by one; the other rows are still imported
+      const rowErrors = [];
+      // Real row numbers in the file (empty rows are skipped in excelData)
+      const fileRowNumbers = rawData
+        .map((row, index) => ({ row, number: index + 1 }))
+        .slice(headerRowIndex + 1)
+        .filter(({ row }) => rowHasData(row))
+        .map(({ number }) => number);
 
       // Map Excel data to user objects
       const tenantNameIndex = columnMapping.tenantName ?
@@ -305,16 +311,33 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
         }
 
         const tenantName = tenantNameIndex >= 0 ? row[tenantNameIndex]?.toString().trim() : '';
-        const tenantPhone = tenantPhoneIndex >= 0 ? row[tenantPhoneIndex]?.toString().trim() : '';
+        const tenantPhone = tenantPhoneIndex >= 0 ? restoreLeadingZero(row[tenantPhoneIndex]?.toString().trim() || '') : '';
         const email = emailIndex >= 0 ? row[emailIndex]?.toString().trim() : '';
         const apartmentNumber = apartmentIndex >= 0 ? row[apartmentIndex]?.toString().trim() : null;
-        const floorNumber = floorIndex >= 0 ?
-          (row[floorIndex] ? parseInt(row[floorIndex]) : 0) : 0;
+        // "קרקע" (ground floor) = 0; undefined = not in the file, so the apartment keeps its floor; null = not a whole number
+        const floorText = floorIndex >= 0 ? (row[floorIndex]?.toString().trim() || '') : '';
+        const floorNumber = isBlank(floorText) ? undefined : floorText === 'קרקע' || floorText === 'קומת קרקע' ? 0 : toInt(floorText);
         const relationshipType = relationshipIndex >= 0 ? row[relationshipIndex]?.toString().trim() : '';
         const ownerName = ownerNameIndex >= 0 ? row[ownerNameIndex]?.toString().trim() : '';
-        const ownerPhone = ownerPhoneIndex >= 0 ? row[ownerPhoneIndex]?.toString().trim() : '';
+        const ownerPhone = ownerPhoneIndex >= 0 ? restoreLeadingZero(row[ownerPhoneIndex]?.toString().trim() || '') : '';
         // National ID: digits only, sent to the server which stores a hash (never logged here)
         const nationalId = nationalIdIndex >= 0 ? (row[nationalIdIndex]?.toString() || '').replace(/\D/g, '') : '';
+
+        const problems = [];
+        if (!tenantName && !apartmentNumber) problems.push('חסר שם דייר או מספר דירה');
+        if (email && !isValidEmail(email)) problems.push(`כתובת דוא"ל לא תקינה: ${email}`);
+        if (tenantPhone && !isValidPhone(tenantPhone)) problems.push(`מספר טלפון לא תקין: ${tenantPhone}`);
+        if (floorNumber === null || floorNumber < -20 || floorNumber > 300) problems.push(`קומה חייבת להיות מספר שלם: ${floorText}`);
+        if (problems.length > 0) {
+          rowErrors.push({
+            row: fileRowNumbers[i] ?? i + headerRowIndex + 2,
+            fullName: tenantName || (apartmentNumber ? `דירה ${apartmentNumber}` : 'לא ידוע'),
+            email: email || 'לא צוין',
+            phone: tenantPhone || 'לא צוין',
+            error: problems.join(' · ')
+          });
+          continue;
+        }
 
         // Get apartment ID if apartment number is provided
         const apartmentId = apartmentNumber ? getApartmentIdByNumber(apartmentNumber) : null;
@@ -339,10 +362,9 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
           TenantPhone: tenantPhone || '', // This populates the apartment tenant phone field
           ...(nationalId && { NationalId: nationalId }),
           ...(floorNumber !== undefined && { FloorNumber: floorNumber }),
-          VaadMonthly: 0,
           // Add row index for error tracking
           _rowIndex: i,
-          _originalRowNumber: i + headerRowIndex + 2
+          _originalRowNumber: fileRowNumbers[i] ?? i + headerRowIndex + 2
         };
 
         // Log the final userData to see what's being sent
@@ -358,6 +380,14 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
 
       console.log('Users to create:', usersToCreate);
 
+      // No valid row: show the errors, nothing to send
+      if (usersToCreate.length === 0) {
+        setResults({ success: [], errors: rowErrors });
+        setIsProcessing(false);
+        setCurrentStep(5);
+        return;
+      }
+
       // Validate data before sending
       const validation = validateExcelUsersData(usersToCreate);
       if (!validation.isValid) {
@@ -366,6 +396,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
         const moreErrors = validation.errors.length - shownErrors.length;
         toast.error('שגיאות בנתונים', shownErrors.join('\n') + (moreErrors > 0 ? `\nועוד ${moreErrors} שגיאות` : ''));
         setIsProcessing(false);
+        setCurrentStep(3); // back to the mapping, not stuck on the progress screen
         return;
       }
 
@@ -399,7 +430,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
 
       // Process the results from the bulk API
       const successResults = [];
-      const errorResults = [];
+      const errorResults = [...rowErrors];
 
       // Handle success results
       if (result.successes && Array.isArray(result.successes)) {
@@ -407,14 +438,14 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
           const originalUser = usersToCreate[success.userIndex - 1];
           successResults.push({
             row: originalUser?._originalRowNumber || success.userIndex,
-            fullName: success.FullName,
-            email: success.Email === 'נוצר זמני' ? 'נוצר זמני' : success.Email,
-            phone: success.Phone === 'נוצר זמני' ? 'נוצר זמני' : success.Phone,
-            apartmentNumber: success.ApartmentNumber || 'לא צוין',
-            floorNumber: success.FloorNumber || 0,
-            relationshipType: success.RelationshipType || 'בעלים',
-            ownerName: success.OwnerName || 'לא צוין',
-            ownerPhone: success.OwnerPhone || 'לא צוין',
+            fullName: success.FullName ?? success.fullName,
+            email: success.Email ?? success.email,
+            phone: success.Phone ?? success.phone,
+            apartmentNumber: success.ApartmentNumber || success.apartmentNumber || 'לא צוין',
+            floorNumber: success.FloorNumber ?? success.floorNumber,
+            relationshipType: success.RelationshipType || success.relationshipType || 'בעלים',
+            ownerName: success.OwnerName || success.ownerName || 'לא צוין',
+            ownerPhone: success.OwnerPhone || success.ownerPhone || 'לא צוין',
             message: 'נוצר בהצלחה'
           });
         });
@@ -424,14 +455,15 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
       if (result.errors && Array.isArray(result.errors)) {
         result.errors.forEach(error => {
           errorResults.push({
-            row: error.userIndex,
+            row: usersToCreate[error.userIndex - 1]?._originalRowNumber || error.userIndex,
             fullName: error.fullName || 'לא ידוע',
             email: error.email || 'לא צוין',
             phone: error.phone || 'לא צוין',
-            error: error.error
+            error: messageFromBody(error.error, 0, 'שמירת השורה נכשלה')
           });
         });
       }
+      errorResults.sort((a, b) => a.row - b.row);
 
       // If the API returned a generic error but some users were processed
       if (!result.successes && !result.errors && result.successCount !== undefined) {
@@ -444,7 +476,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
             email: user.Email || 'נוצר זמני',
             phone: user.Phone || 'נוצר זמני',
             apartmentNumber: user.ApartmentNumber || 'לא צוין',
-            floorNumber: user.FloorNumber || 0,
+            floorNumber: user.FloorNumber,
             relationshipType: user.RelationshipType || 'בעלים',
             ownerName: user.OwnerName || 'לא צוין',
             ownerPhone: user.OwnerPhone || 'לא צוין',
@@ -466,7 +498,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
       console.error('Bulk user creation error:', error);
 
       // Handle the error appropriately
-      const errorMessage = error.message || 'שגיאה בלתי צפויה ביצירת המשתמשים';
+      const errorMessage = messageFromBody(error.message, 0, 'שגיאה ביצירת המשתמשים. בדוק את החיבור לאינטרנט ונסה שוב.');
 
       setResults({
         success: [],
@@ -545,7 +577,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
                   <li>סוג יחס: "בעלים" או "שוכר" (ברירת מחדל: בעלים)</li>
                   <li>שם בעלים וטלפון בעלים: רלוונטי רק כאשר סוג היחס הוא "שוכר"</li>
                   <li>כל המשתמשים יוגדרו כדיירים עם הרשאות בסיסיות</li>
-                  <li>קומה ריקה תוגדר כ-0</li>
+                  <li>קומה ריקה: הקומה ודמי הוועד הקיימים של הדירה יישארו ללא שינוי</li>
                   <li>אם אין דוא"ל, המערכת תיצור דוא"ל זמני</li>
                   <li>מומלץ: השתמש בקבצי CSV לתאימות מלאה</li>
                 </ul>
@@ -859,7 +891,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
                             <td>{tenantPhoneIndex >= 0 ? (row[tenantPhoneIndex] || 'לא צוין') : 'לא נבחר'}</td>
                             <td>{emailIndex >= 0 ? (row[emailIndex] || 'לא צוין') : 'לא נבחר'}</td>
                             <td>{apartmentIndex >= 0 ? row[apartmentIndex] || 'ריק' : 'לא נבחר'}</td>
-                            <td>{floorIndex >= 0 ? row[floorIndex] || '0' : 'לא נבחר'}</td>
+                            <td>{floorIndex >= 0 ? row[floorIndex] || 'ללא שינוי' : 'לא נבחר'}</td>
                             <td>{relationshipIndex >= 0 ? row[relationshipIndex] || 'בעלים (ברירת מחדל)' : 'לא נבחר'}</td>
                             <td>{ownerNameIndex >= 0 ? (row[ownerNameIndex] || 'לא צוין') : 'לא נבחר'}</td>
                             <td>{ownerPhoneIndex >= 0 ? (row[ownerPhoneIndex] || 'לא צוין') : 'לא נבחר'}</td>
@@ -941,7 +973,7 @@ const ExcelUpload = ({ onClose, onUsersCreated, buildingId }) => {
                         <span>{result.fullName} ({result.email}) - {result.phone}</span>
                         <small>
                           {result.apartmentNumber !== 'לא צוין' && `דירה ${result.apartmentNumber}, `}
-                          קומה {result.floorNumber}, {result.relationshipType}
+                          {result.floorNumber != null && `קומה ${result.floorNumber}, `}{result.relationshipType}
                           {result.relationshipType === 'שוכר' && result.ownerName !== 'לא צוין' && (
                             <span>, בעלים: {result.ownerName} {result.ownerPhone !== 'לא צוין' && `(${result.ownerPhone})`}</span>
                           )}

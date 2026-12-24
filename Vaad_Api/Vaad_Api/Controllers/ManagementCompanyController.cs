@@ -52,6 +52,9 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { message = "הבניין לא נמצא במערכת" });
                 }
 
+                dto.Name = dto.Name.Trim();
+                dto.Email = dto.Email?.Trim();
+
                 // Check for duplicate company name in the same building
                 var existingCompany = await _context.ManagementCompanys
                     .Where(mc => mc.BuildingID == dto.BuildingID &&
@@ -198,6 +201,9 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { message = "לא ניתן להעביר חברת ניהול לבניין אחר" });
                 }
 
+                dto.Name = dto.Name.Trim();
+                dto.Email = dto.Email?.Trim();
+
                 // Check for duplicate name (excluding current company)
                 var duplicateCompany = await _context.ManagementCompanys
                     .Where(mc => mc.BuildingID == existingCompany.BuildingID &&
@@ -343,6 +349,8 @@ namespace Vaad_Api.Controllers
     // Updated DTOs with IsActive field
     public class CreateManagementCompanyDTO
     {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "שם החברה הוא שדה חובה")]
+        [System.ComponentModel.DataAnnotations.StringLength(200)]
         public string Name { get; set; }
         public string? ContactPerson { get; set; }
         public string? Phone { get; set; }
@@ -355,6 +363,8 @@ namespace Vaad_Api.Controllers
     public class UpdateManagementCompanyDTO
     {
         public int ManagementCompanyID { get; set; }
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "שם החברה הוא שדה חובה")]
+        [System.ComponentModel.DataAnnotations.StringLength(200)]
         public string Name { get; set; }
         public string? ContactPerson { get; set; }
         public string? Phone { get; set; }

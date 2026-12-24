@@ -1,4 +1,5 @@
 // fetchVaadsMessages.jsx - Updated with notification support for answers
+import { apiError } from '../utils/apiError';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -14,8 +15,7 @@ export const getVaadsMessages = async () => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -36,8 +36,7 @@ export const getVaadsMessagesByBuilding = async (buildingId) => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -59,8 +58,7 @@ export const createVaadsMessage = async (messageData) => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     const newMessage = await response.json();
@@ -89,8 +87,7 @@ export const updateVaadsMessage = async (messageId, messageData) => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -111,8 +108,7 @@ export const deleteVaadsMessage = async (messageId) => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -139,8 +135,7 @@ export const hasUnreadMessages = async (userId) => {
         return { hasUnread: (countResult.unreadCount || 0) > 0 };
       }
       
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -188,8 +183,7 @@ export const getUnreadMessagesCount = async (userId, buildingId = null) => {
         }
       }
       
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -241,8 +235,7 @@ export const markMessagesAsRead = async (userId, buildingId = null) => {
         }
       }
       
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     const result = await response.json();
@@ -279,8 +272,7 @@ export const resetMessageReadStatus = async (messageId, currentUserId) => {
         return { success: true };
       }
       
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -302,8 +294,7 @@ export const getVaadsMessage = async (id) => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     return await response.json();
@@ -331,8 +322,7 @@ export const addAnswerToMessage = async (messageId, answerData) => {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      throw new Error(errorData);
+      throw await apiError(response);
     }
 
     const result = await response.json();

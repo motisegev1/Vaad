@@ -1,4 +1,5 @@
 import React from "react";
+import { apiError } from '../utils/apiError';
 
 // fetchSendInvitations.js - API functions for sending event invitations
 
@@ -13,23 +14,21 @@ export const sendInvitations = async (buildingId, eventName, dateTime) => {
                 'Authorization': `Bearer ${localStorage.getItem('token')}` // Add if you use JWT tokens
             },
             body: JSON.stringify({
-                BuildingId: buildingId.toString(), // Convert to string and use PascalCase
+                BuildingId: String(buildingId ?? ''), // Convert to string and use PascalCase
                 EventName: eventName,
                 DateTime: dateTime
             })
         });
 
         if (!response.ok) {
-            // Try to get error message from response
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP error! status: ${response.status}`);
+            throw await apiError(response, 'שליחת ההזמנות נכשלה. אנא נסה שוב.');
         }
 
         // Check if the response is JSON
         const contentType = response.headers.get('Content-Type');
         if (!contentType || !contentType.includes('application/json')) {
             const text = await response.text();
-            throw new Error('Server returned non-JSON response');
+            throw new Error('התקבלה תשובה לא תקינה מהשרת. אנא נסה שוב.');
         }
 
         return await response.json();
@@ -37,9 +36,9 @@ export const sendInvitations = async (buildingId, eventName, dateTime) => {
         
         // Provide more specific error messages
         if (err.message.includes('404')) {
-            throw new Error('API endpoint not found. Please check if the backend server is running.');
+            throw new Error('השירות המבוקש אינו זמין כרגע. אנא נסה שוב.');
         } else if (err.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to the server. Please check if the backend is running.');
+            throw new Error('אין חיבור לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.');
         } else {
             throw err;
         }

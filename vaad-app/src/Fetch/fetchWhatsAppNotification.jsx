@@ -2,6 +2,8 @@
 // Fixed to match C# controller property names
 
 import { enhancedTokenManager } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
+import { toInt, toNumber } from '../utils/formValidation';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -20,7 +22,7 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
 
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -39,13 +41,14 @@ export const sendWhatsAppReminderSingle = async (tenantData) => {
 
         const requestBody = {
             Email: tenantData.email || '', // ✅ FIXED: PascalCase to match C# controller
-            TenantName: tenantData.tenantName, // ✅ FIXED: PascalCase
-            Phone: tenantData.phone, // ✅ FIXED: PascalCase
-            ApartmentNumber: tenantData.apartmentNumber, // ✅ FIXED: PascalCase
-            BuildingNumber: tenantData.buildingNumber || '', // ✅ FIXED: PascalCase
-            UnpaidMonths: tenantData.unpaidMonths || [], // ✅ FIXED: PascalCase
-            MonthsUnpaidCount: tenantData.monthsUnpaidCount, // ✅ FIXED: PascalCase
-            EstimatedAmount: tenantData.estimatedAmount, // ✅ FIXED: PascalCase
+            // The server takes text for these (a JSON number is rejected) and numbers for the amounts (NaN becomes null)
+            TenantName: String(tenantData.tenantName || 'דייר'),
+            Phone: String(tenantData.phone ?? ''),
+            ApartmentNumber: String(tenantData.apartmentNumber ?? ''),
+            BuildingNumber: String(tenantData.buildingNumber ?? ''),
+            UnpaidMonths: (tenantData.unpaidMonths || []).map(String),
+            MonthsUnpaidCount: toInt(tenantData.monthsUnpaidCount) ?? 0,
+            EstimatedAmount: toNumber(tenantData.estimatedAmount) ?? 0,
             BuildingId: currentBuildingId(tenantData.buildingId) // server checks the caller manages it and the phone is a resident's
         };
 
@@ -59,8 +62,7 @@ export const sendWhatsAppReminderSingle = async (tenantData) => {
 
         // Check if response is successful
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+            throw await apiError(response, 'שליחת הודעת ה-WhatsApp נכשלה');
         }
 
         // Check if response is JSON

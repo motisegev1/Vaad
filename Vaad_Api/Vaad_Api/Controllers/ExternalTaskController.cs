@@ -240,14 +240,25 @@ namespace Vaad_Api.Controllers
                 }
 
                 // Update allowed fields (external users can only update certain fields)
-                existingTask.Status = updateDto.Status ?? existingTask.Status;
-                existingTask.TaskUser = updateDto.TaskUser ?? existingTask.TaskUser;
+                existingTask.Status = string.IsNullOrEmpty(updateDto.Status) ? existingTask.Status : updateDto.Status;
+                existingTask.TaskUser = string.IsNullOrWhiteSpace(updateDto.TaskUser) ? existingTask.TaskUser : updateDto.TaskUser.Trim();
                 existingTask.UpdatedDate = DateTime.UtcNow;
 
                 // Add update note if provided
                 if (!string.IsNullOrEmpty(updateDto.UpdateNote))
                 {
-                    existingTask.Description += $"\n\n[עדכון חיצוני - {DateTime.Now:dd/MM/yyyy HH:mm}]: {updateDto.UpdateNote}";
+                    // The notes are kept in the task's description, which holds up to 1000 characters
+                    var prefix = $"\n\n[עדכון חיצוני - {DateTime.Now:dd/MM/yyyy HH:mm}]: ";
+                    var room = Math.Max(0, 1000 - existingTask.Description.Length - prefix.Length);
+                    if (updateDto.UpdateNote.Length > room)
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = room == 0 ? "אין מקום להערות נוספות במשימה זו. אפשר לעדכן סטטוס בלבד." : $"ההערה ארוכה מדי: נשאר מקום ל-{room} תווים"
+                        });
+                    }
+                    existingTask.Description += prefix + updateDto.UpdateNote;
                 }
 
                 await _context.SaveChangesAsync();
@@ -286,7 +297,11 @@ namespace Vaad_Api.Controllers
             }
 
             // Public endpoint: keep the free-text fields bounded
-            if ((updateDto.TaskUser?.Length ?? 0) > 200 || (updateDto.UpdateNote?.Length ?? 0) > 2000)
+            if ((updateDto.TaskUser?.Length ?? 0) > 100)
+            {
+                return new ValidationResult(false, "שם האחראי ארוך מדי (עד 100 תווים)");
+            }
+            if ((updateDto.UpdateNote?.Length ?? 0) > 2000)
             {
                 return new ValidationResult(false, "הטקסט ארוך מדי");
             }

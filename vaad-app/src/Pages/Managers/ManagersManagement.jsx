@@ -5,6 +5,7 @@ import SimpleUserForm from './SimpleUserForm';
 import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnPrimary, btnOutline } from '../../components/ui/kit';
 import { TablePage, TableToolbar, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
+import { apiError, messageFromBody } from '../../utils/apiError';
 
 const getRoleList = (user) => {
   const roles = [];
@@ -279,13 +280,11 @@ const Managers = () => {
         toast.success(result.message || 'המשתמש הוסר מהבניין בהצלחה');
       await loadManagers();
       } else {
-        const errorData = await response.json();
-        console.error('❌ API Error:', errorData);
-        throw new Error(errorData.message || 'שגיאה בהסרת המשתמש');
+        throw await apiError(response, 'שגיאה בהסרת המשתמש');
       }
     } catch (error) {
       console.error('❌ Error removing user from building:', error);
-      toast.error('שגיאה בהסרת המשתמש', error.message);
+      toast.error('שגיאה בהסרת המשתמש', messageFromBody(error.message, 0, 'בדוק את החיבור לאינטרנט ונסה שוב.'));
     }
   };
 

@@ -13,6 +13,8 @@ import {
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { addExpenses, updateExpenses, deleteExpenses, getExpenses, updateCheckStatus } from '../../Fetch/fetchExpenses';
 import { deleteImage, getImage } from '../../Fetch/fetchUploadImage';
+import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
+import { apiError } from '../../utils/apiError';
 
 // ---------------------------------------------------------------------------
 // UI helpers
@@ -155,6 +157,27 @@ const CHECK_METHOD = "צ'ק";
 const EMPTY_CHECK = { checkNumber: '', checkMaturityDate: '', amount: '', checkStatus: 'pending' };
 const isCheckExpense = (expense) => expense?.paymentMethod === CHECK_METHOD;
 const isCheckCleared = (expense) => expense?.checkStatus === 'cleared';
+
+const AMOUNT_RULE = { label: 'סכום', type: 'number', required: true, moreThan: 0, max: MAX_AMOUNT };
+// Errors of the add / edit dialog in the shape of validationErrors: { field: message, checks: { check_0: { ... } } }.
+// checkOnly: editing a check expense, whose date and amount are the check's own.
+const expenseErrors = (expense, checkRows, checkOnly = false) => {
+  const { errors } = validateFields(expense, {
+    ...(checkOnly ? {} : { date: { label: 'תאריך', type: 'date', required: true }, amount: AMOUNT_RULE }),
+    description: { label: 'תיאור', required: true },
+  });
+  const checkErrors = {};
+  checkRows.forEach((check, index) => {
+    const row = validateFields(check, {
+      checkNumber: { label: 'מספר צ\'ק', required: true },
+      checkMaturityDate: { label: 'תאריך פירעון', type: 'date', required: true },
+      amount: AMOUNT_RULE,
+    });
+    if (!row.isValid) checkErrors[`check_${index}`] = row.errors;
+  });
+  if (Object.keys(checkErrors).length > 0) errors.checks = checkErrors;
+  return errors;
+};
 
 const CheckStatusBadge = ({ expense }) => {
   const cleared = isCheckCleared(expense);
@@ -952,7 +975,7 @@ const Expenses = () => {
 
       const token = localStorage.getItem('token');
       if (!token) {
-        throw new Error('No authentication token found');
+        throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
       }
 
       const response = await fetch(`${process.env.REACT_APP_API_URL || 'https://localhost:7204'}/api/UploadImage/AddImage`, {
@@ -964,8 +987,7 @@ const Expenses = () => {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Upload failed: ${response.status} - ${errorText}`);
+        throw await apiError(response, 'העלאת הקובץ נכשלה. ניתן להעלות תמונה (JPG, PNG, GIF) או PDF עד 10MB.');
       }
 
       const uploadResult = await response.json();
@@ -990,11 +1012,11 @@ const Expenses = () => {
 
         toast.success('הקובץ הועלה בהצלחה');
       } else {
-        throw new Error(uploadResult.message || 'Upload failed');
+        throw new Error(uploadResult.message || 'העלאת הקובץ נכשלה');
       }
 
     } catch (error) {
-      if (error.message.includes('401')) {
+      if (error.status === 401) {
         toast.error('שגיאה באימות', 'אנא התחבר מחדש.');
       } else {
         toast.error('שגיאה בהעלאת הקובץ', error.message);
@@ -1034,7 +1056,7 @@ const Expenses = () => {
 
       const token = localStorage.getItem('token');
       if (!token) {
-        throw new Error('No authentication token found');
+        throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
       }
 
       const response = await fetch(`${process.env.REACT_APP_API_URL || 'https://localhost:7204'}/api/UploadImage/AddImage`, {
@@ -1046,8 +1068,7 @@ const Expenses = () => {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Upload failed: ${response.status} - ${errorText}`);
+        throw await apiError(response, 'העלאת הקובץ נכשלה. ניתן להעלות תמונה (JPG, PNG, GIF) או PDF עד 10MB.');
       }
 
       const uploadResult = await response.json();
@@ -1072,11 +1093,11 @@ const Expenses = () => {
 
         toast.success('התמונה צולמה והועלתה בהצלחה');
       } else {
-        throw new Error(uploadResult.message || 'Upload failed');
+        throw new Error(uploadResult.message || 'העלאת הקובץ נכשלה');
       }
 
     } catch (error) {
-      if (error.message.includes('401')) {
+      if (error.status === 401) {
         toast.error('שגיאה באימות', 'אנא התחבר מחדש.');
       } else {
         toast.error('שגיאה בעיבוד התמונה', error.message);
@@ -1129,7 +1150,7 @@ const Expenses = () => {
           const blobUrl = URL.createObjectURL(blob);
           setSelectedInvoiceImage(blobUrl);
         } else {
-          throw new Error('Failed to load image from server');
+          throw new Error('טעינת התמונה נכשלה');
         }
       }
     } catch (error) {
@@ -1143,40 +1164,8 @@ const Expenses = () => {
     // Clear previous validation errors
     setValidationErrors({});
 
-    // Validate main fields
-    const errors = {};
-    if (!newExpense.date) {
-      errors.date = 'שדה חובה';
-    }
-    if (!newExpense.description) {
-      errors.description = 'שדה חובה';
-    }
-    if (!newExpense.amount || parseFloat(newExpense.amount) <= 0) {
-      errors.amount = 'נדרש סכום תקין';
-    }
-
-    // Validate check fields if payment method is צ'ק
-    if (newExpense.paymentMethod === "צ'ק") {
-      const checkErrors = {};
-      checks.forEach((check, index) => {
-        const checkFieldErrors = {};
-        if (!check.checkNumber.trim()) {
-          checkFieldErrors.checkNumber = 'נדרש מספר צ\'ק';
-        }
-        if (!check.checkMaturityDate) {
-          checkFieldErrors.checkMaturityDate = 'נדרש תאריך פירעון';
-        }
-        if (!check.amount || parseFloat(check.amount) <= 0) {
-          checkFieldErrors.amount = 'נדרש סכום תקין';
-        }
-        if (Object.keys(checkFieldErrors).length > 0) {
-          checkErrors[`check_${index}`] = checkFieldErrors;
-        }
-      });
-      if (Object.keys(checkErrors).length > 0) {
-        errors.checks = checkErrors;
-      }
-    }
+    // Validate main fields, and the checks if payment method is צ'ק
+    const errors = expenseErrors(newExpense, newExpense.paymentMethod === CHECK_METHOD ? checks : []);
 
     // If there are validation errors, set them and return
     if (Object.keys(errors).length > 0) {
@@ -1200,8 +1189,8 @@ const Expenses = () => {
         const checkExpenses = checks.map(check => ({
           BuildingID: activeBuildingId,
           Date: newExpense.date ? new Date(newExpense.date).toISOString() : null,
-          Description: newExpense.description,
-          Amount: parseFloat(newExpense.amount), // Keep original amount as fallback
+          Description: newExpense.description.trim(),
+          Amount: toNumber(newExpense.amount), // Keep original amount as fallback
           Category: newExpense.category,
           ExpenseType: newExpense.expenseType,
           PaymentMethod: newExpense.paymentMethod,
@@ -1210,10 +1199,10 @@ const Expenses = () => {
           InvoiceNumber: newExpense.invoiceNumber,
           ReceiptImageURL: newExpense.receiptImageURL,
           SupplierID: null,
-          InvoiceImage: newExpense.invoiceImage,
-          CheckNumber: check.checkNumber,
-          CheckMaturityDate: check.checkMaturityDate ? new Date(check.checkMaturityDate).toISOString() : null,
-          CheckAmount: check.amount ? parseFloat(check.amount) : null,
+          // No InvoiceImage: the server ignores it, and the base64 repeated per check can exceed the request size limit
+          CheckNumber: String(check.checkNumber).trim(),
+          CheckMaturityDate: new Date(check.checkMaturityDate).toISOString(),
+          CheckAmount: toNumber(check.amount),
           CheckStatus: check.checkStatus === 'cleared' ? 'cleared' : 'pending'
         }));
 
@@ -1228,20 +1217,32 @@ const Expenses = () => {
         });
 
         if (!response.ok) {
-          throw new Error('Failed to add check expenses');
+          throw await apiError(response, 'שמירת הצ\'קים נכשלה. אנא בדוק את הפרטים ונסה שוב.');
         }
 
-        const result = await response.json();
-        if (!result.success) {
-          throw new Error(result.message || 'Failed to add check expenses');
+        // The server skips an invalid check and still answers success: keep the skipped ones in the form
+        const result = await response.json().catch(() => null);
+        const saved = Array.isArray(result?.data) ? result.data : null;
+        if (result?.success === false || saved?.length === 0) {
+          throw new Error('הצ\'קים לא נשמרו. אנא בדוק את הפרטים ונסה שוב.');
+        }
+        if (saved && saved.length < checkExpenses.length) {
+          let next = 0; // the saved checks come back in the order they were sent
+          setChecks(checks.filter((check) => {
+            if (saved[next]?.checkNumber !== String(check.checkNumber).trim()) return true;
+            next += 1;
+            return false;
+          }));
+          await fetchExpenses();
+          throw new Error(`נשמרו ${saved.length} מתוך ${checkExpenses.length} צ'קים. הצ'קים שנותרו בטופס לא נשמרו.`);
         }
       } else {
         // Regular expense (not check)
         const expenseData = {
           BuildingID: activeBuildingId,
           Date: newExpense.date ? new Date(newExpense.date).toISOString() : null,
-          Description: newExpense.description,
-          Amount: parseFloat(newExpense.amount),
+          Description: newExpense.description.trim(),
+          Amount: toNumber(newExpense.amount),
           Category: newExpense.category,
           ExpenseType: newExpense.expenseType,
           PaymentMethod: newExpense.paymentMethod,
@@ -1250,7 +1251,6 @@ const Expenses = () => {
           InvoiceNumber: newExpense.invoiceNumber,
           ReceiptImageURL: newExpense.receiptImageURL,
           SupplierID: null,
-          InvoiceImage: newExpense.invoiceImage,
           StopPermanentPayment: false
         };
 
@@ -1359,19 +1359,10 @@ const Expenses = () => {
 
   const handleSaveEdit = async () => {
     const editedCheck = editingExpense.paymentMethod === CHECK_METHOD ? checks[0] : null;
-    if (editedCheck) {
-      const checkFieldErrors = {};
-      if (!editedCheck.checkNumber?.toString().trim()) checkFieldErrors.checkNumber = 'נדרש מספר צ\'ק';
-      if (!editedCheck.checkMaturityDate) checkFieldErrors.checkMaturityDate = 'נדרש תאריך פירעון';
-      if (!editedCheck.amount || parseFloat(editedCheck.amount) <= 0) checkFieldErrors.amount = 'נדרש סכום תקין';
-      if (Object.keys(checkFieldErrors).length > 0) {
-        setValidationErrors({ checks: { check_0: checkFieldErrors } });
-        return;
-      }
-    }
-
-    if (!editingExpense.description || (!editedCheck && (!editingExpense.date || !editingExpense.amount))) {
-      toast.info('נא למלא את כל השדות הנדרשים');
+    const errors = expenseErrors(editingExpense, editedCheck ? [editedCheck] : [], !!editedCheck);
+    setValidationErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      toast.info('נא לתקן את השדות המסומנים');
       return;
     }
 
@@ -1391,8 +1382,8 @@ const Expenses = () => {
         ExpenseID: expenseId,
         BuildingID: editingExpense.buildingID || buildingId || JSON.parse(localStorage.getItem('user'))?.buildingId,
         Date: editingExpense.date ? new Date(editingExpense.date).toISOString() : null,
-        Description: editingExpense.description,
-        Amount: parseFloat(editingExpense.amount),
+        Description: editingExpense.description.trim(),
+        Amount: toNumber(editingExpense.amount),
         Category: editingExpense.category,
         ExpenseType: editingExpense.expenseType,
         PaymentMethod: editingExpense.paymentMethod,
@@ -1400,12 +1391,11 @@ const Expenses = () => {
         Vendor: editingExpense.vendor,
         InvoiceNumber: editingExpense.invoiceNumber,
         ReceiptImageURL: editingExpense.receiptImageURL,
-        SupplierID: editingExpense.supplierID || null,
-        InvoiceImage: editingExpense.invoiceImage,
+        SupplierID: toInt(editingExpense.supplierID),
         // A check expense: its date / amount are the check's maturity date / amount
         ...(editedCheck ? {
           Date: new Date(editedCheck.checkMaturityDate).toISOString(),
-          Amount: parseFloat(editedCheck.amount),
+          Amount: toNumber(editedCheck.amount),
           CheckNumber: editedCheck.checkNumber.toString().trim(),
           CheckStatus: editedCheck.checkStatus === 'cleared' ? 'cleared' : 'pending'
         } : { CheckNumber: null })

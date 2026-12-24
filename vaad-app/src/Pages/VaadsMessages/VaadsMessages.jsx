@@ -142,7 +142,7 @@ const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser
       window.dispatchEvent(new CustomEvent('vaadsMessageAnswered', {
         detail: {
           messageId: localMessage.id,
-          answerUserId: currentUser.userID,
+          answerUserId: currentUser?.userID,
           timestamp: new Date().toISOString()
         }
       }));
@@ -481,10 +481,14 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
 
     if (!formData.headerMessage.trim()) {
       newErrors.headerMessage = 'כותרת היא שדה חובה';
+    } else if (formData.headerMessage.trim().length > 200) {
+      newErrors.headerMessage = 'כותרת: עד 200 תווים';
     }
 
     if (!formData.description.trim()) {
       newErrors.description = 'תיאור הוא שדה חובה';
+    } else if (formData.description.trim().length > 1000) {
+      newErrors.description = 'תיאור: עד 1000 תווים';
     }
 
     if (!currentUser?.userID) {
@@ -509,8 +513,8 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
     setLoading(true);
     try {
       const messageData = {
-        headerMessage: formData.headerMessage,
-        description: formData.description,
+        headerMessage: formData.headerMessage.trim(),
+        description: formData.description.trim(),
         status: formData.status,
         userID: currentUser.userID,
         buildingID: currentBuilding.buildingID
@@ -1344,7 +1348,7 @@ const VaadsMessages = () => {
 
       const answerData = {
         answerText: answerText,
-        userID: currentUser.userID
+        userID: currentUser?.userID // the server takes the author from the token
       };
 
       const response = await addAnswerToMessage(viewingAnswersMessage.id, answerData);
@@ -1370,7 +1374,7 @@ const VaadsMessages = () => {
       // Broadcast event for real-time sync
       const eventDetail = {
         messageId: viewingAnswersMessage.id,
-        answerUserId: currentUser.userID,
+        answerUserId: currentUser?.userID,
         answer: response.answer,
         timestamp: new Date().toISOString(),
         messageTitle: viewingAnswersMessage.headerMessage
@@ -1382,6 +1386,7 @@ const VaadsMessages = () => {
 
     } catch (error) {
       toast.error('שגיאה בהוספת התגובה', error.message);
+      throw error; // the dialog keeps the typed answer when sending failed
     } finally {
       setLoading(false);
       setActionBusy(null);

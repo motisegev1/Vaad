@@ -1,4 +1,5 @@
 import { tenantSession } from '../utils/tenantSession';
+import { apiError } from '../utils/apiError';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -52,12 +53,8 @@ export const tenantFetch = async (path, options = {}) => {
 };
 
 const readJson = async (response, fallbackMessage) => {
-  let data = null;
-  try { data = await response.json(); } catch { /* empty body */ }
-  if (!response.ok) {
-    throw new Error((data && data.message) || fallbackMessage);
-  }
-  return data;
+  if (!response.ok) throw await apiError(response, fallbackMessage);
+  try { return await response.json(); } catch { return null; /* empty body */ }
 };
 
 const query = (params) => {

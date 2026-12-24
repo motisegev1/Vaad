@@ -385,31 +385,11 @@ const LandingPage = ({
               return '';
             }
           })()}
-          onVerificationComplete={(userData) => {
-            // Check if this is coming from login flow or new registration
-            const pendingVerification = localStorage.getItem('pendingVerification');
-            let fromLogin = false;
-
-            try {
-              if (pendingVerification) {
-                const pendingData = JSON.parse(pendingVerification);
-                fromLogin = pendingData.fromLogin === true;
-              }
-            } catch {
-              fromLogin = false;
-            }
-
-            if (fromLogin) {
-              // Coming from login - just go back to login page
-              setCurrentView('login');
-            } else {
-              // New registration - log them in
-              setIsLoggedIn(true);
-              setUserData(userData);
-              if (onLoginSuccess) {
-                onLoginSuccess();
-              }
-            }
+          onVerificationComplete={() => {
+            // Verification gives no token: the user signs in with the e-mail and password
+            localStorage.removeItem('pendingVerification');
+            localStorage.setItem('registrationSuccess', 'כתובת המייל אומתה בהצלחה! אנא התחבר למערכת.');
+            setCurrentView('login');
           }}
           onBack={() => setCurrentView('login')}
           setCurrentPage={setCurrentView}

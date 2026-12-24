@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Mail, Send, AlertCircle, CheckCircle } from 'lucide-react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { apiError } from '../../utils/apiError';
+import { isValidEmail } from '../../utils/formValidation';
 
 // Function to get the API base URL
 const getApiBaseUrl = () => {
@@ -36,20 +38,7 @@ const sendDashboardUrl = async (buildingId, email, recipientName, expirationHour
     });
 
     if (!response.ok) {
-      // Get error details from response
-      let errorMessage = `HTTP error! status: ${response.status}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.errors) {
-          errorMessage = Object.values(errorData.errors).flat().join(', ');
-        }
-      } catch (e) {
-        // If we can't parse error, use status text
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
+      throw await apiError(response);
     }
 
     const data = await response.json();
@@ -108,6 +97,12 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
     if (!email.trim()) {
       setStatus('error');
       setMessage('כתובת אימייל נדרשת');
+      return;
+    }
+
+    if (!isValidEmail(email)) {
+      setStatus('error');
+      setMessage('כתובת האימייל אינה תקינה');
       return;
     }
 

@@ -111,9 +111,9 @@ function ReplyForm({ call, onUpdated, compact = false }) {
         : await setServiceCallStatus(call.id, status);
       onUpdated({
         ...call,
-        status: res.status,
-        updatedAt: res.updatedAt,
-        closedAt: res.closedAt,
+        status: res?.status ?? status,
+        updatedAt: res?.updatedAt ?? call.updatedAt,
+        closedAt: res ? res.closedAt : call.closedAt,
         replies: trimmed ? [...(call.replies || []), { text: trimmed, isFromVaad: true, createdAt: new Date().toISOString(), authorName: 'אני' }] : call.replies,
       });
       setText('');

@@ -1,5 +1,6 @@
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { apiError } from '../utils/apiError';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -11,17 +12,16 @@ export const getMessages = async (buildingId) => {
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP error! status: ${response.status}`);
+            throw await apiError(response);
         }
 
         return await response.json();
     } catch (err) {
         
         if (err.message.includes('404')) {
-            throw new Error('API endpoint not found. Please check if the backend server is running.');
+            throw new Error('השירות המבוקש אינו זמין כרגע. אנא נסה שוב.');
         } else if (err.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to the server. Please check if the backend is running.');
+            throw new Error('אין חיבור לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.');
         } else {
             throw err;
         }
@@ -40,8 +40,7 @@ export const createMessage = async (messageData) => {
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP error! status: ${response.status}`);
+            throw await apiError(response);
         }
 
         return await response.json();
@@ -62,8 +61,7 @@ export const updateMessage = async (messageId, messageData) => {
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP error! status: ${response.status}`);
+            throw await apiError(response);
         }
 
         return await response.json();
@@ -83,8 +81,7 @@ export const deleteMessage = async (messageId) => {
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP error! status: ${response.status}`);
+            throw await apiError(response);
         }
 
         return await response.json();
@@ -103,30 +100,29 @@ export const sendMessageEmails = async (buildingId, messageId) => {
                 'Authorization': `Bearer ${localStorage.getItem('token')}`
             },
             body: JSON.stringify({
-                BuildingId: buildingId.toString(),
+                BuildingId: String(buildingId ?? ''),
                 MessageId: messageId
             })
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP error! status: ${response.status}`);
+            throw await apiError(response);
         }
 
         // Check if the response is JSON
         const contentType = response.headers.get('Content-Type');
         if (!contentType || !contentType.includes('application/json')) {
             const text = await response.text();
-            throw new Error('Server returned non-JSON response');
+            throw new Error('התקבלה תשובה לא תקינה מהשרת. אנא נסה שוב.');
         }
 
         return await response.json();
     } catch (err) {
         
         if (err.message.includes('404')) {
-            throw new Error('API endpoint not found. Please check if the backend server is running.');
+            throw new Error('השירות המבוקש אינו זמין כרגע. אנא נסה שוב.');
         } else if (err.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to the server. Please check if the backend is running.');
+            throw new Error('אין חיבור לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.');
         } else {
             throw err;
         }

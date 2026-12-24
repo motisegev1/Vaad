@@ -1,15 +1,14 @@
 import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 const readJson = async (response, fallback) => {
-  let data = null;
-  try { data = await response.json(); } catch { /* empty body */ }
   if (!response.ok) {
     if (response.status === 403) throw new Error('אין לך הרשאה לקריאות השירות של הבניין הזה.');
-    throw new Error((data && data.message) || fallback);
+    throw await apiError(response, fallback);
   }
-  return data;
+  try { return await response.json(); } catch { return null; /* empty body */ }
 };
 
 export const getBuildingServiceCalls = async (buildingId, status) => {

@@ -1,4 +1,5 @@
 import React from "react";
+import { apiError } from '../utils/apiError';
 
 // fetchAnnouncement.js - API functions for announcement management
 
@@ -9,7 +10,7 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
   
   if (!token) {
-    throw new Error('No authentication token found');
+    throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   }
 
   return {
@@ -23,41 +24,14 @@ const handleResponse = async (response) => {
   const contentType = response.headers.get('content-type');
   
   if (!response.ok) {
-    let errorMessage;
-    
-    if (contentType && contentType.includes('application/json')) {
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.message || errorData.error || 'Request failed';
-      } catch (jsonError) {
-        errorMessage = `Request failed with status ${response.status}`;
-      }
-    } else {
-      // Handle non-JSON error responses (HTML error pages, plain text, etc.)
-      try {
-        const textResponse = await response.text();
-        
-        // Check for common backend issues and provide helpful messages
-        if (textResponse.includes('object cycle was detected')) {
-          errorMessage = 'Backend Error: Circular reference detected. The API needs to use DTOs or configure JSON serialization to handle object cycles.';
-        } else if (textResponse.includes('JsonException')) {
-          errorMessage = 'Backend Error: JSON serialization failed. Check API response format.';
-        } else {
-          errorMessage = `Server error (${response.status}): ${textResponse.substring(0, 150)}...`;
-        }
-      } catch (textError) {
-        errorMessage = `Request failed with status ${response.status}`;
-      }
-    }
-    
-    throw new Error(errorMessage);
+    throw await apiError(response);
   }
 
   // Parse successful response as JSON
   if (contentType && contentType.includes('application/json')) {
     return await response.json();
   } else {
-    throw new Error('Expected JSON response but received different content type');
+    throw new Error('התקבלה תשובה לא תקינה מהשרת. אנא נסה שוב.');
   }
 };
 

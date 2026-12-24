@@ -19,6 +19,7 @@ import {
   useIsMdUp,
   ToolbarMenu,
 } from '../../components/ui/TablePage';
+import { toNumber, isValidDate, MAX_AMOUNT } from '../../utils/formValidation';
 
 /*
  * Visual layer of the vaad payments page (2026 redesign, Stitch screens vaad_3 / vaad_4).
@@ -887,12 +888,16 @@ export const checksTotal = (rows) => rows.reduce((sum, c) => sum + (parseFloat(c
 /** Null when every row can be saved, else a Hebrew message (same rules as the server). */
 export const checksError = (rows) => {
   if (!rows.length) return 'יש להזין לפחות צ׳ק אחד';
+  if (rows.length > 60) return 'ניתן להזין עד 60 צ׳קים בתשלום אחד';
   const label = (i) => (rows.length > 1 ? ` (צ׳ק ${i + 1})` : '');
   for (let i = 0; i < rows.length; i += 1) {
     const c = rows[i];
-    if (!String(c.checkNumber || '').trim()) return `יש להזין מספר צ׳ק${label(i)}`;
-    if (!(parseFloat(c.amount) > 0)) return `יש להזין סכום צ׳ק${label(i)}`;
-    if (!c.dueDate) return `יש להזין תאריך פירעון${label(i)}`;
+    const number = String(c.checkNumber || '').trim();
+    const sum = toNumber(c.amount);
+    if (!number) return `יש להזין מספר צ׳ק${label(i)}`;
+    if (number.length > 30) return `מספר הצ׳ק ארוך מדי${label(i)}`;
+    if (!(sum > 0 && sum <= MAX_AMOUNT)) return `יש להזין סכום צ׳ק תקין${label(i)}`;
+    if (!isValidDate(c.dueDate) || new Date(c.dueDate).getFullYear() < 2000) return `יש להזין תאריך פירעון תקין${label(i)}`;
   }
   return null;
 };

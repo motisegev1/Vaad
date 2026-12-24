@@ -17,7 +17,7 @@ namespace VaadReact.Server.Models
 
         public int? VaadMonthly { get; set; }
 
-        public string ParkingNumber { get; set; } // חניות מופרדות בפסיקים
+        public string ParkingNumber { get; set; } = ""; // חניות מופרדות בפסיקים
         public bool? ChargingStation { get; set; } // עמדת טעינה - כן/לא
 
         // Navigation properties

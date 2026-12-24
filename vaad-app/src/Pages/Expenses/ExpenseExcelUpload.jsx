@@ -6,6 +6,8 @@ import * as XLSX from 'xlsx';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
 import { toast } from '../../components/ui/feedback';
+import { isBlank, toInt, MAX_AMOUNT } from '../../utils/formValidation';
+import { parseExcelAmount, parseExcelDate } from '../Payments/PaymentExcelUpload';
 
 const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
   const [file, setFile] = useState(null);
@@ -27,6 +29,10 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [results, setResults] = useState({ success: [], errors: [] });
   const [currentStep, setCurrentStep] = useState(1); // 1: Upload, 2: Header Selection, 3: Mapping, 4: Processing, 5: Results
+  const [rowNumbers, setRowNumbers] = useState([]); // The file's row number of each excelData row
+  const [hasCreated, setHasCreated] = useState(false); // Expenses were saved, the list must be refreshed on close
+  // onExpensesCreated also closes this dialog, so with row errors it waits until the user has seen them
+  const handleClose = () => (hasCreated && onExpensesCreated ? onExpensesCreated() : onClose());
 
   // Categories for validation
   const categories = [
@@ -51,18 +57,21 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
   const updateHeadersAndData = useCallback((data, headerIndex) => {
     if (data.length <= headerIndex) return;
 
-    const headerRow = data[headerIndex].map(header =>
+    // Array.from: empty cells are holes in the row, map() would keep them undefined
+    const headerRow = Array.from(data[headerIndex] || [], header =>
       header ? String(header).trim() : ''
     );
 
     const dataRows = data.slice(headerIndex + 1)
-      .filter(row => row && row.some(cell => cell !== undefined && cell !== null && cell !== ''))
-      .map(row => row.map(cell =>
-        cell !== undefined && cell !== null ? String(cell).trim() : ''
-      ));
+      .map((row, index) => ({
+        number: headerIndex + index + 2,
+        cells: Array.from(row || [], cell => (cell !== undefined && cell !== null ? String(cell).trim() : ''))
+      }))
+      .filter(row => row.cells.some(cell => cell !== ''));
 
     setHeaders(headerRow);
-    setExcelData(dataRows);
+    setExcelData(dataRows.map(row => row.cells));
+    setRowNumbers(dataRows.map(row => row.number));
   }, []);
 
   // Handle header row selection change
@@ -99,17 +108,14 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
 
       if (uploadedFile.name.match(/\.csv$/)) {
         // Handle CSV files
-        const text = await uploadedFile.text();
-        const lines = text.split('\n').filter(line => line.trim());
+        // (parsed by xlsx: a plain split(',') breaks a quoted "1,500" into two cells; raw keeps the text as typed)
+        const workbook = XLSX.read(await uploadedFile.text(), { type: 'string', raw: true });
+        processedData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
 
-        if (lines.length < 2) {
+        if (processedData.length < 2) {
           toast.error('הקובץ ריק', 'הקובץ חייב להכיל לפחות שורת כותרת ושורת נתונים אחת');
           return;
         }
-
-        processedData = lines.map(line =>
-          line.split(',').map(cell => cell.trim().replace(/"/g, ''))
-        ).filter(row => row.some(cell => cell !== ''));
 
       } else if (uploadedFile.name.match(/\.xlsx?$/)) {
         // Handle Excel files using xlsx library
@@ -158,28 +164,6 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
       return;
     }
 
-    // Helper function to safely parse dates
-    const parseDateSafely = (dateValue) => {
-      if (!dateValue || dateValue === null || dateValue === undefined || dateValue === '') {
-        return { isValid: false, isoString: null };
-      }
-
-      const dateStr = String(dateValue).trim();
-      if (dateStr === '' || dateStr === 'null' || dateStr === 'undefined' || dateStr === 'NULL') {
-        return { isValid: false, isoString: null };
-      }
-
-      try {
-        const parsed = new Date(dateStr);
-        if (isNaN(parsed.getTime()) || parsed.getFullYear() < 1900) {
-          return { isValid: false, isoString: null };
-        }
-        return { isValid: true, isoString: parsed.toISOString() };
-      } catch (error) {
-        return { isValid: false, isoString: null };
-      }
-    };
-
     setIsProcessing(true);
     setCurrentStep(4);
     setProgress({ current: 0, total: excelData.length });
@@ -222,54 +206,16 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
           throw new Error('תיאור חסר');
         }
 
-        if (!amountValue || isNaN(parseFloat(amountValue)) || parseFloat(amountValue) <= 0) {
-          throw new Error(`סכום לא תקין: "${amountValue}"`);
+        const finalAmount = parseExcelAmount(amountValue);
+        if (!(finalAmount > 0 && finalAmount <= MAX_AMOUNT)) {
+          throw new Error(amountValue ? `סכום לא תקין: "${amountValue}"` : 'סכום חסר');
         }
 
-        // Process date - Handle Excel date formats properly
-        let validDateToSend = null;
-        let shouldIncludeDate = false;
-
-        console.log('Processing date for row', rowIndex + 1, '- rawDateValue:', rawDateValue, 'type:', typeof rawDateValue);
-
-        // Only process if we have something that's not null/undefined/empty
-        if (rawDateValue !== null && rawDateValue !== undefined && rawDateValue !== '') {
-          const dateString = String(rawDateValue).trim();
-
-          // Only proceed if we have a non-empty string that's not "null" or "undefined"
-          if (dateString.length > 0 && dateString !== 'null' && dateString !== 'undefined' && dateString !== 'NULL') {
-            try {
-              let parsedDate;
-              
-              // Check if it's an Excel serial date number (typically a number > 1000)
-              const numericValue = parseFloat(dateString);
-              if (!isNaN(numericValue) && numericValue > 1000 && numericValue < 100000) {
-                // Convert Excel serial date to JavaScript Date
-                // Excel dates start from January 1, 1900 (with some adjustments)
-                const excelEpoch = new Date(1900, 0, 1);
-                parsedDate = new Date(excelEpoch.getTime() + (numericValue - 1) * 24 * 60 * 60 * 1000);
-              } else {
-                // Try parsing as regular date string
-                parsedDate = new Date(dateString);
-              }
-
-              console.log('Parsed date:', parsedDate, 'year:', parsedDate.getFullYear());
-
-              if (!isNaN(parsedDate.getTime()) && parsedDate.getFullYear() >= 1900 && parsedDate.getFullYear() <= 2100) {
-                validDateToSend = parsedDate.toISOString();
-                shouldIncludeDate = true;
-                console.log('Date accepted:', validDateToSend);
-              } else {
-                console.log('Date rejected - invalid year or NaN');
-              }
-            } catch (dateError) {
-              console.log('Date parsing error:', dateError);
-            }
-          } else {
-            console.log('Date string empty or invalid');
-          }
-        } else {
-          console.log('Raw date value is null/undefined/empty');
+        // An empty date is sent as null (the server uses today); an unreadable one fails the row
+        const isEmptyDate = isBlank(rawDateValue) || /^(null|undefined)$/i.test(String(rawDateValue).trim());
+        const finalDate = isEmptyDate ? null : parseExcelDate(rawDateValue);
+        if (!isEmptyDate && !finalDate) {
+          throw new Error(`תאריך לא תקין: "${rawDateValue}"`);
         }
 
         // Process category
@@ -281,15 +227,14 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
         // Process payment method
         let finalPaymentMethod = 'מזומן';
         if (paymentMethod && paymentMethod.length > 0) {
-          finalPaymentMethod = paymentMethods.includes(paymentMethod) ? paymentMethod : 'מזומן';
+          const method = paymentMethod.replace(/[׳’`]/g, "'"); // צ׳ק = צ'ק
+          finalPaymentMethod = paymentMethods.includes(method) ? method : 'מזומן';
         }
-
-        // Parse amount
-        const finalAmount = parseFloat(amountValue);
 
         // Create the expense object matching the API structure from Expenses.jsx
         const expenseData = {
-          BuildingID: parseInt(buildingId),
+          BuildingID: toInt(buildingId),
+          Date: finalDate,
           Description: description,
           Amount: finalAmount,
           Category: finalCategory,
@@ -303,34 +248,9 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
           InvoiceImage: ''               // Empty string for Excel uploads (no image)
         };
 
-        // CRITICAL: Only add Date if we have a valid date AND shouldIncludeDate is true
-        if (shouldIncludeDate && validDateToSend) {
-          // Double-check the date is valid before sending
-          const testDate = new Date(validDateToSend);
-          if (!isNaN(testDate.getTime()) && testDate.getFullYear() >= 1900 && testDate.getFullYear() <= 2100) {
-            expenseData.Date = validDateToSend;
-            console.log('Final date being sent:', validDateToSend);
-          } else {
-            console.log('Final date validation failed, setting to null');
-            expenseData.Date = null;
-          }
-        } else {
-          expenseData.Date = null;       // Explicitly set to null if no date
-          console.log('No valid date available, setting to null');
-        }
-
-
-        // Basic validation - ensure required fields are not empty
-        if (!expenseData.Description || expenseData.Description.trim() === '') {
-          throw new Error('תיאור הוא שדה חובה');
-        }
-        if (!expenseData.Amount || isNaN(expenseData.Amount) || expenseData.Amount <= 0) {
-          throw new Error('סכום חייב להיות מספר חיובי');
-        }
-        if (!expenseData.BuildingID || isNaN(expenseData.BuildingID)) {
+        if (!expenseData.BuildingID) {
           throw new Error('מזהה בניין חסר');
         }
-
 
         // Call the API with the validated data
         const result = await addExpenses(expenseData);
@@ -350,7 +270,7 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
 
         // Add to error results
         errorResults.push({
-          row: rowIndex + 1,
+          row: rowNumbers[rowIndex],
           description: row[headers.findIndex(h => h === columnMapping.description)] || 'לא זמין',
           amount: row[headers.findIndex(h => h === columnMapping.amount)] || 'לא זמין',
           error: error.message
@@ -367,9 +287,10 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
     setIsProcessing(false);
     setCurrentStep(5);
 
-    // Call the callback to refresh the expenses table if any expenses were created successfully
-    if (successResults.length > 0 && onExpensesCreated) {
-      onExpensesCreated();
+    // Refresh the expenses table if any were created (the callback closes this dialog: with row errors, only on close)
+    if (successResults.length > 0) {
+      setHasCreated(true);
+      if (errorResults.length === 0 && onExpensesCreated) onExpensesCreated();
     }
 
   };
@@ -423,7 +344,7 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
             <FileSpreadsheet size={24} />
             העלאת הוצאות מקובץ Excel או CSV
           </h2>
-          <button className={styles.closeButton} onClick={onClose}>
+          <button className={styles.closeButton} onClick={handleClose}>
             <X size={20} />
           </button>
         </div>
@@ -879,7 +800,7 @@ const ExpenseExcelUpload = ({ onClose, onExpensesCreated, buildingId }) => {
               <button className={styles.backButton} onClick={resetUpload}>
                 העלאה חדשה
               </button>
-              <button className={styles.closeButton} onClick={onClose}>
+              <button className={styles.closeButton} onClick={handleClose}>
                 סגור
               </button>
             </div>

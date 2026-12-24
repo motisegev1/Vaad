@@ -508,7 +508,7 @@ export default function BuildingCommitteeDashboard() {
       if (shouldIncludeApartment) {
         // Use the first user as the representative for this apartment
         const representativeUser = apartmentUsers[0];
-        const vaadMonthly = representativeUser?.vaadMonthly || representativeUser?.VaadMonthly || 500;
+        const vaadMonthly = representativeUser?.vaadMonthly || representativeUser?.VaadMonthly || 0;
 
         const userData = {
           id: `apartment-${apartmentNumber}`,

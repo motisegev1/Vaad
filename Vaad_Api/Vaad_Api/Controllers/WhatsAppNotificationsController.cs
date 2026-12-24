@@ -98,6 +98,11 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "Meta WhatsApp configuration is missing" });
                 }
 
+                if (request.EstimatedAmount <= 0)
+                {
+                    return BadRequest(new { success = false, message = "לא הוגדרו דמי ועד לדירה זו, ולכן אין סכום חוב לשליחה" });
+                }
+
                 // Validate all required fields
                 if (string.IsNullOrEmpty(request.Phone) || string.IsNullOrEmpty(request.TenantName) ||
                     string.IsNullOrEmpty(request.ApartmentNumber) || request.EstimatedAmount <= 0 ||

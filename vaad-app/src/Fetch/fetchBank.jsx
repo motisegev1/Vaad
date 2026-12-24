@@ -1,4 +1,5 @@
 import { dashboardReadHeaders } from '../utils/dashboardToken';
+import { apiError } from '../utils/apiError';
 // API functions for bank status management
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
@@ -12,7 +13,7 @@ export const getBanksByBuilding = async (buildingId) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Bank/building/${buildingId}`, {
@@ -24,8 +25,7 @@ export const getBanksByBuilding = async (buildingId) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
 
     return await response.json();
@@ -45,7 +45,7 @@ export const getBankById = async (id) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Bank/${id}`, {
@@ -57,8 +57,7 @@ export const getBankById = async (id) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
 
     return await response.json();
@@ -78,7 +77,7 @@ export const createBank = async (bankData) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Bank`, {
@@ -91,8 +90,7 @@ export const createBank = async (bankData) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
 
     return await response.json();
@@ -113,7 +111,7 @@ export const updateBank = async (id, bankData) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Bank/${id}`, {
@@ -126,8 +124,7 @@ export const updateBank = async (id, bankData) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
 
     return await response.json();
@@ -147,7 +144,7 @@ export const deleteBank = async (id) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Bank/delete/${id}`, {
@@ -159,8 +156,7 @@ export const deleteBank = async (id) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
 
     return await response.json();
@@ -180,7 +176,7 @@ export const getLatestBank = async (buildingId) => {
     const token = localStorage.getItem('token');
 
     if (!token) {
-      throw new Error('No authentication token found');
+      throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
     }
 
     const response = await fetch(`${API_URL}/api/Bank/latest/${buildingId}`, {
@@ -192,8 +188,7 @@ export const getLatestBank = async (buildingId) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`שגיאת שרת: ${response.status} - ${errorText}`);
+      throw await apiError(response, 'הפעולה נכשלה. אנא נסה שוב.');
     }
 
     return await response.json();
@@ -211,7 +206,7 @@ export const getLatestBank = async (buildingId) => {
 export const getLatestBankExternal = async (buildingId) => {
   try {
     if (!buildingId) {
-      throw new Error('Building ID is required');
+      throw new Error('לא נבחר בניין');
     }
 
     const response = await fetch(`${API_URL}/api/Bank/external/latest/${buildingId}`, {

@@ -1,4 +1,5 @@
 import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
+import { apiError } from '../utils/apiError';
 // Utility functions for external task link generation
 
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -21,7 +22,7 @@ export const generateExternalTaskLink = async (buildingId, taskId) => {
     });
 
     if (!response.ok) {
-      throw new Error('שגיאה ביצירת הקישור החיצוני');
+      throw await apiError(response, 'שגיאה ביצירת הקישור החיצוני');
     }
 
     const data = await response.json();

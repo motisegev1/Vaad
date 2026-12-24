@@ -9,6 +9,7 @@ using System.Text.Json;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
+using Vaad_Api.Validation;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
 
@@ -40,6 +41,7 @@ namespace Vaad_Api.Controllers
         }
 
         public const string CheckMethod = "צ'ק";
+        private const string OneTimeType = "חד פעמי";
         public const string CheckPending = "pending";
         public const string CheckCleared = "cleared";
 
@@ -254,7 +256,7 @@ namespace Vaad_Api.Controllers
                 if (request == null)
                 {
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", "Request is null");
-                    return BadRequest(new { success = false, message = "Request is null" });
+                    return BadRequest(new { success = false, message = "לא התקבלו נתוני תשלום" });
                 }
 
                 if (!await _access.CanManageAsync(User, request.BuildingId)) return _access.Forbidden();
@@ -263,28 +265,28 @@ namespace Vaad_Api.Controllers
                 {
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", 
                         $"ApartmentNumber is required. Received: '{request.ApartmentNumber}'");
-                    return BadRequest(new { success = false, message = $"ApartmentNumber is required. Received: '{request.ApartmentNumber}'" });
+                    return BadRequest(new { success = false, message = "יש לבחור דירה" });
                 }
 
-                if (request.Amount <= 0)
+                if (InputRules.Amount(request.Amount) is string amountError)
                 {
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", 
                         $"Amount must be greater than 0. Received: {request.Amount}");
-                    return BadRequest(new { success = false, message = $"Amount must be greater than 0. Received: {request.Amount}" });
+                    return BadRequest(new { success = false, message = amountError });
                 }
 
                 if (request.SelectedMonths == null || request.SelectedMonths.Length == 0)
                 {
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", 
                         "At least one month must be selected");
-                    return BadRequest(new { success = false, message = "At least one month must be selected" });
+                    return BadRequest(new { success = false, message = "יש לבחור לפחות חודש אחד" });
                 }
 
-                if (request.PaymentYear <= 0)
+                if (!InputRules.IsYear(request.PaymentYear))
                 {
                     await _loggerService.LogWarningAsync("PaymentController", "AddVaadPayment", 
                         "Valid payment year is required");
-                    return BadRequest(new { success = false, message = "Valid payment year is required" });
+                    return BadRequest(new { success = false, message = "שנת התשלום אינה תקינה" });
                 }
 
                 // Method per month (MonthMethods overrides PaymentMethod); checks are required for check months
@@ -313,7 +315,7 @@ namespace Vaad_Api.Controllers
 
                 if (apartment == null)
                 {
-                    return BadRequest(new { success = false, message = $"Apartment '{request.ApartmentNumber}' not found in building {request.BuildingId}" });
+                    return BadRequest(new { success = false, message = $"דירה {request.ApartmentNumber} לא נמצאה בבניין" });
                 }
 
                 apartmentId = apartment.ApartmentID;
@@ -360,11 +362,11 @@ namespace Vaad_Api.Controllers
                 // Create multiple payments for each selected month
                 var createdPayments = new List<Payment>();
 
-                foreach (var monthString in request.SelectedMonths)
+                foreach (var monthString in request.SelectedMonths.Distinct())
                 {
                     if (!int.TryParse(monthString, out int month) || month < 1 || month > 12)
                     {
-                        return BadRequest(new { success = false, message = $"Invalid month: {monthString}" });
+                        return BadRequest(new { success = false, message = "אחד החודשים שנבחרו אינו תקין" });
                     }
 
                     // Create payment date for the specific month/year
@@ -415,7 +417,7 @@ namespace Vaad_Api.Controllers
 
                 if (createdPayments.Count == 0)
                 {
-                    return BadRequest(new { success = false, message = "No payments were created. All selected months may already have payments." });
+                    return BadRequest(new { success = false, message = "לא נוצרו תשלומים: לכל החודשים שנבחרו כבר קיים תשלום" });
                 }
 
                 // The batch's checks: as sent, or (older clients: one CheckNumber) one check per check month
@@ -520,7 +522,7 @@ namespace Vaad_Api.Controllers
                 return Ok(new
                 {
                     success = true,
-                    message = $"{createdPayments.Count} payments added successfully",
+                    message = $"נוספו {createdPayments.Count} תשלומים בהצלחה",
                     referenceNumber = referenceNumber,
                     paymentIds = createdPayments.Select(p => p.PaymentID).ToArray(),
                     apartmentId = apartmentId,
@@ -557,37 +559,37 @@ namespace Vaad_Api.Controllers
 
                 if (request == null)
                 {
-                    return BadRequest(new { success = false, message = "Invalid payment data" });
+                    return BadRequest(new { success = false, message = "לא התקבלו נתוני תשלום" });
                 }
 
                 if (request.PaymentId <= 0)
                 {
-                    return BadRequest(new { success = false, message = "Payment ID is required" });
+                    return BadRequest(new { success = false, message = "לא נבחר תשלום לעדכון" });
                 }
 
                 if (request.BuildingId <= 0)
                 {
-                    return BadRequest(new { success = false, message = "Building ID is required" });
+                    return BadRequest(new { success = false, message = "לא נבחר בניין" });
                 }
 
                 if (string.IsNullOrEmpty(request.ApartmentNumber))
                 {
-                    return BadRequest(new { success = false, message = "Apartment number is required" });
+                    return BadRequest(new { success = false, message = "יש לבחור דירה" });
                 }
 
-                if (request.Amount <= 0)
+                if (InputRules.Amount(request.Amount) is string amountError)
                 {
-                    return BadRequest(new { success = false, message = "Amount must be greater than 0" });
+                    return BadRequest(new { success = false, message = amountError });
                 }
 
                 if (request.PaymentMonth < 1 || request.PaymentMonth > 12)
                 {
-                    return BadRequest(new { success = false, message = "Payment month must be between 1 and 12" });
+                    return BadRequest(new { success = false, message = "חודש התשלום אינו תקין" });
                 }
 
-                if (request.PaymentYear <= 0)
+                if (!InputRules.IsYear(request.PaymentYear))
                 {
-                    return BadRequest(new { success = false, message = "Valid payment year is required" });
+                    return BadRequest(new { success = false, message = "שנת התשלום אינה תקינה" });
                 }
 
                 // Check if payment exists
@@ -596,7 +598,7 @@ namespace Vaad_Api.Controllers
 
                 if (existingPayment == null)
                 {
-                    return NotFound(new { success = false, message = "Payment not found" });
+                    return NotFound(new { success = false, message = "התשלום לא נמצא" });
                 }
 
                 // Caller must manage both the payment's current building and the (possibly new) building in the body
@@ -611,11 +613,15 @@ namespace Vaad_Api.Controllers
 
                 if (apartment == null)
                 {
-                    return BadRequest(new { success = false, message = $"Apartment {request.ApartmentNumber} does not exist in building {request.BuildingId}" });
+                    return BadRequest(new { success = false, message = $"דירה {request.ApartmentNumber} לא נמצאה בבניין" });
                 }
 
-                // Get updated tenant name from email
-                string tenantName = "";
+                // Fields that were not sent keep their stored value
+                if (string.IsNullOrWhiteSpace(request.PaymentMethod)) request.PaymentMethod = existingPayment.PaymentMethod;
+                if (string.IsNullOrWhiteSpace(request.PaymentType)) request.PaymentType = existingPayment.PaymentType;
+
+                // Get updated tenant name from email (a resident without e-mail keeps the stored name)
+                string tenantName = existingPayment.ApartmentID == apartment.ApartmentID ? existingPayment.TenantName ?? "" : "";
                 if (!string.IsNullOrEmpty(request.TenantEmail))
                 {
                     var user = await _context.Users.FirstOrDefaultAsync(x => x.Email == request.TenantEmail);
@@ -684,7 +690,7 @@ namespace Vaad_Api.Controllers
 
                 if (rowsAffected == 0)
                 {
-                    return StatusCode(500, new { success = false, message = "No changes were saved to the database" });
+                    return StatusCode(500, new { success = false, message = "השינויים לא נשמרו. אנא נסה שוב." });
                 }
 
                 _logger.LogInformation("Payment updated successfully. PaymentId: {PaymentId}, RowsAffected: {RowsAffected}",
@@ -693,25 +699,25 @@ namespace Vaad_Api.Controllers
                 // Generate updated email content
                 var monthsInHebrew = ConvertMonthNumbersToHebrew(new int[] { request.PaymentMonth });
 
-                var updatedEmailHtml = await GeneratePaymentConfirmationHtml(
-                    request.TenantEmail,
-                    existingPayment.ReferenceNumber ?? $"UPD{existingPayment.PaymentID}",
-                    tenantName,
-                    request.Amount,
-                    request.ApartmentNumber,
-                    request.BuildingNumber,
-                    request.PaymentType,
-                    request.PaymentMethod,
-                    DateTime.Now,
-                    request.AdditionalDetails,
-                    request.CardLastFour,
-                    monthsInHebrew,
-                    request.PaymentYear
-                );
-
                 // Save updated email content as file
                 try
                 {
+                    var updatedEmailHtml = await GeneratePaymentConfirmationHtml(
+                        request.TenantEmail,
+                        existingPayment.ReferenceNumber ?? $"UPD{existingPayment.PaymentID}",
+                        tenantName,
+                        request.Amount,
+                        request.ApartmentNumber,
+                        request.BuildingNumber,
+                        request.PaymentType,
+                        request.PaymentMethod,
+                        DateTime.Now,
+                        request.AdditionalDetails,
+                        request.CardLastFour,
+                        monthsInHebrew,
+                        request.PaymentYear
+                    );
+
                     var updatedEmailFilePath = await SaveEmailContentAsFile(
                         updatedEmailHtml,
                         request.BuildingId,
@@ -782,7 +788,7 @@ namespace Vaad_Api.Controllers
                 return Ok(new
                 {
                     success = true,
-                    message = "Payment updated successfully",
+                    message = "התשלום עודכן בהצלחה",
                     paymentId = existingPayment.PaymentID,
                     updatedAt = existingPayment.Date,
                     apartmentId = existingPayment.ApartmentID,
@@ -798,7 +804,7 @@ namespace Vaad_Api.Controllers
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = "An error occurred while updating the payment"
+                    message = "שגיאה בעדכון התשלום. אנא נסה שוב."
                 });
             }
         }
@@ -813,7 +819,7 @@ namespace Vaad_Api.Controllers
 
                 if (request == null || request.PaymentId <= 0)
                 {
-                    return BadRequest(new { success = false, message = "Invalid payment ID" });
+                    return BadRequest(new { success = false, message = "התשלום לא נמצא" });
                 }
 
                 // Find the payment
@@ -822,7 +828,7 @@ namespace Vaad_Api.Controllers
 
                 if (payment == null)
                 {
-                    return NotFound(new { success = false, message = "Payment not found" });
+                    return NotFound(new { success = false, message = "התשלום לא נמצא" });
                 }
 
                 var paymentBuildingId = await PaymentBuildingIdAsync(payment.PaymentID);
@@ -1048,17 +1054,23 @@ namespace Vaad_Api.Controllers
 
                 if (!await _access.CanManageAsync(User, BuildingId)) return _access.Forbidden();
 
-                var vaadMonthlySimple = await (from ua in _context.UserApartments
-                                               join apartment in _context.Apartments on ua.ApartmentID equals apartment.ApartmentID
-                                               where ua.BuildingID == BuildingId &&
-                                                     ua.IsActive == true &&
-                                                     apartment.BuildingID == BuildingId
-                                               group ua by apartment.Number into grouped
-                                               select new
-                                               {
-                                                   apartmentNumber = grouped.Key,
-                                                   vaadMonthly = grouped.Select(ua => ua.VaadMonthly ?? 0).FirstOrDefault()
-                                               }).ToDictionaryAsync(x => x.apartmentNumber, x => x.vaadMonthly);
+                // The fee of each apartment: a resident's own amount, else the apartment's, else the building's default
+                // (same order as PaymentReminderService); 0 = no fee was set
+                var defaultMonthly = await _context.Buildings
+                    .Where(b => b.BuildingID == BuildingId)
+                    .Select(b => b.DefaultVaadMonthly)
+                    .FirstOrDefaultAsync() ?? 0;
+                var fees = await (from ua in _context.UserApartments
+                                  join apartment in _context.Apartments on ua.ApartmentID equals apartment.ApartmentID
+                                  where ua.BuildingID == BuildingId &&
+                                        ua.IsActive == true &&
+                                        apartment.BuildingID == BuildingId
+                                  select new { apartment.Number, Resident = ua.VaadMonthly ?? 0, Apartment = apartment.VaadMonthly ?? 0 })
+                    .ToListAsync();
+                var vaadMonthlySimple = fees
+                    .GroupBy(x => x.Number ?? "")
+                    .ToDictionary(g => g.Key, g =>
+                        g.Select(x => x.Resident).Concat(g.Select(x => x.Apartment)).FirstOrDefault(v => v > 0, defaultMonthly));
 
                 _logger.LogInformation($"Retrieved simple VaadMonthly data for {vaadMonthlySimple.Count} apartments in building {BuildingId}");
 
@@ -1095,7 +1107,7 @@ namespace Vaad_Api.Controllers
 
                 if (payment == null)
                 {
-                    return NotFound(new { success = false, message = "Payment not found" });
+                    return NotFound(new { success = false, message = "התשלום לא נמצא" });
                 }
 
                 if (payment.Apartment == null ? !_access.IsAdmin(User) : !await _access.CanManageAsync(User, payment.Apartment.BuildingID))
@@ -1417,7 +1429,7 @@ namespace Vaad_Api.Controllers
 
                 if (payment == null)
                 {
-                    return NotFound(new { success = false, message = "Payment not found" });
+                    return NotFound(new { success = false, message = "התשלום לא נמצא" });
                 }
 
                 if (payment.Apartment == null ? !_access.IsAdmin(User) : !await _access.CanManageAsync(User, payment.Apartment.BuildingID))
@@ -1526,7 +1538,7 @@ namespace Vaad_Api.Controllers
 
                 if (payment == null)
                 {
-                    return NotFound(new { success = false, message = "Payment not found" });
+                    return NotFound(new { success = false, message = "התשלום לא נמצא" });
                 }
 
                 if (payment.Apartment == null ? !_access.IsAdmin(User) : !await _access.CanManageAsync(User, payment.Apartment.BuildingID))
@@ -2265,7 +2277,7 @@ namespace Vaad_Api.Controllers
                     string.IsNullOrEmpty(request.TenantName) ||
                     string.IsNullOrEmpty(request.ApartmentNumber))
                 {
-                    return BadRequest(new { message = "Missing required fields" });
+                    return BadRequest(new { message = "חסרים פרטי הדייר (שם, דירה או מייל)" });
                 }
 
                 // The request carries no building id: resolve the recipient's buildings and require the caller to manage one of them
@@ -2348,7 +2360,7 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new
                     {
                         success = false,
-                        message = "Missing required fields"
+                        message = "חסרים פרטים לשליחת ההודעה (שם, מייל, דירה או סכום)"
                     });
                 }
 
@@ -2464,7 +2476,7 @@ namespace Vaad_Api.Controllers
 
                 if (paymentsData == null || !paymentsData.Any())
                 {
-                    return BadRequest(new { success = false, message = "No payment data provided" });
+                    return BadRequest(new { success = false, message = "לא נמצאו תשלומים בקובץ" });
                 }
 
                 // All-or-nothing: the caller must manage every building referenced by the rows (invalid ids are reported per row below)
@@ -2487,6 +2499,7 @@ namespace Vaad_Api.Controllers
                 {
                     var paymentData = paymentsData[i];
                     var paymentIndex = i + 1;
+                    _context.ChangeTracker.Clear(); // a row that failed must not be saved again with the next one
 
                     try
                     {
@@ -2498,7 +2511,7 @@ namespace Vaad_Api.Controllers
                                 paymentIndex = paymentIndex,
                                 user = paymentData._userValue ?? "Unknown",
                                 amount = paymentData.Amount,
-                                error = "Invalid User ID"
+                                error = "הדייר לא זוהה"
                             });
                             errorCount++;
                             continue;
@@ -2511,20 +2524,20 @@ namespace Vaad_Api.Controllers
                                 paymentIndex = paymentIndex,
                                 user = paymentData._userValue ?? "Unknown",
                                 amount = paymentData.Amount,
-                                error = "Invalid Building ID"
+                                error = "לא נבחר בניין"
                             });
                             errorCount++;
                             continue;
                         }
 
-                        if (paymentData.Amount <= 0)
+                        if (InputRules.Amount(paymentData.Amount) is string amountError)
                         {
                             results.errors.Add(new
                             {
                                 paymentIndex = paymentIndex,
                                 user = paymentData._userValue ?? "Unknown",
                                 amount = paymentData.Amount,
-                                error = "Amount must be greater than 0"
+                                error = amountError
                             });
                             errorCount++;
                             continue;
@@ -2537,7 +2550,7 @@ namespace Vaad_Api.Controllers
                                 paymentIndex = paymentIndex,
                                 user = paymentData._userValue ?? "Unknown",
                                 amount = paymentData.Amount,
-                                error = "Payment type is required"
+                                error = "חסר סוג תשלום"
                             });
                             errorCount++;
                             continue;
@@ -2551,35 +2564,55 @@ namespace Vaad_Api.Controllers
                                                      ua.BuildingID == paymentData.BuildingId &&
                                                      ua.IsActive == true);
 
-                        if (userApartment == null)
+                        if (userApartment?.ApartmentID == null)
                         {
                             results.errors.Add(new
                             {
                                 paymentIndex = paymentIndex,
                                 user = paymentData._userValue ?? "Unknown",
                                 amount = paymentData.Amount,
-                                error = "User apartment relationship not found or inactive"
+                                error = "הדייר אינו משויך לדירה בבניין"
                             });
                             errorCount++;
                             continue;
                         }
 
                         // Parse payment date
-                        DateTime paymentDate;
-                        if (!DateTime.TryParse(paymentData.PaymentDate, out paymentDate))
+                        DateTime paymentDate = DateTime.Now; // no date in the file
+                        if (!string.IsNullOrWhiteSpace(paymentData.PaymentDate))
                         {
-                            paymentDate = DateTime.Now; // Default to current date if parsing fails
+                            if (InputRules.ParseDate(paymentData.PaymentDate) is not DateTime parsed)
+                            {
+                                results.errors.Add(new
+                                {
+                                    paymentIndex = paymentIndex,
+                                    user = paymentData._userValue ?? userApartment.User.FullName,
+                                    amount = paymentData.Amount,
+                                    error = "תאריך התשלום אינו תקין"
+                                });
+                                errorCount++;
+                                continue;
+                            }
+                            paymentDate = parsed;
                         }
 
                         // Extract month and year from payment date
                         var paymentMonth = paymentDate.Month;
                         var paymentYear = paymentDate.Year;
 
-                        // Check if payment already exists for this user/apartment/month/year
-                        var existingPayment = await _context.Payments
-                            .AnyAsync(p => p.ApartmentID == userApartment.ApartmentID &&
-                                          p.PaymentYear == paymentYear &&
-                                          p.PaymentMonth == paymentMonth);
+                        // One monthly payment per apartment and month. One-time payments are separate: several are allowed,
+                        // and only an identical one is refused (the same file uploaded twice).
+                        var paymentType = paymentData.PaymentType.Trim();
+                        var isOneTime = paymentType.Replace('-', ' ').Replace('־', ' ').Contains(OneTimeType);
+                        if (isOneTime) paymentType = OneTimeType;
+                        var description = paymentData.Description?.Trim() ?? "";
+                        var sameMonth = _context.Payments.Where(p => p.ApartmentID == userApartment.ApartmentID &&
+                                                                     p.PaymentYear == paymentYear &&
+                                                                     p.PaymentMonth == paymentMonth);
+                        var existingPayment = isOneTime
+                            ? await sameMonth.AnyAsync(p => p.PaymentType.Contains(OneTimeType) && p.Date == paymentDate &&
+                                                            p.Amount == paymentData.Amount && p.AdditionalDetails == description)
+                            : await sameMonth.AnyAsync(p => !p.PaymentType.Contains(OneTimeType));
 
                         if (existingPayment)
                         {
@@ -2588,7 +2621,7 @@ namespace Vaad_Api.Controllers
                                 paymentIndex = paymentIndex,
                                 user = paymentData._userValue ?? userApartment.User.FullName,
                                 amount = paymentData.Amount,
-                                error = $"Payment already exists for {paymentMonth}/{paymentYear}"
+                                error = isOneTime ? "תשלום חד פעמי זהה כבר קיים" : $"כבר קיים תשלום עבור {paymentMonth}/{paymentYear}"
                             });
                             errorCount++;
                             continue;
@@ -2602,15 +2635,15 @@ namespace Vaad_Api.Controllers
                         // Create payment record
                         var payment = new Payment
                         {
-                            ApartmentID = userApartment.ApartmentID ?? 0,
+                            ApartmentID = userApartment.ApartmentID.Value,
                             PaymentYear = paymentYear,
                             PaymentMonth = paymentMonth,
                             Date = paymentDate,
                             Amount = paymentData.Amount,
                             PaymentMethod = paymentData.PaymentMethod ?? "מזומן",
                             ReferenceNumber = referenceNumber,
-                            PaymentType = paymentData.PaymentType,
-                            AdditionalDetails = paymentData.Description ?? "",
+                            PaymentType = paymentType,
+                            AdditionalDetails = description,
                             IsPaid = true, // Excel uploads are considered paid
                             TenantName = userApartment.User.FullName,
                             TenantEmail = userApartment.User.Email,
@@ -2664,7 +2697,7 @@ namespace Vaad_Api.Controllers
                             paymentIndex = paymentIndex,
                             user = paymentData._userValue ?? "Unknown",
                             amount = paymentData.Amount,
-                            error = $"Database error: {paymentEx.Message}"
+                            error = SaveGuard.RowMessage(paymentEx)
                         });
                         errorCount++;
                     }
@@ -2675,7 +2708,7 @@ namespace Vaad_Api.Controllers
                 return Ok(new
                 {
                     success = true,
-                    message = $"Processed {paymentsData.Count} payments. Success: {successCount}, Errors: {errorCount}",
+                    message = $"טופלו {paymentsData.Count} תשלומים: {successCount} נשמרו, {errorCount} שגיאות",
                     successes = results.successes,
                     errors = results.errors,
                     summary = new
@@ -2702,9 +2735,9 @@ namespace Vaad_Api.Controllers
         {
             public int UserId { get; set; }
             public int BuildingId { get; set; }
-            public string PaymentType { get; set; }
+            public string? PaymentType { get; set; }
             public decimal Amount { get; set; }
-            public string PaymentDate { get; set; }
+            public string? PaymentDate { get; set; }
             public string? PaymentMethod { get; set; }
             public string? Description { get; set; }
             public string? ReferenceNumber { get; set; } // Made optional
@@ -2801,15 +2834,15 @@ namespace Vaad_Api.Controllers
 
         public class BankTransferNotificationRequest
         {
-            public string TenantName { get; set; }
-            public string TenantEmail { get; set; }
-            public string ApartmentNumber { get; set; }
-            public string City { get; set; }
-            public string Address { get; set; }
-            public string AddressNumber { get; set; }
-            public string BuildingNumber { get; set; }
+            public string? TenantName { get; set; }
+            public string? TenantEmail { get; set; }
+            public string? ApartmentNumber { get; set; }
+            public string? City { get; set; }
+            public string? Address { get; set; }
+            public string? AddressNumber { get; set; }
+            public string? BuildingNumber { get; set; }
             public decimal Amount { get; set; }
-            public string SubscriptionDetails { get; set; }
+            public string? SubscriptionDetails { get; set; }
             public int? BuildingId { get; set; } // optional; when sent, the caller must manage this building
         }
 

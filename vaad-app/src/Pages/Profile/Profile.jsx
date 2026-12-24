@@ -9,10 +9,10 @@ import { toast } from '../../components/ui/feedback';
 import { getCurrentProfile, getUserBuildings, updateUserProfile } from '../../Fetch/fetchUser';
 import { deleteProfilePicture, getProfilePictureAsBlob, uploadProfilePicture } from '../../Fetch/fetchUploadImage';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager';
+import { isValidEmail, isValidPhone } from '../../utils/formValidation';
+import { messageFromBody } from '../../utils/apiError';
 
 const YES = (v) => v === 'כן' || v === true || v === 'true';
-const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-const phoneOk = (v) => /^[0-9+\-\s()]{7,20}$/.test(v.trim());
 const PLACEHOLDER_PHONE = '000-0000000';
 
 const formatDate = (value) => {
@@ -192,8 +192,9 @@ export default function Profile({ userData }) {
     e?.preventDefault();
     const found = {};
     if (form.fullName.trim().length < 2) found.fullName = 'יש להזין שם מלא';
-    if (form.email.trim() && !emailOk(form.email)) found.email = 'כתובת האימייל אינה תקינה';
-    if (form.phone.trim() && !phoneOk(form.phone)) found.phone = 'מספר הטלפון אינו תקין';
+    if (form.email.trim() && !isValidEmail(form.email)) found.email = 'כתובת האימייל אינה תקינה';
+    // An old phone in another format does not block saving the other fields
+    if (form.phone.trim() && form.phone !== profile.phone && !isValidPhone(form.phone)) found.phone = 'מספר הטלפון אינו תקין (9-10 ספרות)';
     if (!form.email.trim() && !form.phone.trim()) found.email = 'נדרש לפחות אמצעי קשר אחד - אימייל או טלפון';
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -219,7 +220,7 @@ export default function Profile({ userData }) {
         window.dispatchEvent(new CustomEvent('userDataChanged', { detail: { fromProfile: true } }));
       }
     } catch (err) {
-      toast.error('השמירה נכשלה', err.message);
+      toast.error('השמירה נכשלה', messageFromBody(err.message, 0, 'בדוק את החיבור לאינטרנט ונסה שוב.'));
     } finally {
       setSaving(false);
     }

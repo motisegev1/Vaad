@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Icon, Dialog, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { addUserManager } from '../../Fetch/fetchUser';
 import { toast } from '../../components/ui/feedback';
+import { isValidEmail, isValidPhone } from '../../utils/formValidation';
+import { messageFromBody } from '../../utils/apiError';
 
 const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   const [formData, setFormData] = useState({
@@ -57,14 +59,14 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
 
     if (!formData.Email?.trim()) {
       newErrors.Email = 'אימייל הוא שדה חובה';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.Email)) {
+    } else if (!isValidEmail(formData.Email)) {
       newErrors.Email = 'אימייל לא תקין';
     }
 
     if (!formData.Phone?.trim()) {
       newErrors.Phone = 'טלפון הוא שדה חובה';
-    } else if (!/^[0-9-]+$/.test(formData.Phone.replace(/\s/g, ''))) {
-      newErrors.Phone = 'מספר טלפון לא תקין';
+    } else if (!isValidPhone(formData.Phone)) {
+      newErrors.Phone = 'מספר טלפון לא תקין (9-10 ספרות)';
     }
 
     return newErrors;
@@ -118,13 +120,16 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
 
       const payload = {
         ...formData,
+        FullName: formData.FullName.trim(),
+        Email: formData.Email.trim(),
+        Phone: formData.Phone.trim(),
         BuildingId: buildingId
       };
 
       const data = await addUserManager(payload);
 
       // Show success message
-      const successMessage = data.message || 'המשתמש נוסף בהצלחה';
+      const successMessage = data?.message || data?.Message || 'המשתמש נוסף בהצלחה';
 
       // No password: a new manager / vaad member sets one through "שכחתי סיסמה" (explained in the welcome e-mail)
       toast.success(successMessage, 'כדי להיכנס, המשתמש יגדיר סיסמה דרך "שכחתי סיסמה" בדף הכניסה');
@@ -137,7 +142,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
 
     } catch (error) {
       console.error('Error adding user:', error);
-      toast.error('שגיאה בהוספת המשתמש', error.message);
+      toast.error('שגיאה בהוספת המשתמש', messageFromBody(error.message, 0, 'בדוק את החיבור לאינטרנט ונסה שוב.'));
     } finally {
       setLoading(false);
     }
