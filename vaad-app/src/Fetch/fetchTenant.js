@@ -4,13 +4,24 @@ import { apiError } from '../utils/apiError';
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 // Tenant login: mobile phone + national ID. The ID is verified against a hash on the server.
-export const loginTenant = async ({ phone, nationalId }) => {
+export const loginTenant = ({ phone, nationalId }) =>
+  postTenantAuth('tenant-login', { phone, nationalId }, 'מספר הטלפון או תעודת הזהות שגויים.');
+
+/** Sends a one-time login code (and a link that fills it in) to the tenant's e-mail. */
+export const requestTenantLoginCode = (email) =>
+  postTenantAuth('tenant-request-login-code', { email: email.trim() }, 'שגיאה בשליחת קוד הכניסה. אנא נסו שוב.');
+
+/** Same answer as loginTenant. */
+export const loginTenantWithCode = (email, code) =>
+  postTenantAuth('tenant-login-with-code', { email: email.trim(), code: code.trim() }, 'הקוד שגוי.');
+
+const postTenantAuth = async (path, body, fallback) => {
   let response;
   try {
-    response = await fetch(`${API_URL}/api/auth/tenant-login`, {
+    response = await fetch(`${API_URL}/api/auth/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, nationalId }),
+      body: JSON.stringify(body),
     });
   } catch {
     throw new Error('NETWORK_ERROR');
@@ -23,7 +34,7 @@ export const loginTenant = async ({ phone, nationalId }) => {
     if (response.status === 429) {
       throw new Error(data.message || 'יותר מדי ניסיונות התחברות. נסו שוב בעוד מספר דקות.');
     }
-    throw new Error(data.message || 'מספר הטלפון או תעודת הזהות שגויים.');
+    throw new Error(data.message || fallback);
   }
   return data;
 };

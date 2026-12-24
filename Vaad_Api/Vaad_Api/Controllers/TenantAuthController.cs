@@ -15,7 +15,7 @@ namespace Vaad_Api.Controllers
 {
     /// <summary>
     /// Tenant login: mobile phone + national ID (compared against the stored hash only).
-    /// The vaad login (api/auth/login) is unchanged.
+    /// Or a one-time code sent to the tenant's e-mail (LoginCodeService).
     /// </summary>
     [ApiController]
     [Route("api/auth")]
@@ -31,10 +31,11 @@ namespace Vaad_Api.Controllers
         private readonly INationalIdService _nationalIdService;
         private readonly IMemoryCache _cache;
         private readonly ILogger<TenantAuthController> _logger;
+        private readonly LoginCodeService _loginCodes;
 
         public TenantAuthController(ApplicationDbContext context, IConfiguration config,
             IPhoneNumberService phoneNumberService, INationalIdService nationalIdService,
-            IMemoryCache cache, ILogger<TenantAuthController> logger)
+            IMemoryCache cache, ILogger<TenantAuthController> logger, LoginCodeService loginCodes)
         {
             _context = context;
             _config = config;
@@ -42,6 +43,7 @@ namespace Vaad_Api.Controllers
             _nationalIdService = nationalIdService;
             _cache = cache;
             _logger = logger;
+            _loginCodes = loginCodes;
         }
 
         [HttpPost("tenant-login")]
@@ -91,8 +93,86 @@ namespace Vaad_Api.Controllers
                 return Unauthorized(new { message = GenericError });
             }
 
+            var login = await IssueTenantLoginAsync(matched.UserID, matched.FullName);
+            if (login == null)
+            {
+                // Valid credentials but not linked to an apartment: same generic answer
+                _cache.Set(failureKey, failures + 1, FailureWindow);
+                return Unauthorized(new { message = GenericError });
+            }
+
+            _cache.Remove(failureKey);
+            return login;
+        }
+
+        // Always the same answer, so it does not tell which addresses are registered
+        private const string CodeSentMessage = "אם הכתובת רשומה אצל ועד הבית, נשלח אליה קוד כניסה.";
+        private const string TooManyAttempts = "יותר מדי ניסיונות התחברות. נסו שוב בעוד מספר דקות.";
+
+        // The resident registered with this e-mail and living in (linked to) an apartment. An address shared by
+        // several residents opens the latest link, always the same one.
+        private async Task<(int UserId, string FullName, string Email)?> FindTenantByEmailAsync(string email)
+        {
+            var found = await _context.UserApartments
+                .Where(ua => ua.IsActive && ua.BuildingID.HasValue && ua.ApartmentID.HasValue && ua.User.Email.ToLower() == email.ToLower())
+                .OrderByDescending(ua => ua.StartDate).ThenBy(ua => ua.UserID)
+                .Select(ua => new { ua.User.UserID, ua.User.FullName, ua.User.Email })
+                .FirstOrDefaultAsync();
+            return found == null ? null : (found.UserID, found.FullName, found.Email);
+        }
+
+        private static string CodeFailureKey(string email) => "tenant-code-fail:" + email.ToLowerInvariant();
+
+        [HttpPost("tenant-request-login-code")]
+        [NoArgumentLogging]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
+        public async Task<IActionResult> RequestLoginCode([FromBody] LoginCodeRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.Email)) return BadRequest(new { message = "יש להזין כתובת מייל." });
+
+            if (_cache.TryGetValue(CodeFailureKey(request.Email), out int failures) && failures >= MaxFailuresPerPhone)
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = TooManyAttempts });
+
+            if (await FindTenantByEmailAsync(request.Email) is { } tenant &&
+                !await _loginCodes.SendAsync(tenant.Email, tenant.FullName, LoginCodeService.TenantPurpose))
+            {
+                return StatusCode(500, new { message = "שגיאה בשליחת קוד הכניסה. אנא נסו שוב." });
+            }
+
+            return Ok(new { message = CodeSentMessage, resendSeconds = LoginCodeService.ResendSeconds });
+        }
+
+        [HttpPost("tenant-login-with-code")]
+        [NoArgumentLogging]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
+        public async Task<IActionResult> LoginWithCode([FromBody] LoginWithCodeRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Code))
+                return BadRequest(new { message = "יש להזין כתובת מייל וקוד." });
+
+            var failureKey = CodeFailureKey(request.Email);
+            if (_cache.TryGetValue(failureKey, out int failures) && failures >= MaxFailuresPerPhone)
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = TooManyAttempts });
+
+            if (await FindTenantByEmailAsync(request.Email) is not { } tenant)
+                return Unauthorized(new { message = "הקוד שגוי." });
+
+            var result = await _loginCodes.UseAsync(tenant.Email, request.Code, LoginCodeService.TenantPurpose);
+            if (!result.Ok)
+            {
+                if (result.WrongGuess) _cache.Set(failureKey, failures + 1, FailureWindow);
+                return Unauthorized(new { message = result.Error, codeExpired = !result.WrongGuess });
+            }
+
+            _cache.Remove(failureKey);
+            return await IssueTenantLoginAsync(tenant.UserId, tenant.FullName) ?? Unauthorized(new { message = "הקוד שגוי." });
+        }
+
+        // The tenant is already identified: apartments and the tenant JWT. Null when not linked to an apartment.
+        private async Task<IActionResult?> IssueTenantLoginAsync(int userId, string? fullName)
+        {
             var apartments = await _context.UserApartments
-                .Where(ua => ua.UserID == matched.UserID && ua.IsActive && ua.BuildingID.HasValue && ua.ApartmentID.HasValue)
+                .Where(ua => ua.UserID == userId && ua.IsActive && ua.BuildingID.HasValue && ua.ApartmentID.HasValue)
                 .OrderByDescending(ua => ua.StartDate)
                 .Select(ua => new
                 {
@@ -105,20 +185,14 @@ namespace Vaad_Api.Controllers
                 })
                 .ToListAsync();
 
-            if (apartments.Count == 0)
-            {
-                // Valid credentials but not linked to an apartment: same generic answer
-                _cache.Set(failureKey, failures + 1, FailureWindow);
-                return Unauthorized(new { message = GenericError });
-            }
+            if (apartments.Count == 0) return null;
 
-            _cache.Remove(failureKey);
             var primary = apartments[0];
 
             var claims = new[]
             {
-                new Claim(ClaimTypes.Name, matched.FullName ?? ""),
-                new Claim("userId", matched.UserID.ToString()),
+                new Claim(ClaimTypes.Name, fullName ?? ""),
+                new Claim("userId", userId.ToString()),
                 new Claim("buildingId", primary.buildingId.ToString()),
                 new Claim("apartmentId", primary.apartmentId.ToString()),
                 new Claim("isTenant", "כן"),
@@ -135,15 +209,15 @@ namespace Vaad_Api.Controllers
                 expires: DateTime.UtcNow.AddHours(12),
                 signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
-            _logger.LogInformation("Tenant login succeeded for user {UserId}", matched.UserID);
+            _logger.LogInformation("Tenant login succeeded for user {UserId}", userId);
 
             return Ok(new
             {
                 token = new JwtSecurityTokenHandler().WriteToken(token),
                 user = new
                 {
-                    userId = matched.UserID,
-                    fullName = matched.FullName,
+                    userId = userId,
+                    fullName = fullName,
                     role = "tenant",
                     buildingId = primary.buildingId,
                     apartmentId = primary.apartmentId,

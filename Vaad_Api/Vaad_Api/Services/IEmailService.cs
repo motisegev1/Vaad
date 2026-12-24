@@ -7,6 +7,9 @@ namespace Vaad_Api.Services
         Task<bool> SendVerificationEmailAsync(string toEmail, string verificationCode, string fullName);
         Task<bool> SendPasswordResetEmailAsync(string toEmail, string resetCode, string fullName);
 
+        // One-time login code; loginUrl opens the login screen with the code filled in
+        Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes);
+
         // Payment confirmation email
         Task<bool> SendPaymentConfirmationEmailAsync(string toEmail, string referenceNumber,
          string tenantName, decimal amount, string apartmentNumber, string buildingNumber,

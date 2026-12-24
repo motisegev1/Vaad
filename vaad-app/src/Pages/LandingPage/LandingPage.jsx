@@ -93,6 +93,8 @@ const LandingPage = ({
 
   // Other screens can open a specific view: navigate('/', { state: { view: 'login' } })
   const requestedView = ['login', 'registry', 'issue'].includes(location.state?.view) ? location.state.view : null;
+  // Opened from the login-code e-mail: stay on the login form even if this browser is already signed in (maybe as someone else)
+  const [fromLoginCodeLink] = useState(() => !!location.state?.loginCode);
   const [currentView, setCurrentView] = useState(requestedView || 'main');
   const [showExpiredAlert, setShowExpiredAlert] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
@@ -165,13 +167,15 @@ const LandingPage = ({
 
   // A tenant who is already signed in goes straight to the tenant portal
   useEffect(() => {
-    if (!isAuthenticated && tenantSession.isActive()) {
+    if (!isAuthenticated && !fromLoginCodeLink && tenantSession.isActive()) {
       navigate('/tenant', { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, fromLoginCodeLink]);
 
   // Fixed redirect logic with ref to prevent infinite loops
   useEffect(() => {
+    if (fromLoginCodeLink) return undefined;
+
     const checkAuthAndSubscription = async () => {
       if (isAuthenticated && userData) {
 
@@ -219,7 +223,7 @@ const LandingPage = ({
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [isAuthenticated, userData, navigate]);
+  }, [isAuthenticated, userData, navigate, fromLoginCodeLink]);
 
   // Clear any authentication state on component mount if needed
   useEffect(() => {

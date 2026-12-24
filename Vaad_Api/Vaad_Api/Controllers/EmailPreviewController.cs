@@ -43,6 +43,8 @@ namespace Vaad_Api.Controllers
         {
             ["password-reset"] = ("איפוס סיסמה", () =>
                 EmailService.GeneratePasswordResetEmailHtml("482915", DemoName)),
+            ["login-code"] = ("כניסה - קוד חד־פעמי", () =>
+                EmailService.GenerateLoginCodeEmailHtml("264831", DemoName, $"{EmailLayout.SiteUrl}/#/login", 10)),
             ["registration-verification"] = ("רישום - קוד אימות מייל", () =>
                 EmailService.GenerateVerificationEmailHtml("736201", DemoName)),
             ["registration-welcome-staff"] = ("רישום - ברוך הבא (צוות / ועד)", () =>

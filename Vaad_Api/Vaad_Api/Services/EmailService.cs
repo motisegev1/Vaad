@@ -425,6 +425,30 @@ namespace Vaad_Api.Services
             © 2025 מערכת ניהול ועד בית";
         }
 
+        public Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes) =>
+            SendEmailAsync(toEmail, "קוד כניסה - מערכת ניהול ועד בית",
+                GenerateLoginCodeEmailHtml(loginCode, fullName, loginUrl, validMinutes),
+                $"שלום {fullName},\n\nקוד הכניסה שלך הוא: {loginCode}\n\nלכניסה עם קוד מלא מראש:\n{loginUrl}\n\n" +
+                $"הקוד והקישור תקפים ל-{validMinutes} דקות ולכניסה אחת. אין להעביר אותם לאף אחד.\nלא ביקשת להיכנס? אפשר להתעלם מהמייל הזה.");
+
+        internal static string GenerateLoginCodeEmailHtml(string loginCode, string fullName, string loginUrl, int validMinutes)
+        {
+            var body =
+                EmailLayout.Greeting(H(fullName)) +
+                EmailLayout.Paragraph("זה הקוד החד־פעמי שלך לכניסה למערכת. לחיצה על הכפתור תפתח את מסך הכניסה כשהקוד כבר מלא:") +
+                EmailLayout.CodeBox(H(loginCode), "קוד כניסה חד־פעמי") +
+                EmailLayout.Buttons("כניסה למערכת", H(loginUrl)) +
+                EmailLayout.Notice(EmailLayout.Tone.Warning, "חשוב לדעת:",
+                    EmailLayout.Bullets(new[]
+                    {
+                        $"הקוד והקישור תקפים ל-{validMinutes} דקות ולכניסה אחת בלבד",
+                        "אין להעביר את המייל או את הקוד לאף אחד — צוות המערכת לעולם לא יבקש אותם",
+                    })) +
+                EmailLayout.Paragraph("לא ביקשת להיכנס? אפשר להתעלם מהמייל הזה.", muted: true);
+
+            return EmailLayout.Page("קוד כניסה", "🔑", "קוד כניסה למערכת", "כניסה מאובטחת", body);
+        }
+
         internal static string GeneratePasswordResetEmailHtml(string resetCode, string fullName)
         {
             // Values come from users: encode them before they go into the HTML

@@ -88,6 +88,7 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPhoneNumberService, PhoneNumberService>();
 builder.Services.AddSingleton<INationalIdService, NationalIdService>();
 builder.Services.AddScoped<ITenantAccountService, TenantAccountService>();
+builder.Services.AddScoped<LoginCodeService>();
 builder.Services.AddMemoryCache();
 
 // Rate limit for tenant login (phone + national ID): per client IP

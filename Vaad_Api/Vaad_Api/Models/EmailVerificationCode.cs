@@ -30,7 +30,7 @@ namespace Vaad_Api.Models
 
         public DateTime? UsedAt { get; set; }
 
-        // Wrong guesses against this code; it is burned after AuthController.MaxCodeAttempts
+        // Wrong guesses against this code; it is burned after LoginCodeService.MaxCodeAttempts
         public int FailedAttempts { get; set; } = 0;
 
         // Constructor to set default values

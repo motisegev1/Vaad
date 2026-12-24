@@ -1051,16 +1051,35 @@ export const completeRegistration = async (email) => {
   return readAuthResponse(response, 'שגיאה בהשלמת ההרשמה. אנא נסה שוב.');
 };
 
-export const loginUser = async (credentials) => {
-  const response = await publicFetch(`${API_URL}/api/auth/login`, {
+export const loginUser = async (credentials) =>
+  readLogin(await publicFetch(`${API_URL}/api/auth/login`, {
     method: 'POST',
     headers: visitorHeaders(),
     body: JSON.stringify({ ...credentials, email: credentials.email?.trim() })
+  }), 'דואר אלקטרוני או סיסמה שגויים.');
+
+/** Sends a one-time login code (and a link that fills it in) to the e-mail. */
+export const requestLoginCode = async (email) => {
+  const response = await publicFetch(`${API_URL}/api/auth/request-login-code`, {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() })
   });
+  return readAuthResponse(response, 'שגיאה בשליחת קוד הכניסה. אנא נסה שוב.');
+};
+
+/** Same answer as loginUser. */
+export const loginWithCode = async (email, code) =>
+  readLogin(await publicFetch(`${API_URL}/api/auth/login-with-code`, {
+    method: 'POST',
+    headers: visitorHeaders(),
+    body: JSON.stringify({ email: email.trim(), code: code.trim() })
+  }), 'הקוד שגוי.');
+
+const readLogin = async (response, unauthorizedText) => {
   if (!response.ok) {
     const text = await response.text();
     const error = new Error(response.status === 401
-      ? messageFromBody(text, 0, 'דואר אלקטרוני או סיסמה שגויים.')
+      ? messageFromBody(text, 0, unauthorizedText)
       : messageFromBody(text, response.status, 'ההתחברות נכשלה. אנא נסה שוב.'));
     try {
       const data = JSON.parse(text);
