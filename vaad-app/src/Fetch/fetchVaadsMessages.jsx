@@ -1,4 +1,5 @@
 // fetchVaadsMessages.jsx - Updated with notification support for answers
+import { authStorage } from '../utils/authStorage';
 import { apiError } from '../utils/apiError';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
@@ -10,7 +11,7 @@ export const getVaadsMessages = async () => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       }
     });
 
@@ -31,7 +32,7 @@ export const getVaadsMessagesByBuilding = async (buildingId) => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       }
     });
 
@@ -52,7 +53,7 @@ export const createVaadsMessage = async (messageData) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       },
       body: JSON.stringify(messageData)
     });
@@ -81,7 +82,7 @@ export const updateVaadsMessage = async (messageId, messageData) => {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       },
       body: JSON.stringify(messageData)
     });
@@ -103,7 +104,7 @@ export const deleteVaadsMessage = async (messageId) => {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       }
     });
 
@@ -124,7 +125,7 @@ export const hasUnreadMessages = async (userId) => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       }
     });
 
@@ -163,7 +164,7 @@ export const getUnreadMessagesCount = async (userId, buildingId = null) => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       }
     });
 
@@ -172,7 +173,7 @@ export const getUnreadMessagesCount = async (userId, buildingId = null) => {
       if (response.status === 404 && buildingId === null) {
         
         // Get current user's building ID from localStorage
-        const userData = JSON.parse(localStorage.getItem('user') || '{}');
+        const userData = JSON.parse(authStorage.getItem('user') || '{}');
         const userBuildingId = userData.buildingId;
         
         if (userBuildingId) {
@@ -214,7 +215,7 @@ export const markMessagesAsRead = async (userId, buildingId = null) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       },
       body: body
     });
@@ -224,7 +225,7 @@ export const markMessagesAsRead = async (userId, buildingId = null) => {
       if (response.status === 404 && buildingId === null) {
         
         // Get current user's building ID from localStorage
-        const userData = JSON.parse(localStorage.getItem('user') || '{}');
+        const userData = JSON.parse(authStorage.getItem('user') || '{}');
         const userBuildingId = userData.buildingId;
         
         if (userBuildingId) {
@@ -261,7 +262,7 @@ export const resetMessageReadStatus = async (messageId, currentUserId) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       },
       body: JSON.stringify({ excludeUserId: currentUserId })
     });
@@ -289,7 +290,7 @@ export const getVaadsMessage = async (id) => {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       }
     });
 
@@ -316,7 +317,7 @@ export const addAnswerToMessage = async (messageId, answerData) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
+        'Authorization': `Bearer ${authStorage.getItem('token')}`
       },
       body: JSON.stringify(requestData)  // FIXED: Use requestData with correct property names
     });

@@ -1,6 +1,7 @@
+import { authStorage } from '../../utils/authStorage';
 import { useState, useEffect, useRef } from "react";
-import { Calendar, Clock, Users, AlertTriangle, Mail, X, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, QrCode } from "lucide-react";
-import { listEvents } from '../../Fetch/fetchEvent';
+import { Calendar, Clock, Users, AlertTriangle, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, QrCode } from "lucide-react";
+import { getDashboardMeetings } from '../../Fetch/fetchMeetings';
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsersExternalDashboard } from '../../Fetch/fetchUser';
 import { getListPaymentsByBuildingId } from '../../Fetch/fetchPayment';
@@ -9,197 +10,8 @@ import { getMessages } from '../../Fetch/fetchMessage';
 import { getBuildingDataExternal } from './SendDashboardUrl';
 import { getLatestBankExternal } from '../../Fetch/fetchBank';
 import { setDashboardToken, clearDashboardToken } from '../../utils/dashboardToken';
-import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
+import { SpinnerBlock } from '../../components/ui/Spinner';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
-
-// Modal Component for Unpaid Details
-const UnpaidDetailsModal = ({ user, isOpen, onClose, onSendReminder }) => {
-  const [isSendingReminder, setIsSendingReminder] = useState(false);
-  const [reminderStatus, setReminderStatus] = useState(null);
-
-  if (!isOpen || !user) return null;
-
-  const handleSendReminder = async () => {
-    if (!user.email) {
-      setReminderStatus('error');
-      setTimeout(() => setReminderStatus(null), 3000);
-      return;
-    }
-
-    setIsSendingReminder(true);
-    setReminderStatus(null);
-  };
-
-  return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1000
-    }} onClick={onClose}>
-      <div style={{
-        backgroundColor: 'white',
-        borderRadius: '0.75rem',
-        padding: '2rem',
-        maxWidth: '600px',
-        width: '90%',
-        maxHeight: '80vh',
-        overflow: 'auto'
-      }} onClick={(e) => e.stopPropagation()}>
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '1.5rem',
-          borderBottom: '2px solid #e5e7eb',
-          paddingBottom: '1rem'
-        }}>
-          <h3 style={{ margin: 0, fontSize: '1.8rem', fontWeight: '700' }}>
-            פירוט חובות - {user.name}
-          </h3>
-          <button onClick={onClose} style={{
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            padding: '0.5rem'
-          }}>
-            <X size={24} />
-          </button>
-        </div>
-
-        <div style={{ marginBottom: '1.5rem' }}>
-          <div style={{ marginBottom: '1.5rem' }}>
-            <p style={{ margin: '0.75rem 0', fontSize: '1.425rem' }}><strong>דירה:</strong> {user.apartmentNumber}</p>
-            <p style={{ margin: '0.75rem 0', fontSize: '1.425rem' }}><strong>טלפון:</strong> {user.phone || 'לא זמין'}</p>
-            <p style={{ margin: '0.75rem 0', fontSize: '1.425rem' }}><strong>אימייל:</strong> {user.email || 'לא זמין'}</p>
-          </div>
-
-          <div style={{ marginBottom: '1.5rem' }}>
-            <h4 style={{ margin: '0.75rem 0', fontSize: '1.55rem' }}>חודשים שלא שולמו ({user.monthsUnpaidCount} חודשים):</h4>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: '0.75rem',
-              marginTop: '0.75rem'
-            }}>
-              {user.unpaidMonths && user.unpaidMonths.length > 0 ? (
-                user.unpaidMonths.map((month, index) => (
-                  <div key={index} style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: '0.5rem 0.75rem',
-                    backgroundColor: '#fef2f2',
-                    borderRadius: '0.375rem',
-                    fontSize: '1.3rem'
-                  }}>
-                    <Calendar size={18} style={{ marginLeft: '0.5rem' }} />
-                    <span>{month}</span>
-                  </div>
-                ))
-              ) : (
-                <p>אין נתונים על חודשים לא שולמו</p>
-              )}
-            </div>
-          </div>
-
-          <div style={{
-            padding: '1.5rem',
-            backgroundColor: '#f9fafb',
-            borderRadius: '0.5rem',
-            marginBottom: '1.5rem'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.55rem' }}>
-              <span style={{ fontWeight: '600' }}>סכום חוב משוער:</span>
-              <span style={{ fontWeight: '700', color: '#dc2626' }}>
-                ₪{(user.monthsUnpaidCount * 500).toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          {reminderStatus === 'success' && (
-            <div style={{
-              padding: '1rem',
-              backgroundColor: '#dcfce7',
-              color: '#15803d',
-              borderRadius: '0.5rem',
-              marginBottom: '1rem',
-              fontSize: '1.425rem'
-            }}>
-              ✅ תזכורת התשלום נשלחה בהצלחה!
-            </div>
-          )}
-          {reminderStatus === 'error' && (
-            <div style={{
-              padding: '1rem',
-              backgroundColor: '#fef2f2',
-              color: '#dc2626',
-              borderRadius: '0.5rem',
-              marginBottom: '1rem',
-              fontSize: '1.425rem'
-            }}>
-              ❌ שגיאה בשליחת התזכורת. {!user.email ? 'כתובת אימייל לא זמינה.' : 'נסה שוב מאוחר יותר.'}
-            </div>
-          )}
-        </div>
-
-        <div style={{
-          display: 'flex',
-          gap: '1rem',
-          justifyContent: 'flex-end',
-          borderTop: '2px solid #e5e7eb',
-          paddingTop: '1.5rem'
-        }}>
-          <button onClick={onClose} style={{
-            padding: '0.75rem 1.5rem',
-            backgroundColor: '#6b7280',
-            color: 'white',
-            border: 'none',
-            borderRadius: '0.5rem',
-            cursor: 'pointer',
-            fontSize: '1.425rem'
-          }}>
-            סגור
-          </button>
-          <button
-            onClick={handleSendReminder}
-            disabled={isSendingReminder || !user.email}
-            aria-busy={isSendingReminder || undefined}
-            style={{
-              padding: '0.75rem 1.5rem',
-              backgroundColor: user.email ? '#3b82f6' : '#9ca3af',
-              color: 'white',
-              border: 'none',
-              borderRadius: '0.5rem',
-              cursor: isSendingReminder ? 'wait' : user.email ? 'pointer' : 'not-allowed',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              fontSize: '1.425rem'
-            }}
-          >
-            {isSendingReminder ? (
-              <>
-                <Spinner size="sm" tone="onPrimary" decorative />
-                שולח...
-              </>
-            ) : (
-              <>
-                <Mail size={18} />
-                שלח תזכורת
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 export default function BuildingCommitteeDashboard() {
   // State for building data from URL instead of localStorage
@@ -254,13 +66,6 @@ export default function BuildingCommitteeDashboard() {
   const loadedOnce = useRef({});
   const startLoading = (setter, key) => { if (!loadedOnce.current[key]) setter(true); };
   const endLoading = (setter, key) => { loadedOnce.current[key] = true; setter(false); };
-
-  // Modal state for unpaid details
-  const [selectedUnpaidUser, setSelectedUnpaidUser] = useState(null);
-  const [isUnpaidModalOpen, setIsUnpaidModalOpen] = useState(false);
-
-  // Reminder notification state
-  const [reminderNotification, setReminderNotification] = useState(null);
 
   // Get current time
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -449,8 +254,9 @@ export default function BuildingCommitteeDashboard() {
           return;
         }
 
-        const paymentMonth = paymentDate.getMonth() + 1;
-        const paymentYear = paymentDate.getFullYear();
+        // The month the payment is for; its date only when that is missing (same as Dashboard.jsx)
+        const paymentMonth = parseInt(payment.paymentMonth || payment.PaymentMonth) || (paymentDate.getMonth() + 1);
+        const paymentYear = parseInt(payment.paymentYear || payment.PaymentYear) || paymentDate.getFullYear();
 
         if (apartmentNumber && !isNaN(paymentMonth) && !isNaN(paymentYear)) {
           if (!paymentsByApartment[apartmentNumber]) {
@@ -701,135 +507,7 @@ export default function BuildingCommitteeDashboard() {
         setMeetingError(null);
         setNextMeetingError(null);
 
-        const events = await listEvents(buildingId);
-
-        if (events && events.length > 0) {
-          const currentDate = new Date();
-
-          // Process last meeting
-          const meetingEvents = events.filter(event => {
-            const isCommitteeMeeting = event.value === "ישיבת וועד";
-
-            // Check if the meeting is completed
-            const isCompleted = event.status === "הסתיים" || event.status === "completed";
-
-            // Also include meetings that are in the past (even if status isn't explicitly "completed")
-            const eventDate = new Date(event.date);
-            const currentDate = new Date();
-
-            // Create date-only comparison (ignoring time)
-            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
-
-            // For same-day meetings, also check time if available
-            let isPastMeeting = eventDateOnly < currentDateOnly;
-
-            if (eventDateOnly.getTime() === currentDateOnly.getTime() && event.time) {
-              // If it's today, check if the meeting time has passed
-              const [hours, minutes] = event.time.split(':').map(num => parseInt(num, 10));
-              const meetingDateTime = new Date(eventDate);
-              meetingDateTime.setHours(hours, minutes, 0, 0);
-
-              // Add some buffer time (e.g., 1 hour) to consider a meeting as "finished"
-              const bufferTime = 60 * 60 * 1000; // 1 hour in milliseconds
-              isPastMeeting = new Date().getTime() > (meetingDateTime.getTime() + bufferTime);
-            }
-
-            return isCommitteeMeeting && (isCompleted || isPastMeeting);
-          });
-
-
-
-          if (meetingEvents.length > 0) {
-            // Sort by date descending to get the most recent meeting
-            const sortedMeetings = meetingEvents.sort((a, b) => new Date(b.date) - new Date(a.date));
-            const lastCommitteeMeeting = sortedMeetings[0];
-
-
-            let topics = [];
-            let decisions = [];
-
-            // Parse topics discussed
-            if (lastCommitteeMeeting.topicsDiscussed) {
-              if (typeof lastCommitteeMeeting.topicsDiscussed === 'string') {
-                try {
-                  topics = JSON.parse(lastCommitteeMeeting.topicsDiscussed);
-                } catch (e) {
-                  topics = lastCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
-                }
-              } else if (Array.isArray(lastCommitteeMeeting.topicsDiscussed)) {
-                topics = lastCommitteeMeeting.topicsDiscussed;
-              }
-            }
-
-            // Parse decisions
-            if (lastCommitteeMeeting.decisions) {
-              if (typeof lastCommitteeMeeting.decisions === 'string') {
-                try {
-                  decisions = JSON.parse(lastCommitteeMeeting.decisions);
-                } catch (e) {
-                  decisions = lastCommitteeMeeting.decisions.split(',').map(decision => decision.trim()).filter(decision => decision.length > 0);
-                }
-              } else if (Array.isArray(lastCommitteeMeeting.decisions)) {
-                decisions = lastCommitteeMeeting.decisions;
-              }
-            }
-
-            setLastMeeting({
-              date: safeDateFormat(lastCommitteeMeeting.date), // <- CHANGED
-              time: lastCommitteeMeeting.time,
-              name: lastCommitteeMeeting.name,
-              topics: topics,
-              decisions: decisions,
-              status: lastCommitteeMeeting.status,
-              location: lastCommitteeMeeting.location
-            });
-          } else {
-            setLastMeeting(null);
-          }
-
-          // Process next meeting
-          const futureMeetingEvents = events.filter(event => {
-            const eventDate = new Date(event.date);
-            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
-            const isCommitteeMeeting = event.value === "ישיבת וועד";
-            const isFutureOrToday = eventDateOnly >= currentDateOnly;
-            return isCommitteeMeeting && isFutureOrToday;
-          });
-
-          if (futureMeetingEvents.length > 0) {
-            const sortedMeetings = futureMeetingEvents.sort((a, b) => new Date(a.date) - new Date(b.date));
-            const nextCommitteeMeeting = sortedMeetings[0];
-
-            let agenda = [];
-            if (nextCommitteeMeeting.topicsDiscussed) {
-              if (typeof nextCommitteeMeeting.topicsDiscussed === 'string') {
-                try {
-                  agenda = JSON.parse(nextCommitteeMeeting.topicsDiscussed);
-                } catch (e) {
-                  agenda = nextCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
-                }
-              } else if (Array.isArray(nextCommitteeMeeting.topicsDiscussed)) {
-                agenda = nextCommitteeMeeting.topicsDiscussed;
-              }
-            }
-
-            setNextMeeting({
-              date: safeDateFormat(nextCommitteeMeeting.date), // <- CHANGED
-              time: nextCommitteeMeeting.time,
-              name: nextCommitteeMeeting.name,
-              agenda: agenda,
-              status: nextCommitteeMeeting.status,
-              location: nextCommitteeMeeting.location
-            });
-          } else {
-            setNextMeeting(null);
-          }
-        } else {
-          setLastMeeting(null);
-          setNextMeeting(null);
-        }
+        await loadMeetings();
 
         dataStatus.meetings.success = true;
       } catch (error) {
@@ -960,7 +638,7 @@ export default function BuildingCommitteeDashboard() {
 
         if (!encryptedBuildingId) {
           // Fallback to localStorage for backwards compatibility
-          const storedUser = localStorage.getItem('user');
+          const storedUser = authStorage.getItem('user');
           if (storedUser) {
             try {
               const user = JSON.parse(storedUser);
@@ -1024,37 +702,6 @@ export default function BuildingCommitteeDashboard() {
     initializeDashboard();
     return () => clearDashboardToken();
   }, []);
-
-  // Function to handle unpaid user row click
-  const handleUnpaidUserClick = (user) => {
-    setSelectedUnpaidUser(user);
-    setIsUnpaidModalOpen(true);
-  };
-
-  // Function to close modal
-  const closeUnpaidModal = () => {
-    setIsUnpaidModalOpen(false);
-    setSelectedUnpaidUser(null);
-  };
-
-  // Function to handle reminder sent callback
-  const handleReminderSent = (user, status) => {
-    if (status === 'success') {
-      setReminderNotification({
-        type: 'success',
-        message: `תזכורת נשלחה בהצלחה ל${user.name}`
-      });
-    } else {
-      setReminderNotification({
-        type: 'error',
-        message: `שגיאה בשליחת תזכורת ל${user.name}`
-      });
-    }
-
-    setTimeout(() => {
-      setReminderNotification(null);
-    }, 5000);
-  };
 
   // Fetch financial data - dependent on buildingId state
   useEffect(() => {
@@ -1218,6 +865,16 @@ export default function BuildingCommitteeDashboard() {
       return 'לא זמין';
     }
   };
+  const loadMeetings = async () => {
+    const { last, next } = await getDashboardMeetings(buildingId);
+    setLastMeeting(last && {
+      date: safeDateFormat(last.startsAt),
+      topics: last.topics,
+      decisions: last.mainDecision ? [last.mainDecision] : []
+    });
+    setNextMeeting(next && { date: safeDateFormat(next.startsAt), time: next.startsAt.slice(11, 16) });
+  };
+
   // Fetch meetings data - dependent on buildingId state
   useEffect(() => {
     const fetchMeetingsData = async () => {
@@ -1229,132 +886,7 @@ export default function BuildingCommitteeDashboard() {
         setMeetingError(null);
         setNextMeetingError(null);
 
-        const events = await listEvents(buildingId);
-
-        if (events && events.length > 0) {
-          const currentDate = new Date();
-
-          // Process last meeting
-          const meetingEvents = events.filter(event => {
-            const isCommitteeMeeting = event.value === "ישיבת וועד";
-
-            // Check if the meeting is completed
-            const isCompleted = event.status === "הסתיים" || event.status === "completed";
-
-            // Also include meetings that are in the past (even if status isn't explicitly "completed")
-            const eventDate = new Date(event.date);
-
-            // Create date-only comparison (ignoring time)
-            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
-
-            // For same-day meetings, also check time if available
-            let isPastMeeting = eventDateOnly < currentDateOnly;
-
-            if (eventDateOnly.getTime() === currentDateOnly.getTime() && event.time) {
-              // If it's today, check if the meeting time has passed
-              const [hours, minutes] = event.time.split(':').map(num => parseInt(num, 10));
-              const meetingDateTime = new Date(eventDate);
-              meetingDateTime.setHours(hours, minutes, 0, 0);
-
-              // Add some buffer time (e.g., 1 hour) to consider a meeting as "finished"
-              const bufferTime = 60 * 60 * 1000; // 1 hour in milliseconds
-              isPastMeeting = new Date().getTime() > (meetingDateTime.getTime() + bufferTime);
-            }
-
-            return isCommitteeMeeting && (isCompleted || isPastMeeting);
-          });
-
-          if (meetingEvents.length > 0) {
-            // Sort by date descending to get the most recent meeting
-            const sortedMeetings = meetingEvents.sort((a, b) => new Date(b.date) - new Date(a.date));
-            const lastCommitteeMeeting = sortedMeetings[0];
-
-            let topics = [];
-            let decisions = [];
-
-            // Parse topics discussed
-            if (lastCommitteeMeeting.topicsDiscussed) {
-              if (typeof lastCommitteeMeeting.topicsDiscussed === 'string') {
-                try {
-                  topics = JSON.parse(lastCommitteeMeeting.topicsDiscussed);
-                } catch (e) {
-                  topics = lastCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
-                }
-              } else if (Array.isArray(lastCommitteeMeeting.topicsDiscussed)) {
-                topics = lastCommitteeMeeting.topicsDiscussed;
-              }
-            }
-
-            // Parse decisions
-            if (lastCommitteeMeeting.decisions) {
-              if (typeof lastCommitteeMeeting.decisions === 'string') {
-                try {
-                  decisions = JSON.parse(lastCommitteeMeeting.decisions);
-                } catch (e) {
-                  decisions = lastCommitteeMeeting.decisions.split(',').map(decision => decision.trim()).filter(decision => decision.length > 0);
-                }
-              } else if (Array.isArray(lastCommitteeMeeting.decisions)) {
-                decisions = lastCommitteeMeeting.decisions;
-              }
-            }
-
-            setLastMeeting({
-              date: safeDateFormat(lastCommitteeMeeting.date),
-              time: lastCommitteeMeeting.time,
-              name: lastCommitteeMeeting.name,
-              topics: topics,
-              decisions: decisions,
-              status: lastCommitteeMeeting.status,
-              location: lastCommitteeMeeting.location
-            });
-          } else {
-            setLastMeeting(null);
-          }
-
-          // Process next meeting
-          const futureMeetingEvents = events.filter(event => {
-            const eventDate = new Date(event.date);
-            const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-            const eventDateOnly = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
-            const isCommitteeMeeting = event.value === "ישיבת וועד";
-            const isFutureOrToday = eventDateOnly >= currentDateOnly;
-            return isCommitteeMeeting && isFutureOrToday;
-          });
-
-          if (futureMeetingEvents.length > 0) {
-            const sortedMeetings = futureMeetingEvents.sort((a, b) => new Date(a.date) - new Date(b.date));
-            const nextCommitteeMeeting = sortedMeetings[0];
-
-            let agenda = [];
-            if (nextCommitteeMeeting.topicsDiscussed) {
-              if (typeof nextCommitteeMeeting.topicsDiscussed === 'string') {
-                try {
-                  agenda = JSON.parse(nextCommitteeMeeting.topicsDiscussed);
-                } catch (e) {
-                  agenda = nextCommitteeMeeting.topicsDiscussed.split(',').map(topic => topic.trim()).filter(topic => topic.length > 0);
-                }
-              } else if (Array.isArray(nextCommitteeMeeting.topicsDiscussed)) {
-                agenda = nextCommitteeMeeting.topicsDiscussed;
-              }
-            }
-
-            setNextMeeting({
-              date: safeDateFormat(nextCommitteeMeeting.date),
-              time: nextCommitteeMeeting.time,
-              name: nextCommitteeMeeting.name,
-              agenda: agenda,
-              status: nextCommitteeMeeting.status,
-              location: nextCommitteeMeeting.location
-            });
-          } else {
-            setNextMeeting(null);
-          }
-        } else {
-          setLastMeeting(null);
-          setNextMeeting(null);
-        }
-
+        await loadMeetings();
       } catch (error) {
         setMeetingError(`שגיאה בטעינת נתוני ישיבות: ${error.message}`);
         setNextMeetingError(`שגיאה בטעינת נתוני ישיבות: ${error.message}`);
@@ -1405,15 +937,6 @@ export default function BuildingCommitteeDashboard() {
         @media (prefers-reduced-motion: reduce) { .ext-marquee { animation: none; } }
       `}</style>
 
-      {/* Reminder notification */}
-      {reminderNotification && (
-        <div role="status" className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-5 py-3 rounded-xl border text-lg font-semibold shadow-lg ${reminderNotification.type === 'success' ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]' : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'}`}>
-          <span>{reminderNotification.message}</span>
-          <button type="button" aria-label="סגירה" onClick={() => setReminderNotification(null)} className="p-1 rounded-md hover:bg-black/5">
-            <X size={20} />
-          </button>
-        </div>
-      )}
 
       {/* ===== Header ===== */}
       <header className={`${cardBase} shrink-0 px-4 lg:px-5 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>

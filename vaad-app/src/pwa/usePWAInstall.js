@@ -39,7 +39,8 @@ const detectMobile = () => {
 };
 
 const STANDALONE_QUERY = '(display-mode: standalone)';
-const detectStandalone = () =>
+/** Running as the installed app (opened from the home-screen icon), not in a browser tab. */
+export const detectStandalone = () =>
   typeof window !== 'undefined' &&
   ((window.matchMedia && window.matchMedia(STANDALONE_QUERY).matches) || window.navigator.standalone === true);
 

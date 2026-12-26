@@ -42,10 +42,22 @@ export function isTokenExpired(token = getToken()) {
 // UI hint only: the API enforces the "AdminOnly" policy on every admin endpoint.
 export const isAdminToken = (token = getToken()) => decodeToken(token)?.isAdmin === 'true';
 
-export function saveSession(token, user) {
-  localStorage.setItem(TOKEN_KEY, token);
+// A new login. remember: false keeps the session in this tab only (gone when it closes).
+export function saveSession(token, user, remember) {
   sessionStorage.setItem(TOKEN_KEY, token);
-  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (remember) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+  if (user) {
+    const [keep, drop] = remember ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
+    keep.setItem(USER_KEY, JSON.stringify(user));
+    drop.removeItem(USER_KEY);
+  }
+}
+
+// A refreshed token goes wherever the old one is, and nowhere else.
+function replaceToken(token) {
+  const old = getToken();
+  [sessionStorage, localStorage].forEach((s) => { if (s.getItem(TOKEN_KEY) === old) s.setItem(TOKEN_KEY, token); });
 }
 
 export function clearSession() {
@@ -79,7 +91,7 @@ async function refreshToken() {
       });
       if (!res.ok) throw new ApiError('Session expired', 401);
       const data = await res.json();
-      saveSession(data.token);
+      replaceToken(data.token);
       return data.token;
     })().finally(() => { refreshing = null; });
   }

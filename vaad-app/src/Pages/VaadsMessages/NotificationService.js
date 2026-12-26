@@ -1,5 +1,6 @@
 // Enhanced NotificationService.js - Fixed React Hooks Rules Violation
 
+import { authStorage } from '../../utils/authStorage';
 import { useState, useEffect, useCallback } from 'react';
 import { hasUnreadMessages } from '../../Fetch/fetchVaadsMessages';
 
@@ -32,7 +33,7 @@ export const useVaadsNotifications = () => {
   const checkUnreadMessages = useCallback(async () => {
     try {
       setLoading(true);
-      const userData = JSON.parse(localStorage.getItem('user') || '{}');
+      const userData = JSON.parse(authStorage.getItem('user') || '{}');
       
       if (userData.userId) {
         const result = await hasUnreadMessages(userData.userId);
@@ -71,7 +72,7 @@ export const useVaadsNotifications = () => {
   useEffect(() => {
     const getCurrentUserId = () => {
       try {
-        const userData = JSON.parse(localStorage.getItem('user') || '{}');
+        const userData = JSON.parse(authStorage.getItem('user') || '{}');
         return userData.userId;
       } catch {
         return null;

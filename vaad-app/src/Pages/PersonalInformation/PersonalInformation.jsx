@@ -5,6 +5,7 @@
 // API: Fetch/fetchPersonalInformation (Category: access | security | network | procedures, UpdatedDate).
 // Above the items: the fixed "ביטוח מבנה וצד ג׳" card (InsuranceCard). Navigating here with state { focus: 'insurance' }
 // (bell / dashboard banner) scrolls to it and highlights it; { focus: 'insurance', edit: true } also opens its editor.
+import { authStorage } from '../../utils/authStorage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import InsuranceCard from './InsuranceCard';
@@ -30,7 +31,7 @@ const categoryOf = (id) => VAULT_CATEGORIES.find((c) => c.id === id) || OTHER;
 const EMPTY_FORM = { Id: null, Category: 'access', Subject: '', LongDetail: '', withCredentials: false, UserName: '', Password: '' };
 
 const readUser = () => {
-  try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; }
+  try { return JSON.parse(authStorage.getItem('user') || 'null'); } catch { return null; }
 };
 
 const formatDate = (value) => {

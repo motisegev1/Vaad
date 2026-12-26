@@ -47,22 +47,16 @@ export default function DashboardPreview() {
           { tasksID: 3, description: 'החלפת נורות בחניון מינוס 2', status: 'פתוח', date: '2026-12-22' },
           { tasksID: 4, description: 'משימה שהושלמה', status: 'הושלם', date: '2026-12-01' },
         ]}
-        events={[
-          { id: 1, name: 'אסיפת דיירים שנתית', location: 'לובי הבניין', time: '19:30', date: '2026-12-15' },
-          { id: 2, name: 'ביקורת כיבוי אש חצי-שנתית', location: 'כל הקומות', time: '09:00', date: '2026-12-20' },
-        ]}
         parseDate={parseDate}
         actions={{
           onEditBuilding: log('editBuilding'),
           onOpenBank: log('openBank'),
           onNewTask: log('newTask'),
           onOpenTasks: log('openTasks'),
-          onOpenEvents: log('openEvents'),
           onOpenPayments: log('openPayments'),
           onRecordPayment: log('recordPayment'),
           onApartmentClick: log('apartmentClick'),
           onTaskClick: log('taskClick'),
-          onEventClick: log('eventClick'),
         }}
         whatsapp={{
           open: whatsOpen,

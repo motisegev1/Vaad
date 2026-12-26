@@ -1,20 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import { authStorage } from '../../utils/authStorage';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getBillingSettings } from '../../Fetch/fetchBuildingSettings';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
-import {
-  CreditCard,
-  Mail,
-  FileText,
-  Calendar,
-  X,
-  Clock,
-  Download,
-  Receipt,
-  FolderOpen,
-  ExternalLink
-} from "lucide-react";
+import { X } from "lucide-react";
 import { getListUsers } from '../../Fetch/fetchUser';
 import {
   addPaymentVaad,
@@ -29,17 +19,11 @@ import {
   updatePaymentCheck
 } from '../../Fetch/fetchPayment';
 
-import {
-  downloadPaymentReceipt,
-  viewPaymentReceiptInNewTab,
-  viewEmailContentInNewTab,
-  downloadEmailContentFile
-} from '../../Fetch/fetchUploadImage';
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import PaymentExcelUpload from './PaymentExcelUpload';
 import PaymentStatusOverview from './PaymentStatusOverview';
+import ReceiptsDialog from './ReceiptsDialog';
 import styles from "./Payment.module.css";
-import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
 import { tenantOption } from '../../utils/tenantOption';
 import {
   PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal, ils, isPendingCheck, paymentIdOf,
@@ -92,22 +76,11 @@ export default function PaymentPage() {
   const [vaadMonthlyError, setVaadMonthlyError] = useState("");
   const [alreadyPaidMonths, setAlreadyPaidMonths] = useState([]);
 
-  // Receipt-related state
-  const [receipts, setReceipts] = useState([]);
-  const [isLoadingReceipts, setIsLoadingReceipts] = useState(false);
-  const [receiptsError, setReceiptsError] = useState("");
-  const [receiptModalVisible, setReceiptModalVisible] = useState(false);
-  const [selectedGroupForReceipt, setSelectedGroupForReceipt] = useState(null);
+  // The apartment and year whose receipts window is open
+  const [receiptsOf, setReceiptsOf] = useState(null);
+  const closeReceipts = useCallback(() => setReceiptsOf(null), []);
 
-  // Email file-related state
-  const [emailFiles, setEmailFiles] = useState([]);
-  const [isLoadingEmailFiles, setIsLoadingEmailFiles] = useState(false);
-  const [emailFilesError, setEmailFilesError] = useState("");
-  const [emailModalVisible, setEmailModalVisible] = useState(false);
-  const [selectedGroupForEmail, setSelectedGroupForEmail] = useState(null);
-
-  // Receipt / email file action in progress (e.g. "receipt-view-12"), and the paid month being deleted
-  const [fileActionKey, setFileActionKey] = useState(null);
+  // The paid month being deleted
   const [deletingMonth, setDeletingMonth] = useState(null);
 
   // Export state
@@ -280,8 +253,7 @@ export default function PaymentPage() {
         'חודשים שולמו': formatMonthsString(group.months),
         'סה״כ סכום': group.totalAmount,
         'אמצעי תשלום': group.paymentMethods.join(', '),
-        'יש קבלות': group.hasReceipts ? 'כן' : 'לא',
-        'יש קבצי אימייל': group.hasEmailFiles ? 'כן' : 'לא',
+        'תשלומים שנשלח עליהם מייל': group.emailsSent,
         'אימייל דייר': group.tenantEmail,
         'מספר תשלומים': group.paymentDetails.length
       }));
@@ -299,8 +271,7 @@ export default function PaymentPage() {
         { wch: 15 }, // חודשים שולמו
         { wch: 12 }, // סה״כ סכום
         { wch: 20 }, // אמצעי תשלום
-        { wch: 10 }, // יש קבלות
-        { wch: 12 }, // יש קבצי אימייל
+        { wch: 24 }, // תשלומים שנשלח עליהם מייל
         { wch: 25 }, // אימייל דייר
         { wch: 12 }  // מספר תשלומים
       ];
@@ -361,8 +332,7 @@ export default function PaymentPage() {
           paymentMethods: new Set(),
           paymentTypes: new Set(),
           paymentDetails: [],
-          hasReceipts: true, // every payment has a receipt (built by the server when opened)
-          hasEmailFiles: false
+          emailsSent: 0 // payments whose confirmation e-mail was really sent (recorded since December 2026)
         };
       }
       
@@ -378,9 +348,7 @@ export default function PaymentPage() {
       grouped[key].paymentTypes.add(payment.paymentType || payment.PaymentType);
       grouped[key].paymentDetails.push(payment);
 
-      if (payment.emailFilePath || payment.EmailFilePath) {
-        grouped[key].hasEmailFiles = true;
-      }
+      if (payment.emailSentAt || payment.EmailSentAt) grouped[key].emailsSent += 1;
     });
 
     return Object.values(grouped)
@@ -503,78 +471,10 @@ export default function PaymentPage() {
     return [];
   };
 
-  // Handle receipt viewing for a group
-  const handleViewReceipt = async (groupedPayment) => {
-    setSelectedGroupForReceipt(groupedPayment);
-    setReceiptModalVisible(true);
-    setIsLoadingReceipts(true);
-    setReceiptsError("");
-
-    try {
-      const groupReceipts = groupedPayment.paymentDetails
-        .filter(payment => paymentIdOf(payment))
-        .map(payment => ({
-          paymentId: paymentIdOf(payment),
-          amount: payment.amount || payment.Amount,
-          date: payment.date || payment.Date,
-          paymentType: payment.paymentType || payment.PaymentType
-        }));
-
-      setReceipts(groupReceipts);
-    } catch (error) {
-      setReceiptsError('שגיאה בטעינת הקבלות');
-    } finally {
-      setIsLoadingReceipts(false);
-    }
-  };
-
   const calculateTotalAmount = () => {
     const newMonthsCount = getNewlySelectedMonths().length;
     const monthlyAmount = parseFloat(amount) || 0;
     return monthlyAmount * newMonthsCount;
-  };
-
-  const handleCloseReceiptModal = () => {
-    setReceiptModalVisible(false);
-    setSelectedGroupForReceipt(null);
-    setReceipts([]);
-    setReceiptsError("");
-  };
-
-  // Handle email file viewing for a group
-  const handleViewEmail = async (groupedPayment) => {
-    setSelectedGroupForEmail(groupedPayment);
-    setEmailModalVisible(true);
-    setIsLoadingEmailFiles(true);
-    setEmailFilesError("");
-
-    try {
-      const groupEmailFiles = groupedPayment.paymentDetails
-        .filter(payment => payment.emailFilePath || payment.EmailFilePath)
-        .map(payment => ({
-          paymentId: payment.id || payment.paymentId || payment.Id || payment.PaymentId,
-          fileName: payment.emailFileName || payment.EmailFileName,
-          filePath: payment.emailFilePath || payment.EmailFilePath,
-          generatedAt: payment.emailGeneratedAt || payment.EmailGeneratedAt,
-          amount: payment.amount || payment.Amount,
-          date: payment.date || payment.Date,
-          paymentType: payment.paymentType || payment.PaymentType,
-          referenceNumber: payment.referenceNumber || payment.ReferenceNumber
-        }));
-
-      setEmailFiles(groupEmailFiles);
-    } catch (error) {
-      setEmailFilesError('שגיאה בטעינת קבצי האימייל');
-    } finally {
-      setIsLoadingEmailFiles(false);
-    }
-  };
-
-  const handleCloseEmailModal = () => {
-    setEmailModalVisible(false);
-    setSelectedGroupForEmail(null);
-    setEmailFiles([]);
-    setEmailFilesError("");
   };
 
   // 🚀 FIXED: Simple WhatsApp share using Dashboard approach
@@ -671,7 +571,7 @@ export default function PaymentPage() {
   // Check for existing one-time payments before submitting
   const checkExistingOneTimePayments = async () => {
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingIdValue = userData?.buildingId;
 
       if (!buildingIdValue || !apartmentNumber) {
@@ -724,7 +624,7 @@ export default function PaymentPage() {
     setIsProcessing(true);
 
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
       // For one-time payments, use selectedMonths directly
@@ -874,302 +774,6 @@ export default function PaymentPage() {
       setIsProcessing(false);
       toast.error('שגיאה כללית בביצוע התשלומים', error.message);
     }
-  };
-
-  // Receipt Modal Component
-  const ReceiptModal = () => {
-    if (!receiptModalVisible || !selectedGroupForReceipt) return null;
-
-    const group = selectedGroupForReceipt;
-
-    return (
-      <div className={styles.modalOverlay} onClick={handleCloseReceiptModal}>
-        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-          <div className={styles.modalHeader}>
-            <h3 className={styles.modalTitle}>
-              <Receipt className={styles.modalTitleIcon} />
-              קבלות תשלום - דירה {group.apartmentNumber}
-            </h3>
-            <button
-              onClick={handleCloseReceiptModal}
-              className={styles.modalCloseButton}
-            >
-              <X />
-            </button>
-          </div>
-
-          <div className={styles.modalContent}>
-            {isLoadingReceipts && <SpinnerBlock label="טוען קבלות..." />}
-
-            {receiptsError && (
-              <div className={styles.errorContainer}>
-                <span className={styles.errorText}>{receiptsError}</span>
-              </div>
-            )}
-
-            {!isLoadingReceipts && !receiptsError && (
-              <>
-                <div className={styles.receiptSummary}>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>דירה:</span>
-                    <span className={styles.summaryValue}>{group.apartmentNumber}</span>
-                  </div>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>שנה:</span>
-                    <span className={styles.summaryValue}>{group.year}</span>
-                  </div>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>דייר:</span>
-                    <span className={styles.summaryValue}>{group.tenantName || group.tenantEmail}</span>
-                  </div>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>סה״כ קבלות:</span>
-                    <span className={styles.summaryValue}>{receipts.length}</span>
-                  </div>
-                </div>
-
-                {receipts.length === 0 ? (
-                  <div className={styles.emptyState}>
-                    <Receipt className={styles.emptyStateIcon} />
-                    <p>לא נמצאו קבלות עבור קבוצת תשלומים זו</p>
-                  </div>
-                ) : (
-                  <div className={styles.receiptsGrid}>
-                    {receipts.map((receipt, index) => (
-                      <div key={`receipt-${receipt.paymentId}-${index}`} className={styles.receiptCard}>
-                        <div className={styles.receiptCardHeader}>
-                          <div className={styles.receiptCardTitle}>
-                            <Receipt className={styles.receiptCardIcon} />
-                            <span>קבלה #{receipt.paymentId}</span>
-                          </div>
-                          <div className={styles.receiptCardAmount}>
-                            ₪{receipt.amount?.toLocaleString('he-IL') || '0'}
-                          </div>
-                        </div>
-
-                        <div className={styles.receiptCardBody}>
-                          <div className={styles.receiptCardInfo}>
-                            <Calendar size={14} />
-                            <span>{new Date(receipt.date).toLocaleDateString('he-IL')}</span>
-                          </div>
-                          <div className={styles.receiptCardInfo}>
-                            <FileText size={14} />
-                            <span>{receipt.paymentType}</span>
-                          </div>
-                          {receipt.fileName && (
-                            <div className={styles.receiptCardInfo}>
-                              <FolderOpen size={14} />
-                              <span className={styles.fileName}>{receipt.fileName}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className={styles.receiptCardActions}>
-                          <button
-                            className={styles.receiptActionButton}
-                            disabled={!!fileActionKey}
-                            aria-busy={fileActionKey === `receipt-view-${receipt.paymentId}` || undefined}
-                            style={fileActionKey === `receipt-view-${receipt.paymentId}` ? { cursor: 'wait' } : undefined}
-                            onClick={async () => {
-                              setFileActionKey(`receipt-view-${receipt.paymentId}`);
-                              try {
-                                await viewPaymentReceiptInNewTab(receipt.paymentId);
-                              } catch (error) {
-                                toast.error('שגיאה בצפייה בקבלה', error?.message);
-                              } finally {
-                                setFileActionKey(null);
-                              }
-                            }}
-                            title="צפה בקבלה"
-                          >
-                            {fileActionKey === `receipt-view-${receipt.paymentId}` ? <Spinner size="sm" decorative /> : <ExternalLink size={14} />}
-                            {fileActionKey === `receipt-view-${receipt.paymentId}` ? 'פותח...' : 'צפה'}
-                          </button>
-                          <button
-                            className={styles.receiptActionButton}
-                            disabled={!!fileActionKey}
-                            aria-busy={fileActionKey === `receipt-download-${receipt.paymentId}` || undefined}
-                            style={fileActionKey === `receipt-download-${receipt.paymentId}` ? { cursor: 'wait' } : undefined}
-                            onClick={async () => {
-                              setFileActionKey(`receipt-download-${receipt.paymentId}`);
-                              try {
-                                await downloadPaymentReceipt(receipt.paymentId);
-                              } catch (error) {
-                                toast.error('שגיאה בהורדת הקבלה', error?.message);
-                              } finally {
-                                setFileActionKey(null);
-                              }
-                            }}
-                            title="הורד קבלה"
-                          >
-                            {fileActionKey === `receipt-download-${receipt.paymentId}` ? <Spinner size="sm" decorative /> : <Download size={14} />}
-                            {fileActionKey === `receipt-download-${receipt.paymentId}` ? 'מוריד...' : 'הורד'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Email Files Modal Component
-  const EmailFilesModal = () => {
-    if (!emailModalVisible || !selectedGroupForEmail) return null;
-
-    const group = selectedGroupForEmail;
-
-    return (
-      <div className={styles.modalOverlay} onClick={handleCloseEmailModal}>
-        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-          <div className={styles.modalHeader}>
-            <h3 className={styles.modalTitle}>
-              <Mail className={styles.modalTitleIcon} />
-              קבצי אימייל - דירה {group.apartmentNumber}
-            </h3>
-            <button
-              onClick={handleCloseEmailModal}
-              className={styles.modalCloseButton}
-            >
-              <X />
-            </button>
-          </div>
-
-          <div className={styles.modalContent}>
-            {isLoadingEmailFiles && <SpinnerBlock label="טוען קבצי אימייל..." />}
-
-            {emailFilesError && (
-              <div className={styles.errorContainer}>
-                <span className={styles.errorText}>{emailFilesError}</span>
-              </div>
-            )}
-
-            {!isLoadingEmailFiles && !emailFilesError && (
-              <>
-                <div className={styles.receiptSummary}>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>דירה:</span>
-                    <span className={styles.summaryValue}>{group.apartmentNumber}</span>
-                  </div>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>שנה:</span>
-                    <span className={styles.summaryValue}>{group.year}</span>
-                  </div>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>דייר:</span>
-                    <span className={styles.summaryValue}>{group.tenantName || group.tenantEmail}</span>
-                  </div>
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>סה״כ קבצי אימייל:</span>
-                    <span className={styles.summaryValue}>{emailFiles.length}</span>
-                  </div>
-                </div>
-
-                {emailFiles.length === 0 ? (
-                  <div className={styles.emptyState}>
-                    <Mail className={styles.emptyStateIcon} />
-                    <p>לא נמצאו קבצי אימייל עבור קבוצת תשלומים זו</p>
-                  </div>
-                ) : (
-                  <div className={styles.receiptsGrid}>
-                    {emailFiles.map((emailFile, index) => (
-                      <div key={`email-${emailFile.paymentId}-${index}`} className={styles.receiptCard}>
-                        <div className={styles.receiptCardHeader}>
-                          <div className={styles.receiptCardTitle}>
-                            <Mail className={styles.receiptCardIcon} />
-                            <span>אימייל #{emailFile.paymentId}</span>
-                          </div>
-                          <div className={styles.receiptCardAmount}>
-                            ₪{emailFile.amount?.toLocaleString('he-IL') || '0'}
-                          </div>
-                        </div>
-
-                        <div className={styles.receiptCardBody}>
-                          <div className={styles.receiptCardInfo}>
-                            <Calendar size={14} />
-                            <span>{new Date(emailFile.date).toLocaleDateString('he-IL')}</span>
-                          </div>
-                          <div className={styles.receiptCardInfo}>
-                            <FileText size={14} />
-                            <span>{emailFile.paymentType}</span>
-                          </div>
-                          {emailFile.referenceNumber && (
-                            <div className={styles.receiptCardInfo}>
-                              <Receipt size={14} />
-                              <span>{emailFile.referenceNumber}</span>
-                            </div>
-                          )}
-                          {emailFile.fileName && (
-                            <div className={styles.receiptCardInfo}>
-                              <FolderOpen size={14} />
-                              <span className={styles.fileName}>{emailFile.fileName}</span>
-                            </div>
-                          )}
-                          {emailFile.generatedAt && (
-                            <div className={styles.receiptCardInfo}>
-                              <Clock size={14} />
-                              <span>{new Date(emailFile.generatedAt).toLocaleDateString('he-IL')}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className={styles.receiptCardActions}>
-                          <button
-                            className={styles.receiptActionButton}
-                            disabled={!!fileActionKey}
-                            aria-busy={fileActionKey === `email-view-${index}` || undefined}
-                            style={fileActionKey === `email-view-${index}` ? { cursor: 'wait' } : undefined}
-                            onClick={async () => {
-                              setFileActionKey(`email-view-${index}`);
-                              try {
-                                await viewEmailContentInNewTab(emailFile.filePath);
-                              } catch (error) {
-                                toast.error('שגיאה בצפייה בקובץ האימייל', error?.message);
-                              } finally {
-                                setFileActionKey(null);
-                              }
-                            }}
-                            title="צפה בקובץ אימייל"
-                          >
-                            {fileActionKey === `email-view-${index}` ? <Spinner size="sm" decorative /> : <ExternalLink size={14} />}
-                            {fileActionKey === `email-view-${index}` ? 'פותח...' : 'צפה'}
-                          </button>
-                          <button
-                            className={styles.receiptActionButton}
-                            disabled={!!fileActionKey}
-                            aria-busy={fileActionKey === `email-download-${index}` || undefined}
-                            style={fileActionKey === `email-download-${index}` ? { cursor: 'wait' } : undefined}
-                            onClick={async () => {
-                              setFileActionKey(`email-download-${index}`);
-                              try {
-                                await downloadEmailContentFile(emailFile.filePath, emailFile.fileName);
-                              } catch (error) {
-                                toast.error('שגיאה בהורדת קובץ האימייל', error?.message);
-                              } finally {
-                                setFileActionKey(null);
-                              }
-                            }}
-                            title="הורד קובץ אימייל"
-                          >
-                            {fileActionKey === `email-download-${index}` ? <Spinner size="sm" decorative /> : <Download size={14} />}
-                            {fileActionKey === `email-download-${index}` ? 'מוריד...' : 'הורד'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    );
   };
 
   // Month toggle functions
@@ -1501,7 +1105,7 @@ export default function PaymentPage() {
       setIsLoadingVaadMonthly(true);
       setVaadMonthlyError("");
 
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const currentBuildingId = userData?.buildingId;
 
       if (!currentBuildingId) {
@@ -1608,7 +1212,7 @@ export default function PaymentPage() {
       setIsLoadingPayments(true);
       setPaymentsError("");
 
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
       setBuildingId(buildingId);
       if (!buildingId) {
@@ -1632,7 +1236,7 @@ export default function PaymentPage() {
       setIsLoadingUsers(true);
       setUsersError("");
 
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const currentBuildingId = userData?.buildingId;
 
       if (!currentBuildingId) {
@@ -1724,7 +1328,7 @@ export default function PaymentPage() {
       return;
     }
 
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const buildingAddress = userData?.buildingAddress || 'הבניין';
     const oneTimeAmount = getOneTimePaymentAmount();
     const totalDebt = oneTimeAmount * usersWithoutOneTimePayment.length;
@@ -1791,7 +1395,7 @@ export default function PaymentPage() {
       return;
     }
 
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const buildingAddress = userData?.buildingAddress || 'הבניין';
     const oneTimeAmount = getOneTimePaymentAmount();
     const totalDebt = oneTimeAmount * usersWithoutOneTimePayment.length;
@@ -2104,7 +1708,7 @@ export default function PaymentPage() {
     setIsProcessing(true);
 
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
       const formError = paymentFormError(buildingId);
@@ -2384,7 +1988,7 @@ export default function PaymentPage() {
   };
 
   const getBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user') || '{}');
+    const userData = JSON.parse(authStorage.getItem('user') || '{}');
     return userData?.buildingId || '';
   };
 
@@ -2635,14 +2239,10 @@ export default function PaymentPage() {
           handleCloseViewModal();
           handleEditPayment(group);
         }}
-        onViewReceipts={group.hasReceipts ? () => {
+        onViewReceipts={() => { // every payment has a receipt
           handleCloseViewModal();
-          handleViewReceipt(group);
-        } : null}
-        onViewEmail={group.hasEmailFiles ? () => {
-          handleCloseViewModal();
-          handleViewEmail(group);
-        } : null}
+          setReceiptsOf({ apartmentNumber: group.apartmentNumber, year: group.year });
+        }}
         onWhatsApp={() => handleWhatsAppShare(group)}
       />
     );
@@ -2889,8 +2489,13 @@ export default function PaymentPage() {
       )}
 
       <ViewDetailsModal />
-      <ReceiptModal />
-      <EmailFilesModal />
+      {receiptsOf && (
+        <ReceiptsDialog
+          groups={groupedPayments.filter((g) => g.apartmentNumber === receiptsOf.apartmentNumber)}
+          initialYear={receiptsOf.year}
+          onClose={closeReceipts}
+        />
+      )}
 
       {/* One-Time Payment Warning Modal (legacy styling, opens above the form modal) */}
       {showOneTimeWarning && (

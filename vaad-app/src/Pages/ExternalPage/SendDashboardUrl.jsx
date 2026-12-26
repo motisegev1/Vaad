@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import { useState } from 'react';
 import { Mail, Send, AlertCircle, CheckCircle } from 'lucide-react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
@@ -27,7 +28,7 @@ const sendDashboardUrl = async (buildingId, email, recipientName, expirationHour
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
+        Authorization: `Bearer ${authStorage.getItem('token')}`,
       },
       body: JSON.stringify({
         buildingId: buildingId,

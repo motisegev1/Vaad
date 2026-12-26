@@ -55,6 +55,7 @@ namespace Vaad_Api.Controllers
             ["BuildingPayment"] = "תשלום מנוי",
             ["Bank"] = "חשבון בנק",
             ["ServiceCall"] = "קריאת שירות",
+            ["Meeting"] = "ישיבת ועד",
             ["ElectricVehicleConsumption"] = "צריכת טעינה",
             ["PersonalInformation"] = "מידע אישי"
         };
@@ -183,6 +184,8 @@ namespace Vaad_Api.Controllers
                     action = a.Action,
                     changes = ParseChanges(a.Changes),
                     canRestore = a.Action == AuditActions.Deleted &&
+                                 // Old rows of a removed module (events) stay readable, but there is nothing to restore into
+                                 ApplicationDbContext.SoftDeleteTypes.Any(t => t.Name == a.EntityType) &&
                                  !restores.Any(r => r.EntityType == a.EntityType && r.EntityId == a.EntityId && r.CreatedAt >= a.CreatedAt)
                 })
             };

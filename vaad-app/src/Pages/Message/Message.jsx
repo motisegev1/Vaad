@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { CompactPager, clickableRow, useLazyList, LazyListFooter, useIsMdUp } from '../../components/ui/TablePage';
@@ -55,7 +56,7 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
 
     setLoading(true);
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
       if (!buildingId) {
@@ -212,14 +213,14 @@ const Messages = () => {
   // Load buildingId on component mount
   useEffect(() => {
     try {
-      const storedUser = localStorage.getItem('user');
+      const storedUser = authStorage.getItem('user');
       const user = storedUser ? JSON.parse(storedUser) : null;
 
       if (user?.buildingId) {
         setBuildingId(user.buildingId);
       }
     } catch (error) {
-      localStorage.removeItem('user');
+      authStorage.removeItem('user');
     }
   }, []);
 
@@ -233,7 +234,7 @@ const Messages = () => {
   // Add event listener for building changes
   useEffect(() => {
     const handleBuildingChange = () => {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const newBuildingId = userData?.buildingId;
 
       if (newBuildingId && newBuildingId !== buildingId) {

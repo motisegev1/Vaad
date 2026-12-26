@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef } from 'react';
 import { getDefaultVaadMonthly } from '../../Fetch/fetchBuildingSettings';
 import { createPortal } from 'react-dom';
@@ -80,9 +81,8 @@ const MoreActionsMenu = ({ actions, disabled }) => {
         aria-expanded={open}
         className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg inline-flex items-center gap-gutter-xs hover:bg-light-surface-container-low disabled:opacity-50"
       >
-        <Icon name="more_horiz" className="text-[20px]" />
-        <span className="hidden sm:inline">פעולות נוספות</span>
-        <Icon name={open ? 'expand_less' : 'expand_more'} className="text-[18px] hidden sm:inline" />
+        <span className="whitespace-nowrap">פעולות נוספות</span>
+        <Icon name={open ? 'expand_less' : 'expand_more'} className="text-[18px]" />
       </button>
       {open && (
         <div
@@ -194,7 +194,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
 
   // Get current building ID from localStorage
   const getCurrentBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     return userData?.buildingId;
   };
 
@@ -229,7 +229,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
       });
     } else {
       // Creating new user
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       
       // Reset previous email for auto-fill
       setPreviousEmail('');
@@ -264,7 +264,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
     if (user) return undefined;
     let cancelled = false;
     let buildingId = null;
-    try { buildingId = JSON.parse(localStorage.getItem('user') || '{}')?.buildingId; } catch { /* ignore */ }
+    try { buildingId = JSON.parse(authStorage.getItem('user') || '{}')?.buildingId; } catch { /* ignore */ }
     getDefaultVaadMonthly(buildingId).then((fee) => {
       if (!cancelled && fee) setFormData((prev) => (Number(prev.VaadMonthly) > 0 ? prev : { ...prev, VaadMonthly: fee }));
     });
@@ -708,7 +708,7 @@ const handleSubmit = async (e) => {
   useEffect(() => {
     const handleEscKey = (event) => {
       if (event.key !== 'Escape' || loading) return;
-      if (document.querySelector('[data-ui-popover]')) return;
+      if (event.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
       onCancel();
     };
     document.addEventListener('keydown', handleEscKey);
@@ -907,8 +907,8 @@ const handleSubmit = async (e) => {
                     {isStaff
                       ? 'חובה לחבר ועד ולמנהל - משמש לכניסה למערכת הניהול'
                       : user
-                        ? 'לא חובה לדייר'
-                        : 'לא חובה לדייר. דוא"ל של משתמש קיים יטען את פרטיו אוטומטית'}
+                        ? 'לא חובה לדייר, אבל בלי דוא"ל הדייר יתבקש להזין כתובת בכניסה לפורטל'
+                        : 'לא חובה לדייר, אבל בלי דוא"ל הדייר יתבקש להזין כתובת בכניסה לפורטל. דוא"ל של משתמש קיים יטען את פרטיו אוטומטית'}
                   </span>
                 )}
               >

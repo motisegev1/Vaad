@@ -5,11 +5,19 @@ import { cleanSupplierData } from '../lib/validation';
 
 /* ---------- auth ---------- */
 
-export async function loginUser({ email, password }) {
-  const data = await request('/api/auth/login', { method: 'POST', body: { email, password }, auth: false });
-  saveSession(data.token, data.user);
+// First step: the password. Answers { challenge, message, resendSeconds }: the login goes on with the e-mailed code.
+export const loginUser = ({ email, password }) =>
+  request('/api/auth/login', { method: 'POST', body: { email, password, adminApp: true }, auth: false });
+
+// Second step, on every login. The e-mail's link opens #/login?code=.. here (LoginPage).
+export async function loginWithCode({ challenge, code, remember }) {
+  const data = await request('/api/auth/login-with-code', { method: 'POST', body: { challenge, code }, auth: false });
+  saveSession(data.token, data.user, remember);
   return data;
 }
+
+export const resendLoginCode = (challenge) =>
+  request('/api/auth/resend-login-code', { method: 'POST', body: { challenge, adminApp: true }, auth: false });
 
 /* ---------- dashboard + building payments (system billing)  [admin] ---------- */
 

@@ -1,5 +1,6 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, User, AlertTriangle, CheckSquare, DollarSign } from 'lucide-react';
 import styles from './Notifications.module.css';
 import DatePicker from '../../components/ui/DatePicker';
@@ -23,10 +24,9 @@ import {
 import { toast, confirmAction } from '../../components/ui/feedback';
 
 // Import fetch functions
-import { getTasks } from '../../Fetch/fetchTasks';
-import { getListPaymentsByBuildingId, getVaadMonthlySimple } from '../../Fetch/fetchPayment';
-import { getListUsers } from '../../Fetch/fetchUser';
-import { getBuildingById } from '../../Fetch/fetchBuilding';
+import {
+  SYSTEM_NOTIFICATIONS_EVENT, getManualNotifications, loadSystemNotifications, saveManualNotifications
+} from '../../utils/systemNotifications';
 import { isBlank } from '../../utils/formValidation';
 
 // Helper function to parse payment details
@@ -117,7 +117,10 @@ const Notifications = () => {
   const [error, setError] = useState(null);
 
   // Tab state
-  const [activeTab, setActiveTab] = useState('all');
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(location.state?.tab || 'all');
+  // Opened from the bell, also when this screen is already open
+  useEffect(() => { if (location.state?.tab) setActiveTab(location.state.tab); }, [location.key, location.state]);
 
   // Filtering state
   const [searchTerm, setSearchTerm] = useState('');
@@ -142,152 +145,13 @@ const Notifications = () => {
   const totalPayments = allNotifications.filter(n => n.type === 'תשלום').length;
   const totalGeneral = allNotifications.filter(n => n.type === 'כללי' || !n.type).length;
 
-  // Function to calculate unpaid apartments (similar to Dashboard)
-  const calculateUnpaidApartments = (users, payments, buildingCreateDate = null, vaadMonthlyMap = {}) => {
-    if (!users || !Array.isArray(users) || !payments || !Array.isArray(payments)) {
-      return [];
-    }
-
-    const currentDate = new Date();
-    const currentMonth = currentDate.getMonth() + 1;
-    const currentYear = currentDate.getFullYear();
-
-    // Get building creation date to limit the months we check
-    let buildingStartDate = null;
-    if (buildingCreateDate && buildingCreateDate !== 'לא זמין') {
-      buildingStartDate = new Date(buildingCreateDate);
-    }
-
-    const monthsToCheck = [];
-    const maxMonthsToCheck = buildingStartDate ?
-      Math.ceil((currentDate - buildingStartDate) / (1000 * 60 * 60 * 24 * 30)) + 1 :
-      12;
-
-    for (let i = 0; i < Math.min(maxMonthsToCheck, 24); i++) {
-      const checkDate = new Date(currentYear, currentMonth - 1 - i, 1);
-      if (buildingStartDate && checkDate < buildingStartDate) {
-        break;
-      }
-      monthsToCheck.push({
-        month: checkDate.getMonth() + 1,
-        year: checkDate.getFullYear(),
-        monthName: checkDate.toLocaleDateString('he-IL', { month: 'short', year: 'numeric' })
-      });
-    }
-
-    const paymentsByApartment = {};
-    payments.forEach(payment => {
-      const apartmentNumber = (payment.apartmentNumber || payment.ApartmentNumber)?.toString();
-      const paymentDate = new Date(payment.date || payment.Date);
-      const paymentMonth = paymentDate.getMonth() + 1;
-      const paymentYear = paymentDate.getFullYear();
-
-      if (apartmentNumber && !isNaN(paymentMonth) && !isNaN(paymentYear)) {
-        if (!paymentsByApartment[apartmentNumber]) {
-          paymentsByApartment[apartmentNumber] = new Set();
-        }
-        paymentsByApartment[apartmentNumber].add(`${paymentYear}-${paymentMonth}`);
-      }
-    });
-
-    // Group users by apartment
-    const usersByApartment = {};
-    users.forEach(user => {
-      const userApartment = user.apartmentNumber?.toString();
-      if (userApartment) {
-        if (!usersByApartment[userApartment]) {
-          usersByApartment[userApartment] = [];
-        }
-        usersByApartment[userApartment].push(user);
-      }
-    });
-
-    const unpaidApartments = [];
-
-    Object.entries(usersByApartment).forEach(([apartmentNumber, apartmentUsers]) => {
-      const apartmentPayments = paymentsByApartment[apartmentNumber] || new Set();
-      const unpaidMonths = [];
-
-      monthsToCheck.forEach(monthData => {
-        const monthKey = `${monthData.year}-${monthData.month}`;
-        if (!apartmentPayments.has(monthKey)) {
-          unpaidMonths.push(monthData.monthName);
-        }
-      });
-
-      if (unpaidMonths.length > 0) {
-        const vaadMonthly = vaadMonthlyMap[apartmentNumber] ||
-          apartmentUsers[0]?.vaadMonthly ||
-          apartmentUsers[0]?.VaadMonthly ||
-          0;
-
-        const apartmentData = {
-          apartmentNumber: apartmentNumber,
-          users: apartmentUsers.map(user => ({
-            name: user.fullName || user.FullName || 'לא זמין',
-            email: user.email || user.Email || '',
-            phone: user.phone || user.PhoneNumber || ''
-          })),
-          unpaidMonths: unpaidMonths,
-          monthsUnpaidCount: unpaidMonths.length,
-          vaadMonthly: vaadMonthly,
-          totalDebt: unpaidMonths.length * vaadMonthly
-        };
-
-        unpaidApartments.push(apartmentData);
-      }
-    });
-
-    return unpaidApartments.sort((a, b) => b.monthsUnpaidCount - a.monthsUnpaidCount);
-  };
-
-  // Function to create notifications from database data
-  const createNotificationsFromData = (openTasks, unpaidApartments) => {
-    const notifications = [];
-    let id = 1;
-
-    // Create notifications for open tasks
-    openTasks.forEach(task => {
-      notifications.push({
-        id: `task-${task.tasksID || id}`,
-        title: `${task.description}`,
-        date: new Date(task.date).toLocaleDateString('he-IL'),
-        priority: task.priority || 'בינונית',
-        type: 'משימה',
-        sourceData: task,
-        isFromDatabase: true,
-        details: `אחראי: ${task.taskUser || 'לא צוין'} | תאריך יעד: ${new Date(task.date).toLocaleDateString('he-IL')}`
-      });
-      id++;
-    });
-
-    // Create notifications for unpaid apartments
-    unpaidApartments.forEach(apartment => {
-      const priority = apartment.monthsUnpaidCount >= 3 ? 'גבוהה' : 'בינונית';
-      const mainTenant = apartment.users[0];
-      
-      notifications.push({
-        id: `payment-${apartment.apartmentNumber}`,
-        title: `דירה ${apartment.apartmentNumber} - חוב ${apartment.monthsUnpaidCount} חודשים${apartment.totalDebt > 0 ? ` (₪${apartment.totalDebt.toLocaleString()})` : ''}`,
-        date: new Date().toLocaleDateString('he-IL'),
-        priority: priority,
-        type: 'תשלום',
-        sourceData: apartment,
-        isFromDatabase: true,
-        details: `דייר ראשי: ${mainTenant?.name || 'לא זמין'} | חובות: ${apartment.unpaidMonths.join(', ')}`
-      });
-    });
-
-    return notifications;
-  };
-
   // Load data from database
   const loadNotificationsData = async () => {
     setIsLoading(true);
     setError(null);
     
     try {
-      const storedUser = localStorage.getItem('user');
+      const storedUser = authStorage.getItem('user');
       if (!storedUser) {
         throw new Error('משתמש לא מחובר');
       }
@@ -299,35 +163,12 @@ const Notifications = () => {
         throw new Error('לא נמצא מזהה בניין');
       }
 
-      // Fetch all required data including building information
-      const [tasksData, paymentsData, usersData, vaadMonthlyData, buildingData] = await Promise.all([
-        getTasks(buildingId),
-        getListPaymentsByBuildingId(buildingId),
-        getListUsers(buildingId),
-        getVaadMonthlySimple(buildingId).catch(() => ({})), // Handle VaadMonthly gracefully
-        getBuildingById(buildingId).catch(() => null) // Handle building fetch gracefully
-      ]);
+      const databaseNotifications = await loadSystemNotifications(buildingId);
+      // The bell shows the same list
+      window.dispatchEvent(new CustomEvent(SYSTEM_NOTIFICATIONS_EVENT, { detail: { buildingId, items: databaseNotifications } }));
 
-      // Filter open tasks
-      const openTasks = tasksData?.tasks?.filter(task => task.status === 'פתוח') || [];
-
-      // Extract building creation date
-      const buildingCreateDate = buildingData?.createDate || null;
-      
-
-      // Calculate unpaid apartments with building creation date
-      const unpaidApartments = calculateUnpaidApartments(
-        usersData || [],
-        paymentsData || [],
-        buildingCreateDate, // Now passing the actual building creation date
-        vaadMonthlyData || {}
-      );
-
-      // Create notifications from the data
-      const databaseNotifications = createNotificationsFromData(openTasks, unpaidApartments);
-      
       // Add any existing manual notifications from localStorage
-      const savedManualNotifications = JSON.parse(localStorage.getItem('manualNotifications') || '[]');
+      const savedManualNotifications = getManualNotifications();
       
       // Combine database and manual notifications
       const allNotifications = [...databaseNotifications, ...savedManualNotifications];
@@ -338,7 +179,7 @@ const Notifications = () => {
       setError('שגיאה בטעינת הנתונים: ' + error.message);
       
       // Fallback to manual notifications only
-      const savedManualNotifications = JSON.parse(localStorage.getItem('manualNotifications') || '[]');
+      const savedManualNotifications = getManualNotifications();
       setAllNotifications(savedManualNotifications);
     } finally {
       setIsLoading(false);
@@ -470,7 +311,7 @@ const Notifications = () => {
       
       // Update localStorage for manual notifications
       const manualNotifications = updatedNotifications.filter(n => !n.isFromDatabase);
-      localStorage.setItem('manualNotifications', JSON.stringify(manualNotifications));
+      saveManualNotifications(manualNotifications);
       setIsModalOpen(false);
     }
   };
@@ -504,7 +345,7 @@ const Notifications = () => {
       
       // Save manual notifications to localStorage
       const manualNotifications = updatedNotifications.filter(n => !n.isFromDatabase);
-      localStorage.setItem('manualNotifications', JSON.stringify(manualNotifications));
+      saveManualNotifications(manualNotifications);
     } else {
       const updatedNotifications = allNotifications.map(item => 
         item.id === editingNotification.id ? 
@@ -515,7 +356,7 @@ const Notifications = () => {
       
       // Save manual notifications to localStorage
       const manualNotifications = updatedNotifications.filter(n => !n.isFromDatabase);
-      localStorage.setItem('manualNotifications', JSON.stringify(manualNotifications));
+      saveManualNotifications(manualNotifications);
     }
     
     setIsModalOpen(false);

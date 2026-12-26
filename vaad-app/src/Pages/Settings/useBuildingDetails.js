@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBuildingById, updateBuilding } from '../../Fetch/fetchBuilding';
 import { getUserBuildings } from '../../Fetch/fetchUser';
@@ -24,7 +25,7 @@ export const EMPTY_BUILDING = {
 
 const readStoredUser = () => {
   try {
-    return JSON.parse(localStorage.getItem('user') || '{}') || {};
+    return JSON.parse(authStorage.getItem('user') || '{}') || {};
   } catch {
     return {};
   }
@@ -192,7 +193,7 @@ export default function useBuildingDetails() {
     // Keep the cached building in localStorage in sync and tell the rest of the app
     const user = readStoredUser();
     if (user && Object.keys(user).length) {
-      localStorage.setItem('user', JSON.stringify({ ...user, selectedBuildingInfo: { ...user.selectedBuildingInfo, ...next } }));
+      authStorage.setItem('user', JSON.stringify({ ...user, selectedBuildingInfo: { ...user.selectedBuildingInfo, ...next } }));
       setTimeout(() => window.dispatchEvent(new CustomEvent('buildingChanged')), 100);
     }
   }, [buildingId, data]);

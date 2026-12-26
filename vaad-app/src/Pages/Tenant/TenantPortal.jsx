@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
+import TenantMeetings from './TenantMeetings';
 import InstallBanner from '../../pwa/InstallBanner';
 import { HEBREW_MONTHS } from '../../components/ui/DatePicker';
 import { tenantSession } from '../../utils/tenantSession';
@@ -256,10 +257,37 @@ function NewCallForm({ tenantLabel, onCreated }) {
   );
 }
 
+const NAV = [
+  { path: '/tenant', label: 'תשלומים וקריאות', icon: 'receipt_long' },
+  { path: '/tenant/meetings', label: 'אסיפות ועד', icon: 'groups' },
+];
+function PortalNav({ meetings, className }) {
+  return (
+    <nav aria-label="ניווט בפורטל" className={`items-center gap-1 ${className}`}>
+      {NAV.map((n) => {
+        const current = meetings === (n.path !== '/tenant');
+        return (
+          <Link key={n.path} to={n.path} aria-current={current ? 'page' : undefined}
+            className={`min-h-[40px] px-3 rounded-full inline-flex flex-1 lg:flex-none items-center justify-center gap-1.5 whitespace-nowrap no-underline font-label text-label-lg ${current ? 'bg-light-primary-soft text-light-on-primary-soft' : 'text-light-on-surface-variant hover:bg-light-surface-container-low'}`}>
+            <Icon name={n.icon} />{n.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export default function TenantPortal() {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const onMeetings = pathname.startsWith('/tenant/meetings');
   const [user] = useState(() => tenantSession.getUser());
   const active = tenantSession.isActive();
+  // The link in a meeting e-mail, opened while signed out: come back here after signing in
+  const [wasActive] = useState(active);
+  // Personal links (e-mail) carry the resident's phone, to fill in the login form
+  const linkPhone = (new URLSearchParams(search).get('phone') || '').replace(/\D/g, '');
+  useEffect(() => { if (!wasActive && onMeetings) tenantSession.setReturnPath('/tenant/meetings'); }, [wasActive, onMeetings]);
 
   const [apartmentId, setApartmentId] = useState(() => user?.apartmentId || user?.apartments?.[0]?.apartmentId || null);
   const [year, setYear] = useState(null);
@@ -346,7 +374,10 @@ export default function TenantPortal() {
     callFilter === 'all' ? true : callFilter === 'open' ? isOpenStatus(c.status) : !isOpenStatus(c.status)
   ), [calls, callFilter]);
 
-  if (!active) return <Navigate to="/" replace />;
+  if (!active) {
+    return <Navigate to="/" replace state={onMeetings && !wasActive ? { view: 'login', tenantLogin: { phone: /^05\d{8}$/.test(linkPhone) ? linkPhone : '' } } : undefined} />;
+  }
+  if (search) return <Navigate to={pathname} replace />; // signed in: no need for the phone in the address
 
   const apartments = user?.apartments || [];
   const apt = summary?.apartment || apartments.find(a => a.apartmentId === apartmentId);
@@ -362,6 +393,7 @@ export default function TenantPortal() {
 
 
   const openNewCall = () => {
+    if (onMeetings) navigate('/tenant');
     setCallsTab('new');
     setMobileSection('new');
     setTimeout(() => callsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
@@ -420,6 +452,7 @@ export default function TenantPortal() {
               </span>
             ) : null}
           </div>
+          <PortalNav meetings={onMeetings} className="hidden lg:flex" />
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={openNewCall} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">
               <Icon name="add_circle" />
@@ -431,6 +464,7 @@ export default function TenantPortal() {
             </button>
           </div>
         </div>
+        <PortalNav meetings={onMeetings} className="flex lg:hidden px-4 pb-2" />
       </header>
 
       <main className="max-w-7xl mx-auto px-4 lg:px-6 py-6 lg:py-8 flex flex-col gap-6 pb-24 sm:pb-8">
@@ -438,7 +472,7 @@ export default function TenantPortal() {
         <InstallBanner />
 
         {/* Welcome */}
-        <section className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+        {!onMeetings && <section className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
           <div>
             <h1 className="font-headline text-headline-md lg:text-headline-lg">שלום{tenantName ? `, ${tenantName}` : ''}</h1>
             <p className="mt-1 text-body-md text-light-on-surface-variant max-w-2xl">
@@ -452,7 +486,7 @@ export default function TenantPortal() {
               <Money value={summary.vaadMonthly} className="font-headline text-title-md" />
             </div>
           )}
-        </section>
+        </section>}
 
         {apartments.length > 1 && (
           <div className="md:hidden">
@@ -461,6 +495,9 @@ export default function TenantPortal() {
           </div>
         )}
 
+        {onMeetings && <TenantMeetings key={apartmentId} apartmentId={apartmentId} address={apt?.buildingName} />}
+
+        {!onMeetings && <>
         {summaryError && (
           <div role="alert" className="flex items-center justify-between gap-3 px-4 py-3 rounded border border-light-error/30 bg-light-error-container text-light-on-error-container">
             <span className="inline-flex items-center gap-2"><Icon name="error" />{summaryError}</span>
@@ -626,6 +663,7 @@ export default function TenantPortal() {
             )}
           </div>
         </section>
+        </>}
       </main>
 
       {idle.warning && (
@@ -633,12 +671,12 @@ export default function TenantPortal() {
       )}
 
       {/* Mobile quick action */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 p-3 bg-light-surface-container-lowest border-t border-light-outline-variant">
+      {!onMeetings && <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 p-3 bg-light-surface-container-lowest border-t border-light-outline-variant">
         <button type="button" onClick={openNewCall} className="w-full py-3 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2">
           <Icon name="add_circle" />
           פתיחת קריאת שירות
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

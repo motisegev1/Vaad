@@ -11,6 +11,7 @@
 // locked mode (the lock screen, Pages/Billing/SubscriptionLocked.jsx): no way back into the app, a lock banner instead
 // of the page title, period presets (1 / 3 / 6 / 12 months = the first N open months) instead of the month grid,
 // "send and release access" wording, and a support box for whoever already paid.
+import { authStorage } from '../../utils/authStorage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Icon, btnOutline, inputBase } from '../../components/ui/kit';
@@ -532,7 +533,7 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
 
   const user = useMemo(() => readJson('user'), []);
   const tempUser = useMemo(() => readJson('tempUser'), []);
-  const isLoggedIn = !!(localStorage.getItem('token') && user);
+  const isLoggedIn = !!(authStorage.getItem('token') && user);
   // Building: the locked building, else from navigation state, else the building the user is working in
   const buildingId = Number(lockedBuildingId || state.buildingId || user?.buildingId || tempUser?.selectedBuilding?.buildingId) || null;
 

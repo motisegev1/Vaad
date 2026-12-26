@@ -12,6 +12,7 @@ using System.Drawing;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Vaad_Api.Filters;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
@@ -136,13 +137,6 @@ public class AuthController : ControllerBase
                     : Unauthorized(new { message = "דואר אלקטרוני או סיסמה שגויים." });
             }
 
-            if (existingUser.FailedLoginCount != 0 || existingUser.LockoutEndUtc != null)
-            {
-                existingUser.FailedLoginCount = 0;
-                existingUser.LockoutEndUtc = null;
-                await _context.SaveChangesAsync();
-            }
-
             if (!existingUser.IsEmailVerified)
             {
                 return Unauthorized(new
@@ -153,7 +147,27 @@ public class AuthController : ControllerBase
                 });
             }
 
-            return await IssueLoginAsync(existingUser);
+            // The rest of the login needs a manager / vaad role (or a system admin)
+            var isAdmin = IsAdminEmail(existingUser.Email);
+            if (!isAdmin && !await _context.UserBuildings.AnyAsync(ub =>
+                    ub.UserID == existingUser.UserID && ub.IsActive && (ub.IsManager == "כן" || ub.IsVaad == "כן")))
+            {
+                return Unauthorized(new { message = "אין לך הרשאות להתחבר למערכת." });
+            }
+
+            // Second step, on every login: a code sent by e-mail (LoginWithCode)
+            var stamp = await UserSecurityStamp.EnsureAsync(_context, existingUser);
+            var sent = await _loginCodes.SendAsync(existingUser.Email, existingUser.FullName, LoginCodeService.VaadPurpose, user.AdminApp);
+            if (!sent.Ok)
+                return StatusCode(500, new { message = SendCodeFailedMessage });
+
+            return Ok(new
+            {
+                requiresCode = true,
+                message = sent.Message(CodeSentMessage),
+                challenge = LoginProof.Create(_config, LoginProof.Vaad, existingUser.UserID, stamp),
+                resendSeconds = sent.WaitSeconds
+            });
         }
         catch (Exception ex)
         {
@@ -192,74 +206,77 @@ public class AuthController : ControllerBase
         return lockedNow;
     }
 
-    // ---------- login with a one-time code sent by e-mail ----------
+    private async Task ClearFailedLoginsAsync(Users user)
+    {
+        if (user.FailedLoginCount == 0 && user.LockoutEndUtc == null) return;
+        user.FailedLoginCount = 0;
+        user.LockoutEndUtc = null;
+        await _context.SaveChangesAsync();
+    }
 
-    // Always the same answer, so it does not tell which addresses are registered
-    private const string LoginCodeSentMessage = "אם הכתובת רשומה במערכת כחבר ועד או מנהל, נשלח אליה קוד כניסה.";
+    // ---------- second login step: the code sent by e-mail ----------
 
+    private const string CodeSentMessage = "שלחנו קוד אימות למייל שלך.";
+    private const string SendCodeFailedMessage = "שגיאה בשליחת קוד האימות. אנא נסה שוב.";
+
+    // The user who passed the password step, or the answer that ends the attempt
+    private async Task<(Users? User, IActionResult? Failure)> ReadChallengeAsync(string? challenge)
+    {
+        var proof = LoginProof.Read(_config, LoginProof.Vaad, challenge);
+        var user = proof == null ? null : await _context.Users.FirstOrDefaultAsync(u => u.UserID == proof.Value.UserId);
+        if (user == null || user.SecurityStamp != proof!.Value.Stamp)
+            return (null, Unauthorized(new { message = "תוקף הכניסה פג. יש להזין שוב מייל וסיסמה.", restart = true }));
+
+        if (user.LockoutEndUtc is DateTime lockEnd && lockEnd > DateTime.UtcNow)
+            return (null, Unauthorized(new { message = LockedOutMessage, lockedOut = true, restart = true }));
+
+        return (user, null);
+    }
+
+    [NoArgumentLogging]
     [EnableRateLimiting(AuthRateLimit.Policy)]
-    [HttpPost("request-login-code")]
-    public async Task<IActionResult> RequestLoginCode([FromBody] LoginCodeRequest request)
+    [HttpPost("resend-login-code")]
+    public async Task<IActionResult> ResendLoginCode([FromBody] LoginStepRequest request)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(request.Email))
-                return BadRequest(new { message = "כתובת מייל נדרשת." });
+            var (user, failure) = await ReadChallengeAsync(request.Challenge);
+            if (user == null) return failure!;
 
-            var sent = Ok(new { message = LoginCodeSentMessage, resendSeconds = LoginCodeService.ResendSeconds });
-
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
-            if (user == null) return sent;
-
-            if (user.LockoutEndUtc is DateTime lockEnd && lockEnd > DateTime.UtcNow)
-                return Unauthorized(new { message = LockedOutMessage, lockedOut = true });
-
-            // Same people who may log in with a password
-            if (!IsAdminEmail(user.Email) && !await _context.UserBuildings.AnyAsync(ub =>
-                    ub.UserID == user.UserID && ub.IsActive && (ub.IsManager == "כן" || ub.IsVaad == "כן")))
-                return sent;
-
-            if (!await _loginCodes.SendAsync(user.Email, user.FullName, LoginCodeService.VaadPurpose))
-                return StatusCode(500, new { message = "שגיאה בשליחת קוד הכניסה. אנא נסה שוב." });
-
-            return sent;
+            var sent = await _loginCodes.SendAsync(user.Email, user.FullName, LoginCodeService.VaadPurpose, request.AdminApp);
+            return sent.Ok
+                ? Ok(new { message = sent.Message(CodeSentMessage), resendSeconds = sent.WaitSeconds })
+                : StatusCode(500, new { message = SendCodeFailedMessage });
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "request-login-code failed");
-            return StatusCode(500, new { message = "שגיאה בשליחת קוד הכניסה. אנא נסה שוב." });
+            _logger.LogError(ex, "resend-login-code failed");
+            return StatusCode(500, new { message = SendCodeFailedMessage });
         }
     }
 
+    [NoArgumentLogging]
     [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("login-with-code")]
-    public async Task<IActionResult> LoginWithCode([FromBody] LoginWithCodeRequest request)
+    public async Task<IActionResult> LoginWithCode([FromBody] LoginStepRequest request)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Code))
-                return BadRequest(new { message = "יש להזין כתובת מייל וקוד." });
+            var (user, failure) = await ReadChallengeAsync(request.Challenge);
+            if (user == null) return failure!;
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
-            if (user == null) return Unauthorized(new { message = "הקוד שגוי." });
-
-            if (user.LockoutEndUtc is DateTime lockEnd && lockEnd > DateTime.UtcNow)
-                return Unauthorized(new { message = LockedOutMessage, lockedOut = true });
+            if (string.IsNullOrWhiteSpace(request.Code)) return BadRequest(new { message = "יש להזין את הקוד מהמייל." });
 
             var result = await _loginCodes.UseAsync(user.Email, request.Code, LoginCodeService.VaadPurpose);
             if (!result.Ok)
             {
                 // Only a guess against a live code counts towards the lockout (an old link must not lock anyone out)
                 return result.WrongGuess && await CountFailedLoginAsync(user)
-                    ? Unauthorized(new { message = LockedOutMessage, lockedOut = true })
+                    ? Unauthorized(new { message = LockedOutMessage, lockedOut = true, restart = true })
                     : Unauthorized(new { message = result.Error, codeExpired = !result.WrongGuess });
             }
 
-            user.FailedLoginCount = 0;
-            user.LockoutEndUtc = null;
-            user.IsEmailVerified = true; // the code reached this mailbox
-            await _context.SaveChangesAsync();
-
+            await ClearFailedLoginsAsync(user);
             return await IssueLoginAsync(user);
         }
         catch (Exception ex)
@@ -1585,17 +1602,16 @@ public class LoginModel
     private string? _email;
     public string? Email { get => _email; set => _email = value?.Trim(); }
     public string? Password { get; set; }
+
+    // Login from vaad-admin: the link in the code e-mail opens it instead of vaad-app
+    public bool AdminApp { get; set; }
 }
 
-public class LoginCodeRequest
+public class LoginStepRequest
 {
-    private string? _email;
-    public string? Email { get => _email; set => _email = value?.Trim(); }
-}
-
-public class LoginWithCodeRequest : LoginCodeRequest
-{
+    public string? Challenge { get; set; }
     public string? Code { get; set; }
+    public bool AdminApp { get; set; }
 }
 
 public class VerifyEmailRequest

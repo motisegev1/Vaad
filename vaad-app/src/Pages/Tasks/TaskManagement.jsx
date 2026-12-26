@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTasks';
@@ -174,7 +175,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
 
     const initializeComponent = async () => {
       try {
-        const userData = JSON.parse(localStorage.getItem('user'));
+        const userData = JSON.parse(authStorage.getItem('user'));
         const currentBuildingId = userData?.buildingId || buildingId;
         setBuilding(userData.currentBuilding);
         setActiveBuildingId(currentBuildingId);
@@ -187,7 +188,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
         }, 100);
 
         const handleBuildingChange = () => {
-          const newUserData = JSON.parse(localStorage.getItem('user'));
+          const newUserData = JSON.parse(authStorage.getItem('user'));
           const newBuildingId = newUserData?.buildingId;
 
           if (newBuildingId && newBuildingId !== currentBuildingId) {
@@ -312,7 +313,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
   useEffect(() => {
     const handleEscKey = (event) => {
       if (event.key === 'Escape') {
-        if (document.querySelector('[data-ui-popover]')) return;
+        if (event.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
         closeModal();
       }
     };
@@ -815,7 +816,7 @@ ${externalUrl}
     const file = event.target.files[0];
     if (!file) return;
 
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const currentBuildingId = activeBuildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
@@ -876,7 +877,7 @@ ${externalUrl}
     const file = event.target.files[0];
     if (!file) return;
 
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const currentBuildingId = activeBuildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {

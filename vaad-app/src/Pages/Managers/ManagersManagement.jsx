@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { getListUsers } from '../../Fetch/fetchUser';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
@@ -110,7 +111,7 @@ const Managers = () => {
   useEffect(() => {
     if (!userDetailsModal.isOpen || removing) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
       setUserDetailsModal({ isOpen: false, user: null });
     };
     document.addEventListener('keydown', onKey);
@@ -122,7 +123,7 @@ const Managers = () => {
 
   // Get building ID helper
   const getBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     return userData?.buildingId;
   };
 
@@ -149,7 +150,7 @@ const Managers = () => {
   const loadManagers = async () => {
     try {
       setLoading(true);
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
       if (!buildingId) {

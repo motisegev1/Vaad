@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
 import { apiError } from '../utils/apiError';
@@ -34,7 +35,7 @@ export const createMessage = async (messageData) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                'Authorization': `Bearer ${authStorage.getItem('token')}`
             },
             body: JSON.stringify(messageData)
         });
@@ -55,7 +56,7 @@ export const updateMessage = async (messageId, messageData) => {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                'Authorization': `Bearer ${authStorage.getItem('token')}`
             },
             body: JSON.stringify(messageData)
         });
@@ -76,7 +77,7 @@ export const deleteMessage = async (messageId) => {
             method: 'DELETE',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                'Authorization': `Bearer ${authStorage.getItem('token')}`
             }
         });
 
@@ -97,7 +98,7 @@ export const sendMessageEmails = async (buildingId, messageId) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                'Authorization': `Bearer ${authStorage.getItem('token')}`
             },
             body: JSON.stringify({
                 BuildingId: String(buildingId ?? ''),

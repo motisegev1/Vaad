@@ -25,8 +25,6 @@ namespace VaadReact.Server.Data
         public DbSet<VaadsMessages> VaadsMessages { get; set; }
         public DbSet<UserMessageReadStatus> UserMessageReadStatus { get; set; }
         public DbSet<VaadsMessageAnswers> VaadsMessageAnswers { get; set; }
-        public DbSet<Event> Events { get; set; }
-        public DbSet<EventApproval> EventApprovals { get; set; }
         public DbSet<Payment> Payments { get; set; }
         public DbSet<PaymentApp> PaymentApps { get; set; }
         public DbSet<Tasks> Tasks { get; set; }
@@ -44,6 +42,12 @@ namespace VaadReact.Server.Data
         public DbSet<Bank> Banks { get; set; }
         public DbSet<ServiceCall> ServiceCalls { get; set; }
         public DbSet<ServiceCallReply> ServiceCallReplies { get; set; }
+        public DbSet<Meeting> Meetings { get; set; }
+        public DbSet<MeetingAgendaItem> MeetingAgendaItems { get; set; }
+        public DbSet<MeetingApartment> MeetingApartments { get; set; }
+        public DbSet<MeetingProxy> MeetingProxies { get; set; }
+        public DbSet<MeetingVote> MeetingVotes { get; set; }
+        public DbSet<MeetingDecision> MeetingDecisions { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<SubscriptionMonthRequest> SubscriptionMonthRequests { get; set; }
         public DbSet<BuildingInsurance> BuildingInsurances { get; set; }
@@ -155,12 +159,6 @@ namespace VaadReact.Server.Data
                 .HasForeignKey(b => b.BuildingID)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<Event>()
-                .HasOne(b => b.Building)
-                .WithMany()
-                .HasForeignKey(b => b.BuildingID)
-                .OnDelete(DeleteBehavior.Restrict);
-
             // Add this configuration for ManagementCompanys
             modelBuilder.Entity<ManagementCompanys>(entity =>
             {
@@ -234,18 +232,6 @@ namespace VaadReact.Server.Data
                       .HasDatabaseName("IX_PaymentApps_PaymentDate");
             });
 
-            modelBuilder.Entity<EventApproval>()
-                .HasOne(e => e.User)
-                .WithMany()
-                .HasForeignKey(e => e.UserId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            modelBuilder.Entity<EventApproval>()
-                .HasOne(e => e.Building)
-                .WithMany()
-                .HasForeignKey(e => e.BuildingId)
-                .OnDelete(DeleteBehavior.Restrict);
-
             // Configure EmailVerificationCode
             modelBuilder.Entity<EmailVerificationCode>(entity =>
             {
@@ -308,6 +294,41 @@ namespace VaadReact.Server.Data
                 e.HasOne(r => r.ServiceCall).WithMany(c => c.Replies).HasForeignKey(r => r.ServiceCallID).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne(r => r.Author).WithMany().HasForeignKey(r => r.AuthorUserID).OnDelete(DeleteBehavior.Restrict);
                 e.HasIndex(r => r.ServiceCallID);
+            });
+
+            modelBuilder.Entity<Meeting>(e =>
+            {
+                e.HasOne(m => m.Building).WithMany().HasForeignKey(m => m.BuildingID).OnDelete(DeleteBehavior.Restrict);
+                e.Property(m => m.Summary).HasColumnType("nvarchar(max)"); // MaxLength(8000) is above nvarchar(4000)
+                e.HasIndex(m => new { m.BuildingID, m.Status, m.StartsAt });
+            });
+            modelBuilder.Entity<MeetingAgendaItem>(e =>
+                e.HasOne(i => i.Meeting).WithMany(m => m.Agenda).HasForeignKey(i => i.MeetingID).OnDelete(DeleteBehavior.Cascade));
+            modelBuilder.Entity<MeetingApartment>(e =>
+            {
+                e.HasOne(a => a.Meeting).WithMany(m => m.Apartments).HasForeignKey(a => a.MeetingID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(a => a.Apartment).WithMany().HasForeignKey(a => a.ApartmentID).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(a => new { a.MeetingID, a.ApartmentID }).IsUnique();
+            });
+            modelBuilder.Entity<MeetingProxy>(e =>
+            {
+                e.HasOne(p => p.Meeting).WithMany(m => m.Proxies).HasForeignKey(p => p.MeetingID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(p => p.Apartment).WithMany().HasForeignKey(p => p.ApartmentID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(p => p.SignedBy).WithMany().HasForeignKey(p => p.SignedByUserID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(p => p.Holder).WithMany().HasForeignKey(p => p.HolderUserID).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(p => new { p.MeetingID, p.ApartmentID }).IsUnique().HasFilter("[RevokedAt] IS NULL");
+            });
+            // One vote per apartment, enforced by the database too
+            modelBuilder.Entity<MeetingVote>(e =>
+            {
+                e.HasOne(v => v.AgendaItem).WithMany(i => i.Votes).HasForeignKey(v => v.MeetingAgendaItemID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(v => v.Apartment).WithMany().HasForeignKey(v => v.ApartmentID).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(v => new { v.MeetingAgendaItemID, v.ApartmentID }).IsUnique();
+            });
+            modelBuilder.Entity<MeetingDecision>(e =>
+            {
+                e.HasOne(d => d.Meeting).WithMany(m => m.Decisions).HasForeignKey(d => d.MeetingID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(d => d.Task).WithMany().HasForeignKey(d => d.TaskID).OnDelete(DeleteBehavior.SetNull);
             });
 
             modelBuilder.Entity<SubscriptionMonthRequest>(e =>

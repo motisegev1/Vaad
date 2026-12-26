@@ -1,6 +1,7 @@
 // Fetch/fetchWhatsAppNotification.js
 // Fixed to match C# controller property names
 
+import { authStorage } from '../utils/authStorage';
 import { enhancedTokenManager } from '../utils/enhancedTokenManager';
 import { apiError } from '../utils/apiError';
 import { toInt, toNumber } from '../utils/formValidation';
@@ -19,7 +20,7 @@ const currentBuildingId = (buildingId) => {
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
 
   if (!token) {
     throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');

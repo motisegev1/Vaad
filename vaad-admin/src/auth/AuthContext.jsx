@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { clearSession, decodeToken, getStoredUser, getToken, isAdminToken, isTokenExpired } from '../api/http';
-import { loginUser } from '../api';
+import { loginWithCode } from '../api';
 import { broadcastLogout } from '../hooks/useIdleLogout';
 
 // Session state for the admin app. The session is shared with vaad-app (same origin, same `token` key).
@@ -38,8 +38,9 @@ export function AuthProvider({ children }) {
     };
   }, [refresh]);
 
-  const login = useCallback(async (email, password) => {
-    await loginUser({ email, password });
+  // The last login step: { challenge, code, remember }
+  const login = useCallback(async (details) => {
+    await loginWithCode(details);
     setSessionMessage('');
     const next = readSession();
     setSession(next);

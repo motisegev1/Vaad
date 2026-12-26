@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import React from "react";
 import { apiError } from '../utils/apiError';
 
@@ -7,7 +8,7 @@ const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
   
   if (!token) {
     throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');

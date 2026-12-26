@@ -1,11 +1,12 @@
 // components/Layout/Layout.jsx - FIXED SUBSCRIPTION LOGIC
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import {
     Users, CreditCard, CheckSquare,
-    Calendar, Bell, Settings, Home, HelpCircle,
+    Bell, Settings, Home, HelpCircle,
     MessageSquare, Shield, AlertTriangle, Info,
     Zap, BarChart3, Landmark
 } from 'lucide-react';
@@ -26,8 +27,8 @@ import NotificationBell from '../../components/alerts/NotificationBell';
 const NAV_GROUPS = [
     { label: 'ראשי', ids: ['dashboard', 'reports'] },
     { label: 'כספים', ids: ['payments', 'expenses', 'bank-status'] },
-    { label: 'בניין ודיירים', ids: ['users', 'electric-vehicle', 'management-company', 'managers', 'personal-information'] },
-    { label: 'תפעול', ids: ['tasks', 'service-calls', 'events', 'messages', 'notifications'] },
+    { label: 'בניין ודיירים', ids: ['users', 'meetings', 'electric-vehicle', 'management-company', 'managers', 'personal-information'] },
+    { label: 'תפעול', ids: ['tasks', 'service-calls', 'messages', 'notifications'] },
     { label: 'חשבון', ids: ['history', 'issue'] },
 ];
 const NAV_SYMBOLS = {
@@ -37,12 +38,12 @@ const NAV_SYMBOLS = {
     expenses: 'receipt_long',
     'bank-status': 'account_balance',
     users: 'group',
+    meetings: 'groups',
     'electric-vehicle': 'ev_station',
     'management-company': 'shield_person',
     managers: 'manage_accounts',
     tasks: 'checklist',
     'service-calls': 'handyman',
-    events: 'event',
     messages: 'campaign',
     notifications: 'notifications',
     'personal-information': 'lock',
@@ -343,7 +344,7 @@ const Layout = ({ userData, onLogout }) => {
     useEffect(() => {
         const loadUserData = () => {
             try {
-                const userData = JSON.parse(localStorage.getItem('user'));
+                const userData = JSON.parse(authStorage.getItem('user'));
                 if (userData) {
                     setCurrentUserId(userData.userId);
                 }
@@ -490,7 +491,7 @@ const Layout = ({ userData, onLogout }) => {
             // Use userData prop if available, otherwise try localStorage
             let user = userData;
             if (!user) {
-                const storedUser = localStorage.getItem('user');
+                const storedUser = authStorage.getItem('user');
                 if (!storedUser) {
                     setUserProfilePicture(null);
                     setProfilePictureLoaded(true);
@@ -600,7 +601,7 @@ const Layout = ({ userData, onLogout }) => {
         setHasNoAccess(false);
 
         try {
-            const storedUser = localStorage.getItem('user');
+            const storedUser = authStorage.getItem('user');
             if (storedUser) {
                 const user = JSON.parse(storedUser);
                 const userId = user.userId;
@@ -635,7 +636,7 @@ const Layout = ({ userData, onLogout }) => {
                         buildingIds: [],
                         selectedBuildingInfo: null
                     };
-                    localStorage.setItem('user', JSON.stringify(updatedUser));
+                    authStorage.setItem('user', JSON.stringify(updatedUser));
                     return;
                 }
 
@@ -668,7 +669,7 @@ const Layout = ({ userData, onLogout }) => {
     // Function to update localStorage when building changes
     const updateLocalStorageBuilding = (selectedBuilding, providedAvailableBuildings = null) => {
         try {
-            const storedUser = localStorage.getItem('user');
+            const storedUser = authStorage.getItem('user');
             if (storedUser) {
                 const user = JSON.parse(storedUser);
 
@@ -695,7 +696,7 @@ const Layout = ({ userData, onLogout }) => {
                     userRoles: selectedBuilding.userRoles || null
                 };
 
-                localStorage.setItem('user', JSON.stringify(updatedUser));
+                authStorage.setItem('user', JSON.stringify(updatedUser));
 
                 window.dispatchEvent(new CustomEvent('buildingChanged'));
             }
@@ -753,7 +754,7 @@ const Layout = ({ userData, onLogout }) => {
     // The admin system itself is a separate app at /admin/ (vaad-admin).
     const isAdmin = () => {
         try {
-            const token = sessionStorage.getItem('token') || localStorage.getItem('token');
+            const token = authStorage.getItem('token');
             return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).isAdmin === 'true';
         } catch {
             return false;
@@ -852,19 +853,19 @@ const Layout = ({ userData, onLogout }) => {
                 requiresAccess: true
             },
             {
+                id: 'meetings',
+                label: 'ישיבות ועד',
+                icon: null,
+                path: '/app/meetings',
+                color: '#059669',
+                requiresAccess: true
+            },
+            {
                 id: 'service-calls',
                 label: 'קריאות שירות',
                 icon: null,
                 path: '/app/service-calls',
                 color: '#059669',
-                requiresAccess: true
-            },
-            {
-                id: 'events',
-                label: t('events'),
-                icon: <Calendar size={20} />,
-                path: '/app/events',
-                color: '#06b6d4',
                 requiresAccess: true
             },
             {

@@ -2,6 +2,8 @@
 // a tenant token is only valid for tenant endpoints, so it must never be picked up by vaad screens.
 const TOKEN_KEY = 'tenantToken';
 const USER_KEY = 'tenantUser';
+const PHONE_KEY = 'tenantPhone'; // "remember me": fills the phone at the next login on this device
+const RETURN_KEY = 'tenantReturn'; // a portal link that was opened before signing in
 
 const stores = () => [window.localStorage, window.sessionStorage];
 
@@ -38,6 +40,26 @@ export const tenantSession = {
       }
     }
     return null;
+  },
+
+  rememberPhone(phone, rememberMe) {
+    if (rememberMe && phone) window.localStorage.setItem(PHONE_KEY, phone);
+    else window.localStorage.removeItem(PHONE_KEY);
+  },
+  getRememberedPhone() {
+    return window.localStorage.getItem(PHONE_KEY) || '';
+  },
+
+  setReturnPath(path) {
+    window.sessionStorage.setItem(RETURN_KEY, path);
+  },
+  hasReturnPath() {
+    return !!window.sessionStorage.getItem(RETURN_KEY);
+  },
+  takeReturnPath() {
+    const path = window.sessionStorage.getItem(RETURN_KEY);
+    window.sessionStorage.removeItem(RETURN_KEY);
+    return path;
   },
 
   isActive() {

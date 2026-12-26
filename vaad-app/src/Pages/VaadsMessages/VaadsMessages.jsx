@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './VaadsMessages.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
@@ -446,7 +447,7 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
 
   useEffect(() => {
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       if (userData) {
         setCurrentUser({
           userID: userData.userId,
@@ -779,7 +780,7 @@ const VaadsMessages = () => {
   // Load user data
   useEffect(() => {
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       if (userData) {
         setCurrentUser({
           userID: userData.userId,

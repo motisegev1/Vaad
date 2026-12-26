@@ -64,7 +64,7 @@ const ExpenseForm = ({
   useEffect(() => {
     const handleEscKey = (event) => {
       if (event.key !== 'Escape') return;
-      if (document.querySelector('[data-ui-popover]')) return;
+      if (event.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
       onCancel();
     };
 

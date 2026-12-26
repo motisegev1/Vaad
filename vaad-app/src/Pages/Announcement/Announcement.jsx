@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef } from 'react';
 import {
     getListAnnouncementByBuildingId,
@@ -30,7 +31,7 @@ const Announcement = () => {
 
     // Fetch user data and announcements on component mount
     useEffect(() => {
-        const storedUser = localStorage.getItem('user');
+        const storedUser = authStorage.getItem('user');
         if (storedUser) {
             const user = JSON.parse(storedUser);
             const userId = user.userId;

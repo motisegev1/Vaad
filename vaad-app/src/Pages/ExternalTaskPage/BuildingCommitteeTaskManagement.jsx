@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import styles from './TaskManagement.module.css';
@@ -59,7 +60,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
         window.addEventListener('resize', checkMobile);
 
         // 2. Get building ID from localStorage
-        const userData = JSON.parse(localStorage.getItem('user'));
+        const userData = JSON.parse(authStorage.getItem('user'));
         const currentBuildingId = userData?.buildingId || buildingId;
         setBuilding(userData.currentBuilding);
         setActiveBuildingId(currentBuildingId);
@@ -75,7 +76,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
 
         // 5. Set up building change listeners
         const handleBuildingChange = () => {
-          const newUserData = JSON.parse(localStorage.getItem('user'));
+          const newUserData = JSON.parse(authStorage.getItem('user'));
           const newBuildingId = newUserData?.buildingId;
 
           if (newBuildingId && newBuildingId !== currentBuildingId) {

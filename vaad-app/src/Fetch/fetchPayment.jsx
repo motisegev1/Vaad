@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
 import { apiError } from '../utils/apiError';
@@ -8,7 +9,7 @@ const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 // Helper function to get auth headers
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
 
   if (!token) {
     throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -740,7 +741,7 @@ export const validateExcelPaymentsData = (paymentsData) => {
 
 /** Marks a vaad payment made by check as 'cleared' (נפרע) or back to 'pending' (לא נפרע). */
 export const updatePaymentCheckStatus = async (paymentId, status) => {
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
   if (!token) throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   const response = await fetch(`${API_URL}/api/Payment/${paymentId}/CheckStatus`, {
     method: 'PATCH',
@@ -757,7 +758,7 @@ export const updatePaymentCheckStatus = async (paymentId, status) => {
 
 // Status of one check of a vaad payment (PaymentChecks): "cleared" (נפרע) | "pending" (לא נפרע)
 export const updatePaymentCheck = async (checkId, status) => {
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
   if (!token) throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   const response = await fetch(`${API_URL}/api/Payment/checks/${checkId}/status`, {
     method: 'PATCH',

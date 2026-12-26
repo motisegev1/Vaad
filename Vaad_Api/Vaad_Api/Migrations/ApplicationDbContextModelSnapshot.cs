@@ -559,6 +559,292 @@ namespace Vaad_Api.Migrations
                     b.ToTable("ManagementCompanys");
                 });
 
+            modelBuilder.Entity("VaadReact.Server.Models.Meeting", b =>
+                {
+                    b.Property<int>("MeetingID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MeetingID"));
+
+                    b.Property<int>("BuildingID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DeletedByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("InvitedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LocationMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("MainDecision")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("ReminderEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("SummarySentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ZoomUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("MeetingID");
+
+                    b.HasIndex("BuildingID", "Status", "StartsAt");
+
+                    b.ToTable("Meetings");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingAgendaItem", b =>
+                {
+                    b.Property<int>("MeetingAgendaItemID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MeetingAgendaItemID"));
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("MeetingID")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Minutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("VotingOpen")
+                        .HasColumnType("bit");
+
+                    b.HasKey("MeetingAgendaItemID");
+
+                    b.HasIndex("MeetingID");
+
+                    b.ToTable("MeetingAgendaItems");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingApartment", b =>
+                {
+                    b.Property<int>("MeetingApartmentID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MeetingApartmentID"));
+
+                    b.Property<int>("ApartmentID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Attendance")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("AttendanceAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MeetingID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Rsvp")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("RsvpAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("RsvpByUserID")
+                        .HasColumnType("int");
+
+                    b.HasKey("MeetingApartmentID");
+
+                    b.HasIndex("ApartmentID");
+
+                    b.HasIndex("MeetingID", "ApartmentID")
+                        .IsUnique();
+
+                    b.ToTable("MeetingApartments");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingDecision", b =>
+                {
+                    b.Property<int>("MeetingDecisionID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MeetingDecisionID"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("MeetingID")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TaskID")
+                        .HasColumnType("int");
+
+                    b.HasKey("MeetingDecisionID");
+
+                    b.HasIndex("MeetingID");
+
+                    b.HasIndex("TaskID");
+
+                    b.ToTable("MeetingDecisions");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingProxy", b =>
+                {
+                    b.Property<int>("MeetingProxyID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MeetingProxyID"));
+
+                    b.Property<int>("ApartmentID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Consent")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("HolderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("HolderUserID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MeetingID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("SignedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("SignedByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SignerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("MeetingProxyID");
+
+                    b.HasIndex("ApartmentID");
+
+                    b.HasIndex("HolderUserID");
+
+                    b.HasIndex("SignedByUserID");
+
+                    b.HasIndex("MeetingID", "ApartmentID")
+                        .IsUnique()
+                        .HasFilter("[RevokedAt] IS NULL");
+
+                    b.ToTable("MeetingProxies");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingVote", b =>
+                {
+                    b.Property<int>("MeetingVoteID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MeetingVoteID"));
+
+                    b.Property<int>("ApartmentID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Choice")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("MeetingAgendaItemID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ViaProxy")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("VotedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("VotedByUserID")
+                        .HasColumnType("int");
+
+                    b.HasKey("MeetingVoteID");
+
+                    b.HasIndex("ApartmentID");
+
+                    b.HasIndex("MeetingAgendaItemID", "ApartmentID")
+                        .IsUnique();
+
+                    b.ToTable("MeetingVotes");
+                });
+
             modelBuilder.Entity("VaadReact.Server.Models.MonthlyFee", b =>
                 {
                     b.Property<int>("FeeID")
@@ -665,6 +951,9 @@ namespace Vaad_Api.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("EmailGeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EmailSentAt")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsDeleted")
@@ -1390,120 +1679,6 @@ namespace Vaad_Api.Migrations
                     b.ToTable("EmailVerificationCodes");
                 });
 
-            modelBuilder.Entity("Vaad_Api.Models.Event", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("BuildingID")
-                        .HasColumnType("int");
-
-                    b.Property<int>("ConfirmUsersNumber")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Date")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Decisions")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("DeletedByUserID")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Location")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Time")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("TopicsDiscussed")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Value")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BuildingID");
-
-                    b.ToTable("Events");
-                });
-
-            modelBuilder.Entity("Vaad_Api.Models.EventApproval", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("ApprovedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("BuildingId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("DateTime")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<string>("EventName")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
-
-                    b.Property<string>("PhoneNumber")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("UserId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("UserName")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("nvarchar(255)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BuildingId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("EventApprovals");
-                });
-
             modelBuilder.Entity("Vaad_Api.Models.PersonalInformation", b =>
                 {
                     b.Property<int>("Id")
@@ -2217,6 +2392,119 @@ namespace Vaad_Api.Migrations
                     b.Navigation("Building");
                 });
 
+            modelBuilder.Entity("VaadReact.Server.Models.Meeting", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Building");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingAgendaItem", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Meeting", "Meeting")
+                        .WithMany("Agenda")
+                        .HasForeignKey("MeetingID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Meeting");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingApartment", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Apartment", "Apartment")
+                        .WithMany()
+                        .HasForeignKey("ApartmentID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.Meeting", "Meeting")
+                        .WithMany("Apartments")
+                        .HasForeignKey("MeetingID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Apartment");
+
+                    b.Navigation("Meeting");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingDecision", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Meeting", "Meeting")
+                        .WithMany("Decisions")
+                        .HasForeignKey("MeetingID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Vaad_Api.Models.Tasks", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskID")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Meeting");
+
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingProxy", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Apartment", "Apartment")
+                        .WithMany()
+                        .HasForeignKey("ApartmentID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.Users", "Holder")
+                        .WithMany()
+                        .HasForeignKey("HolderUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.Meeting", "Meeting")
+                        .WithMany("Proxies")
+                        .HasForeignKey("MeetingID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.Users", "SignedBy")
+                        .WithMany()
+                        .HasForeignKey("SignedByUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Apartment");
+
+                    b.Navigation("Holder");
+
+                    b.Navigation("Meeting");
+
+                    b.Navigation("SignedBy");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingVote", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Apartment", "Apartment")
+                        .WithMany()
+                        .HasForeignKey("ApartmentID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.MeetingAgendaItem", "AgendaItem")
+                        .WithMany("Votes")
+                        .HasForeignKey("MeetingAgendaItemID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AgendaItem");
+
+                    b.Navigation("Apartment");
+                });
+
             modelBuilder.Entity("VaadReact.Server.Models.MonthlyFee", b =>
                 {
                     b.HasOne("VaadReact.Server.Models.Building", "Building")
@@ -2335,36 +2623,6 @@ namespace Vaad_Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Building");
-                });
-
-            modelBuilder.Entity("Vaad_Api.Models.Event", b =>
-                {
-                    b.HasOne("VaadReact.Server.Models.Building", "Building")
-                        .WithMany()
-                        .HasForeignKey("BuildingID")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Building");
-                });
-
-            modelBuilder.Entity("Vaad_Api.Models.EventApproval", b =>
-                {
-                    b.HasOne("VaadReact.Server.Models.Building", "Building")
-                        .WithMany()
-                        .HasForeignKey("BuildingId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("VaadReact.Server.Models.Users", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Building");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Vaad_Api.Models.PersonalInformation", b =>
@@ -2536,6 +2794,22 @@ namespace Vaad_Api.Migrations
                     b.Navigation("UserApartments");
 
                     b.Navigation("UserBuildings");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.Meeting", b =>
+                {
+                    b.Navigation("Agenda");
+
+                    b.Navigation("Apartments");
+
+                    b.Navigation("Decisions");
+
+                    b.Navigation("Proxies");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.MeetingAgendaItem", b =>
+                {
+                    b.Navigation("Votes");
                 });
 
             modelBuilder.Entity("VaadReact.Server.Models.ServiceCall", b =>

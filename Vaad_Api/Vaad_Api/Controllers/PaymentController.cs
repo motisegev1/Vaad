@@ -506,6 +506,7 @@ namespace Vaad_Api.Controllers
                             }
                             else
                             {
+                                payment.EmailSentAt = DateTime.Now;
                                 _logger.LogInformation($"Payment confirmation email sent successfully for payment {payment.PaymentID}");
                             }
                         }
@@ -516,7 +517,7 @@ namespace Vaad_Api.Controllers
                     }
                 }
 
-                // Save email file paths to database
+                // Save email file paths and sent times to database
                 await _context.SaveChangesAsync();
 
                 return Ok(new
@@ -778,6 +779,11 @@ namespace Vaad_Api.Controllers
                         {
                             _logger.LogWarning($"Failed to send updated payment confirmation email to {request.TenantEmail}");
                         }
+                        else
+                        {
+                            existingPayment.EmailSentAt = DateTime.Now;
+                            await _context.SaveChangesAsync();
+                        }
                     }
                     catch (Exception emailEx)
                     {
@@ -910,6 +916,8 @@ namespace Vaad_Api.Controllers
                                                      EmailFilePath = payment.EmailFilePath,
                                                      EmailFileName = payment.EmailFileName,
                                                      EmailGeneratedAt = payment.EmailGeneratedAt,
+                                                     EmailSentAt = payment.EmailSentAt,
+                                                     CreatedAt = payment.CreatedAt,
                                                      PaymentYear = payment.PaymentYear, // New field
                                                      PaymentMonth = payment.PaymentMonth // New field
                                                  }).ToListAsync();
@@ -927,7 +935,7 @@ namespace Vaad_Api.Controllers
                     p.PaymentID, p.Date, p.Amount, p.PaymentMethod, p.CheckNumber, p.CheckStatus, p.CheckClearedDate,
                     p.PaymentType, p.AdditionalDetails, p.ReferenceNumber, p.TenantName, p.TenantEmail, p.ApartmentNumber,
                     p.Floor, p.ApartmentID, p.BuildingNumber, p.ReceiptFilePath, p.ReceiptFileName, p.ReceiptGeneratedAt,
-                    p.EmailFilePath, p.EmailFileName, p.EmailGeneratedAt, p.PaymentYear, p.PaymentMonth,
+                    p.EmailFilePath, p.EmailFileName, p.EmailGeneratedAt, p.EmailSentAt, p.CreatedAt, p.PaymentYear, p.PaymentMonth,
                     Checks = p.PaymentMethod == CheckMethod && checksByBatch.TryGetValue((p.ApartmentID, p.ReferenceNumber), out var list)
                         ? list : new List<object>()
                 });

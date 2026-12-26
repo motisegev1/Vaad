@@ -1,9 +1,10 @@
 // Notification bell of the top bar (desktop + mobile): unread counter + RTL panel with the building's active alerts
-// (insurance expiry, checks not cleared, new service calls) and, when there are any, new vaad messages.
+// (insurance expiry, checks not cleared, new service calls), the notifications screen's list (open tasks, debts,
+// manual notifications) and, when there are any, new vaad messages.
 // Each alert links to its screen; "סמן הכל כנקרא" clears the counter until an alert changes or a new one appears.
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useBuildingAlerts } from '../../hooks/useBuildingAlerts';
+import { useBuildingAlerts, useNotificationAlerts } from '../../hooks/useBuildingAlerts';
 
 const MESSAGES_KEY = 'vaad-messages';
 
@@ -12,7 +13,7 @@ const TONES = {
   warning: { icon: 'warning', chip: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
   info: { icon: 'info', chip: 'bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary' },
 };
-const TYPE_ICONS = { insurance: 'shield', checks: 'request_quote', 'payment-checks': 'request_quote', 'service-calls': 'handyman', [MESSAGES_KEY]: 'forum' };
+const TYPE_ICONS = { insurance: 'shield', checks: 'request_quote', 'payment-checks': 'request_quote', 'service-calls': 'handyman', tasks: 'checklist', debts: 'payments', manual: 'notifications', [MESSAGES_KEY]: 'forum' };
 
 const formatWhen = (value) => {
   if (!value) return '';
@@ -22,7 +23,8 @@ const formatWhen = (value) => {
 
 export default function NotificationBell({ buildingId, isMobile, iconButtonClass, hasNewMessages = false, onOpenMessages }) {
   const navigate = useNavigate();
-  const { alerts, unreadCount, isRead, markRead, markAllRead } = useBuildingAlerts(buildingId);
+  const [notificationAlerts, refreshNotifications] = useNotificationAlerts(buildingId);
+  const { alerts, unreadCount, isRead, markRead, markAllRead } = useBuildingAlerts(buildingId, notificationAlerts);
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef(null);
   const buttonRef = useRef(null);
@@ -51,7 +53,7 @@ export default function NotificationBell({ buildingId, isMobile, iconButtonClass
     setOpen(false);
     if (item.type === MESSAGES_KEY) { onOpenMessages?.(); return; }
     markRead([item.key]);
-    navigate(item.link, { state: item.type === 'insurance' ? { focus: 'insurance' } : item.type === 'checks' || item.type === 'payment-checks' ? { pendingChecks: true } : item.type === 'service-calls' ? { filter: 'open' } : undefined });
+    navigate(item.link, { state: item.type === 'insurance' ? { focus: 'insurance' } : item.type === 'checks' || item.type === 'payment-checks' ? { pendingChecks: true } : item.type === 'service-calls' ? { filter: 'open' } : item.state });
   };
 
   const label = unread > 0 ? `התראות, ${unread} שלא נקראו` : 'התראות';
@@ -62,7 +64,7 @@ export default function NotificationBell({ buildingId, isMobile, iconButtonClass
         ref={buttonRef}
         type="button"
         className={`${iconButtonClass} relative`}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (!open) refreshNotifications(); setOpen(!open); }}
         aria-label={label}
         title={label}
         aria-haspopup="dialog"

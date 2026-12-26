@@ -1,4 +1,5 @@
 // Pages/Home/Dashboard.jsx - Fixed version with improved date handling and error prevention
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -14,7 +15,6 @@ import Spinner from '../../components/ui/Spinner';
 // Import fetch functions
 import { getUsersByUserId, getListUsers } from '../../Fetch/fetchUser';
 import { getTasks } from '../../Fetch/fetchTasks';
-import { listEvents } from '../../Fetch/fetchEvent';
 import { getListPaymentsByBuildingId, getVaadMonthlySimple } from '../../Fetch/fetchPayment';
 import { getExpenses } from '../../Fetch/fetchExpenses';
 import { sendPaymentReminderEmail } from '../../Fetch/fetchSendEmailNotification';
@@ -57,7 +57,7 @@ const safeDateFormat = (dateValue, locale = 'he-IL', options = {}, t = null) => 
 // You'll need to create this fetch function for building info
 const getBuildingInfo = async (buildingId) => {
     try {
-        const token = localStorage.getItem('token');
+        const token = authStorage.getItem('token');
         const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
         const response = await fetch(`${API_URL}/api/building/${buildingId}`, {
@@ -410,7 +410,6 @@ export default function Dashboard({ userData }) {
     // Dashboard-specific state
     const [usersData, setUsersData] = useState([]);
     const [tasksData, setTasksData] = useState([]);
-    const [eventsData, setEventsData] = useState([]);
     const [paymentsData, setPaymentsData] = useState([]);
     const [expensesData, setExpensesData] = useState([]);
     const [users, setUsers] = useState([]);
@@ -442,16 +441,6 @@ export default function Dashboard({ userData }) {
             state: {
                 editingTask: task,
                 fromNotifications: true
-            }
-        });
-    };
-
-    const handleEventDoubleClick = (event) => {
-
-        navigate('/app/events', {
-            state: {
-                editingEvent: event,
-                fromDashboard: true
             }
         });
     };
@@ -597,10 +586,10 @@ export default function Dashboard({ userData }) {
                     return;
                 }
 
-                // Use the payment's 'month' and 'year' fields if available (for which month payment is FOR)
+                // Use the payment's 'paymentMonth' and 'paymentYear' fields if available (for which month payment is FOR)
                 // Otherwise fall back to extracting from payment date
-                const paymentMonthField = payment.month || payment.Month;
-                const paymentYearField = payment.year || payment.Year;
+                const paymentMonthField = payment.paymentMonth || payment.PaymentMonth;
+                const paymentYearField = payment.paymentYear || payment.PaymentYear;
 
                 const paymentMonth = paymentMonthField ? parseInt(paymentMonthField) : (paymentDate.getMonth() + 1);
                 const paymentYear = paymentYearField ? parseInt(paymentYearField) : paymentDate.getFullYear();
@@ -711,7 +700,7 @@ export default function Dashboard({ userData }) {
     const refreshDashboardData = async () => {
         setIsDashboardLoading(true);
         try {
-            const storedUser = localStorage.getItem('user');
+            const storedUser = authStorage.getItem('user');
             if (!storedUser) {
                 return;
             }
@@ -730,7 +719,6 @@ export default function Dashboard({ userData }) {
             const results = await Promise.allSettled([
                 getUsersByUserId(userId),
                 getTasks(buildingId),
-                listEvents(buildingId),
                 getListUsers(buildingId),
                 getListPaymentsByBuildingId(buildingId),
                 getExpenses(buildingId),
@@ -738,15 +726,10 @@ export default function Dashboard({ userData }) {
             ]);
 
             // Process results and handle failures gracefully
-            const [usersResult, tasksResult, eventsResult, usersListResult, paymentsResult, expensesResult, buildingResult] = results;
+            const [usersResult, tasksResult, usersListResult, paymentsResult, expensesResult, buildingResult] = results;
 
             if (usersResult.status === 'fulfilled') setUsersData(usersResult.value || []);
             if (tasksResult.status === 'fulfilled') setTasksData(tasksResult.value || {});
-            if (eventsResult.status === 'fulfilled') {
-                // Filter out events with status "הסתיים" (completed)
-                const activeEvents = (eventsResult.value || []).filter(event => event.status !== 'הסתיים');
-                setEventsData(activeEvents);
-            }
             if (usersListResult.status === 'fulfilled') {
                 const usersList = usersListResult.value || [];
                 setUsers(usersList);
@@ -990,7 +973,6 @@ export default function Dashboard({ userData }) {
                 expensesCount={countThisMonth(expensesData)}
                 unpaidApartments={unpaidApartments || []}
                 tasks={tasksData?.tasks || []}
-                events={eventsData || []}
                 parseDate={safeParseDate}
                 topBanner={insuranceAlert && (
                     <InsuranceAlertBanner
@@ -1003,13 +985,11 @@ export default function Dashboard({ userData }) {
                     onOpenBank: () => navigate('/app/bank-status'),
                     onNewTask: () => navigate('/app/tasks'),
                     onOpenTasks: () => navigate('/app/tasks'),
-                    onOpenEvents: () => navigate('/app/events'),
                     onOpenPayments: () => navigate('/app/payments'),
                     onOpenDebtors: () => navigate('/app/payments', { state: { unpaidOnly: true } }),
                     onRecordPayment: () => navigate('/app/payments'),
                     onApartmentClick: handleUnpaidApartmentClick,
                     onTaskClick: handleTaskDoubleClick,
-                    onEventClick: handleEventDoubleClick,
                 }}
                 whatsapp={{
                     open: isWhatsappDropdownOpen,

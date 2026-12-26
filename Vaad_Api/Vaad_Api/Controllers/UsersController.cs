@@ -56,6 +56,7 @@ namespace Vaad_Api.Controllers
         }
 
         private const string InvalidNationalIdMessage = "מספר תעודת הזהות אינו תקין";
+        private const string NationalIdNotConfiguredMessage = "לא ניתן לשמור תעודת זהות: חסרה הגדרה בשרת. אפשר לשמור בלי תעודת הזהות ולפנות לתמיכה";
         private const string StaffEmailRequiredMessage = "חבר ועד או מנהל חייב כתובת דוא\"ל לכניסה למערכת";
 
         // E-mail is optional for residents: null/whitespace becomes "" (the column is not nullable).
@@ -109,9 +110,15 @@ namespace Vaad_Api.Controllers
         private const string DeleteUserForbiddenMessage =
             "אין לך הרשאה למחוק משתמש זה. המשתמש משויך לבניין שאינו בניהולך - ניתן להסיר אותו מהבניין שלך בלבד";
 
-        // Returns false when a national ID was sent but is not a valid Israeli ID.
-        private bool IsNationalIdInputValid(UserAddUpdateDTO dto) =>
-            string.IsNullOrWhiteSpace(dto.NationalId) || _nationalIdService.Normalize(dto.NationalId) != null;
+        // Message for the user when a national ID was sent but cannot be saved, else null.
+        private string? NationalIdError(UserAddUpdateDTO dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.NationalId)) return null;
+            if (_nationalIdService.Normalize(dto.NationalId) == null) return InvalidNationalIdMessage;
+            if (_nationalIdService.IsConfigured) return null;
+            Console.Error.WriteLine("NationalId:Pepper is not configured - national IDs cannot be saved");
+            return NationalIdNotConfiguredMessage;
+        }
 
         // Hashes (or clears) the national ID on the entity and wipes the plain value from the DTO.
         // Returns true when the entity changed.
@@ -543,9 +550,9 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { message = "נתוני המשתמש או מזהה המשתמש חסרים" });
                 }
 
-                if (!IsNationalIdInputValid(_users))
+                if (NationalIdError(_users) is string nationalIdError)
                 {
-                    return BadRequest(new { message = InvalidNationalIdMessage });
+                    return BadRequest(new { message = nationalIdError });
                 }
 
                 var user = await _context.Users
@@ -1190,9 +1197,9 @@ namespace Vaad_Api.Controllers
                     return StatusCode(403, new { message = "אין לך הרשאה לנהל משתמשים בבניין זה" });
                 }
 
-                if (!IsNationalIdInputValid(_user))
+                if (NationalIdError(_user) is string nationalIdError)
                 {
-                    return BadRequest(new { message = InvalidNationalIdMessage });
+                    return BadRequest(new { message = nationalIdError });
                 }
 
                 if (!string.IsNullOrEmpty(_user.Phone) && _user.Phone != "000-0000000")
@@ -1588,7 +1595,7 @@ namespace Vaad_Api.Controllers
                             continue;
                         }
 
-                        if (!IsNationalIdInputValid(_user))
+                        if (NationalIdError(_user) is string nationalIdError)
                         {
                             errorResults.Add(new
                             {
@@ -1596,7 +1603,7 @@ namespace Vaad_Api.Controllers
                                 fullName = _user.FullName,
                                 email = _user.Email ?? "לא צוין",
                                 phone = _user.Phone ?? "לא צוין",
-                                error = InvalidNationalIdMessage
+                                error = nationalIdError
                             });
                             _user.NationalId = null;
                             continue;

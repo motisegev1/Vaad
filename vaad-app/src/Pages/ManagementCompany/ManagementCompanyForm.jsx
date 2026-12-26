@@ -172,7 +172,7 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
   // ESC closes (unless a dropdown popover is open)
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]') || isSubmitting || deleting) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[data-ui-popover]') || isSubmitting || deleting) return;
       if (document.querySelectorAll('[role="dialog"]').length > 1) return; // a confirmation is open on top
       handleCancel();
     };

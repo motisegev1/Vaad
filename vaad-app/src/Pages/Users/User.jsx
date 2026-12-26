@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Save, User as UserIcon, Building, Lock, Edit3 } from 'lucide-react';
 import { updateUserProfile, getCurrentProfile } from '../../Fetch/fetchUser';
@@ -146,7 +147,7 @@ const User = ({ onBack, userData, setUserData }) => {
         phone: formData.Phone,
         numApartments: formData.NumApartments
       };
-      localStorage.setItem('user', JSON.stringify(updatedUser));
+      authStorage.setItem('user', JSON.stringify(updatedUser));
 
       setSuccessMessage('הפרטים עודכנו בהצלחה!');
 

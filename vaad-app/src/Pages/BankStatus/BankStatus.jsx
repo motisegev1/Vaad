@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { getBanksByBuilding, createBank, updateBank, deleteBank } from '../../Fetch/fetchBank';
 import SearchableSelect from '../../components/ui/SearchableSelect';
@@ -26,7 +27,7 @@ const BankStatus = () => {
   // Get building ID from localStorage
   const getBuildingId = () => {
     try {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       return userData?.buildingId;
     } catch {
       return null;
@@ -53,7 +54,7 @@ const BankStatus = () => {
   useEffect(() => {
     if (!showModal) return;
     const onKey = (e) => {
-      if (e.key !== 'Escape' || document.querySelector('[data-ui-popover]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
       if (!saving && !deleting) handleCloseModal();
     };
     document.addEventListener('keydown', onKey);

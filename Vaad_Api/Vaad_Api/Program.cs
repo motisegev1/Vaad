@@ -83,6 +83,8 @@ builder.Services.AddHostedService<SubscriptionBackgroundService>();
 builder.Services.AddScoped<IPaymentReminderService, PaymentReminderService>();
 builder.Services.AddScoped<ISubscriptionMonthsService, SubscriptionMonthsService>();
 builder.Services.AddHostedService<PaymentReminderBackgroundService>();
+builder.Services.AddScoped<MeetingService>();
+builder.Services.AddHostedService<MeetingBackgroundService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPhoneNumberService, PhoneNumberService>();

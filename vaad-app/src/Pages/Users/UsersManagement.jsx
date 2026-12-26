@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Dialog, Button, ToggleRow, Spinner, SpinnerBlock, SkeletonLoader, EmptyState, btnPrimary, btnOutline, btnDanger, iconButton, inputBase } from '../../components/ui/kit';
@@ -753,7 +754,7 @@ const Users = () => {
 
   // Get building ID helper
   const getBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     return userData?.buildingId;
   };
 
@@ -1345,7 +1346,7 @@ const Users = () => {
   const loadUsers = async () => {
     try {
       setLoading(true);
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
       if (!buildingId) {
@@ -1420,7 +1421,7 @@ const Users = () => {
       
       
       // CRITICAL DEBUG: Check if all users have the same email (your logged-in email)
-      const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const loggedInUser = JSON.parse(authStorage.getItem('user') || '{}');
       const loggedInEmail = loggedInUser.email;
       const usersWithLoggedInEmail = transformedData.filter(u => u.Email === loggedInEmail);
       

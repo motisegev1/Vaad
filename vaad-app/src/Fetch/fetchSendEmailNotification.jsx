@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import React from "react";
 import { apiError } from '../utils/apiError';
 
@@ -16,7 +17,7 @@ export const sendPaymentReminderEmail = async (userDetails) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                'Authorization': `Bearer ${authStorage.getItem('token')}`
             },
             body: JSON.stringify({
                 email: userDetails.email,
@@ -52,7 +53,7 @@ export const sendBankTransferNotification = async (transferDetails) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${localStorage.getItem('token')}`
+                'Authorization': `Bearer ${authStorage.getItem('token')}`
             },
             body: JSON.stringify({
                 tenantName: transferDetails.tenantName,

@@ -51,10 +51,15 @@ namespace Vaad_Api.Services
         /// <param name="heading">bold header title</param>
         /// <param name="badgeHtml">round tag on the left of the header (safe HTML)</param>
         /// <param name="body">the blocks below, in order</param>
+        /// <param name="footerHtml">replaces the one-line footer (safe HTML), e.g. BrandFooter</param>
         /// <param name="footerKind">"הודעה אוטומטית" for users, "התראה אוטומטית" for admins</param>
+        /// <param name="preview">hidden line that mail apps show under the subject, also in the phone's notification (safe HTML)</param>
         public static string Page(string title, string icon, string heading, string badgeHtml, string body,
-            string footerKind = "הודעה אוטומטית")
+            string footerKind = "הודעה אוטומטית", string? footerHtml = null, string? preview = null)
         {
+            // The invisible characters after it keep the start of the mail out of the preview
+            var previewHtml = preview == null ? "" :
+                $@"<div style=""display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F3F6F5;mso-hide:all;"">{preview}{string.Concat(Enumerable.Repeat("&#847;&zwnj;&nbsp;", 60))}</div>";
             return $@"<!DOCTYPE html>
 <html dir=""rtl"" lang=""he"">
 <head>
@@ -73,7 +78,7 @@ namespace Vaad_Api.Services
   }}
 </style>
 </head>
-<body dir=""rtl"" style=""margin:0;padding:0;background-color:#F3F6F5;-webkit-text-size-adjust:100%;"">
+<body dir=""rtl"" style=""margin:0;padding:0;background-color:#F3F6F5;-webkit-text-size-adjust:100%;"">{previewHtml}
 <table role=""presentation"" dir=""rtl"" width=""100%"" cellpadding=""0"" cellspacing=""0"" border=""0"" style=""background-color:#F3F6F5;"">
 <tr><td align=""center"" style=""padding:24px 12px;"">
 <!--[if mso]><table role=""presentation"" dir=""rtl"" width=""600"" cellpadding=""0"" cellspacing=""0"" border=""0""><tr><td><![endif]-->
@@ -99,7 +104,7 @@ namespace Vaad_Api.Services
 {body}
   </td></tr>
   <tr><td align=""center"" style=""padding:18px 24px;border-top:1px solid {Border};background-color:#F7FAF9;border-radius:0 0 7px 7px;font-size:12px;line-height:18px;color:{Muted};text-align:center;"">
-    {BrandName} — {Tagline} · {footerKind} ·&nbsp;©&nbsp;{DateTime.Now.Year}
+    {footerHtml ?? $"{BrandName} — {Tagline} · {footerKind} ·&nbsp;©&nbsp;{DateTime.Now.Year}"}
   </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
@@ -108,6 +113,13 @@ namespace Vaad_Api.Services
 </body>
 </html>";
         }
+
+        // Footer on separate lines: name, site link, "do not reply"
+        public static string BrandFooter =>
+            $@"<div style=""font-size:14px;line-height:20px;font-weight:bold;color:{Teal};"">{BrandName}</div>
+    <div style=""font-size:12px;line-height:18px;color:{Muted};"">{Tagline}</div>
+    <div style=""font-size:12px;line-height:18px;margin:6px 0;""><a href=""{SiteUrl}"" target=""_blank"" style=""color:{Teal};text-decoration:none;""><span dir=""ltr"">{SiteHost}</span></a></div>
+    <div style=""font-size:12px;line-height:18px;color:{Muted};"">הודעה אוטומטית, אין להשיב למייל זה · ©&nbsp;{DateTime.Now.Year}</div>";
 
         // ---------- blocks ----------
 
@@ -128,6 +140,19 @@ namespace Vaad_Api.Services
   <div style=""font-size:13px;line-height:18px;color:{Muted};margin-bottom:6px;"">{caption}</div>
   <div dir=""ltr"" style=""direction:ltr;font-family:{Mono};font-size:32px;line-height:40px;font-weight:bold;letter-spacing:8px;color:{Teal};"">{safeCode}</div>
 </td></tr>
+</table>";
+        }
+
+        // One-time code, each digit in its own frame, left-to-right
+        public static string CodeDigits(string code, string caption)
+        {
+            var cells = string.Join($@"
+    <td width=""6"" style=""width:6px;font-size:0;line-height:0;"">&nbsp;</td>", code.Select(digit => $@"
+    <td width=""42"" height=""52"" align=""center"" valign=""middle"" bgcolor=""#FFFFFF"" style=""width:42px;height:52px;border:1px solid {Teal};border-radius:6px;background-color:#FFFFFF;font-family:{Mono};font-size:26px;line-height:52px;mso-line-height-rule:exactly;font-weight:bold;color:{Teal};text-align:center;"">{H(digit.ToString())}</td>"));
+            return $@"<div style=""margin:4px 0 10px 0;font-size:13px;line-height:18px;color:{Muted};text-align:center;"">{caption}</div>
+<table role=""presentation"" dir=""ltr"" align=""center"" cellpadding=""0"" cellspacing=""0"" border=""0"" style=""margin:0 auto 22px auto;direction:ltr;border-collapse:separate;"">
+  <tr>{cells}
+  </tr>
 </table>";
         }
 
@@ -211,8 +236,8 @@ namespace Vaad_Api.Services
         // Primary CTA (teal) and optional secondary (outlined)
         public static string Buttons(string text, string url, string? secondaryText = null, string? secondaryUrl = null)
         {
-            var primary = $@"<td class=""em-btn"" align=""center"" bgcolor=""{Teal}"" style=""border-radius:6px;background-color:{Teal};"">
-      <a href=""{url}"" target=""_blank"" style=""display:inline-block;padding:13px 26px;font-family:{Font};font-size:15px;line-height:20px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;"">{text}</a>
+            var primary = $@"<td class=""em-btn"" align=""center"" bgcolor=""{Teal}"" style=""border:0;border-radius:6px;background-color:{Teal};"">
+      <a href=""{url}"" target=""_blank"" style=""display:inline-block;border:0;outline:none;padding:13px 26px;font-family:{Font};font-size:15px;line-height:20px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;"">{text}</a>
     </td>";
             var secondary = secondaryText != null && secondaryUrl != null
                 ? $@"<td class=""em-btn-gap"" width=""12"" style=""width:12px;font-size:0;line-height:0;"">&nbsp;</td>

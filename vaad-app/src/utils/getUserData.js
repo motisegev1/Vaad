@@ -38,8 +38,7 @@ export const updateUserData = (updates) => {
     if (!currentData) return false;
     
     const updatedData = { ...currentData, ...updates };
-    const rememberMe = enhancedTokenManager.isRememberMeEnabled();
-    enhancedTokenManager.setUserData(updatedData, rememberMe);
+    enhancedTokenManager.setUserData(updatedData);
     
     // Dispatch event for components to listen to
     window.dispatchEvent(new CustomEvent('userDataUpdated', {

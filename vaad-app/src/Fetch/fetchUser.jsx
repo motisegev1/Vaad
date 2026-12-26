@@ -1058,22 +1058,19 @@ export const loginUser = async (credentials) =>
     body: JSON.stringify({ ...credentials, email: credentials.email?.trim() })
   }), 'דואר אלקטרוני או סיסמה שגויים.');
 
-/** Sends a one-time login code (and a link that fills it in) to the e-mail. */
-export const requestLoginCode = async (email) => {
-  const response = await publicFetch(`${API_URL}/api/auth/request-login-code`, {
-    method: 'POST',
-    body: JSON.stringify({ email: email.trim() })
-  });
-  return readAuthResponse(response, 'שגיאה בשליחת קוד הכניסה. אנא נסה שוב.');
-};
-
-/** Same answer as loginUser. */
-export const loginWithCode = async (email, code) =>
+/** Second login step: the code from the e-mail, with the challenge loginUser answered. */
+export const loginWithCode = async (challenge, code) =>
   readLogin(await publicFetch(`${API_URL}/api/auth/login-with-code`, {
     method: 'POST',
     headers: visitorHeaders(),
-    body: JSON.stringify({ email: email.trim(), code: code.trim() })
+    body: JSON.stringify({ challenge, code })
   }), 'הקוד שגוי.');
+
+export const resendLoginCode = async (challenge) =>
+  readLogin(await publicFetch(`${API_URL}/api/auth/resend-login-code`, {
+    method: 'POST',
+    body: JSON.stringify({ challenge })
+  }), 'שגיאה בשליחת קוד הכניסה. אנא נסה שוב.');
 
 const readLogin = async (response, unauthorizedText) => {
   if (!response.ok) {
@@ -1083,6 +1080,7 @@ const readLogin = async (response, unauthorizedText) => {
       : messageFromBody(text, response.status, 'ההתחברות נכשלה. אנא נסה שוב.'));
     try {
       const data = JSON.parse(text);
+      error.restart = !!data?.restart; // back to the first login step
       if (data?.requiresVerification) {
         error.requiresVerification = true;
         error.email = data.email;

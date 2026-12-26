@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createConsumption, getConsumptionsByBuildingId } from '../../Fetch/fetchElectricVehicleConsumption';
@@ -42,7 +43,7 @@ const ElectricVehicleCreate = () => {
 
   // Get buildingId from localStorage and fetch users
   useEffect(() => {
-    const user = JSON.parse(localStorage.getItem('user'));
+    const user = JSON.parse(authStorage.getItem('user'));
     if (user && user.buildingId) {
       setBuildingId(user.buildingId);
       setFormData(prev => ({
