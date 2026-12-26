@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
@@ -649,7 +650,7 @@ const Expenses = () => {
 
   // Get buildingId from localStorage
   useEffect(() => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const buildingID = userData?.buildingId;
 
     if (buildingID !== null && buildingID !== undefined) {
@@ -813,7 +814,7 @@ const Expenses = () => {
   // Fetch expenses from database
   const fetchExpenses = async () => {
     if (!buildingId) {
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const currentBuildingId = userData?.buildingId;
 
       if (!currentBuildingId) {
@@ -823,7 +824,7 @@ const Expenses = () => {
       setBuildingId(currentBuildingId);
     }
 
-    const activeBuildingId = buildingId || JSON.parse(localStorage.getItem('user'))?.buildingId;
+    const activeBuildingId = buildingId || JSON.parse(authStorage.getItem('user'))?.buildingId;
 
     try {
       setLoading(true);
@@ -946,7 +947,7 @@ const Expenses = () => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const currentBuildingId = buildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
@@ -973,7 +974,7 @@ const Expenses = () => {
       formData.append('file', file);
       formData.append('buildingId', currentBuildingId.toString());
 
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       if (!token) {
         throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
       }
@@ -1039,7 +1040,7 @@ const Expenses = () => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     const currentBuildingId = buildingId ?? userData?.buildingId;
 
     if (currentBuildingId === null || currentBuildingId === undefined) {
@@ -1054,7 +1055,7 @@ const Expenses = () => {
       formData.append('file', file);
       formData.append('buildingId', currentBuildingId.toString());
 
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       if (!token) {
         throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
       }
@@ -1173,7 +1174,7 @@ const Expenses = () => {
       return;
     }
 
-    const activeBuildingId = buildingId || JSON.parse(localStorage.getItem('user'))?.buildingId;
+    const activeBuildingId = buildingId || JSON.parse(authStorage.getItem('user'))?.buildingId;
 
     if (!activeBuildingId) {
       toast.error('לא נמצא מזהה בניין');
@@ -1211,7 +1212,7 @@ const Expenses = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
+            'Authorization': `Bearer ${authStorage.getItem('token')}`
           },
           body: JSON.stringify(checkExpenses)
         });
@@ -1380,7 +1381,7 @@ const Expenses = () => {
       // Map all fields correctly, ensuring ExpenseID is properly set
       const updatedExpense = {
         ExpenseID: expenseId,
-        BuildingID: editingExpense.buildingID || buildingId || JSON.parse(localStorage.getItem('user'))?.buildingId,
+        BuildingID: editingExpense.buildingID || buildingId || JSON.parse(authStorage.getItem('user'))?.buildingId,
         Date: editingExpense.date ? new Date(editingExpense.date).toISOString() : null,
         Description: editingExpense.description.trim(),
         Amount: toNumber(editingExpense.amount),
@@ -1525,7 +1526,7 @@ const Expenses = () => {
 
   // Get building ID for Excel upload - NEW FUNCTION
   const getBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     return userData?.buildingId;
   };
 

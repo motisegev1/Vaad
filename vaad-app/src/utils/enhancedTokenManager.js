@@ -1,152 +1,40 @@
 // src/utils/enhancedTokenManager.js - Enhanced with Remember Me functionality
+import { authStorage } from './authStorage';
+
 const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 class EnhancedTokenManager {
   constructor() {
     this.refreshPromise = null;
     this.isRefreshing = false;
-    this.tokenKey = 'token';
-    this.userKey = 'user';
-    this.rememberMeKey = 'rememberMe';
   }
 
-  // 🔥 NEW: Enhanced token storage with remember me support
+  // Where the login is kept ("remember me" on / off): utils/authStorage.js
   getToken() {
-    // Check if Remember Me is enabled
-    const rememberMe = this.isRememberMeEnabled();
-    
-    if (rememberMe) {
-      // If Remember Me is ON, only use localStorage
-      return localStorage.getItem(this.tokenKey);
-    } else {
-      // If Remember Me is OFF, prioritize sessionStorage but fallback to localStorage
-      const sessionToken = sessionStorage.getItem(this.tokenKey);
-      const localToken = localStorage.getItem(this.tokenKey);
-      return sessionToken || localToken;
-    }
+    return authStorage.getItem('token');
   }
 
-  // 🔥 NEW: Set token with remember me option
+  // A new login. The user data is set right after it (setUserData).
   setToken(token, rememberMe = false, refreshToken = null) {
-    
-    try {
-      // ALWAYS store in localStorage as fallback
-      localStorage.setItem(this.tokenKey, token);
-      
-      if (!rememberMe) {
-        // If Remember Me is OFF, also store in sessionStorage for this session
-        sessionStorage.setItem(this.tokenKey, token);
-      } else {
-        // If Remember Me is ON, clear from sessionStorage
-        sessionStorage.removeItem(this.tokenKey);
-      }
-      
-      // Store refresh token if provided
-      if (refreshToken) {
-        localStorage.setItem('refreshToken', refreshToken);
-        if (!rememberMe) {
-          sessionStorage.setItem('refreshToken', refreshToken);
-        }
-      }
-      
-      // Store remember me preference in localStorage
-      localStorage.setItem(this.rememberMeKey, JSON.stringify(rememberMe));
-      
-      // Verify storage
-      const verifyLocal = localStorage.getItem(this.tokenKey);
-      const verifySession = sessionStorage.getItem(this.tokenKey);
-      
-      if (rememberMe && verifyLocal === token) {
-      } else if (!rememberMe && (verifySession === token || verifyLocal === token)) {
-      } else {
-      }
-      
-    } catch (error) {
-      // Fallback: try to store in at least one location
-      try {
-        localStorage.setItem(this.tokenKey, token);
-      } catch (fallbackError) {
-      }
-    }
+    authStorage.start(token, rememberMe);
+    if (refreshToken) authStorage.setItem('refreshToken', refreshToken);
   }
 
-  // 🔥 NEW: Check if remember me was enabled
   isRememberMeEnabled() {
-    try {
-      return JSON.parse(localStorage.getItem(this.rememberMeKey)) || false;
-    } catch {
-      return false;
-    }
+    return authStorage.isRemembered();
   }
 
-  // 🔥 NEW: Set user data with appropriate storage
-  setUserData(userData, rememberMe = null) {
-    // Use provided rememberMe or check stored preference
-    const useRememberMe = rememberMe !== null ? rememberMe : this.isRememberMeEnabled();
-    
-    try {
-      const userDataString = JSON.stringify(userData);
-      
-      // ALWAYS store in localStorage as fallback
-      localStorage.setItem(this.userKey, userDataString);
-      
-      if (!useRememberMe) {
-        // If Remember Me is OFF, also store in sessionStorage
-        sessionStorage.setItem(this.userKey, userDataString);
-      } else {
-        // If Remember Me is ON, clear from sessionStorage
-        sessionStorage.removeItem(this.userKey);
-      }
-      
-      // Verify storage
-      const verifyLocal = localStorage.getItem(this.userKey);
-      const verifySession = sessionStorage.getItem(this.userKey);
-      
-      if (useRememberMe && verifyLocal) {
-      } else if (!useRememberMe && (verifySession || verifyLocal)) {
-      } else {
-      }
-      
-    } catch (error) {
-      // Fallback: try to store in at least one location
-      try {
-        localStorage.setItem(this.userKey, JSON.stringify(userData));
-      } catch (fallbackError) {
-      }
-    }
+  setUserData(userData) {
+    authStorage.setItem('user', JSON.stringify(userData));
   }
 
-  // 🔥 NEW: Get user data from appropriate storage
   getUserData() {
-    // Check if Remember Me is enabled
-    const rememberMe = this.isRememberMeEnabled();
-    
-    let userData = null;
-    if (rememberMe) {
-      // If Remember Me is ON, only use localStorage
-      userData = localStorage.getItem(this.userKey);
-    } else {
-      // If Remember Me is OFF, prioritize sessionStorage but fallback to localStorage
-      const sessionUser = sessionStorage.getItem(this.userKey);
-      const localUser = localStorage.getItem(this.userKey);
-      userData = sessionUser || localUser;
-    }
-    
+    const userData = authStorage.getItem('user');
     return userData ? JSON.parse(userData) : null;
   }
 
-  // 🔥 ENHANCED: Remove token with remember me awareness
   removeToken() {
-    // Clear from both storages since we now store in both places
-    localStorage.removeItem(this.tokenKey);
-    localStorage.removeItem(this.userKey);
-    localStorage.removeItem(this.rememberMeKey);
-    localStorage.removeItem('refreshToken');
-    
-    sessionStorage.removeItem(this.tokenKey);
-    sessionStorage.removeItem(this.userKey);
-    sessionStorage.removeItem('refreshToken');
-    
+    authStorage.clear();
   }
 
   // Decode JWT payload (unchanged)
@@ -198,9 +86,6 @@ class EnhancedTokenManager {
           throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
         }
 
-        // Get current remember me preference
-        const rememberMe = this.isRememberMeEnabled();
-
         const response = await fetch(`${API_URL}/api/auth/refresh-token`, {
           method: 'POST',
           headers: {
@@ -215,8 +100,8 @@ class EnhancedTokenManager {
 
         const data = await response.json();
         
-        // 🔥 NEW: Store refreshed token with same remember me preference
-        this.setToken(data.token, rememberMe);
+        // Kept where the old one was (same "remember me" choice)
+        authStorage.replaceToken(data.token);
         
         resolve(data.token);
       } catch (error) {
@@ -299,8 +184,7 @@ class EnhancedTokenManager {
       hasUser: !!userData,
       rememberMe,
       tokenInfo,
-      storageType: localStorage.getItem(this.tokenKey) ? 'localStorage' : 
-                   sessionStorage.getItem(this.tokenKey) ? 'sessionStorage' : 'none'
+      storageType: !token ? 'none' : rememberMe ? 'localStorage' : 'sessionStorage'
     };
   }
 

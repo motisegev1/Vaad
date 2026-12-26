@@ -9,7 +9,6 @@ export const translations = {
         sharedMessages: 'הודעות משותפות',
         expenses: 'הוצאות',
         tasks: 'משימות',
-        events: 'אירועים',
         personalInfo: 'כספת מידע לבניין',
         notifications: 'התראות',
         openTicket: 'פתיחת קריאה',
@@ -59,7 +58,6 @@ export const translations = {
         netProfit: 'יתרה',
         unpaidApartments: 'דירות לא שולמו',
         upcomingTasks: 'משימות קרובות',
-        upcomingEvents: 'אירועים קרובים',
         recentExpenses: 'הוצאות אחרונות',
         quickActions: 'פעולות מהירות',
         reports: 'דוחות',
@@ -153,14 +151,6 @@ export const translations = {
         userPermissions: 'הרשאות משתמש',
         settings: 'הגדרות',
         notSpecified: 'לא צוין',
-        
-        // Events
-        eventName: 'שם אירוע',
-        eventLocation: 'מיקום',
-        eventDetails: 'פרטי אירוע',
-        dateAndTime: 'תאריך ושעה',
-        confirmations: 'מאשרים',
-        createdBy: 'נוצר על ידי',
         
         // Messages
         messageTitle: 'כותרת',
@@ -387,7 +377,6 @@ export const translations = {
         sharedMessages: 'Shared Messages',
         expenses: 'Expenses',
         tasks: 'Tasks',
-        events: 'Events',
         personalInfo: 'Building vault',
         notifications: 'Notifications',
         openTicket: 'Open Ticket',
@@ -437,7 +426,6 @@ export const translations = {
         netProfit: 'Net Profit',
         unpaidApartments: 'Unpaid Apartments',
         upcomingTasks: 'Upcoming Tasks',
-        upcomingEvents: 'Upcoming Events',
         recentExpenses: 'Recent Expenses',
         quickActions: 'Quick Actions',
         reports: 'Reports',
@@ -531,14 +519,6 @@ export const translations = {
         userPermissions: 'User Permissions',
         settings: 'Settings',
         notSpecified: 'Not Specified',
-        
-        // Events
-        eventName: 'Event Name',
-        eventLocation: 'Location',
-        eventDetails: 'Event Details',
-        dateAndTime: 'Date and Time',
-        confirmations: 'Confirmations',
-        createdBy: 'Created By',
         
         // Messages
         messageTitle: 'Title',

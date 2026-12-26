@@ -1,11 +1,12 @@
 // Fetch/fetchSubscription.jsx
+import { authStorage } from '../utils/authStorage';
 import { apiError } from '../utils/apiError';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
 
 // Helper function to get headers with auth token
 const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
     return {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
@@ -188,7 +189,7 @@ export const getAllSubscriptions = async () => {
 // Returns { adminNotified, userEmailSent, userEmailSkipped, amount, months, period, plan }.
 // paymentMethod: bank_transfer (default) | bit | paybox - stored with the report and shown to the admin.
 export const reportBankTransfer = async ({ buildingId, fullName, email, reference, months, paymentMethod = 'bank_transfer' }) => {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
     const response = await fetch(`${API_BASE_URL}/api/Subscription/bank-transfer-report`, {
         method: 'POST',
         headers: {
@@ -206,7 +207,7 @@ export const reportBankTransfer = async ({ buildingId, fullName, email, referenc
 // Month grid for the payment page: { year, years: [2026, 2027], plan: {id,name,price}, months: [{month, status, selectable}] }
 // status: paid | pending | unpaid | upcoming | trial | none. Anonymous (the page also opens after an expiry logout).
 export const getSubscriptionMonths = async (buildingId, year) => {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
     const response = await fetch(`${API_BASE_URL}/api/Subscription/building/${buildingId}/months${year ? `?year=${year}` : ''}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
     });

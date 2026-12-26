@@ -7,16 +7,24 @@ using VaadReact.Server.Data;
 namespace Vaad_Api.Services
 {
     /// <summary>
-    /// One-time login codes sent by e-mail, for the vaad login (AuthController) and the tenant login
-    /// (TenantAuthController). The callers decide who may log in; the purposes keep the two kinds of code apart.
+    /// One-time codes sent by e-mail: the second step of every login, after the password (AuthController) or the
+    /// tenant's phone + national ID (TenantAuthController). The purposes keep the two kinds of code apart.
     /// </summary>
     public class LoginCodeService
     {
         public const string VaadPurpose = "login";
         public const string TenantPurpose = "tenant-login";
-        public const int ValidMinutes = 10;
+        public const int ValidMinutes = 5;
         public const int ResendSeconds = 60;
         public const int MaxCodeAttempts = 5;
+
+        // Local work: the login code is always this one, shown on the login screen, and no e-mail is sent.
+        // Compiled only into Debug builds, so a published (Release) server never accepts it.
+#if DEBUG
+        private const string? LocalCode = "123456";
+#else
+        private const string? LocalCode = null;
+#endif
 
         private readonly ApplicationDbContext _context;
         private readonly IEmailService _emailService;
@@ -31,8 +39,17 @@ namespace Vaad_Api.Services
             _environment = environment;
         }
 
-        /// <summary>Sends a new code. False when the e-mail could not be sent.</summary>
-        public async Task<bool> SendAsync(string email, string fullName, string purpose)
+        /// <summary>Ok: a code is on its way. Sent: a new one went out now. WaitSeconds: until the next one may be sent.</summary>
+        public record SendResult(bool Ok, bool Sent, int WaitSeconds)
+        {
+            /// <summary>What to tell the user: sentMessage only when an e-mail really went out.</summary>
+            public string Message(string sentMessage) => LocalCode != null ? $"סביבת פיתוח: קוד האימות הוא {LocalCode} (לא נשלח מייל)."
+                : Sent ? sentMessage
+                : $"הקוד האחרון נשלח לפני פחות מדקה. אפשר לבקש קוד חדש בעוד {WaitSeconds} שניות.";
+        }
+
+        /// <summary>Sends a new code, at most once in ResendSeconds. adminApp: the link opens vaad-admin.</summary>
+        public async Task<SendResult> SendAsync(string email, string fullName, string purpose, bool adminApp = false)
         {
             var oldCodes = await _context.EmailVerificationCodes
                 .Where(c => c.Email == email && c.Purpose == purpose)
@@ -40,13 +57,15 @@ namespace Vaad_Api.Services
 
             // A code went out a moment ago: it is still good, do not flood the mailbox
             var now = DateTime.Now;
-            if (oldCodes.Any(c => !c.IsUsed && c.CreatedAt > now.AddSeconds(-ResendSeconds))) return true;
+            var recent = oldCodes.Where(c => !c.IsUsed && c.CreatedAt > now.AddSeconds(-ResendSeconds)).MaxBy(c => c.CreatedAt);
+            if (recent != null && LocalCode == null)
+                return new SendResult(true, false, Math.Clamp((int)Math.Ceiling((recent.CreatedAt.AddSeconds(ResendSeconds) - now).TotalSeconds), 1, ResendSeconds));
 
             _context.EmailVerificationCodes.RemoveRange(oldCodes);
             var record = new EmailVerificationCode
             {
                 Email = email,
-                Code = GenerateCode(),
+                Code = LocalCode ?? GenerateCode(),
                 CreatedAt = now,
                 ExpiresAt = now.AddMinutes(ValidMinutes),
                 Purpose = purpose
@@ -54,13 +73,14 @@ namespace Vaad_Api.Services
             _context.EmailVerificationCodes.Add(record);
             await _context.SaveChangesAsync();
 
-            if (await _emailService.SendLoginCodeEmailAsync(email, record.Code, fullName, Link(email, record.Code, purpose), ValidMinutes))
-                return true;
+            if (LocalCode != null || await _emailService.SendLoginCodeEmailAsync(email, record.Code, fullName, Link(record.Code, purpose, adminApp), ValidMinutes,
+                    hasPassword: purpose == VaadPurpose))
+                return new SendResult(true, true, ResendSeconds);
 
             // Not delivered: remove it, so trying again right away sends a new one
             _context.EmailVerificationCodes.Remove(record);
             await _context.SaveChangesAsync();
-            return false;
+            return new SendResult(false, false, 0);
         }
 
         /// <summary>Uses up the code. WrongGuess: there was a live code and this was not it.</summary>
@@ -79,12 +99,16 @@ namespace Vaad_Api.Services
             return (true, false, "");
         }
 
-        // The link opens the login screen with the e-mail and code filled in. Everything is after the '#', so browsers do
-        // not send the code to the web server. Production always uses the fixed site address; the config one is for local work.
-        private string Link(string email, string code, string purpose)
+        // The link opens the login screen with the code filled in; it works in the browser where the login started (that one
+        // holds the first step's proof). Everything is after the '#', so browsers do not send the code to the web server.
+        // Production always uses the fixed site address; the config one is for local work.
+        private string Link(string code, string purpose, bool adminApp)
         {
             var site = (_environment.IsDevelopment() ? _config["AppSettings:FrontendUrl"] : null) ?? EmailLayout.SiteUrl;
-            return $"{site.TrimEnd('/')}/#/login?email={Uri.EscapeDataString(email)}&code={code}" +
+            var app = !adminApp ? $"{site.TrimEnd('/')}/#"
+                : _environment.IsDevelopment() ? "http://localhost:3001/admin/#" // vaad-admin's dev server
+                : EmailLayout.AdminUrl;
+            return $"{app}/login?code={code}" +
                    (purpose == TenantPurpose ? "&as=tenant" : "");
         }
 

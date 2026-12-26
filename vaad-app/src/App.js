@@ -1,4 +1,5 @@
 // Complete App.js with Enhanced Token Manager for Remember Me functionality
+import { authStorage } from './utils/authStorage';
 import React, { useState, useEffect, createContext, useContext, useCallback } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { setupAutoRefresh, enhancedTokenManager } from './utils/enhancedTokenManager'; // Enhanced token manager
@@ -43,7 +44,6 @@ import ManagementCompany from './Pages/ManagementCompany/ManagementCompany';
 import Messages from './Pages/Message/Message';
 import VaadsMessages from './Pages/VaadsMessages/VaadsMessages';
 import TaskManagement from './Pages/Tasks/TaskManagement';
-import Event from './Pages/Events/Event';
 import Payment from './Pages/Payments/Payment';
 import './styles/legacy-globals.css'; // global rules formerly in Expenses.module.css
 import Expenses from './Pages/Expenses/Expenses';
@@ -68,7 +68,7 @@ import { NETWORK_MESSAGE } from './utils/apiError';
 // System admin: the token carries isAdmin="true" (set by the API from Admin:Emails)
 const isAdminToken = () => {
   try {
-    const token = sessionStorage.getItem('token') || localStorage.getItem('token');
+    const token = authStorage.getItem('token');
     return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).isAdmin === 'true';
   } catch {
     return false;
@@ -86,6 +86,7 @@ const FullScreenLoader = () => (
 // Development-only preview of the shared UI components (dropped from production builds).
 const TenantPortal = React.lazy(() => import('./Pages/Tenant/TenantPortal'));
 const ServiceCalls = React.lazy(() => import('./Pages/ServiceCalls/ServiceCalls'));
+const Meetings = React.lazy(() => import('./Pages/Meetings/Meetings'));
 const ChangeHistory = React.lazy(() => import('./Pages/History/ChangeHistory'));
 const UiPreview =
   process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/UiPreview')) : null;
@@ -526,7 +527,7 @@ const AdminRedirect = () => {
   return <FullScreenLoader />;
 };
 
-// #/login -> the landing page's login view. The link in the login-code e-mail (#/login?email=..&code=..) also hands over
+// #/login -> the landing page's login view. The link in the login-code e-mail (#/login?code=..) also hands over
 // the code; the redirect takes it out of the address bar.
 const LoginRedirect = () => {
   const loginCode = parseLoginCodeLink(useLocation().search);
@@ -862,6 +863,14 @@ function AppContent() {
             <Route path="vaads-messages" element={<VaadsMessages />} />
             <Route path="tasks" element={<TaskManagement />} />
             <Route
+              path="meetings"
+              element={
+                <React.Suspense fallback={<SpinnerBlock label="טוען ישיבות..." />}>
+                  <Meetings />
+                </React.Suspense>
+              }
+            />
+            <Route
               path="service-calls"
               element={
                 <React.Suspense fallback={<SpinnerBlock label="טוען קריאות שירות..." />}>
@@ -877,7 +886,6 @@ function AppContent() {
                 </React.Suspense>
               }
             />
-            <Route path="events" element={<Event />} />
             <Route path="payments" element={<Payment />} />
             <Route path="expenses" element={<Expenses />} />
             <Route path="electric-vehicle/*" element={<ElectricVehicle />} />

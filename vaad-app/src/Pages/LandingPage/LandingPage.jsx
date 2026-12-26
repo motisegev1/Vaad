@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Login from './../Account/Login';
@@ -7,12 +8,14 @@ import Issue from '../Issues/Issue';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { isTrialBypassUser } from '../../utils/trialBypass';
 import { tenantSession } from '../../utils/tenantSession';
+import { pendingLogin } from '../../utils/pendingLogin';
 import { AUTH_IMAGE, AuthBackdrop } from '../../components/auth/AuthShell';
 import BrandIcon from '../../components/ui/BrandIcon';
 import { SpinnerBlock } from '../../components/ui/Spinner';
 import InstallBanner from '../../pwa/InstallBanner';
 import ChatWidget from '../../components/landing/ChatWidget';
 import { track, trackScrollDepth } from '../../utils/siteAnalytics';
+import { plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints, texts } from './landingContent';
 
 // Anonymous visit tracking per view (see utils/siteAnalytics.js): path shown in the admin's timeline, plus an action event
 const VIEW_TRACKING = {
@@ -21,63 +24,6 @@ const VIEW_TRACKING = {
   registry: { path: '/registry', action: 'register_open' },
   verification: { path: '/verification' },
   issue: { path: '/contact', action: 'contact_open' }
-};
-
-// Plans and prices: shown in #pricing and quoted in the FAQ (and its JSON-LD), so they never disagree
-const plans = [
-  {
-    name: 'בניין קטן', size: 'עד 16 דירות', price: 59,
-    description: 'מתאים לבתים משותפים קטנים וועדים בתחילת הדרך.',
-    points: ['גבייה חודשית וקבלות דיגיטליות', 'פורטל דיירים: כניסה בטלפון ות.ז., בלי סיסמה', 'מעקב הוצאות, בנק וקריאות שירות'],
-  },
-  {
-    name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
-    description: 'הבחירה המועדפת לבניינים משותפים סטנדרטיים.',
-    points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים ומעקב יתרות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
-  },
-  {
-    name: 'בניין גדול / מגדל', size: '41+ דירות', price: 149,
-    description: 'למגדלי מגורים וועדים עם פעילות מרובה.',
-    // EV charging is in every plan (no plan check in the code): not listed here as if it were extra
-    points: ['כל היכולות ללא הגבלת דיירים', 'מתאים למגדלים עם עמדות טעינה ופעילות מרובה', 'הרשאות מרובות ותמיכה בעדיפות'],
-  },
-];
-
-// FAQ: the #faq accordion and the FAQPage JSON-LD in <head> both come from this list.
-// Answers describe what the product really does (tenant login: TenantAuthController; reminders:
-// PaymentReminderBackgroundService; trial: Subscription.TrialDays) - keep them true when the product changes.
-const faqs = [
-  {
-    q: 'איך עובדת גביית דמי ועד בית במערכת?',
-    // Tenants pay the committee directly (no card gateway in the product); the committee records it
-    a: 'הוועד קובע את דמי הוועד החודשיים, והדיירים משלמים לוועד כרגיל: בהעברה בנקאית, באשראי, במזומן או בצ׳ק. הוועד רושם כל תשלום במערכת, או מייבא את כולם בבת אחת מקובץ אקסל, והדייר מקבל קבלה במייל ורואה את התשלום בפורטל האישי שלו. דיירים שטרם שילמו מקבלים תזכורת אוטומטית, והוועד רואה בכל רגע מי שילם על איזה חודש.',
-  },
-  {
-    q: 'האם הדיירים צריכים להוריד אפליקציה או לזכור סיסמה?',
-    a: 'לא. פורטל הדיירים נפתח בדפדפן של הטלפון, והכניסה היא עם מספר הטלפון הנייד ומספר תעודת הזהות, בלי סיסמה. מי שרוצה יכול להוסיף את וועד AI למסך הבית של הטלפון ולפתוח אותו כמו אפליקציה. חברי הוועד נכנסים עם כתובת מייל וסיסמה.',
-  },
-  {
-    q: 'כמה עולה לנהל את ועד הבית ב-Vaad AI?',
-    a: `המחיר נקבע לפי גודל הבניין: ${plans.map(p => `${p.name} (${p.size}) ${p.price} ₪ לחודש`).join(', ')}. המחירים כוללים מע״מ, כל מסלול מתחיל ב-14 יום ניסיון חינם ללא כרטיס אשראי, ואפשר לבטל בכל עת. מנהלים כמה בניינים? יש מסלול מיוחד לחברות ניהול.`,
-  },
-  {
-    q: 'איך מתבצע מעקב הוצאות והתאמת תנועות בנק?',
-    a: 'כל הוצאה נרשמת במערכת עם קטגוריה, אמצעי תשלום וחשבונית, או מיובאת בבת אחת מקובץ אקסל או CSV. בנוסף, הוועד מעדכן בכל חודש את יתרת חשבון הבנק, וכך אפשר להשוות בין ההכנסות וההוצאות שנרשמו לבין היתרה בפועל ולאתר פערים מהר. אין צורך לתת למערכת גישה לחשבון הבנק, והדיירים רואים את הוצאות הבניין בפורטל שלהם.',
-  },
-  {
-    q: 'האם המערכת מתאימה גם לבניינים עם עמדות טעינה לרכב חשמלי?',
-    a: 'כן. יש מודול ייעודי לעמדות טעינה: הוועד רושם את צריכת החשמל של כל דייר עם רכב חשמלי, והמערכת מציגה כמה כל אחד צריך לשלם, כמה שילם ומה היתרה. כך עלות הטעינה מחויבת לבעלי הרכבים ולא מתגלגלת על כל הבניין.',
-  },
-  {
-    q: 'כמה זמן לוקח להקים בניין חדש ולהעביר את הנתונים?',
-    a: 'הקמת בניין לוקחת כשתי דקות: נרשמים, מזינים את פרטי הבניין ומתחילים לעבוד. את רשימת הדיירים, התשלומים וההוצאות אפשר לייבא מקובצי אקסל קיימים במקום להקליד הכול מחדש, כך שרוב הוועדים עובדים במערכת כבר באותו יום.',
-  },
-];
-
-const FAQ_JSON_LD = {
-  '@context': 'https://schema.org',
-  '@type': 'FAQPage',
-  mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
 };
 
 const LandingPage = ({
@@ -93,9 +39,9 @@ const LandingPage = ({
 
   // Other screens can open a specific view: navigate('/', { state: { view: 'login' } })
   const requestedView = ['login', 'registry', 'issue'].includes(location.state?.view) ? location.state.view : null;
-  // Opened from the login-code e-mail: stay on the login form even if this browser is already signed in (maybe as someone else)
-  const [fromLoginCodeLink] = useState(() => !!location.state?.loginCode);
-  const [currentView, setCurrentView] = useState(requestedView || 'main');
+  // Opened from the login-code e-mail or a resident's meeting link: stay on the login form even if this browser is already signed in (maybe as someone else)
+  const [fromLoginLink] = useState(() => !!(location.state?.loginCode || location.state?.tenantLogin));
+  const [currentView, setCurrentView] = useState(() => requestedView || (!isAuthenticated && pendingLogin.readForInstalledApp() ? 'login' : 'main'));
   const [showExpiredAlert, setShowExpiredAlert] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
   const [expiredBuildingId, setExpiredBuildingId] = useState(null);
@@ -167,14 +113,14 @@ const LandingPage = ({
 
   // A tenant who is already signed in goes straight to the tenant portal
   useEffect(() => {
-    if (!isAuthenticated && !fromLoginCodeLink && tenantSession.isActive()) {
+    if (!isAuthenticated && !fromLoginLink && tenantSession.isActive()) {
       navigate('/tenant', { replace: true });
     }
-  }, [isAuthenticated, navigate, fromLoginCodeLink]);
+  }, [isAuthenticated, navigate, fromLoginLink]);
 
   // Fixed redirect logic with ref to prevent infinite loops
   useEffect(() => {
-    if (fromLoginCodeLink) return undefined;
+    if (fromLoginLink) return undefined;
 
     const checkAuthAndSubscription = async () => {
       if (isAuthenticated && userData) {
@@ -223,19 +169,19 @@ const LandingPage = ({
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [isAuthenticated, userData, navigate, fromLoginCodeLink]);
+  }, [isAuthenticated, userData, navigate, fromLoginLink]);
 
   // Clear any authentication state on component mount if needed
   useEffect(() => {
     // If we're on the landing page and there's inconsistent auth state, clear it
-    const storedUser = localStorage.getItem('user');
-    const storedToken = localStorage.getItem('token');
+    const storedUser = authStorage.getItem('user');
+    const storedToken = authStorage.getItem('token');
 
     if ((!storedUser || !storedToken) && (isAuthenticated || userData)) {
       if (setIsLoggedIn) setIsLoggedIn(false);
       if (setUserData) setUserData(null);
-      localStorage.removeItem('user');
-      localStorage.removeItem('token');
+      authStorage.removeItem('user');
+      authStorage.removeItem('token');
       redirectInitiated.current = false;
       setIsRedirecting(false);
     }
@@ -428,25 +374,6 @@ const LandingPage = ({
   }
 
   // Design: Stitch vaad_23 (desktop) / vaad_22 (mobile)
-  const features = [
-    { icon: 'payments', title: 'גבייה וקבלות אוטומטיות', text: 'תיעוד תשלומים, תזכורות חכמות לחייבים והפקת קבלה דיגיטלית בלחיצה.' },
-    { icon: 'person_pin', title: 'פורטל אישי לדייר', text: 'כניסה מהירה עם פלאפון ות.ז., צפייה בחודשים ששולמו ופתיחת קריאות שירות.' },
-    { icon: 'account_balance', title: 'הוצאות וסטטוס בנק', text: 'תיעוד הוצאות עם חשבוניות, מעקב יתרות בנק ודוחות הכנסות מול הוצאות.' },
-    { icon: 'ev_station', title: 'משימות ורכבים חשמליים', text: 'לוח משימות ותחזוקה משולב עם קריאות דיירים וניהול מוני טעינה בחניון.' },
-  ];
-
-  const tenantPoints = [
-    { icon: 'smartphone', text: 'כניסה עם מספר הנייד ותעודת הזהות — בלי סיסמה לזכור' },
-    { icon: 'calendar_month', text: 'מפת 12 חודשים: מה שולם ומה פתוח' },
-    { icon: 'handyman', text: 'פתיחת קריאת שירות וקבלת מענה מהוועד' },
-  ];
-
-  const securityPoints = [
-    { icon: 'encrypted', title: 'ת.ז. מוצפנת', text: 'מספרי תעודת זהות נשמרים מגובבים בלבד ואינם נחשפים בשום מסך או דוח.' },
-    { icon: 'admin_panel_settings', title: 'הפרדת הרשאות', text: 'חברי ועד, חברת ניהול ודיירים — כל אחד רואה רק את מה שמותר לו.' },
-    { icon: 'receipt_long', title: 'שקיפות מלאה', text: 'כל תשלום והוצאה מתועדים עם קבלה, ודוחות זמינים לכל הדיירים.' },
-  ];
-
 
   const navLinks = [
     { id: 'features', label: 'יכולות המערכת' },
@@ -501,12 +428,12 @@ const LandingPage = ({
           <div className="lg:col-span-7 flex flex-col gap-gutter-xl">
             <div className="inline-flex items-center gap-gutter-xs self-start px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft">
               <Icon name="verified" className="!text-[16px]" />
-              <span className="font-label text-label-md">מערכת ניהול מתקדמת לוועדי בתים וחברות ניהול</span>
+              <span className="font-label text-label-md">{texts.badge}</span>
             </div>
             <div className="flex flex-col gap-gutter-md">
-              <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance">ניהול ועד בית שקוף, מסודר ובשליטה מלאה.</h1>
+              <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance">{texts.title}</h1>
               <p className="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty">
-                גבייה חודשית בלי רדיפות, הוצאות ודוחות בנק בזמן אמת, פורטל אישי לכל דייר ומעקב תקלות מסודר — במקום קבוצות וואטסאפ וטבלאות אקסל.
+                {texts.lead}
               </p>
             </div>
             <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-gutter-md">
@@ -558,9 +485,9 @@ const LandingPage = ({
             <div className="flex flex-col gap-gutter-xs">
               <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">
                 <span className="lg:hidden">היתרונות המרכזיים</span>
-                <span className="hidden lg:inline">כל מה שהבניין צריך במקום אחד</span>
+                <span className="hidden lg:inline">{texts.featuresTitle}</span>
               </h2>
-              <p className="font-body text-body-lg text-light-on-surface-variant">ממשק ייעודי לוועד הבית וממשק שקוף ונפרד לדיירים</p>
+              <p className="font-body text-body-lg text-light-on-surface-variant">{texts.featuresLead}</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch">
               {features.map(f => (
@@ -584,7 +511,7 @@ const LandingPage = ({
             <AuthBackdrop overlay="bg-light-inverse-surface/85" />
             <div className="relative z-10 flex flex-col gap-gutter-xs">
               <span className="self-start px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-md">פורטל דיירים</span>
-              <h2 className="font-headline text-headline-md text-light-on-primary">כל דייר רואה את מה שחשוב לו</h2>
+              <h2 className="font-headline text-headline-md text-light-on-primary">{texts.tenantTitle}</h2>
             </div>
             <ul className="relative z-10 flex flex-col gap-gutter-md">
               {tenantPoints.map(p => (
@@ -605,7 +532,7 @@ const LandingPage = ({
           <div id="security" className="scroll-mt-20 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl flex flex-col gap-gutter-lg">
             <div className="flex flex-col gap-gutter-xs">
               <span className="self-start px-gutter-md py-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">שקיפות ואבטחה</span>
-              <h2 className="font-headline text-headline-md text-light-on-surface">המידע של הבניין מוגן</h2>
+              <h2 className="font-headline text-headline-md text-light-on-surface">{texts.securityTitle}</h2>
             </div>
             <ul className="flex flex-col gap-gutter-lg">
               {securityPoints.map(p => (
@@ -627,8 +554,8 @@ const LandingPage = ({
         <section id="pricing" className="scroll-mt-16 bg-light-surface-container-lowest border-y border-light-outline-variant py-gutter-xl lg:py-section">
           <div className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin flex flex-col gap-gutter-xl">
             <div className="flex flex-col gap-gutter-xs lg:items-center lg:text-center">
-              <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface text-balance">תמחור פשוט ושקוף לפי גודל הבניין</h2>
-              <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">כל היכולות כלולות בכל המסלולים • 14 יום ניסיון חינם ללא כרטיס אשראי</p>
+              <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface text-balance">{texts.pricingTitle}</h2>
+              <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">{texts.pricingLead}</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
               {plans.map(p => (
@@ -669,7 +596,7 @@ const LandingPage = ({
               ))}
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant text-center text-pretty">
-              המחירים כוללים מע״מ • ניתן לבטל בכל עת ללא התחייבות • מנהלים כמה בניינים?{' '}
+              {texts.pricingNote} • מנהלים כמה בניינים?{' '}
               <button type="button" onClick={showIssue} className="font-label text-label-lg text-light-primary hover:underline">דברו איתנו למסלול חברות ניהול</button>
             </p>
           </div>
@@ -679,7 +606,7 @@ const LandingPage = ({
         <section id="faq" aria-labelledby="faq-title" className="scroll-mt-16 max-w-3xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section flex flex-col gap-gutter-xl">
           <div className="flex flex-col gap-gutter-xs lg:items-center lg:text-center">
             <h2 id="faq-title" className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface text-balance">שאלות נפוצות</h2>
-            <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">כל מה שוועדי בית שואלים לפני שמתחילים</p>
+            <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">{texts.faqLead}</p>
           </div>
           <div className="flex flex-col gap-gutter-sm">
             {faqs.map((f, i) => (

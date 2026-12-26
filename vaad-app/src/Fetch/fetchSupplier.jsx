@@ -1,11 +1,12 @@
 // Fetch/fetchSupplier.js
+import { authStorage } from '../utils/authStorage';
 import { apiError } from '../utils/apiError';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7084';
 
 // Helper function to get headers with auth token
 const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
     return {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'

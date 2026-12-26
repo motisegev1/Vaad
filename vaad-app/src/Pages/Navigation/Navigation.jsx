@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
     Menu, X, Users, DollarSign, CreditCard, CheckSquare,
-    Calendar, Bell, Settings, Home, User, LogOut, HelpCircle, Zap
+    Bell, Settings, Home, User, LogOut, HelpCircle, Zap
 } from 'lucide-react';
 import bildiLogo from '../../img/bildi.png';
 import './Navigation.css';
@@ -38,7 +38,6 @@ const Navigation = ({ userData, onLogout }) => {
         { id: 'expenses', label: 'הוצאות', icon: <CreditCard size={18} />, path: '/expenses' },
         { id: 'electric-vehicle', label: 'רכבים חשמליים', icon: <Zap size={18} />, path: '/electric-vehicle' },
         { id: 'tasks', label: 'משימות', icon: <CheckSquare size={18} />, path: '/tasks' },
-        { id: 'events', label: 'אירועים', icon: <Calendar size={18} />, path: '/events' },
         { id: 'notifications', label: 'התראות', icon: <Bell size={18} />, path: '/notifications' },
         { id: 'issue', label: 'פתיחת קריאה', icon: <HelpCircle size={18} />, path: '/issue' },
         { id: 'settings', label: 'הגדרות', icon: <Settings size={18} />, path: '/settings' },

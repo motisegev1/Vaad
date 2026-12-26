@@ -48,6 +48,8 @@ namespace VaadReact.Server.Models
         public string? EmailFilePath { get; set; }
         public string? EmailFileName { get; set; }
         public DateTime? EmailGeneratedAt { get; set; }
+        /// <summary>When the mail service last accepted the confirmation e-mail. Null: never sent, or a payment from before this was recorded.</summary>
+        public DateTime? EmailSentAt { get; set; }
 
         public string? TenantName { get; set; }
         public string? TenantEmail { get; set; }

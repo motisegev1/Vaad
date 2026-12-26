@@ -68,7 +68,6 @@ namespace Vaad_Api.Controllers
                     new { TableName = "UserApartments", DisplayName = "משתמשים-דירות" },
                     new { TableName = "UserBuildings", DisplayName = "משתמשים-בניינים" },
                     new { TableName = "Announcements", DisplayName = "הודעות" },
-                    new { TableName = "Events", DisplayName = "אירועים" },
                     new { TableName = "Expenses", DisplayName = "הוצאות" },
                     new { TableName = "BuildingPayments", DisplayName = "תשלומים" },
                     new { TableName = "ElectricVehicleConsumption", DisplayName = "צריכת רכב חשמלי" }

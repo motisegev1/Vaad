@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './AddBuilding.module.css';
 import { Mail, Lock, User, Phone, Home, Plus, Shield, ArrowLeft, Eye, EyeOff, Building } from 'lucide-react';
@@ -56,7 +57,7 @@ export default function AddBuilding() {
     const [userData, setUserData] = useState(null);
 
     useEffect(() => {
-        const storedUser = localStorage.getItem('user');
+        const storedUser = authStorage.getItem('user');
         if (storedUser) {
             const user = JSON.parse(storedUser);
             setUserData(user);

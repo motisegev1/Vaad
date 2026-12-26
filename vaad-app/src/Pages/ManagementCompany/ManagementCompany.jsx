@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { getListManagementCompanies, deleteManagementCompany } from '../../Fetch/fetchManagementCompany';
 import ManagementCompanyForm from './ManagementCompanyForm';
@@ -78,7 +79,7 @@ const ManagementCompany = () => {
   const loadCompanies = async () => {
     try {
       setLoading(true);
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
       
       if (!buildingId) {
@@ -350,7 +351,7 @@ const ManagementCompany = () => {
 
   // Get building ID for form
   const getBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     return userData?.buildingId;
   };
 

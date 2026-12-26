@@ -86,36 +86,23 @@ export const getEmailContentFile = async (filePath) => {
 
 // View email content file in new tab
 export const viewEmailContentInNewTab = async (filePath) => {
+  // Opened before the request: after an await the browser blocks it as a popup
+  const tab = window.open('', '_blank');
+  if (!tab) throw new Error('הדפדפן חסם את פתיחת המייל. יש לאפשר חלונות קופצים לאתר, או להוריד את הקובץ.');
   try {
-    const token = enhancedTokenManager.getToken();
-    const url = `${API_URL}/api/UploadImage/ViewImage?filePath=${encodeURIComponent(filePath)}&token=${token}`;
-    window.open(url, '_blank');
-    return { success: true, message: 'Email content opened in new tab' };
+    // The server takes the login token only from the request header, so the address of the file can't be opened directly
+    const html = await (await getEmailContentFile(filePath)).text();
+    tab.document.title = 'עותק של מייל האישור';
+    tab.document.body.style.margin = '0';
+    // The tab has the site's origin: the sandbox keeps anything inside the saved file from running or reading the login
+    const frame = tab.document.createElement('iframe');
+    frame.setAttribute('sandbox', '');
+    frame.title = tab.document.title;
+    frame.style.cssText = 'display:block;width:100%;height:100vh;border:0';
+    frame.srcdoc = html;
+    tab.document.body.appendChild(frame);
   } catch (error) {
-    throw error;
-  }
-};
-
-// Download email content file
-export const downloadEmailContentFile = async (filePath, fileName = null) => {
-  try {
-    const response = await getEmailContentFile(filePath);
-    const blob = await response.blob();
-    
-    // Create download link
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName || filePath.split(/[/\\]/).pop() || 'email_content.html';
-    document.body.appendChild(link);
-    link.click();
-    
-    // Cleanup
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-    
-    return { success: true, message: 'Download started' };
-  } catch (error) {
+    tab.close();
     throw error;
   }
 };
@@ -531,44 +518,6 @@ export const viewImageInNewTab = async (filePath) => {
   }
 };
 
-// ============ PAYMENT RECEIPT API FUNCTIONS ============
-
-// The server builds the receipt page from the saved payment (no stored file)
-const fetchPaymentReceipt = async (paymentId) => {
-  const response = await fetch(`${API_URL}/api/PaymentReceipt/ViewReceipt/${paymentId}`, {
-    headers: { 'Authorization': `Bearer ${enhancedTokenManager.getToken()}` }
-  });
-  if (!response.ok) throw await apiError(response, 'טעינת הקבלה נכשלה. אנא נסה שוב.');
-  return URL.createObjectURL(await response.blob());
-};
-
-// Download payment receipt
-export const downloadPaymentReceipt = async (paymentId) => {
-  const url = await fetchPaymentReceipt(paymentId);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `receipt_${paymentId}.html`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-};
-
-// View payment receipt in new tab
-export const viewPaymentReceiptInNewTab = async (paymentId) => {
-  // Opened before the request: after an await the browser blocks it as a popup
-  const tab = window.open('', '_blank');
-  if (!tab) throw new Error('הדפדפן חסם את פתיחת הקבלה. יש לאפשר חלונות קופצים לאתר או להוריד את הקבלה.');
-  try {
-    const url = await fetchPaymentReceipt(paymentId);
-    tab.location.href = url;
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (error) {
-    tab.close();
-    throw error;
-  }
-};
-
 // Get receipts folders specifically
 export const getReceiptsFolders = async () => {
   return getAllFolders('receipts');
@@ -703,7 +652,6 @@ export default {
   saveEmailContentAsFile,
   getEmailContentFile,
   viewEmailContentInNewTab,
-  downloadEmailContentFile,
   
   // Folder management
   createFolder,
@@ -716,10 +664,6 @@ export default {
   ensureCurrentMonthFolder,
   uploadImageWithFolderCheck,
   uploadPaymentReceiptWithFolderCheck,
-  
-  // Payment receipt functions
-  downloadPaymentReceipt,
-  viewPaymentReceiptInNewTab,
   
   // Utility functions
   validateFile,

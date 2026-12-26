@@ -1,6 +1,7 @@
 // Pages/Settings/Settings.jsx - account (avatar) menu → הגדרות בניין ומערכת
 // Three tabs: פרטי בניין (default) · גבייה ותשלומים · הגדרות מערכת.
 // Open a tab from elsewhere: navigate('/app/settings', { state: { activeTab: 'building' | 'billing' | 'system' } }).
+import { authStorage } from '../../utils/authStorage';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Icon, SkeletonLoader } from '../../components/ui/kit';
@@ -23,7 +24,7 @@ const resolveTab = (id) => (TABS.some((t) => t.id === id) ? id : LEGACY_TABS[id]
 
 const readStoredUser = () => {
   try {
-    return JSON.parse(localStorage.getItem('user') || 'null');
+    return JSON.parse(authStorage.getItem('user') || 'null');
   } catch {
     return null;
   }

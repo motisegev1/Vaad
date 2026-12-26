@@ -1,3 +1,4 @@
+import { authStorage } from './authStorage';
 // The public external dashboard (#/external-dashboard?bid=...) has no login. Its link carries a signed token for
 // one building; every request the dashboard makes sends it as the X-Dashboard-Token header, and the server accepts
 // it only for that building. A logged-in staff user's JWT is sent as well, so the same fetch functions keep
@@ -20,7 +21,7 @@ export const dashboardReadHeaders = (extra = {}) => {
     ...extra,
   };
   if (dashboardToken) headers['X-Dashboard-Token'] = dashboardToken;
-  const jwt = localStorage.getItem('token');
+  const jwt = authStorage.getItem('token');
   if (jwt) headers.Authorization = `Bearer ${jwt}`;
   return headers;
 };

@@ -179,7 +179,6 @@ export const SUBSCRIPTION_PLANS = {
       calendar: {
         enabled: true,
         features: {
-          events: true,
           reminders: true,
           sharedCalendar: true,
           export: false
@@ -307,7 +306,6 @@ export const SUBSCRIPTION_PLANS = {
       calendar: {
         enabled: true,
         features: {
-          events: true,
           reminders: true,
           sharedCalendar: true,
           export: true,

@@ -18,6 +18,9 @@ namespace Vaad_Api.Services
     /// </summary>
     public interface INationalIdService
     {
+        /// <summary>False when the server secret is missing or too short: IDs can then be neither saved nor verified.</summary>
+        bool IsConfigured { get; }
+
         /// <summary>Normalizes to 9 digits (left-padded). Returns null when the input is not a valid ID.</summary>
         string? Normalize(string? rawId);
 
@@ -55,6 +58,8 @@ namespace Vaad_Api.Services
             _dummyHash = new Lazy<string>(() =>
                 Prefix + BCrypt.Net.BCrypt.HashPassword("dummy-value-for-timing", BCrypt.Net.BCrypt.GenerateSalt(WorkFactor)));
         }
+
+        public bool IsConfigured => _pepper != null;
 
         private byte[] Pepper => _pepper ?? throw new InvalidOperationException(
             "NationalId:Pepper is not configured (base64, at least 32 bytes). Set it via environment variable NationalId__Pepper or user-secrets.");

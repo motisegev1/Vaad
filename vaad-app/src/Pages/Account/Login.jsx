@@ -1,19 +1,21 @@
 // Updated Login.jsx with Remember Me functionality
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { loginUser, loginWithCode, requestLoginCode, resendVerificationCode } from '../../Fetch/fetchUser';
+import { loginUser, loginWithCode, resendLoginCode, resendVerificationCode } from '../../Fetch/fetchUser';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager'; // Updated import
 import { debugStorage } from '../../utils/debugStorage'; // Debug utility
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
-import { loginTenant, loginTenantWithCode, requestTenantLoginCode } from '../../Fetch/fetchTenant';
+import { addTenantEmail, loginTenant, loginTenantWithCode, resendTenantLoginCode } from '../../Fetch/fetchTenant';
+import { pendingLogin } from '../../utils/pendingLogin';
 import { tenantSession } from '../../utils/tenantSession';
 import { isValidIsraeliId } from '../../utils/israeliId';
 import { AuthBackdrop } from '../../components/auth/AuthShell';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
+import OtpInput, { formatCountdown, isFullOtp, useSecondsUntil } from '../../components/ui/OtpInput';
 
 export default function Login({
     setIsLoggedIn,
@@ -30,7 +32,7 @@ export default function Login({
     const [formData, setFormData] = useState({
         email: '',
         password: '',
-        rememberMe: false // Add remember me state
+        rememberMe: true // checked by default; the user can clear it
     });
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -48,19 +50,33 @@ export default function Login({
     const navigate = useNavigate();
     const location = useLocation();
 
-    // Login with a one-time code: null = password form, 'email' = ask for a code, 'code' = type it.
-    // Opened from the e-mail's link, the e-mail and code are already filled and one click signs in
+    // Second login step, for vaad and tenants alike: the code sent by e-mail. `pending` is the login waiting for it.
+    // Opened from the e-mail's link the code is already filled and one click signs in
     // (not automatic: mail scanners open links too and would use up the code).
     const [linkCode] = useState(location.state?.loginCode || null);
-    const [codeStep, setCodeStep] = useState(linkCode ? 'code' : null);
+    const [pending, setPending] = useState(() => linkCode
+        ? pendingLogin.read(linkCode.tenant ? 'tenant' : 'vaad')
+        : pendingLogin.readForInstalledApp());
+    // The link opened where this login did not start. Usual on iPhone: links always open in the browser, which shares
+    // no storage with the installed app. Show the code, to copy and enter in the app.
+    const [codeToCopy, setCodeToCopy] = useState(() => (linkCode && !pending ? linkCode.code : null));
+    const [copied, setCopied] = useState(false);
     const [loginCode, setLoginCode] = useState(linkCode?.code || '');
-    const [resendIn, setResendIn] = useState(0);
+    const [codeAttempt, setCodeAttempt] = useState(0); // a new attempt starts over at the first box
+    const resendIn = useSecondsUntil(pending?.resendAt);
+    // A tenant with no e-mail on the account types one in: { challenge, message, email }
+    const [addEmail, setAddEmail] = useState(null);
 
+    // The e-mail's link opens a new tab; once signed in there, this one stops asking for the code
     useEffect(() => {
-        if (resendIn <= 0) return undefined;
-        const timer = setTimeout(() => setResendIn(s => s - 1), 1000);
-        return () => clearTimeout(timer);
-    }, [resendIn]);
+        if (!pending || pending.done) return undefined;
+        return pendingLogin.onDoneElsewhere(pending, () => {
+            setPending({ ...pending, done: true });
+            setLoginCode('');
+            setError('');
+            setSuccess('');
+        });
+    }, [pending]);
 
     useEffect(() => {
         // Check for verification messages from URL or location state
@@ -107,8 +123,9 @@ export default function Login({
             }
         }
 
+        if (pending) setFormData(prev => ({ ...prev, rememberMe: pending.rememberMe }));
         if (linkCode) {
-            setFormData(prev => ({ ...prev, email: linkCode.email }));
+            if (pending) setSuccess('הקוד מהמייל כבר מלא. נשאר ללחוץ על הכפתור.');
             // Used once: a refresh must not bring the old code back
             if (state.loginCode) navigate('/', { replace: true, state: { view: 'login' } });
         }
@@ -119,6 +136,7 @@ export default function Login({
             }, 10000);
             return () => clearTimeout(timer);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location, linkCode, navigate]);
 
     const handleChange = (e) => {
@@ -312,12 +330,18 @@ export default function Login({
         await signIn(() => loginUser(formData));
     };
 
-    // authenticate: the password or the one-time code request; both answer the same
+    // authenticate: the password, answered with requiresCode, or the code, answered with the login itself
     const signIn = async (authenticate) => {
         try {
 
             // Step 1: Authenticate user
             const data = await executeWithErrorHandling(authenticate);
+
+            if (data.requiresCode) {
+                startCodeStep('vaad', data, formData.email.trim());
+                return;
+            }
+            pendingLogin.clear();
 
             // Step 2: Store token with remember me preference using enhanced token manager
             enhancedTokenManager.setToken(data.token, formData.rememberMe, data.refreshToken);
@@ -376,6 +400,8 @@ export default function Login({
                         timestamp: Date.now()
                     }));
                 } else {
+                    if (error.restart) endCodeStep();
+                    else if (pending) clearCode();
                     const errorMessage = error.message || t('loginFailed');
                     setError(errorMessage);
 
@@ -389,53 +415,89 @@ export default function Login({
         }
     };
 
-    const openCodeLogin = (step) => {
-        setError('');
-        setSuccess('');
-        setShowResendVerification(false);
+    const startCodeStep = (kind, data, label) => {
+        setPending(pendingLogin.save(kind, { challenge: data.challenge, label, rememberMe: formData.rememberMe, resendSeconds: data.resendSeconds }));
         setLoginCode('');
-        setCodeStep(step);
+        setSuccess(data.message);
+        setFormData(prev => ({ ...prev, password: '' }));
     };
 
-    const sendLoginCode = async () => {
+    const clearCode = () => {
+        setLoginCode('');
+        setCodeAttempt(n => n + 1);
+    };
+
+    // Back to the first step
+    const endCodeStep = () => {
+        setAddEmail(null);
+        pendingLogin.clear();
+        setPending(null);
+        setLoginCode('');
+        setSuccess('');
+        setError('');
+    };
+
+    const copyCode = async () => {
+        setError('');
+        try {
+            await navigator.clipboard.writeText(codeToCopy);
+            setCopied(true);
+        } catch {
+            setError('ההעתקה לא הצליחה. אפשר לזכור את הקוד ולהקליד אותו באפליקציה.');
+        }
+    };
+
+    const pasteCode = async () => {
+        let text;
+        try {
+            text = await navigator.clipboard.readText();
+        } catch {
+            return; // the user did not allow it: the code can still be typed
+        }
+        const code = text.replace(/\s/g, '').match(/^\d{6}$/)?.[0];
+        setSuccess('');
+        setError(code ? '' : 'לא נמצא קוד בן 6 ספרות להדבקה. יש להעתיק את הקוד מהמייל.');
+        if (code) changeCode(code);
+    };
+
+    const resendCode = async () => {
         setError('');
         setSuccess('');
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-            setError('יש להזין כתובת מייל תקינה.');
-            return;
-        }
         setIsLoading(true);
         try {
-            const data = await executeWithErrorHandling(() => (mode === 'tenant' ? requestTenantLoginCode : requestLoginCode)(formData.email));
+            const data = await executeWithErrorHandling(() => (mode === 'tenant' ? resendTenantLoginCode : resendLoginCode)(pending.challenge));
             setLoginCode('');
-            setCodeStep('code');
             setSuccess(data.message);
-            setResendIn(data.resendSeconds || 60);
+            setPending(pendingLogin.resent(pending, data.resendSeconds));
         } catch (err) {
+            if (err.restart) endCodeStep();
             if (err.message !== 'NETWORK_ERROR') setError(err.message);
         } finally {
             setIsLoading(false);
         }
     };
 
-    const handleCodeSubmit = async (e) => {
-        e.preventDefault();
-        if (codeStep === 'email') {
-            await sendLoginCode();
-            return;
-        }
+    // Typing or pasting the last digit signs in, without a click
+    const changeCode = (code) => {
+        setLoginCode(code);
+        setError('');
+        if (isFullOtp(code) && code !== loginCode) submitCode(code);
+    };
+
+    const submitCode = async (code) => {
         setError('');
         setSuccess('');
-        if (loginCode.length !== 6) {
+        if (!isFullOtp(code)) {
             setError('יש להזין קוד בן 6 ספרות.');
             return;
         }
         setIsLoading(true);
-        if (mode === 'tenant') await signInTenant(() => loginTenantWithCode(formData.email, loginCode));
-        else await signIn(() => loginWithCode(formData.email, loginCode));
+        if (mode === 'tenant') await signInTenant(() => loginTenantWithCode(pending.challenge, code));
+        else await signIn(() => loginWithCode(pending.challenge, code));
     };
 
     const completeLogin = (user, selectedBuildingData) => {
+        pendingLogin.announceDone(pending);
 
         const userData = {
             userId: user.userId,
@@ -454,8 +516,8 @@ export default function Login({
         // A vaad session replaces any tenant session in this browser
         tenantSession.clear();
 
-        // Store user data with remember me preference using enhanced token manager
-        enhancedTokenManager.setUserData(userData, formData.rememberMe);
+        // Kept with the token (setToken above got the "remember me" choice)
+        enhancedTokenManager.setUserData(userData);
         
         // Debug: Check storage after setting user data
         debugStorage.checkAllStorage();
@@ -556,8 +618,8 @@ export default function Login({
     };
 
     // ---------------- Tenant (דייר) login ----------------
-    const [mode, setMode] = useState(linkCode?.tenant ? 'tenant' : 'vaad'); // 'vaad' | 'tenant'
-    const [tenantForm, setTenantForm] = useState({ phone: '', nationalId: '' });
+    const [mode, setMode] = useState(linkCode?.tenant || pending?.kind === 'tenant' || (!linkCode && !pending && (location.state?.tenantLogin || tenantSession.hasReturnPath())) ? 'tenant' : 'vaad'); // 'vaad' | 'tenant'
+    const [tenantForm, setTenantForm] = useState(() => ({ phone: location.state?.tenantLogin?.phone || tenantSession.getRememberedPhone(), nationalId: '' }));
     const [tenantErrors, setTenantErrors] = useState({});
 
     const switchMode = (next) => {
@@ -566,9 +628,7 @@ export default function Login({
         setError('');
         setSuccess('');
         setTenantErrors({});
-        setCodeStep(null);
-        setLoginCode('');
-        setResendIn(0);
+        endCodeStep();
         setSubscriptionExpired(false);
         setShowResendVerification(false);
     };
@@ -596,18 +656,44 @@ export default function Login({
         if (Object.keys(errs).length) return;
 
         setIsLoading(true);
+        tenantSession.rememberPhone(phoneDigits, formData.rememberMe);
         await signInTenant(() => loginTenant({ phone: phoneDigits, nationalId: tenantForm.nationalId }));
+    };
+
+    const handleAddEmail = async (e) => {
+        e.preventDefault();
+        const email = addEmail.email.trim();
+        if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) { // same rule as the server (InputRules.IsEmail)
+            setError('יש להזין כתובת אימייל תקינה.');
+            return;
+        }
+        setError('');
+        setIsLoading(true);
+        await signInTenant(() => addTenantEmail(addEmail.challenge, email));
     };
 
     const signInTenant = async (authenticate) => {
         try {
             const data = await authenticate();
+            if (data.requiresEmail) {
+                setAddEmail({ challenge: data.challenge, message: data.message, email: '' });
+                return;
+            }
+            if (data.requiresCode) {
+                setAddEmail(null);
+                startCodeStep('tenant', data, data.emailHint);
+                return;
+            }
+            pendingLogin.clear();
             // A tenant session must never sit next to a vaad session in the same browser
             enhancedTokenManager.clearAuth();
             tenantSession.save(data.token, data.user, formData.rememberMe);
+            pendingLogin.announceDone(pending);
             setTenantForm({ phone: '', nationalId: '' });
-            navigate('/tenant', { replace: true });
+            navigate(tenantSession.takeReturnPath() || '/tenant', { replace: true });
         } catch (err) {
+            if (err.restart) endCodeStep();
+            else if (pending && err.message !== 'NETWORK_ERROR') clearCode();
             setTenantForm(prev => ({ ...prev, nationalId: '' }));
             setError(err.message === 'NETWORK_ERROR'
                 ? 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.'
@@ -616,6 +702,9 @@ export default function Login({
             setIsLoading(false);
         }
     };
+
+    const codeStep = !!pending && !pending.done; // the two-step verification screen
+    const secondStep = codeStep || !!addEmail || !!codeToCopy;
 
     const inputClass = (hasError, padLeft = 'pl-3') =>
         `w-full pr-10 ${padLeft} py-3 rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface text-left placeholder:text-light-on-surface-variant focus:shadow-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 disabled:opacity-60 ${hasError ? 'border-light-error' : 'border-light-outline-variant'}`;
@@ -696,18 +785,29 @@ export default function Login({
                 <section className="w-full max-w-md mx-auto py-4 lg:py-8 flex flex-col gap-6">
                     <div className="flex flex-col gap-2">
                         <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">
-                            <span className="hidden lg:inline">ברוכים הבאים לוועד AI</span>
-                            <span className="lg:hidden">כניסה למערכת</span>
+                            {codeToCopy ? 'קוד האימות שלך' : codeStep ? 'אימות דו־שלבי' : addEmail ? 'הוספת כתובת אימייל' : (
+                                <>
+                                    <span className="hidden lg:inline">ברוכים הבאים לוועד AI</span>
+                                    <span className="lg:hidden">כניסה למערכת</span>
+                                </>
+                            )}
                         </h2>
                         <p className="text-body-md lg:text-body-lg text-light-on-surface-variant">
-                            {mode === 'vaad'
+                            {codeToCopy ? 'התחלת להיכנס מהאפליקציה או מדפדפן אחר? העתיקו את הקוד, חזרו לשם והדביקו אותו.' : codeStep ? (
+                                <>
+                                    {mode === 'vaad' ? 'הסיסמה אומתה.' : 'הטלפון ותעודת הזהות אומתו.'} להשלמת הכניסה, הזינו את הקוד בן 6 הספרות ששלחנו למייל{' '}
+                                    <span dir="ltr" className="font-mono text-light-on-surface break-all">{pending.label}</span>
+                                </>
+                            ) : addEmail
+                                ? 'הטלפון ותעודת הזהות אומתו. חסרה רק כתובת אימייל, שאליה יישלח קוד האימות.'
+                                : mode === 'vaad'
                                 ? 'התחברו כדי לנהל תשלומים, הוצאות ומשימות בבניין בשקיפות מלאה.'
-                                : 'דיירים מתחברים עם מספר הנייד ותעודת הזהות שנמסרו לוועד הבית, או עם קוד למייל.'}
+                                : 'דיירים מתחברים עם מספר הנייד ותעודת הזהות שנמסרו לוועד הבית.'}
                         </p>
                     </div>
 
                     {/* Role switch */}
-                    <div role="tablist" aria-label="סוג התחברות" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-light-surface-container border border-light-outline-variant">
+                    {!secondStep && <div role="tablist" aria-label="סוג התחברות" className="grid grid-cols-2 gap-1 p-1 rounded-md bg-light-surface-container border border-light-outline-variant">
                         <button type="button" role="tab" id="tab-vaad" aria-controls="login-panel" aria-selected={mode === 'vaad'} onClick={() => switchMode('vaad')} className={tabClass(mode === 'vaad')}>
                             <Icon name="admin_panel_settings" />
                             <span>וועד</span>
@@ -716,9 +816,9 @@ export default function Login({
                             <Icon name="person" />
                             <span>דייר</span>
                         </button>
-                    </div>
+                    </div>}
 
-                    <div id="login-panel" role="tabpanel" aria-labelledby={mode === 'vaad' ? 'tab-vaad' : 'tab-tenant'} className="flex flex-col gap-4">
+                    <div id="login-panel" {...(!secondStep && { role: 'tabpanel', 'aria-labelledby': mode === 'vaad' ? 'tab-vaad' : 'tab-tenant' })} className="flex flex-col gap-4">
                         {subscriptionExpired && mode === 'vaad' && (
                             <Notice tone="warning" icon="credit_card">
                                 <p className="font-label text-label-lg">{t('trialExpiredMessageShort')}</p>
@@ -729,8 +829,8 @@ export default function Login({
                                 </button>
                             </Notice>
                         )}
-                        {error && !subscriptionExpired && <Notice tone="error" icon="error">{error}</Notice>}
-                        {success && <Notice tone="success" icon="check_circle">{success}</Notice>}
+                        {error && !subscriptionExpired && !secondStep && <Notice tone="error" icon="error">{error}</Notice>}
+                        {success && !codeStep && <Notice tone="success" icon="check_circle">{success}</Notice>}
                         {resendSuccess && <Notice tone="success" icon="check_circle">{resendSuccess}</Notice>}
                         {showResendVerification && mode === 'vaad' && (
                             <Notice tone="warning" icon="mark_email_unread">
@@ -749,35 +849,48 @@ export default function Login({
                             </Notice>
                         )}
 
-                        {codeStep ? (
-                            <form onSubmit={handleCodeSubmit} className="flex flex-col gap-5" noValidate>
-                                {codeStep === 'email' ? (
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="code-email" className="font-label text-label-lg text-light-on-surface">דואר אלקטרוני</label>
-                                        <div className="relative">
-                                            <FieldIcon name="mail" />
-                                            <input type="email" id="code-email" name="email" dir="ltr" className={inputClass(false)} placeholder="name@example.com" value={formData.email} onChange={handleChange} disabled={isLoading} autoComplete="email" aria-describedby="code-email-help" autoFocus required />
-                                        </div>
-                                        <p id="code-email-help" className="text-label-md text-light-on-surface-variant">{mode === 'vaad' ? 'נשלח למייל קוד חד־פעמי וקישור לכניסה, בלי סיסמה.' : 'נשלח קוד חד־פעמי וקישור לכניסה לכתובת שמסרתם לוועד הבית.'}</p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low">
-                                            <span className="min-w-0 truncate font-mono text-body-md" dir="ltr">{formData.email}</span>
-                                            <button type="button" onClick={() => openCodeLogin('email')} disabled={isLoading} className="shrink-0 font-label text-label-md text-light-primary hover:underline">
-                                                שינוי כתובת
-                                            </button>
-                                        </div>
-                                        <div className="flex flex-col gap-1.5">
-                                            <label htmlFor="login-code" className="font-label text-label-lg text-light-on-surface">קוד בן 6 ספרות מהמייל</label>
-                                            <div className="relative">
-                                                <FieldIcon name="pin" />
-                                                <input type="text" id="login-code" name="loginCode" dir="ltr" inputMode="numeric" autoComplete="one-time-code" className={`${inputClass(false)} font-mono tabular-nums tracking-[0.4em]`} placeholder="••••••" value={loginCode} onChange={(e) => { setLoginCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} disabled={isLoading} aria-describedby="login-code-help" autoFocus required />
-                                            </div>
-                                            <p id="login-code-help" className="text-label-md text-light-on-surface-variant">הקוד תקף ל-10 דקות. לא הגיע? כדאי לבדוק גם בתיקיית הספאם.</p>
-                                        </div>
-                                    </>
-                                )}
+                        {codeToCopy ? (
+                            <div className="flex flex-col gap-5">
+                                <p dir="ltr" className="py-4 rounded-md border border-light-primary bg-light-primary-soft text-center font-mono text-headline-lg tracking-[0.3em] text-light-on-surface tabular-nums select-all">{codeToCopy}</p>
+                                <button type="button" onClick={copyCode} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150">
+                                    <Icon name={copied ? 'check' : 'content_copy'} />
+                                    <span>{copied ? 'הקוד הועתק' : 'העתקת הקוד'}</span>
+                                </button>
+                                {error && <p role="alert" className="text-label-md text-light-error">{error}</p>}
+                                <div role="status">
+                                    {copied && <Notice tone="success" icon="check_circle">עכשיו פתחו את האפליקציה מהאייקון במסך הבית ולחצו על "הדבקת הקוד".</Notice>}
+                                </div>
+                                <p className="text-label-md text-light-on-surface-variant">הקוד תקף ל-5 דקות מרגע השליחה ולכניסה אחת. אין להעביר אותו לאף אחד.</p>
+                                <button type="button" onClick={() => { setCodeToCopy(null); setError(''); }} className="self-start font-label text-label-md text-light-primary hover:underline">
+                                    כניסה מחדש בדפדפן הזה
+                                </button>
+                            </div>
+                        ) : pending?.done ? (
+                            <div className="flex flex-col gap-4">
+                                <Notice tone="success" icon="check_circle">
+                                    <p className="font-label text-label-lg">נכנסת למערכת בטאב אחר</p>
+                                    <p className="mt-0.5">אפשר להמשיך שם ולסגור את הטאב הזה.</p>
+                                </Notice>
+                                <button type="button" onClick={endCodeStep} className="self-start font-label text-label-md text-light-primary hover:underline">
+                                    כניסה מחדש בטאב הזה
+                                </button>
+                            </div>
+                        ) : pending ? (
+                            <form onSubmit={(e) => { e.preventDefault(); submitCode(loginCode); }} className="flex flex-col gap-5" noValidate>
+                                <div className="flex flex-col gap-2">
+                                    <OtpInput key={codeAttempt} id="login-code" value={loginCode} onChange={changeCode} disabled={isLoading} invalid={!!error} describedBy="login-code-feedback login-code-help" autoFocus />
+                                    <p id="login-code-feedback" role={error ? 'alert' : 'status'} className={`min-h-[20px] flex items-center gap-1 font-label text-label-md ${error ? 'text-light-error' : 'text-light-primary'}`}>
+                                        {(error || success) && <Icon name={error ? 'error' : 'check_circle'} className="!text-[16px] shrink-0" />}
+                                        <span>{error || success}</span>
+                                    </p>
+                                    {!!navigator.clipboard?.readText && (
+                                        <button type="button" onClick={pasteCode} disabled={isLoading} className="self-start inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant font-label text-label-md text-light-primary hover:bg-light-surface-container">
+                                            <Icon name="content_paste" className="!text-[16px]" />
+                                            הדבקת הקוד
+                                        </button>
+                                    )}
+                                    <p id="login-code-help" className="text-label-md text-light-on-surface-variant">הקוד תקף ל-5 דקות. לא הגיע? כדאי לבדוק גם בתיקיית הספאם.</p>
+                                </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
                                     <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#059669]" />
@@ -786,20 +899,43 @@ export default function Login({
 
                                 <button type="submit" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-90 disabled:cursor-wait">
                                     {isLoading && <Spinner size="sm" tone="onPrimary" decorative />}
-                                    <span>{isLoading ? 'רק רגע...' : codeStep === 'email' ? 'שליחת קוד למייל' : mode === 'vaad' ? 'כניסה למערכת' : 'כניסה לפורטל הדיירים'}</span>
+                                    <span>{isLoading ? 'רק רגע...' : 'אימות וכניסה'}</span>
                                     {!isLoading && <Icon name="arrow_back" />}
                                 </button>
 
                                 <div className="flex items-center justify-between gap-2 flex-wrap font-label text-label-md">
-                                    <button type="button" onClick={() => openCodeLogin(null)} disabled={isLoading} className="text-light-primary hover:underline">
-                                        {mode === 'vaad' ? 'כניסה עם סיסמה' : 'כניסה עם טלפון ותעודת זהות'}
+                                    <button type="button" onClick={endCodeStep} disabled={isLoading} className="text-light-primary hover:underline">
+                                        חזרה למסך הכניסה
                                     </button>
-                                    {codeStep === 'code' && (
-                                        <button type="button" onClick={sendLoginCode} disabled={isLoading || resendIn > 0} className="text-light-primary hover:underline disabled:text-light-on-surface-variant disabled:no-underline tabular-nums">
-                                            {resendIn > 0 ? `שליחת קוד חדש בעוד ${resendIn} שניות` : 'שליחת קוד חדש'}
-                                        </button>
-                                    )}
+                                    <button type="button" onClick={resendCode} disabled={isLoading || resendIn > 0} className="text-light-primary hover:underline disabled:text-light-on-surface-variant disabled:no-underline tabular-nums">
+                                        {resendIn > 0 ? `שליחה חוזרת בעוד ${formatCountdown(resendIn)}` : 'שליחה חוזרת של הקוד'}
+                                    </button>
                                 </div>
+                            </form>
+                        ) : addEmail ? (
+                            <form onSubmit={handleAddEmail} className="flex flex-col gap-5" noValidate>
+                                <Notice tone="warning" icon="mail">
+                                    <p className="font-label text-label-lg">{addEmail.message}</p>
+                                    <p className="mt-0.5">אפשר להזין כאן כתובת, או לפנות לוועד הבית שיוסיף אותה.</p>
+                                </Notice>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="tenant-email" className="font-label text-label-lg text-light-on-surface">כתובת אימייל</label>
+                                    <div className="relative">
+                                        <FieldIcon name="mail" />
+                                        <input type="email" id="tenant-email" name="email" dir="ltr" inputMode="email" autoComplete="email" maxLength={255} className={inputClass(!!error)} placeholder="name@example.com" value={addEmail.email} onChange={(e) => { const { value } = e.target; setAddEmail(prev => ({ ...prev, email: value })); setError(''); }} disabled={isLoading} aria-invalid={!!error} aria-describedby={error ? 'tenant-email-error' : 'tenant-email-help'} autoFocus required />
+                                    </div>
+                                    {error
+                                        ? <p id="tenant-email-error" role="alert" className="text-label-md text-light-error">{error}</p>
+                                        : <p id="tenant-email-help" className="text-label-md text-light-on-surface-variant">הכתובת תישמר בחשבון אחרי הזנת הקוד שיישלח אליה, ותשמש גם לכניסות הבאות.</p>}
+                                </div>
+                                <button type="submit" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-90 disabled:cursor-wait">
+                                    {isLoading && <Spinner size="sm" tone="onPrimary" decorative />}
+                                    <span>{isLoading ? 'רק רגע...' : 'שמור ושלח קוד'}</span>
+                                    {!isLoading && <Icon name="arrow_back" />}
+                                </button>
+                                <button type="button" onClick={endCodeStep} disabled={isLoading} className="self-start font-label text-label-md text-light-primary hover:underline">
+                                    חזרה למסך הכניסה
+                                </button>
                             </form>
                         ) : mode === 'vaad' ? (
                             <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
@@ -832,7 +968,12 @@ export default function Login({
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 
-                                <button type="submit" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
+                                <p id="login-code-note" className="flex items-start gap-2 px-3 py-2.5 rounded border border-light-primary/20 bg-light-primary-soft text-light-on-primary-soft text-body-md">
+                                    <Icon name="mark_email_read" className="mt-0.5 shrink-0" />
+                                    <span>לאחר הזנת האימייל והסיסמה יישלח לאימייל שלך קוד אימות בן 6 ספרות.</span>
+                                </p>
+
+                                <button type="submit" aria-describedby="login-code-note" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
                                     {isLoading ? (
                                         <>
                                             <Spinner size="sm" tone="onPrimary" decorative />
@@ -840,15 +981,10 @@ export default function Login({
                                         </>
                                     ) : (
                                         <>
-                                            <span>כניסה למערכת</span>
+                                            <span>המשך לאימות קוד במייל</span>
                                             <Icon name="arrow_back" />
                                         </>
                                     )}
-                                </button>
-
-                                <button type="button" onClick={() => openCodeLogin('email')} disabled={isLoading} className="w-full py-3 px-6 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-surface-container-low transition-colors duration-150 disabled:opacity-60">
-                                    <Icon name="mark_email_read" className="text-light-primary" />
-                                    כניסה עם קוד למייל, בלי סיסמה
                                 </button>
                             </form>
                         ) : (
@@ -878,7 +1014,12 @@ export default function Login({
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 
-                                <button type="submit" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
+                                <p id="tenant-code-note" className="flex items-start gap-2 px-3 py-2.5 rounded border border-light-primary/20 bg-light-primary-soft text-light-on-primary-soft text-body-md">
+                                    <Icon name="mark_email_read" className="mt-0.5 shrink-0" />
+                                    <span>לפני הכניסה המערכת בודקת אם קיימת כתובת אימייל בחשבון שלך, כדי לשלוח אליה קוד אימות בן 6 ספרות.</span>
+                                </p>
+
+                                <button type="submit" aria-describedby="tenant-code-note" disabled={isLoading} aria-busy={isLoading || undefined} className="w-full py-3 px-6 rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-primary-container transition-colors duration-150 disabled:opacity-70 disabled:cursor-wait [&[aria-busy=true]:disabled]:opacity-90">
                                     {isLoading ? (
                                         <>
                                             <Spinner size="sm" tone="onPrimary" decorative />
@@ -891,16 +1032,11 @@ export default function Login({
                                         </>
                                     )}
                                 </button>
-
-                                <button type="button" onClick={() => openCodeLogin('email')} disabled={isLoading} className="w-full py-3 px-6 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-light-surface-container-low transition-colors duration-150 disabled:opacity-60">
-                                    <Icon name="mark_email_read" className="text-light-primary" />
-                                    כניסה עם קוד למייל
-                                </button>
                             </form>
                         )}
                     </div>
 
-                    <div className="pt-4 border-t border-light-outline-variant flex items-center justify-center gap-1.5 flex-wrap text-center">
+                    {!secondStep && <div className="pt-4 border-t border-light-outline-variant flex items-center justify-center gap-1.5 flex-wrap text-center">
                         {mode === 'vaad' ? (
                             <>
                                 <span className="text-body-md text-light-on-surface-variant">אין לך עדיין חשבון ועד?</span>
@@ -911,7 +1047,7 @@ export default function Login({
                         ) : (
                             <span className="text-body-md text-light-on-surface-variant">אין לך גישה? פנו לוועד הבית כדי לעדכן את הפרטים שלכם.</span>
                         )}
-                    </div>
+                    </div>}
                 </section>
 
                 <footer className="flex items-center justify-between gap-3 text-light-on-surface-variant pt-4 border-t border-light-outline-variant text-label-md">

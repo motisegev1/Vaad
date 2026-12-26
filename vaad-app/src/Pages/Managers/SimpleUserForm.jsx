@@ -1,3 +1,4 @@
+import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { Icon, Dialog, Button, btnOutline, inputBase } from '../../components/ui/kit';
 import { addUserManager } from '../../Fetch/fetchUser';
@@ -45,7 +46,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
 
   // Get building ID from localStorage
   const getBuildingId = () => {
-    const userData = JSON.parse(localStorage.getItem('user'));
+    const userData = JSON.parse(authStorage.getItem('user'));
     return userData?.buildingId;
   };
 

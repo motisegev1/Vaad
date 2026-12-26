@@ -110,7 +110,7 @@ namespace Vaad_Api.Services
 
                 var sender = new SendSmtpEmailSender(_senderName, _senderEmail);
                 var recipient = new SendSmtpEmailTo(toEmail, fullName);
-                var subject = "אימות כתובת מייל - מערכת ניהול ועד בית";
+                var subject = CodeSubject(verificationCode, "קוד ההרשמה שלך");
 
                 var htmlContent = GenerateVerificationEmailHtml(verificationCode, fullName);
                 var plainTextContent = GenerateVerificationEmailText(verificationCode, fullName);
@@ -405,7 +405,8 @@ namespace Vaad_Api.Services
                 }, "הוראות:") +
                 EmailLayout.Paragraph("לא נרשמת למערכת? אפשר להתעלם מהמייל הזה.", muted: true);
 
-            return EmailLayout.Page("אימות כתובת אימייל", "✉️", "אימות כתובת אימייל", "הרשמה", body);
+            return EmailLayout.Page("אימות כתובת אימייל", "✉️", "אימות כתובת אימייל", "הרשמה", body,
+                preview: $"הקוד: {verificationCode}. בתוקף ל-15 דקות. אין להעביר אותו לאף אחד.");
         }
 
         private string GenerateVerificationEmailText(string verificationCode, string fullName)
@@ -425,18 +426,33 @@ namespace Vaad_Api.Services
             © 2025 מערכת ניהול ועד בית";
         }
 
-        public Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes) =>
-            SendEmailAsync(toEmail, "קוד כניסה - מערכת ניהול ועד בית",
-                GenerateLoginCodeEmailHtml(loginCode, fullName, loginUrl, validMinutes),
-                $"שלום {fullName},\n\nקוד הכניסה שלך הוא: {loginCode}\n\nלכניסה עם קוד מלא מראש:\n{loginUrl}\n\n" +
-                $"הקוד והקישור תקפים ל-{validMinutes} דקות ולכניסה אחת. אין להעביר אותם לאף אחד.\nלא ביקשת להיכנס? אפשר להתעלם מהמייל הזה.");
+        // The code comes first, so it is readable in the phone's notification without opening the mail.
+        // Not for password reset: that code alone replaces the password, so it must not show on a locked phone.
+        private static string CodeSubject(string code, string what) => $"{code} - {what} ל{EmailLayout.BrandName}";
 
-        internal static string GenerateLoginCodeEmailHtml(string loginCode, string fullName, string loginUrl, int validMinutes)
+        public Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes, bool hasPassword) =>
+            SendEmailAsync(toEmail, CodeSubject(loginCode, "קוד הכניסה שלך"),
+                GenerateLoginCodeEmailHtml(loginCode, fullName, loginUrl, validMinutes, hasPassword),
+                $"שלום {fullName},\n\n{LoginCodeIntro(hasPassword)}\n\nקוד האימות שלך הוא: {loginCode}\n\nלכניסה עם קוד מלא מראש, באותו דפדפן שבו התחלת להיכנס:\n{loginUrl}\nהתחלת להיכנס מהאפליקציה שבמסך הבית? יש לחזור אליה ולהזין שם את הקוד.\n\n" +
+                $"הקוד והקישור תקפים ל-{validMinutes} דקות ולכניסה אחת. אין להעביר אותם לאף אחד.\n{LoginCodeNotYou(hasPassword)}\n\n" +
+                $"{EmailLayout.BrandName} - {EmailLayout.Tagline}\n{EmailLayout.SiteUrl}\nהודעה אוטומטית, אין להשיב למייל זה.");
+
+        // Tenants have no password: their first step is phone + ID
+        private static string LoginCodeIntro(bool hasPassword) =>
+            $"המייל נשלח להשלמת אימות דו־שלבי, לאחר {(hasPassword ? "הזנת הסיסמה שלך" : "הזנת הטלפון ותעודת הזהות שלך")} במסך הכניסה.";
+
+        // The code goes out only after the first step, so an unexpected one means someone knows the login details
+        private static string LoginCodeNotYou(bool hasPassword) => hasPassword
+            ? "לא ניסית להיכנס? ייתכן שמישהו יודע את הסיסמה שלך. אין למסור את הקוד, ומומלץ להחליף סיסמה דרך \"שכחת סיסמה?\" במסך הכניסה."
+            : "לא ניסית להיכנס? ייתכן שמישהו משתמש בפרטים שלך. אין למסור את הקוד, ומומלץ לעדכן את ועד הבית.";
+
+        internal static string GenerateLoginCodeEmailHtml(string loginCode, string fullName, string loginUrl, int validMinutes, bool hasPassword)
         {
             var body =
                 EmailLayout.Greeting(H(fullName)) +
-                EmailLayout.Paragraph("זה הקוד החד־פעמי שלך לכניסה למערכת. לחיצה על הכפתור תפתח את מסך הכניסה כשהקוד כבר מלא:") +
-                EmailLayout.CodeBox(H(loginCode), "קוד כניסה חד־פעמי") +
+                EmailLayout.Paragraph($"{LoginCodeIntro(hasPassword)} כדי להשלים את הכניסה, יש להזין את הקוד הבא:") +
+                EmailLayout.CodeDigits(loginCode, $"קוד אימות חד־פעמי, בתוקף ל-{validMinutes} דקות") +
+                EmailLayout.Paragraph("אפשר גם ללחוץ על הכפתור: מסך האימות ייפתח כשהקוד כבר מלא (באותו דפדפן שבו התחלת להיכנס). התחלת להיכנס מהאפליקציה שבמסך הבית? יש לחזור אליה ולהזין שם את הקוד.") +
                 EmailLayout.Buttons("כניסה למערכת", H(loginUrl)) +
                 EmailLayout.Notice(EmailLayout.Tone.Warning, "חשוב לדעת:",
                     EmailLayout.Bullets(new[]
@@ -444,9 +460,11 @@ namespace Vaad_Api.Services
                         $"הקוד והקישור תקפים ל-{validMinutes} דקות ולכניסה אחת בלבד",
                         "אין להעביר את המייל או את הקוד לאף אחד — צוות המערכת לעולם לא יבקש אותם",
                     })) +
-                EmailLayout.Paragraph("לא ביקשת להיכנס? אפשר להתעלם מהמייל הזה.", muted: true);
+                EmailLayout.Paragraph(H(LoginCodeNotYou(hasPassword)), muted: true);
 
-            return EmailLayout.Page("קוד כניסה", "🔑", "קוד כניסה למערכת", "כניסה מאובטחת", body);
+            return EmailLayout.Page("אימות דו־שלבי", "🔑", "אימות דו־שלבי", "כניסה מאובטחת", body,
+                footerHtml: EmailLayout.BrandFooter,
+                preview: $"הקוד: {H(loginCode)}. בתוקף ל-{validMinutes} דקות. אין להעביר אותו לאף אחד.");
         }
 
         internal static string GeneratePasswordResetEmailHtml(string resetCode, string fullName)
@@ -1543,360 +1561,6 @@ namespace Vaad_Api.Services
 
             return string.Join(", ", monthNumbers.OrderBy(m => m).Select(m => monthNames.ContainsKey(m) ? monthNames[m] : m.ToString()));
         }
-
-        // Add this method to the EmailService.cs class, after the SendWelcomeEmailAsync method
-
-        // Event invitation email
-        // Update the SendEventInvitationEmailAsync method in EmailService.cs
-
-        public async Task<bool> SendEventInvitationEmailAsync(string toEmail, string recipientName,
-            string userId, string eventName, string dateTime, string encryptedBuildingId, string baseUrl)
-        {
-            try
-            {
-                _logger.LogInformation($"Attempting to send event invitation email to {toEmail} from {_senderEmail}");
-
-                var sender = new SendSmtpEmailSender(_senderName, _senderEmail);
-                var recipient = new SendSmtpEmailTo(toEmail, recipientName);
-                var subject = eventName;
-
-                // IMPORTANT: Properly URL encode all parameters
-                var encodedBuildingId = Uri.EscapeDataString(encryptedBuildingId);
-                var encodedUserId = Uri.EscapeDataString(userId);
-                var encodedEventName = Uri.EscapeDataString(eventName);
-                var encodedDateTime = Uri.EscapeDataString(dateTime);
-
-                // Build the approval URL with properly encoded parameters
-                var approvalUrl = $"{baseUrl}/api/Approvers/AcceptedApproved?buildingId={encodedBuildingId}&userId={encodedUserId}&eventName={encodedEventName}&dateTime={encodedDateTime}";
-
-                _logger.LogInformation($"Generated approval URL: {approvalUrl}");
-
-                var htmlContent = GenerateEventInvitationEmailHtml(recipientName, eventName, dateTime, approvalUrl);
-                var plainTextContent = GenerateEventInvitationEmailText(recipientName, eventName, dateTime, approvalUrl);
-
-                var sendSmtpEmail = new SendSmtpEmail
-                {
-                    Sender = sender,
-                    To = new List<SendSmtpEmailTo> { recipient },
-                    Subject = subject,
-                    HtmlContent = htmlContent,
-                    TextContent = plainTextContent
-                };
-
-                _logger.LogInformation($"Sending event invitation email with Brevo API...");
-                var result = await _emailApi.SendTransacEmailAsync(sendSmtpEmail);
-
-                if (result != null && !string.IsNullOrEmpty(result.MessageId))
-                {
-                    _logger.LogInformation($"Event invitation email sent successfully to {toEmail}. MessageId: {result.MessageId}");
-                    return true;
-                }
-                else
-                {
-                    _logger.LogError($"Failed to send event invitation email - no message ID returned");
-                    return false;
-                }
-            }
-            catch (ApiException ex)
-            {
-                _logger.LogError(ex, $"Brevo API exception while sending event invitation email to {toEmail}. Status: {ex.ErrorCode}, Message: {ex.Message}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Exception occurred while sending event invitation email to {toEmail}");
-                return false;
-            }
-        }
-
-        #region Event Invitation Email Templates
-
-        private string GenerateEventInvitationEmailHtml(string recipientName, string eventName, string dateTime, string approvalUrl)
-        {
-            // Values come from users: encode them before they go into the HTML
-            recipientName = H(recipientName);
-            eventName = H(eventName);
-            dateTime = H(dateTime);
-            approvalUrl = H(approvalUrl);
-            return $@"<!DOCTYPE html>
-<html dir=""rtl"" lang=""he"">
-<head>
-    <meta charset=""UTF-8"">
-    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-    <meta name=""format-detection"" content=""telephone=no"">
-    <title>הזמנה לאירוע</title>
-    <!--[if mso]>
-    <style type=""text/css"">
-        body, table, td {{ font-family: Arial, sans-serif !important; }}
-    </style>
-    <![endif]-->
-    <style>
-        body {{
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, Arial, sans-serif;
-            direction: rtl;
-            text-align: right;
-            background-color: #f5f5f5;
-            margin: 0;
-            padding: 0;
-            width: 100% !important;
-            min-width: 100%;
-            -webkit-text-size-adjust: 100%;
-            -ms-text-size-adjust: 100%;
-        }}
-        table {{
-            border-collapse: collapse;
-            mso-table-lspace: 0pt;
-            mso-table-rspace: 0pt;
-        }}
-        .email-wrapper {{
-            width: 100%;
-            background-color: #f5f5f5;
-            padding: 20px 0;
-        }}
-        .email-container {{
-            max-width: 600px;
-            margin: 0 auto;
-            background-color: white;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            overflow: hidden;
-        }}
-        .header {{
-            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-            color: white;
-            padding: 30px 20px;
-            text-align: center;
-        }}
-        .event-icon {{
-            font-size: 36px;
-            margin-bottom: 15px;
-        }}
-        .header h1 {{
-            margin: 0 0 10px 0;
-            font-size: 24px;
-            line-height: 1.2;
-        }}
-        .header p {{
-            margin: 0;
-            font-size: 16px;
-        }}
-        .content {{
-            padding: 30px 20px;
-            direction: rtl;
-            text-align: right;
-        }}
-        .content h2 {{
-            margin: 0 0 15px 0;
-            font-size: 20px;
-            color: #333;
-        }}
-        .content p {{
-            margin: 0 0 15px 0;
-            line-height: 1.6;
-            font-size: 16px;
-            color: #555;
-        }}
-        .event-details {{
-            background-color: #eff6ff;
-            border: 2px solid #3b82f6;
-            border-radius: 8px;
-            padding: 20px;
-            text-align: center;
-            margin: 20px 0;
-        }}
-        .event-name {{
-            font-size: 20px;
-            font-weight: bold;
-            color: #1e40af;
-            margin-bottom: 10px;
-        }}
-        .event-datetime {{
-            font-size: 16px;
-            color: #374151;
-            margin-bottom: 20px;
-        }}
-        .approval-button {{
-            display: inline-block;
-            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-            color: white;
-            text-decoration: none;
-            padding: 15px 30px;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: bold;
-            text-align: center;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
-        }}
-        .approval-button:hover {{
-            transform: translateY(-2px);
-            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.4);
-        }}
-        .footer {{
-            background-color: #f8f9fa;
-            padding: 20px;
-            text-align: center;
-            color: #6c757d;
-            font-size: 14px;
-            line-height: 1.4;
-        }}
-        .footer p {{
-            margin: 0 0 5px 0;
-        }}
-        .important-note {{
-            background-color: #fff3cd;
-            border: 1px solid #ffeaa7;
-            border-radius: 8px;
-            padding: 15px;
-            margin: 20px 0;
-            color: #856404;
-            font-size: 14px;
-        }}
-        
-        /* Mobile Styles */
-        @media only screen and (max-width: 600px) {{
-            .email-wrapper {{
-                padding: 10px 0 !important;
-            }}
-            .email-container {{
-                width: 100% !important;
-                max-width: 100% !important;
-                margin: 0 10px !important;
-                border-radius: 5px !important;
-            }}
-            .header {{
-                padding: 20px 15px !important;
-            }}
-            .event-icon {{
-                font-size: 28px !important;
-                margin-bottom: 10px !important;
-            }}
-            .header h1 {{
-                font-size: 20px !important;
-                line-height: 1.3 !important;
-            }}
-            .header p {{
-                font-size: 14px !important;
-            }}
-            .content {{
-                padding: 20px 15px !important;
-            }}
-            .content h2 {{
-                font-size: 18px !important;
-            }}
-            .content p {{
-                font-size: 15px !important;
-            }}
-            .event-details {{
-                padding: 15px 10px !important;
-                margin: 15px 0 !important;
-            }}
-            .event-name {{
-                font-size: 18px !important;
-            }}
-            .event-datetime {{
-                font-size: 14px !important;
-            }}
-            .approval-button {{
-                padding: 12px 24px !important;
-                font-size: 14px !important;
-            }}
-            .important-note {{
-                padding: 12px !important;
-                margin: 15px 0 !important;
-                font-size: 13px !important;
-            }}
-            .footer {{
-                padding: 15px 10px !important;
-                font-size: 13px !important;
-            }}
-        }}
-        
-        @media only screen and (max-width: 480px) {{
-            .event-name {{
-                font-size: 16px !important;
-            }}
-            .content h2 {{
-                font-size: 16px !important;
-            }}
-            .content p {{
-                font-size: 14px !important;
-            }}
-        }}
-    </style>
-</head>
-<body>
-    <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" width=""100%"" class=""email-wrapper"">
-        <tr>
-            <td align=""center"">
-                <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" class=""email-container"" style=""width: 600px;"">
-                    <tr>
-                        <td class=""header"">
-                            <div class=""event-icon"">📅</div>
-                            <h1>הזמנה לאירוע</h1>
-                            <p>מערכת ניהול ועד בית</p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class=""content"">
-                            <h2>שלום {recipientName},</h2>
-                            <p>הזמנה ל{eventName} בתאריך {dateTime}</p>
-                            
-                            <div class=""event-details"">
-                                <div class=""event-name"">{eventName}</div>
-                                <div class=""event-datetime"">📅 {dateTime}</div>
-                                
-                                <p style=""margin: 20px 0 10px 0; font-weight: bold; color: #374151;"">לאישור הגעה לחץ על הקישור הנל:</p>
-                                
-                                <a href=""{approvalUrl}"" class=""approval-button"">
-                                    ✓ אשר הגעה
-                                </a>
-                            </div>
-                            
-                            <div class=""important-note"">
-                                <strong>הערה:</strong> הקישור מיועד לאישור הגעתך לאירוע. לחיצה על הקישור תרשום את אישורך במערכת.
-                            </div>
-                            
-                            <p>מצפים לראותך באירוע!</p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class=""footer"">
-                            <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
-                            <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-    </table>
-</body>
-</html>";
-        }
-
-        private string GenerateEventInvitationEmailText(string recipientName, string eventName, string dateTime, string approvalUrl)
-        {
-            return $@"
-שלום {recipientName},
-
-הזמנה ל{eventName} בתאריך {dateTime}
-
-פרטי האירוע:
-אירוע: {eventName}
-תאריך ושעה: {dateTime}
-
-לאישור הגעה לחץ על הקישור הנל:
-{approvalUrl}
-
-הערה: הקישור מיועד לאישור הגעתך לאירוע. לחיצה על הקישור תרשום את אישורך במערכת.
-
-מצפים לראותך באירוע!
-
-© 2025 מערכת ניהול ועד בית
-מייל זה נשלח אוטומטית, אנא אל תשיב עליו";
-        }
-
-        #endregion
 
         #endregion
 

@@ -1,8 +1,9 @@
+import { authStorage } from './authStorage';
 // utils/tokenManager.js
 export const tokenManager = {
   // Check if token exists
   getToken: () => {
-    return localStorage.getItem('token');
+    return authStorage.getItem('token');
   },
 
   // Check if token is expired
@@ -20,8 +21,8 @@ export const tokenManager = {
 
   // Remove token and redirect to login
   handleExpiredToken: () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    authStorage.removeItem('token');
+    authStorage.removeItem('user');
     window.location.href = '/';
   },
 

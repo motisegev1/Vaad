@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import { useState, useEffect, useMemo } from 'react';
 import { 
   SUBSCRIPTION_PLANS, 
@@ -19,7 +20,7 @@ export const useSubscriptionFeatures = () => {
     const loadSubscriptionData = async () => {
       try {
         // קבלת נתוני המשתמש מהלוקל סטורג'
-        const userData = JSON.parse(localStorage.getItem('user') || '{}');
+        const userData = JSON.parse(authStorage.getItem('user') || '{}');
         const buildingData = userData.selectedBuilding || userData.building || {};
         
         // בפיתוח - אפשר להגדיר ידנית

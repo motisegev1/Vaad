@@ -1,15 +1,19 @@
 // Active alerts of a building (insurance expiry, checks not cleared, new service calls) + per-user read state.
 // Alerts are computed by the server, so one disappears by itself once its cause is gone (e.g. the policy was renewed).
 // Read state lives in localStorage per user; an alert's key changes when its content changes, so it shows as unread again.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { authStorage } from '../utils/authStorage';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ALERTS_CHANGED_EVENT, getBuildingAlerts } from '../Fetch/fetchBuildingInsurance';
+import {
+  MANUAL_NOTIFICATIONS_EVENT, SYSTEM_NOTIFICATIONS_EVENT, getManualNotifications, loadSystemNotifications, toBellAlerts,
+} from '../utils/systemNotifications';
 
 const POLL_MS = 2 * 60 * 1000;
 const READ_EVENT = 'buildingAlertsReadChanged';
 const MAX_READ_KEYS = 300;
 
 const readUser = () => {
-  try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; }
+  try { return JSON.parse(authStorage.getItem('user') || 'null'); } catch { return null; }
 };
 
 const readStorageKey = () => `bildi.alertsRead.${readUser()?.userId ?? 'anon'}`;
@@ -48,8 +52,12 @@ export function useCurrentBuildingId() {
   return buildingId;
 }
 
-export function useBuildingAlerts(buildingId) {
-  const [alerts, setAlerts] = useState([]);
+const NONE = [];
+
+/** extraAlerts: rows computed by the caller, with the same read / unread handling. */
+export function useBuildingAlerts(buildingId, extraAlerts = NONE) {
+  const [serverAlerts, setAlerts] = useState([]);
+  const alerts = useMemo(() => [...serverAlerts, ...extraAlerts], [serverAlerts, extraAlerts]);
   const [loading, setLoading] = useState(false);
   const [readKeys, setReadKeys] = useState(loadReadKeys);
 
@@ -106,4 +114,46 @@ export function useBuildingAlerts(buildingId) {
   const insuranceAlert = useMemo(() => alerts.find((a) => a.type === 'insurance') || null, [alerts]);
 
   return { alerts, loading, refresh, unreadCount, isRead, markRead, markAllRead, insuranceAlert };
+}
+
+const NOTIFICATIONS_POLL_MS = 5 * 60 * 1000;
+
+/** The notifications screen's list as bell rows: [rows, refresh]. */
+export function useNotificationAlerts(buildingId) {
+  const [system, setSystem] = useState({ buildingId: null, items: NONE });
+  const [manual, setManual] = useState(getManualNotifications);
+  const building = useRef(buildingId);
+  building.current = buildingId;
+
+  const refresh = useCallback(async () => {
+    if (!buildingId) return;
+    try {
+      const items = await loadSystemNotifications(buildingId);
+      if (building.current === buildingId) setSystem({ buildingId, items });
+    } catch { /* keep what is shown, the next round tries again */ }
+  }, [buildingId]);
+
+  useEffect(() => {
+    refresh();
+    const interval = setInterval(() => { if (!document.hidden) refresh(); }, NOTIFICATIONS_POLL_MS);
+    return () => clearInterval(interval);
+  }, [refresh]);
+
+  useEffect(() => {
+    const onManual = () => setManual(getManualNotifications());
+    const onLoaded = (e) => setSystem(e.detail);
+    window.addEventListener(MANUAL_NOTIFICATIONS_EVENT, onManual);
+    window.addEventListener(SYSTEM_NOTIFICATIONS_EVENT, onLoaded);
+    return () => {
+      window.removeEventListener(MANUAL_NOTIFICATIONS_EVENT, onManual);
+      window.removeEventListener(SYSTEM_NOTIFICATIONS_EVENT, onLoaded);
+    };
+  }, []);
+
+  // Never the rows of the previous building while the new one loads
+  const rows = useMemo(
+    () => (buildingId ? toBellAlerts(system.buildingId === buildingId ? system.items : NONE, manual, buildingId) : NONE),
+    [system, manual, buildingId]
+  );
+  return [rows, refresh];
 }

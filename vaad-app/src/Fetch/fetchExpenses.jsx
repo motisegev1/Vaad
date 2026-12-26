@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
 import { apiError } from '../utils/apiError';
@@ -12,7 +13,7 @@ const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
  */
 export const addExpenses = async (expensesData) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -59,7 +60,7 @@ export const updateExpenses = async (expensesData) => {
       throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -104,7 +105,7 @@ export const deleteExpenses = async (id, stopPermanentPayment = false) => {
       throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -167,7 +168,7 @@ export const deleteExpenseById = async (id) => {
       throw new Error('ההוצאה לא נמצאה. יש לרענן את הדף.');
     }
 
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -207,7 +208,7 @@ export const deleteExpenseById = async (id) => {
  */
 export const getExpenses = async (buildingId) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -291,7 +292,7 @@ export const getExpensesExternalDashboard = async (buildingId) => {
  */
 export const updateExpenseInvoiceNumber = async (expenseId, invoiceNumber) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -342,7 +343,7 @@ export const deleteExpense = deleteExpenses;
 // ---- Check clearing status (נפרע / לא נפרע) ----
 
 const checkStatusRequest = async (path, options = {}) => {
-  const token = localStorage.getItem('token');
+  const token = authStorage.getItem('token');
   if (!token) throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
   const response = await fetch(`${API_URL}${path}`, {
     ...options,

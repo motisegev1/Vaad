@@ -8,7 +8,7 @@ namespace Vaad_Api.Services
         Task<bool> SendPasswordResetEmailAsync(string toEmail, string resetCode, string fullName);
 
         // One-time login code; loginUrl opens the login screen with the code filled in
-        Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes);
+        Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes, bool hasPassword);
 
         // Payment confirmation email
         Task<bool> SendPaymentConfirmationEmailAsync(string toEmail, string referenceNumber,
@@ -27,11 +27,6 @@ namespace Vaad_Api.Services
         Task<bool> SendWelcomeEmailAsync(string toEmail, string fullName, string apartmentNumber,
           string buildingNumber, string relationshipType, bool isStaff,
           string buildingAddress);
-
-        // NEW: Event invitation email
-        Task<bool> SendEventInvitationEmailAsync(string toEmail, string recipientName,
-          string userId, string eventName, string dateTime, string encryptedBuildingId,
-          string baseUrl);
 
         Task<bool> SendAdminRegistrationNotificationAsync(string adminEmail, string newUserName,
     string newUserEmail, string buildingAddress, string userPhone);

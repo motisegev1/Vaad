@@ -130,26 +130,19 @@ function MonthsBar({ months, year }) {
   );
 }
 
-function ReceiptBadges({ group }) {
+/** Shown only when the mail service accepted a confirmation e-mail for the group's payments. */
+function EmailSentBadge({ group }) {
+  const total = group.paymentDetails.length;
+  if (!group.emailsSent) return null;
   return (
-    <div className="flex flex-wrap gap-gutter-xs">
-      {group.hasReceipts ? (
-        <span className={`${pill} bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary`}>
-          <Icon name="receipt" className="!text-[14px]" />
-          יש קבלות
-        </span>
-      ) : (
-        <span className={`${pill} bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container`}>
-          אין קבלות
-        </span>
-      )}
-      {group.hasEmailFiles && (
-        <span className={neutralPill} title="יש קבצי אימייל">
-          <Icon name="mail" className="!text-[14px]" />
-          אימייל
-        </span>
-      )}
-    </div>
+    <span
+      className={`${pill} whitespace-nowrap bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary`}
+      title={`אישור התשלום נשלח לדייר במייל עבור ${group.emailsSent} מתוך ${total} תשלומים`}
+    >
+      <Icon name="mark_email_read" className="!text-[14px]" />
+      נשלח במייל
+      {group.emailsSent < total && <bdi className="tabular-nums">({group.emailsSent} מתוך {total})</bdi>}
+    </span>
   );
 }
 
@@ -208,7 +201,7 @@ export function PaymentsListView({
   const yearOptions = [{ value: 'all', label: 'כל השנים' }, ...years.map((y) => ({ value: String(y), label: String(y) }))];
   const apartmentOptions = [{ value: '', label: 'כל הדירות' }, ...apartments.map((a) => ({ value: a, label: `דירה ${a}` }))];
   const emptyText = hasActiveFilters ? 'לא נמצאו תוצאות' : 'לא נמצאו תשלומים';
-  const columns = ['שנה', 'דייר', 'דירה', 'חודשים ששולמו', 'סה״כ סכום', 'אמצעי תשלום', 'קבלות'];
+  const columns = ['שנה', 'דייר', 'דירה', 'חודשים ששולמו', 'סה״כ סכום', 'אמצעי תשלום', 'אישור במייל'];
 
   const unpaidActionsAvailable = showUnpaidOneTime && !unpaidOneTime.isLoading && unpaidOneTime.users.length > 0;
   const actions = (
@@ -329,7 +322,7 @@ export function PaymentsListView({
                         </div>
                       </td>
                       <td className={table.td}>
-                        <ReceiptBadges group={g} />
+                        {g.emailsSent ? <EmailSentBadge group={g} /> : <span className={muted}>—</span>}
                       </td>
                     </tr>
                   ))
@@ -366,7 +359,7 @@ export function PaymentsListView({
                         <span className={`${neutralPill} truncate`}>{g.paymentMethods.filter(Boolean).join(' · ') || '—'}</span>
                         {g.pendingChecks > 0 && <CheckStatusBadge cleared={false} count={g.pendingChecks} />}
                       </span>
-                      <ReceiptBadges group={g} />
+                      <EmailSentBadge group={g} />
                     </div>
                   </article>
                 ))
@@ -454,7 +447,7 @@ function ModalFrame({ labelledBy, onEscape, children, maxWidth = 'sm:max-w-3xl' 
     const onKey = (e) => {
       if (e.key !== 'Escape' || !escRef.current) return;
       // Let open dropdowns / calendars and stacked legacy modals handle Escape first.
-      if (document.querySelector('[data-ui-popover]')) return;
+      if (e.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
       escRef.current();
     };
     document.addEventListener('keydown', onKey);
@@ -1145,7 +1138,7 @@ function DetailLine({ label, children, mono, ltr, stacked }) {
   );
 }
 
-export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, onViewEmail, onWhatsApp, onCheckStatus, updatingCheckId }) {
+export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, onWhatsApp, onCheckStatus, updatingCheckId }) {
   const checkPayments = (group.paymentDetails || [])
     .filter(isCheckPayment)
     .sort((a, b) => new Date(a.date ?? a.Date) - new Date(b.date ?? b.Date));
@@ -1338,14 +1331,8 @@ export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, on
             עריכה / מחיקת תשלומים
           </button>
         )}
-        {onViewEmail && (
-          <button type="button" onClick={onViewEmail} className={`${primaryBtn} w-full sm:w-auto min-h-[44px] whitespace-nowrap`}>
-            <Icon name="mail" className="!text-[18px]" />
-            צפה בקבצי אימייל
-          </button>
-        )}
         {onViewReceipts && (
-          <button type="button" onClick={onViewReceipts} className={`${onViewEmail ? secondaryBtn : primaryBtn} w-full sm:w-auto min-h-[44px] whitespace-nowrap`}>
+          <button type="button" onClick={onViewReceipts} className={`${primaryBtn} w-full sm:w-auto min-h-[44px] whitespace-nowrap`}>
             <Icon name="receipt_long" className="!text-[18px]" />
             צפה בקבלות
           </button>

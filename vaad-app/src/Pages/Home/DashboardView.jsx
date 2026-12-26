@@ -63,7 +63,7 @@ function DashboardSkeleton() {
 const isOverdue = (apt) => apt.monthsUnpaidCount >= 2;
 const TOP_DEBTORS = 5; // rows shown in the dashboard; the full list is in the payments screen
 
-// Empty state for the tasks/events rail: centred in whatever height the card stretches to
+// Empty state for the tasks rail: centred in whatever height the card stretches to
 function EmptyRail({ icon, children }) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-gutter-sm py-6 text-center">
@@ -159,7 +159,6 @@ export default function DashboardView({
   expensesCount,
   unpaidApartments = [],
   tasks = [],
-  events = [],
   parseDate,
   actions,
   whatsapp,
@@ -189,11 +188,6 @@ export default function DashboardView({
     const time = (t) => parseDate(t.date || t.Date)?.getTime() ?? Infinity;
     return open.sort((a, b) => time(a) - time(b)).slice(0, 3);
   }, [tasks, parseDate]);
-
-  const upcomingEvents = useMemo(() => {
-    const time = (e) => parseDate(e.date)?.getTime() ?? Infinity;
-    return [...events].sort((a, b) => time(a) - time(b)).slice(0, 3);
-  }, [events, parseDate]);
 
   const showAllLink = (more, count) => (more ? (
     <button type="button" onClick={actions.onOpenDebtors || actions.onOpenPayments} className="inline-flex items-center gap-gutter-xs text-light-primary font-label text-label-lg hover:underline dark:text-dark-primary">
@@ -336,7 +330,7 @@ export default function DashboardView({
         />
       </section>
 
-      {/* Debtors (8 cols) + tasks/events rail (4 cols) */}
+      {/* Debtors (8 cols) + tasks rail (4 cols) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-stretch">
         <div className={`${card} lg:col-span-8 flex flex-col`}>
           <div className="p-gutter-lg lg:p-gutter-xl border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-md">
@@ -478,36 +472,6 @@ export default function DashboardView({
                 <span>הוסף משימה חדשה</span>
               </button>
             </footer>
-          </article>
-
-          {/* Upcoming events (desktop only in the mobile design) */}
-          <article className={`${card} hidden sm:flex flex-1 p-gutter-lg lg:p-gutter-xl flex-col justify-between gap-gutter-lg`}>
-            <header className="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
-              <div className="flex items-center gap-gutter-sm">
-                <Icon name="event" className="text-light-secondary dark:text-dark-secondary" />
-                <h2 className="font-title text-title-lg">אירועים קרובים</h2>
-              </div>
-              <button type="button" onClick={actions.onOpenEvents} className={linkBtn}>לוח שנה</button>
-            </header>
-            {upcomingEvents.length === 0 ? (
-              <EmptyRail icon="event_available">אין אירועים קרובים</EmptyRail>
-            ) : (
-              <ul className="flex-1 flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-                {upcomingEvents.map((event) => (
-                  <li key={event.id} className="py-gutter-md first:pt-0 last:pb-0">
-                    <button type="button" onClick={() => actions.onEventClick(event)} className="w-full text-right flex items-center justify-between gap-gutter-md">
-                      <span className="flex flex-col gap-gutter-xs min-w-0">
-                        <span className="font-label text-label-lg">{event.name}</span>
-                        <span className={`font-body text-body-md ${muted}`}>
-                          {[event.location, event.time].filter(Boolean).join(' · ')}
-                        </span>
-                      </span>
-                      <span className={`font-mono text-mono-md tabular-nums ${muted}`}>{dotDate(parseDate(event.date), false)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </article>
         </aside>
       </section>

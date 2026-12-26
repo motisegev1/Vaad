@@ -50,19 +50,19 @@ export function TableSearch({ value, onChange, placeholder = 'חיפוש...', cl
 }
 
 // Desktop: one wrapping row (title · search · filters · actions on the left).
-// Mobile: row 1 = title (one line, truncated) + actions; row 2 = search; row 3 = filters in one
+// Mobile: row 1 = title + actions (the actions move to their own line when both do not fit); row 2 = search; row 3 = filters in one
 // horizontally scrolling line (no wrapping). Dropdown menus belong in `actions` (the filter row clips overflow).
 export function TableToolbar({ title, count, search, filters, actions, children }) {
   const countText = count !== undefined && count !== null ? ` (${Number(count).toLocaleString('he-IL')})` : '';
   const hasFilters = !!(filters || children);
   return (
     <header className="shrink-0 min-w-0 flex flex-col gap-gutter-sm md:flex-row md:flex-wrap md:items-center md:gap-x-gutter-md md:gap-y-gutter-sm">
-      <div className="flex items-center gap-gutter-sm min-w-0 md:contents">
+      <div className="flex flex-wrap items-center gap-gutter-sm min-w-0 md:contents">
         <h1 className="min-w-0 truncate font-headline text-title-lg md:text-headline-md text-light-on-surface md:whitespace-nowrap">
           {title}
           {countText && <span className="text-light-on-surface-variant font-semibold tabular-nums">{countText}</span>}
         </h1>
-        {actions && <div className="flex items-center gap-gutter-sm ms-auto shrink-0 md:order-last md:flex-wrap">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center justify-end gap-gutter-sm ms-auto md:order-last">{actions}</div>}
       </div>
       {search && <TableSearch {...search} />}
       {hasFilters && (
@@ -75,7 +75,7 @@ export function TableToolbar({ title, count, search, filters, actions, children 
   );
 }
 /*
- * The single "⋮" menu for a toolbar's secondary actions. The toolbar keeps only the primary button + this menu.
+ * The single "פעולות נוספות" menu for a toolbar's secondary actions. The toolbar keeps only the primary button + this menu.
  *   <ToolbarMenu groups={[
  *     [{ key: 'export-all', icon: 'download', label: 'ייצוא הכל לאקסל', meta: 120, onSelect: ... }],
  *     [{ key: 'columns', icon: 'view_column', label: 'עמודות גלויות', onSelect: ..., desktopOnly: true }],
@@ -116,14 +116,13 @@ export function ToolbarMenu({ groups, label = 'פעולות נוספות', busy 
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`${btnOutline} !px-gutter-sm`}
-        title={label}
-        aria-label={label}
+        className={`${btnOutline} whitespace-nowrap`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-busy={busy || undefined}
       >
-        {busy ? <Spinner size="sm" decorative /> : <Icon name="more_vert" />}
+        <span>{label}</span>
+        {busy ? <Spinner size="sm" decorative /> : <Icon name="expand_more" className={`transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && (
         <div

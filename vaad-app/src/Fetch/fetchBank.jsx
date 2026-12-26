@@ -1,3 +1,4 @@
+import { authStorage } from '../utils/authStorage';
 import { dashboardReadHeaders } from '../utils/dashboardToken';
 import { apiError } from '../utils/apiError';
 // API functions for bank status management
@@ -10,7 +11,7 @@ const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204';
  */
 export const getBanksByBuilding = async (buildingId) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -42,7 +43,7 @@ export const getBanksByBuilding = async (buildingId) => {
  */
 export const getBankById = async (id) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -74,7 +75,7 @@ export const getBankById = async (id) => {
  */
 export const createBank = async (bankData) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -108,7 +109,7 @@ export const createBank = async (bankData) => {
  */
 export const updateBank = async (id, bankData) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -141,7 +142,7 @@ export const updateBank = async (id, bankData) => {
  */
 export const deleteBank = async (id) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');
@@ -173,7 +174,7 @@ export const deleteBank = async (id) => {
  */
 export const getLatestBank = async (buildingId) => {
   try {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
 
     if (!token) {
       throw new Error('פג תוקף החיבור. יש להתחבר מחדש למערכת.');

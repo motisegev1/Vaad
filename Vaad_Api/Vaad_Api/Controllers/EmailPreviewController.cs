@@ -43,8 +43,8 @@ namespace Vaad_Api.Controllers
         {
             ["password-reset"] = ("איפוס סיסמה", () =>
                 EmailService.GeneratePasswordResetEmailHtml("482915", DemoName)),
-            ["login-code"] = ("כניסה - קוד חד־פעמי", () =>
-                EmailService.GenerateLoginCodeEmailHtml("264831", DemoName, $"{EmailLayout.SiteUrl}/#/login", 10)),
+            ["login-code"] = ("כניסה - אימות דו־שלבי", () =>
+                EmailService.GenerateLoginCodeEmailHtml("264831", DemoName, $"{EmailLayout.SiteUrl}/#/login", LoginCodeService.ValidMinutes, true)),
             ["registration-verification"] = ("רישום - קוד אימות מייל", () =>
                 EmailService.GenerateVerificationEmailHtml("736201", DemoName)),
             ["registration-welcome-staff"] = ("רישום - ברוך הבא (צוות / ועד)", () =>
@@ -53,12 +53,25 @@ namespace Vaad_Api.Controllers
                 EmailService.GenerateWelcomeEmailHtml(DemoName, DemoEmail, "12", "", "שוכר", false, DemoAddress)),
             ["registration-admin-notice"] = ("רישום - הודעה למנהל", () =>
                 EmailService.GenerateAdminRegistrationNotificationHtml(DemoName, DemoEmail, DemoAddress, DemoPhone)),
+            ["meeting-invitation"] = ("אסיפת דיירים - הזמנה", () => MeetingService.EmailHtml(MeetingMail.Invitation, DemoMeeting(), DemoName, $"{EmailLayout.SiteUrl}/#/tenant/meetings")),
+            ["meeting-summary"] = ("אסיפת דיירים - סיכום", () => MeetingService.EmailHtml(MeetingMail.Summary, DemoMeeting(), DemoName, $"{EmailLayout.SiteUrl}/#/tenant/meetings")),
             ["issue-user-confirmation"] = ("פנייה חדשה - אישור לפונה", () =>
                 IssueController.GenerateUserConfirmationEmailHtml(DemoIssue())),
             ["issue-admin-notice"] = ("פנייה חדשה - הודעה למנהל", () =>
                 IssueController.GenerateAdminNotificationEmailHtml(DemoIssue(), 123)),
             ["issue-admin-notice-chat"] = ("פנייה מהצ׳אט באתר - הודעה למנהל", () =>
                 IssueController.GenerateAdminNotificationEmailHtml(DemoChatIssue(), 124)),
+        };
+
+        private static VaadReact.Server.Models.Meeting DemoMeeting() => new()
+        {
+            Title = "סיכום שנה, שיפוץ לובי ועדכון דמי ועד",
+            StartsAt = new DateTime(2026, 12, 29, 19, 30, 0),
+            LocationMode = VaadReact.Server.Models.MeetingLocation.Hybrid,
+            ZoomUrl = "https://zoom.us/j/123456789",
+            Summary = "1. אושר הדוח הכספי השנתי.\n2. הוחלט לשפץ את לובי הכניסה.",
+            Building = new VaadReact.Server.Models.Building { Address = "הרצל", AddressNumber = "10", City = "תל אביב" },
+            Agenda = { new() { SortOrder = 1, Title = "הצגת דוח כספי", Kind = "Info" }, new() { SortOrder = 2, Title = "שיפוץ הלובי", Kind = "Vote" } }
         };
 
         // A lead from the landing-page chat widget, as ChatWidget.jsx posts it

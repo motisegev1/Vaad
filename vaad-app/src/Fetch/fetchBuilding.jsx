@@ -1,5 +1,6 @@
 // Improved fetchBuilding.jsx - Fixed API URL to match other files
 
+import { authStorage } from '../utils/authStorage';
 import { apiError } from '../utils/apiError';
 import { isBlank, toInt } from '../utils/formValidation';
 
@@ -8,7 +9,7 @@ const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:7204'; 
 // Rest of your fetchBuilding.jsx code remains the same...
 // Helper function to get headers with auth token
 const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
+    const token = authStorage.getItem('token');
     return {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'

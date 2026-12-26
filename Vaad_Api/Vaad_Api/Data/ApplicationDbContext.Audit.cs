@@ -35,8 +35,9 @@ namespace VaadReact.Server.Data
         {
             typeof(Building), typeof(Apartment), typeof(Users), typeof(UserBuilding), typeof(UserApartment),
             typeof(Payment), typeof(Expense), typeof(Tasks), typeof(Supplier), typeof(ManagementCompanys),
-            typeof(Announcement), typeof(Event), typeof(VaadsMessages), typeof(BuildingPayment), typeof(Bank),
-            typeof(ServiceCall), typeof(ElectricVehicleConsumption), typeof(PersonalInformation), typeof(BuildingInsurance)
+            typeof(Announcement), typeof(VaadsMessages), typeof(BuildingPayment), typeof(Bank),
+            typeof(ServiceCall), typeof(ElectricVehicleConsumption), typeof(PersonalInformation), typeof(BuildingInsurance),
+            typeof(Meeting)
         };
 
         private static readonly HashSet<Type> SoftDeleteTypeSet = new(SoftDeleteTypes);
