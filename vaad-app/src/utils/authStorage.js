@@ -1,11 +1,11 @@
+import { subscriptionToastClosed } from './subscriptionToastClosed';
+
 /*
  * The vaad login (`token`, `user`) in browser storage. Read and write it only through here, never localStorage directly:
  *   "remember me" on  -> localStorage: stays after the browser is closed
  *   "remember me" off -> sessionStorage: this tab only, gone when it is closed
  * A tab with its own session uses that one, even if another tab has a remembered login.
  */
-import { subscriptionToastClosed } from './subscriptionToastClosed';
-
 const KEYS = ['token', 'user', 'refreshToken'];
 
 export const authStorage = {
