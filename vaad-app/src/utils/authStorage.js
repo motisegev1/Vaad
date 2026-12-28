@@ -4,6 +4,8 @@
  *   "remember me" off -> sessionStorage: this tab only, gone when it is closed
  * A tab with its own session uses that one, even if another tab has a remembered login.
  */
+import { subscriptionToastClosed } from './subscriptionToastClosed';
+
 const KEYS = ['token', 'user', 'refreshToken'];
 
 export const authStorage = {
@@ -38,5 +40,6 @@ export const authStorage = {
   clear() {
     KEYS.forEach((key) => this.removeItem(key));
     localStorage.removeItem('rememberMe'); // written by older versions
+    subscriptionToastClosed.clear();
   },
 };

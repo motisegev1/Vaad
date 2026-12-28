@@ -54,6 +54,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return; // API server, fonts, etc.
   if (url.pathname.startsWith('/api/')) return;
   if (url.pathname === '/sw.js') return;
+  // Video is asked for in parts (206), which the cache can't store: leave it to the browser.
+  if (url.pathname.startsWith('/videos/')) return;
   // The admin system (vaad-admin) is a separate app under /admin/: never cache it or serve the client shell for it.
   if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return;
 

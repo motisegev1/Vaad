@@ -5,6 +5,7 @@ import { useDarkMode } from '../../contexts/DarkModeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
 import { usePWAInstall } from '../../pwa/usePWAInstall';
+import InstallVideo from '../../pwa/InstallVideo';
 import IOSInstallModal from '../../pwa/IOSInstallModal';
 import SendDashboardUrlComponent from '../ExternalPage/SendDashboardUrl';
 import { SettingsCard, Notice } from './SettingsCard';
@@ -57,6 +58,12 @@ function InstallCard() {
               {steps.map((s) => <li key={s}>{s}</li>)}
             </ol>
           </div>
+        )}
+        {!installed && (
+          <details>
+            <summary className="cursor-pointer font-label text-label-lg text-light-primary">סרטון הסבר: הוספה למסך הבית באייפון ובאנדרואיד</summary>
+            <InstallVideo className="mt-gutter-md" />
+          </details>
         )}
         {notice && <Notice tone={notice.tone} onClose={() => setNotice(null)}>{notice.text}</Notice>}
       </div>

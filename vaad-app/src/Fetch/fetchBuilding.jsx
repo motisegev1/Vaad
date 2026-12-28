@@ -91,6 +91,16 @@ export const fetchBuildings = async (page = 1, pageSize = 10, search = '') => {
 };
 
 // Get building subscription information
+// Every building in the system (system admins only)
+export const fetchAllBuildings = async () => {
+    const all = [];
+    for (let page = 1; ; page += 1) {
+        const { items = [], totalCount = 0 } = await fetchBuildings(page, 1000);
+        all.push(...items);
+        if (!items.length || all.length >= totalCount) return all;
+    }
+};
+
 export const fetchSubscription = async (buildingId) => {
     try {
         const response = await fetch(`${API_BASE_URL}/api/Subscription/building/${buildingId}`, {

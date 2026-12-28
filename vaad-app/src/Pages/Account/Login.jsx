@@ -10,6 +10,7 @@ import { useTranslation } from '../../translations/translations';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
 import { addTenantEmail, loginTenant, loginTenantWithCode, resendTenantLoginCode } from '../../Fetch/fetchTenant';
 import { pendingLogin } from '../../utils/pendingLogin';
+import { lastBuilding } from '../../utils/lastBuilding';
 import { tenantSession } from '../../utils/tenantSession';
 import { isValidIsraeliId } from '../../utils/israeliId';
 import { AuthBackdrop } from '../../components/auth/AuthShell';
@@ -366,8 +367,12 @@ export default function Login({
                 return;
             }
 
-            // Step 4: Check subscription status for ALL buildings using CORRECT logic
-            const subscriptionResults = await checkAllBuildingsSubscription(authorizedBuildings);
+            // The building this user last worked in on this device, if they may still enter it
+            const savedBuilding = authorizedBuildings.find(b => b.buildingId === lastBuilding.read(data.user.userId));
+
+            // Step 4: Check the subscription of the saved building; only without one that is paid, of ALL buildings
+            let subscriptionResults = savedBuilding ? await checkAllBuildingsSubscription([savedBuilding]) : null;
+            if (!subscriptionResults?.hasAnyPaidBuilding) subscriptionResults = await checkAllBuildingsSubscription(authorizedBuildings);
 
             // Store subscription info for later use in Layout
             localStorage.setItem('buildingSubscriptions', JSON.stringify(subscriptionResults.allResults));
@@ -375,15 +380,12 @@ export default function Login({
             // No paid building: sign in anyway - the app shows only the lock screen (hard paywall) for the
             // building until its payment is approved (App.js LayoutWrapper + the API's 402)
             if (!subscriptionResults.hasAnyPaidBuilding) {
-                completeLogin(data.user, authorizedBuildings[0]);
+                completeLogin(data.user, savedBuilding || authorizedBuildings[0]);
                 return;
             }
 
-            // Step 5: Complete login with first paid building
-            const firstPaidBuilding = subscriptionResults.paidBuildings[0].building;
-            
-            
-            completeLogin(data.user, firstPaidBuilding);
+            // Step 5: Complete login with the saved building (the only one checked), or the first paid one
+            completeLogin(data.user, subscriptionResults.paidBuildings[0].building);
 
         } catch (error) {
             enhancedTokenManager.clearAuth(); // Clear all auth data on failure
