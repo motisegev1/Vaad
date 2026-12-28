@@ -110,6 +110,66 @@ namespace Vaad_Api.Controllers
         private const string DeleteUserForbiddenMessage =
             "אין לך הרשאה למחוק משתמש זה. המשתמש משויך לבניין שאינו בניהולך - ניתן להסיר אותו מהבניין שלך בלבד";
 
+        // Whose details are kept as the apartment's owner: an owner's own, or what was typed for a renter
+        private static (string? Name, string? Phone) OwnerDetails(UserAddUpdateDTO u) =>
+            u.RelationshipType == "שוכר" ? (u.OwnerName, u.OwnerPhone) : (u.FullName, u.Phone);
+
+        private static bool SameName(string? a, string? b)
+        {
+            static string Clean(string? name) => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            return string.Equals(Clean(a), Clean(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The person who already has this e-mail or phone (a household may share a phone: the same name comes first).
+        // A deleted user is found only when no active one is; he is not restored here.
+        private async Task<(Users? User, string MatchedBy)> FindPersonAsync(string? email, string? phone, string? fullName)
+        {
+            var deletedUsers = _context.Users.IgnoreQueryFilters()
+                .Where(u => EF.Property<bool>(u, ApplicationDbContext.IsDeletedProperty))
+                .OrderByDescending(u => u.UserID);
+            foreach (var users in new IQueryable<Users>[] { _context.Users.OrderBy(u => u.UserID), deletedUsers })
+            {
+                if (!string.IsNullOrWhiteSpace(email))
+                {
+                    var byEmail = await users.Where(u => u.Email == email).ToListAsync();
+                    if (byEmail.Count > 0) return (byEmail.FirstOrDefault(u => SameName(u.FullName, fullName)) ?? byEmail[0], "email");
+                }
+                if (!string.IsNullOrWhiteSpace(phone) && phone != "000-0000000")
+                {
+                    var byPhone = await users.Where(u => u.Phone == phone).ToListAsync();
+                    if (byPhone.Count > 0) return (byPhone.FirstOrDefault(u => SameName(u.FullName, fullName)) ?? byPhone[0], "phone");
+                }
+            }
+            return (null, "");
+        }
+
+        // The e-mail / phone belongs to someone with another name. His name is told only to the building he belongs (or belonged) to.
+        private async Task<(string Message, string? Name, string? Apartment)> DescribeExistingPersonAsync(Users person, string matchedBy, int? buildingId)
+        {
+            var what = matchedBy == "email" ? "כתובת הדוא\"ל" : "מספר הטלפון";
+            var belongs = matchedBy == "email" ? "שייכת" : "שייך";
+            var link = await _context.UserApartments.IgnoreQueryFilters()
+                .Where(ua => ua.UserID == person.UserID && ua.BuildingID == buildingId)
+                .OrderByDescending(ua => ua.IsActive).ThenByDescending(ua => ua.UserApartmentID)
+                .Select(ua => new { ua.IsActive, ua.Apartment.Number })
+                .FirstOrDefaultAsync();
+            var inBuilding = link != null ||
+                await _context.UserBuildings.IgnoreQueryFilters().AnyAsync(ub => ub.UserID == person.UserID && ub.BuildingID == buildingId);
+            if (!inBuilding) return ($"{what} כבר {belongs} לאדם אחר במערכת", null, null);
+
+            var apartment = link?.IsActive == true && !_context.IsSoftDeleted(person) ? link.Number : null;
+            return ($"{what} כבר {belongs} ל{person.FullName}{(apartment != null ? $", דירה {apartment}" : "")}", person.FullName, apartment);
+        }
+
+        // One monthly fee per apartment: the apartment itself and everyone linked to it
+        private async System.Threading.Tasks.Task SetApartmentFeeAsync(Apartment apartment, int? fee)
+        {
+            if (fee is not int amount) return; // not sent = unchanged
+            apartment.VaadMonthly = amount;
+            var links = await _context.UserApartments.Where(ua => ua.ApartmentID == apartment.ApartmentID && ua.IsActive).ToListAsync();
+            foreach (var link in links) link.VaadMonthly = amount;
+        }
+
         // Message for the user when a national ID was sent but cannot be saved, else null.
         private string? NationalIdError(UserAddUpdateDTO dto)
         {
@@ -700,7 +760,9 @@ namespace Vaad_Api.Controllers
                         return BadRequest(new { message = "הדירה שנבחרה לא נמצאה בבניין הספציפי" });
                     }
 
+                    // A user with several apartments: the one being edited, not just the first
                     var existingApartmentRelation = await _context.UserApartments
+                        .OrderByDescending(ua => ua.ApartmentID == _users.ApartmentID)
                         .FirstOrDefaultAsync(ua => ua.UserID == user.UserID &&
                                                  ua.BuildingID == _users.BuildingId &&
                                                  ua.IsActive == true);
@@ -713,10 +775,9 @@ namespace Vaad_Api.Controllers
                         }
 
                         existingApartmentRelation.RelationshipType = _users.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
-                        existingApartmentRelation.VaadMonthly = _users.VaadMonthly;
+                        existingApartmentRelation.VaadMonthly = _users.VaadMonthly ?? existingApartmentRelation.VaadMonthly;
                         // Update OwnerName and OwnerPhone
-                        existingApartmentRelation.OwnerName = _users.OwnerName;
-                        existingApartmentRelation.OwnerPhone = _users.OwnerPhone;
+                        (existingApartmentRelation.OwnerName, existingApartmentRelation.OwnerPhone) = OwnerDetails(_users);
                         existingApartmentRelation.TenantName = _users.FullName;
                         existingApartmentRelation.TenantPhone = _users.Phone;
                         _context.UserApartments.Update(existingApartmentRelation);
@@ -738,10 +799,10 @@ namespace Vaad_Api.Controllers
                             IsActive = true,
                             VaadMonthly = _users.VaadMonthly,
                             // Add OwnerName and OwnerPhone
-                            OwnerName = _users.OwnerName,
-                            OwnerPhone = _users.OwnerPhone,
-                            TenantName = _users.TenantName,
-                            TenantPhone = _users.TenantPhone
+                            OwnerName = OwnerDetails(_users).Name,
+                            OwnerPhone = OwnerDetails(_users).Phone,
+                            TenantName = _users.FullName,
+                            TenantPhone = _users.Phone
                         };
                         _context.UserApartments.Add(newUserApartment);
 
@@ -754,12 +815,12 @@ namespace Vaad_Api.Controllers
                     if (_users.FloorNumber.HasValue)
                     {
                         newApartment.Floor = (int)_users.FloorNumber;
-                        newApartment.VaadMonthly = _users.VaadMonthly ?? newApartment.VaadMonthly;
                     }
+                    await SetApartmentFeeAsync(newApartment, _users.VaadMonthly);
 
-                    // Update parking and charging station
-                    newApartment.ParkingNumber = _users.ParkingNumber ?? "";
-                    newApartment.ChargingStation = _users.ChargingStation;
+                    // Parking and charging station: not sent = unchanged, "" clears the parking
+                    newApartment.ParkingNumber = _users.ParkingNumber ?? newApartment.ParkingNumber;
+                    newApartment.ChargingStation = _users.ChargingStation ?? newApartment.ChargingStation;
                     _context.Update(newApartment);
 
                     apartmentNumber = newApartment.Number;
@@ -870,7 +931,9 @@ namespace Vaad_Api.Controllers
                 // If user not found by email, try by phone number (if not placeholder)
                 if (existingUser == null && _user.Phone != "000-0000000")
                 {
-                    existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Phone == _user.Phone);
+                    existingUser = await _context.Users
+                        .OrderByDescending(u => u.FullName == _user.FullName) // a household may share a phone
+                        .FirstOrDefaultAsync(u => u.Phone == _user.Phone);
                 }
 
                 // A previously deleted user with the same email / phone is restored instead of creating a duplicate
@@ -1212,23 +1275,43 @@ namespace Vaad_Api.Controllers
                     _user.Phone = "000-0000000";
                 }
 
-                // get user by email first (an empty e-mail must not match the many users without one)
-                var existingUser = _user.Email.Length > 0
-                    ? await _context.Users.FirstOrDefaultAsync(u => u.Email == _user.Email)
-                    : null;
-
-                // if user not exist try to get by phone number
-                if (existingUser == null && _user.Phone != "000-0000000")
+                var (existingUser, matchedBy) = await FindPersonAsync(_user.Email, _user.Phone, _user.FullName);
+                if (existingUser != null && !SameName(existingUser.FullName, _user.FullName))
                 {
-                    existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Phone == _user.Phone);
+                    // Someone else's e-mail / phone: the form asks who it is and sends again. An e-mail is a login, so it is never shared
+                    if (_user.ExistingPerson == "new" && matchedBy == "phone")
+                    {
+                        existingUser = null;
+                    }
+                    else if (_user.ExistingPerson == "same")
+                    {
+                        // He keeps the name he already has
+                        _user.FullName = existingUser.FullName;
+                    }
+                    else
+                    {
+                        var (message, existingName, existingApartment) = await DescribeExistingPersonAsync(existingUser, matchedBy, _user.BuildingId);
+                        return Conflict(new { code = "person_exists", matchedBy, message, existingName, existingApartment });
+                    }
                 }
 
-                // A previously deleted user with the same email / phone is restored instead of creating a duplicate
-                existingUser ??= await _context.ReviveDeletedUserAsync(_user.Email, _user.Phone);
+                // Adding someone who is already here may give them a role but never takes one away (the form sends "לא" by default)
+                if (existingUser != null)
+                {
+                    if (_user.IsManager != "כן") _user.IsManager = null;
+                    if (_user.IsVaad != "כן") _user.IsVaad = null;
+                }
 
                 if (makesStaff && _user.Email.Length == 0 && string.IsNullOrWhiteSpace(existingUser?.Email))
                 {
                     return BadRequest(new { message = StaffEmailRequiredMessage });
+                }
+
+                // A previously deleted user with the same email / phone is restored instead of creating a duplicate
+                if (existingUser != null && _context.IsSoftDeleted(existingUser))
+                {
+                    _context.RestoreSoftDeleted(existingUser);
+                    await _context.SaveChangesAsync();
                 }
 
                 // Check if user already exists in this building with this apartment
@@ -1243,14 +1326,13 @@ namespace Vaad_Api.Controllers
                     if (existingUserApartment != null)
                     {
                         existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
-                        existingUserApartment.VaadMonthly = _user.VaadMonthly;
+                        existingUserApartment.VaadMonthly = _user.VaadMonthly ?? existingUserApartment.VaadMonthly;
                         existingUserApartment.IsActive = true;
                         // Update OwnerName and OwnerPhone
-                        existingUserApartment.OwnerName = _user.FullName;
-                        existingUserApartment.OwnerPhone = _user.Phone;
+                        (existingUserApartment.OwnerName, existingUserApartment.OwnerPhone) = OwnerDetails(_user);
                         // Update TenantName and TenantPhone
-                        existingUserApartment.TenantName = _user.TenantName ?? _user.FullName;
-                        existingUserApartment.TenantPhone = _user.TenantPhone ?? _user.Phone;
+                        existingUserApartment.TenantName = _user.FullName;
+                        existingUserApartment.TenantPhone = _user.Phone;
                         _context.UserApartments.Update(existingUserApartment);
                     }
                 }
@@ -1361,11 +1443,11 @@ namespace Vaad_Api.Controllers
                                 StartDate = DateTime.Now,
                                 IsActive = true,
                                 // Add OwnerName and OwnerPhone
-                                OwnerName = _user.FullName,
-                                OwnerPhone = _user.Phone,
+                                OwnerName = OwnerDetails(_user).Name,
+                                OwnerPhone = OwnerDetails(_user).Phone,
                                 // Add TenantName and TenantPhone
-                                TenantName = _user.TenantName ?? _user.FullName,
-                                TenantPhone = _user.TenantPhone ?? _user.Phone
+                                TenantName = _user.FullName,
+                                TenantPhone = _user.Phone
                             };
                             await _context.UserApartments.AddAsync(userApartment);
 
@@ -1378,14 +1460,13 @@ namespace Vaad_Api.Controllers
                         {
                             // Update existing apartment relationship
                             existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
-                            existingUserApartment.VaadMonthly = _user.VaadMonthly;
+                            existingUserApartment.VaadMonthly = _user.VaadMonthly ?? existingUserApartment.VaadMonthly;
                             existingUserApartment.IsActive = true;
                             // Update OwnerName and OwnerPhone
-                            existingUserApartment.OwnerName = _user.FullName;
-                            existingUserApartment.OwnerPhone = _user.Phone;
+                            (existingUserApartment.OwnerName, existingUserApartment.OwnerPhone) = OwnerDetails(_user);
                             // Update TenantName and TenantPhone
-                            existingUserApartment.TenantName = _user.TenantName ?? _user.FullName;
-                            existingUserApartment.TenantPhone = _user.TenantPhone ?? _user.Phone;
+                            existingUserApartment.TenantName = _user.FullName;
+                            existingUserApartment.TenantPhone = _user.Phone;
                             _context.UserApartments.Update(existingUserApartment);
 
                             ownerName = existingUserApartment.OwnerName;
@@ -1396,13 +1477,13 @@ namespace Vaad_Api.Controllers
 
                         if (_user.FloorNumber.HasValue)
                         {
-                            apartment.VaadMonthly = _user.VaadMonthly ?? apartment.VaadMonthly;
                             apartment.Floor = _user.FloorNumber.Value;
                         }
+                        await SetApartmentFeeAsync(apartment, _user.VaadMonthly);
 
-                        // Update parking and charging station
-                        apartment.ParkingNumber = _user.ParkingNumber ?? "";
-                        apartment.ChargingStation = _user.ChargingStation;
+                        // Parking and charging station: not sent = unchanged, "" clears the parking
+                        apartment.ParkingNumber = _user.ParkingNumber ?? apartment.ParkingNumber;
+                        apartment.ChargingStation = _user.ChargingStation ?? apartment.ChargingStation;
                         _context.Update(apartment);
 
                         apartmentNumber = apartment.Number;
@@ -1620,18 +1701,27 @@ namespace Vaad_Api.Controllers
                             _user.Phone = "000-0000000";
                         }
 
-                        // Check if user already exists by email or phone (an empty e-mail must not match users without one)
-                        var existingUser = string.IsNullOrWhiteSpace(_user.Email)
-                            ? null
-                            : await _context.Users.FirstOrDefaultAsync(u => u.Email == _user.Email);
-
-                        if (existingUser == null && !string.IsNullOrEmpty(_user.Phone) && _user.Phone != "000-0000000")
+                        var (existingUser, matchedBy) = await FindPersonAsync(_user.Email, _user.Phone, _user.FullName);
+                        if (existingUser != null && !SameName(existingUser.FullName, _user.FullName))
                         {
-                            existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Phone == _user.Phone);
+                            // Someone else's e-mail / phone: a file cannot be asked who it is, so nothing is saved for this row
+                            var (who, _, _) = await DescribeExistingPersonAsync(existingUser, matchedBy, _user.BuildingId);
+                            errorResults.Add(new
+                            {
+                                userIndex = processedCount,
+                                fullName = _user.FullName,
+                                email = _user.Email ?? "לא צוין",
+                                phone = _user.Phone ?? "לא צוין",
+                                error = matchedBy == "phone" ? $"{who}. אם זה דייר נוסף עם טלפון משותף, יש להוסיף אותו במסך הדיירים" : who
+                            });
+                            continue;
                         }
-
                         // A previously deleted user with the same email / phone is restored instead of creating a duplicate
-                        existingUser ??= await _context.ReviveDeletedUserAsync(_user.Email, _user.Phone);
+                        if (existingUser != null && _context.IsSoftDeleted(existingUser))
+                        {
+                            _context.RestoreSoftDeleted(existingUser);
+                            await _context.SaveChangesAsync();
+                        }
 
                         // FIXED: Check if user exists and is already associated with THIS SPECIFIC APARTMENT
                         if (existingUser != null && _user.BuildingId.HasValue && _user.ApartmentID.HasValue)
@@ -1760,7 +1850,13 @@ namespace Vaad_Api.Controllers
                             if (apartment != null)
                             {
                                 // A fee or floor that is not in the file keeps what the apartment already has
+                                // (the residents' fee first, as in PaymentController.GetVaadMonthlySimple)
                                 var monthlyFee = _user.VaadMonthly
+                                    ?? await _context.UserApartments
+                                        .Where(x => x.ApartmentID == apartment.ApartmentID && x.IsActive && x.VaadMonthly > 0)
+                                        .OrderBy(x => x.UserApartmentID)
+                                        .Select(x => x.VaadMonthly)
+                                        .FirstOrDefaultAsync()
                                     ?? (apartment.VaadMonthly > 0 ? apartment.VaadMonthly : building.DefaultVaadMonthly) ?? 0;
 
                                 // Check if user already has this apartment relationship (double-check)
@@ -1798,7 +1894,7 @@ namespace Vaad_Api.Controllers
                                     // Reactivate existing apartment relationship
                                     existingUserApartment.IsActive = true;
                                     existingUserApartment.RelationshipType = _user.RelationshipType == "שוכר" ? "שוכר" : "בעלים";
-                                    existingUserApartment.VaadMonthly = _user.VaadMonthly ?? (existingUserApartment.VaadMonthly > 0 ? existingUserApartment.VaadMonthly : monthlyFee);
+                                    existingUserApartment.VaadMonthly = monthlyFee;
                                     existingUserApartment.OwnerName = _user.OwnerName;
                                     existingUserApartment.OwnerPhone = _user.OwnerPhone;
                                     existingUserApartment.TenantName = _user.FullName;
@@ -1814,7 +1910,7 @@ namespace Vaad_Api.Controllers
                                 }
 
                                 // Update apartment details if provided
-                                if (_user.VaadMonthly.HasValue) apartment.VaadMonthly = _user.VaadMonthly;
+                                await SetApartmentFeeAsync(apartment, _user.VaadMonthly);
                                 if (_user.FloorNumber.HasValue) apartment.Floor = _user.FloorNumber.Value;
 
                                 apartmentNumber = apartment.Number;
@@ -2090,9 +2186,6 @@ namespace Vaad_Api.Controllers
                             userBuildingRole.EndDate = DateTime.UtcNow;
                         }
                     }
-
-                    // update user IsTenant
-                    userBuildingRole.IsTenant = "לא";
 
                     await _context.SaveChangesAsync();
 

@@ -9,7 +9,7 @@ import {
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnOutline } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 
 const ElectricVehicleList = () => {
@@ -120,7 +120,7 @@ const ElectricVehicleList = () => {
   };
 
 
-  const filteredConsumptions = consumptions.filter(consumption => {
+  const searchedConsumptions = consumptions.filter(consumption => {
     const matchSearch =
       String(consumption.userName ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       String(consumption.phoneNumber ?? '').includes(searchTerm) ||
@@ -141,6 +141,24 @@ const ElectricVehicleList = () => {
     return matchSearch && matchMonth && matchYear && matchUnpaid;
   });
 
+  const columnSearch = useColumnSearch(searchedConsumptions, [
+    { key: 'date', label: 'תאריך', value: (c) => new Date(c.date).toLocaleDateString('he-IL') },
+    { key: 'apartment', label: 'דירה', value: (c) => c.apartmentNumber, exact: true },
+    { key: 'name', label: 'דייר', value: (c) => c.userName },
+    { key: 'phone', label: 'טלפון', value: (c) => c.phoneNumber },
+    { key: 'parking', label: 'חניה', value: (c) => c.parkingNumber },
+    { key: 'counter', label: 'מונה', value: (c) => c.counter },
+    { key: 'usage', label: 'צריכה (kWh)', value: (c) => c.totalPowerConsumptionPerMonth },
+    { key: 'price', label: 'מחיר לקוט״ש', value: (c) => c.powerConsumption },
+    { key: 'due', label: 'לתשלום', value: (c) => [formatAmount(c.totalMoneyNeedPay), c.totalMoneyNeedPay] },
+    { key: 'paid', label: 'שולם', value: (c) => [formatAmount(c.totalMoneyPaid), c.totalMoneyPaid] },
+    {
+      key: 'balance', label: 'יתרה', type: 'chips', options: ['שולם', 'חוב', 'זכות'],
+      value: (c) => (c.totalMoneyNeedPay === c.totalMoneyPaid ? 'שולם' : c.totalMoneyNeedPay > c.totalMoneyPaid ? 'חוב' : 'זכות'),
+    },
+  ]);
+  const filteredConsumptions = columnSearch.rows;
+
   const totalConsumption = filteredConsumptions.reduce((sum, c) => sum + c.totalPowerConsumptionPerMonth, 0);
   const totalAmount = filteredConsumptions.reduce((sum, c) => sum + c.totalMoneyNeedPay, 0);
   const totalPaid = filteredConsumptions.reduce((sum, c) => sum + c.totalMoneyPaid, 0);
@@ -155,7 +173,7 @@ const ElectricVehicleList = () => {
   const BalancePill = ({ consumption }) => {
     const diff = consumption.totalMoneyNeedPay - consumption.totalMoneyPaid;
     if (diff === 0) {
-      return <span className="inline-flex px-gutter-sm py-[2px] rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-sm whitespace-nowrap">שולם</span>;
+      return <span className="inline-flex px-gutter-sm py-[2px] rounded-full bg-light-positive-soft text-light-on-positive-soft font-label text-label-sm whitespace-nowrap">שולם</span>;
     }
     return (
       <span className={`inline-flex items-center gap-[4px] px-gutter-sm py-[2px] rounded-full font-label text-label-sm whitespace-nowrap ${diff > 0 ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-surface-container text-light-secondary'}`}>
@@ -165,8 +183,8 @@ const ElectricVehicleList = () => {
     );
   };
 
-  const pager = usePagination(filteredConsumptions, { resetKeys: [searchTerm, filterMonth, filterYear, showOnlyUnpaid] });
-  const lazy = useLazyList(filteredConsumptions, { resetKeys: [searchTerm, filterMonth, filterYear, showOnlyUnpaid] });
+  const pager = usePagination(filteredConsumptions, { resetKeys: [searchTerm, filterMonth, filterYear, showOnlyUnpaid, columnSearch.key] });
+  const lazy = useLazyList(filteredConsumptions, { resetKeys: [searchTerm, filterMonth, filterYear, showOnlyUnpaid, columnSearch.key] });
   const rowLabel = (c) => `פתיחת רשומה: דירה ${c.apartmentNumber} • ${c.userName} • ${formatDate(c.date)}`;
 
   // Delete from inside the record dialog (with confirmation)
@@ -210,6 +228,7 @@ const ElectricVehicleList = () => {
           title="רכבים חשמליים"
           count={loading ? undefined : consumptions.length}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, טלפון או חניה...' }}
+          columnSearch={columnSearch}
           filters={(
             <SegmentedPills
               ariaLabel="סינון לפי יתרה"
@@ -266,10 +285,10 @@ const ElectricVehicleList = () => {
               <SkeletonLoader label="טוען נתוני צריכת חשמל..." rows={5} bare className="md:hidden" />
             </>
           ) : filteredConsumptions.length === 0 ? (
-            <EmptyState icon={hasFilters ? 'search_off' : 'ev_station'} text={hasFilters ? 'לא נמצאו רשומות התואמות לסינון' : 'אין רשומות להצגה'} />
+            <EmptyState icon={hasFilters || columnSearch.active ? 'search_off' : 'ev_station'} text={hasFilters || columnSearch.active ? 'לא נמצאו רשומות התואמות לסינון' : 'אין רשומות להצגה'} />
           ) : (
             <>
-              <table className={`${table.table} hidden md:table`}>
+              <ScrollTable className="hidden md:flex">
                 <thead className={table.thead}>
                   <tr>
                     {['תאריך', 'דירה ודייר', 'חניה', 'מונה', 'צריכה', 'מחיר לקוט״ש', 'לתשלום', 'שולם', 'יתרה'].map(h => (
@@ -297,7 +316,7 @@ const ElectricVehicleList = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ScrollTable>
 
               <div className="md:hidden w-full overflow-x-hidden flex flex-col gap-gutter-sm p-gutter-sm">
                 <div className="text-label-md font-label text-light-on-surface-variant">{footerSummary}</div>

@@ -7,7 +7,6 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
 /* Removed global input styles to prevent conflicts */
@@ -23,25 +22,25 @@ html, body {
 }
 
 :root {
-  --primary-color: #059669;
-  --primary-dark: #3a5a8c;
-  --primary-light: #6b8bc7;
-  --secondary-color: #54b689;
-  --secondary-dark: #48a178;
+  --primary-color: #4F46E5;
+  --primary-dark: #4338CA;
+  --primary-light: #818CF8;
+  --secondary-color: #047857;
+  --secondary-dark: #065F46;
   --accent-color: #f39c12;
-  --light-gray: #f4f6f8;
-  --medium-gray: #e1e5eb;
-  --border-color: #e1e5eb;
+  --light-gray: #F3F4F6;
+  --medium-gray: #E5E7EB;
+  --border-color: #E5E7EB;
   --text-color: #333;
   --text-light: #666;
   --text-muted: #999;
-  --danger-color: #dc3545;
-  --danger-light: rgba(220, 53, 69, 0.1);
+  --danger-color: #BE123C;
+  --danger-light: rgba(190, 18, 60, 0.1);
   --warning-color: #ffc107;
   --warning-light: rgba(255, 193, 7, 0.1);
-  --success-color: #28a745;
-  --success-light: rgba(40, 167, 69, 0.1);
-  --table-header-bg: #f8fafc;
+  --success-color: #047857;
+  --success-light: rgba(4, 120, 87, 0.1);
+  --table-header-bg: #F9FAFB;
   --shadow-light: 0 2px 4px rgba(0, 0, 0, 0.05);
   --shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.1);
   --shadow-heavy: 0 8px 32px rgba(0, 0, 0, 0.12);
@@ -57,7 +56,7 @@ html, body {
 
 body {
   direction: rtl;
-  background: #F6F8FA;
+  background: #F3F4F6;
   color: var(--text-color);
   line-height: 1.6;
   min-height: 100vh;

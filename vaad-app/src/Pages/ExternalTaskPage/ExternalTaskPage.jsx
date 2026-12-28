@@ -323,7 +323,7 @@ const ExternalTaskPage = () => {
             <p>ניתן לעדכן את סטטוס המשימה, האחראי ולהוסיף הערות</p>
           </div>
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="status">סטטוס משימה:</label>

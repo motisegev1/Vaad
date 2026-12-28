@@ -6,12 +6,13 @@ import { Icon } from './ui/kit';
  *   <Field label="שם הספק" required error={errors.name}>
  *     {(p) => <input {...p} className={inputBase} value={...} onChange={...} />}
  *   </Field>
- * The render prop receives { id, 'aria-invalid', 'aria-describedby' }.
+ * The render prop receives { id, required, 'aria-invalid', 'aria-describedby' }.
+ * An empty required field is caught on submit by RequiredFieldsGuard (ui/fieldErrors.js), before the form's own checks.
  */
 export default function Field({ label, required = false, error, hint, className = '', children }) {
   const id = useId();
   const descId = `${id}-desc`;
-  const controlProps = { id, 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? descId : undefined };
+  const controlProps = { id, required: required || undefined, 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? descId : undefined };
   return (
     <div className={`flex flex-col gap-gutter-xs min-w-0 ${className}`}>
       {label && (

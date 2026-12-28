@@ -276,24 +276,6 @@ body.ltr .sidebarClosed {
   min-height: 0;
 }
 
-.menuList::-webkit-scrollbar {
-  width: 6px;
-}
-
-.menuList::-webkit-scrollbar-track {
-  background: #f1f5f9;
-  border-radius: 3px;
-}
-
-.menuList::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
-}
-
-.menuList::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
 .menuItem {
   width: 84%;
   background: none;
@@ -1216,24 +1198,6 @@ body.ltr .sidebarClosed {
   flex-direction: column;
 }
 
-/* Custom Scrollbar */
-.mainContent::-webkit-scrollbar {
-  width: 8px;
-}
-
-.mainContent::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-
-.mainContent::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-.mainContent::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
 /* Animations */
 @keyframes fadeIn {
   from {
@@ -1515,62 +1479,6 @@ body.ltr .sidebarClosed {
   }
 }
 
-/* No Access Warning Overlay */
-.noAccessOverlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-  z-index: 9998;
-}
-
-/* No Access Warning */
-.noAccessWarning {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background-color: #fef3c7;
-  border: 2px solid #f59e0b;
-  color: #92400e;
-  padding: 24px 32px;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  font-size: 16px;
-  font-weight: 600;
-  border-radius: 12px;
-  z-index: 9999;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
-  min-width: 300px;
-  text-align: center;
-}
-
-.noAccessWarning svg {
-  flex-shrink: 0;
-}
-
-.countdownTimer {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 20px;
-  background: rgba(239, 68, 68, 0.15);
-  border: 2px solid #ef4444;
-  border-radius: 24px;
-  color: #dc2626;
-  font-weight: 700;
-  font-size: 18px;
-  animation: pulse 1s ease-in-out infinite;
-  margin-top: 8px;
-}
-
 @keyframes pulse {
   0%, 100% {
     transform: scale(1);
@@ -1671,15 +1579,6 @@ body.ltr .sidebarClosed {
 
 /* Responsive adjustments for no access warning */
 @media (max-width: 768px) {
-  .noAccessWarning {
-    font-size: 12px;
-    padding: 10px 12px;
-  }
-
-  .noAccessWarning svg {
-    width: 14px;
-    height: 14px;
-  }
 }
 
 /* Animation for building dropdown rotation */
@@ -1689,8 +1588,6 @@ body.ltr .sidebarClosed {
 }
 
 /* Ensure proper spacing when no access warning is shown */
-/* Removed layout adjustments since noAccessWarning is now a fixed overlay */
-
 /* Add visual indicator for mixed payment status */
 .buildingDropdownButton.mixedPaymentStatus {
   border-left: 4px solid #f59e0b;
@@ -2578,24 +2475,6 @@ body.ltr .sidebarClosed {
 
 .darkMode .contentWrapper {
   background: transparent;
-}
-
-/* No Access Warning Dark Mode */
-.darkMode .noAccessOverlay {
-  background: rgba(0, 0, 0, 0.85);
-}
-
-.darkMode .noAccessWarning {
-  background: linear-gradient(135deg, #1f2937, #111827);
-  color: #fca5a5;
-  border: 2px solid rgba(239, 68, 68, 0.5);
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
-}
-
-.darkMode .countdownTimer {
-  background: rgba(239, 68, 68, 0.25);
-  border: 2px solid rgba(239, 68, 68, 0.6);
-  color: #fca5a5;
 }
 
 /* Payment Alert Dark Mode */

@@ -722,8 +722,8 @@ export default function Login({
     const Notice = ({ tone, icon, children }) => {
         const tones = {
             error: 'bg-light-error-container text-light-on-error-container border-light-error/30',
-            success: 'bg-light-primary-soft text-light-on-primary-soft border-light-primary/20',
-            warning: 'bg-[#FFF4E5] text-[#7A4B00] border-[#F5C26B]',
+            success: 'bg-light-positive-soft text-light-on-positive-soft border-light-positive/20',
+            warning: 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]',
         };
         return (
             <div role={tone === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 px-3 py-2.5 rounded border font-body text-body-md ${tones[tone]}`}>
@@ -895,7 +895,7 @@ export default function Login({
                                 </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
-                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#059669]" />
+                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#4F46E5]" />
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 
@@ -966,7 +966,7 @@ export default function Login({
                                 </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
-                                    <input type="checkbox" id="rememberMe" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#059669]" />
+                                    <input type="checkbox" id="rememberMe" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#4F46E5]" />
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 
@@ -995,7 +995,7 @@ export default function Login({
                                     <label htmlFor="tenant-phone" className="font-label text-label-lg text-light-on-surface">מספר טלפון נייד</label>
                                     <div className="relative">
                                         <FieldIcon name="phone_iphone" />
-                                        <input type="tel" id="tenant-phone" name="phone" dir="ltr" inputMode="tel" autoComplete="tel" className={`${inputClass(!!tenantErrors.phone)} font-mono tabular-nums`} placeholder="050-0000000" value={tenantForm.phone} onChange={handleTenantChange} disabled={isLoading} aria-invalid={!!tenantErrors.phone} aria-describedby={tenantErrors.phone ? 'tenant-phone-error' : undefined} />
+                                        <input type="tel" id="tenant-phone" name="phone" required dir="ltr" inputMode="tel" autoComplete="tel" className={`${inputClass(!!tenantErrors.phone)} font-mono tabular-nums`} placeholder="050-0000000" value={tenantForm.phone} onChange={handleTenantChange} disabled={isLoading} aria-invalid={!!tenantErrors.phone} aria-describedby={tenantErrors.phone ? 'tenant-phone-error' : undefined} />
                                     </div>
                                     {tenantErrors.phone && <p id="tenant-phone-error" className="text-label-md text-light-error">{tenantErrors.phone}</p>}
                                 </div>
@@ -1004,7 +1004,7 @@ export default function Login({
                                     <label htmlFor="tenant-id" className="font-label text-label-lg text-light-on-surface">תעודת זהות</label>
                                     <div className="relative">
                                         <FieldIcon name="badge" />
-                                        <input type="text" id="tenant-id" name="nationalId" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={9} className={`${inputClass(!!tenantErrors.nationalId)} font-mono tabular-nums`} placeholder="012345678" value={tenantForm.nationalId} onChange={handleTenantChange} disabled={isLoading} aria-invalid={!!tenantErrors.nationalId} aria-describedby={tenantErrors.nationalId ? 'tenant-id-error' : 'tenant-id-help'} />
+                                        <input type="text" id="tenant-id" name="nationalId" required data-required-message="שדה חובה — יש להזין תעודת זהות" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={9} className={`${inputClass(!!tenantErrors.nationalId)} font-mono tabular-nums`} placeholder="012345678" value={tenantForm.nationalId} onChange={handleTenantChange} disabled={isLoading} aria-invalid={!!tenantErrors.nationalId} aria-describedby={tenantErrors.nationalId ? 'tenant-id-error' : 'tenant-id-help'} />
                                     </div>
                                     {tenantErrors.nationalId
                                         ? <p id="tenant-id-error" className="text-label-md text-light-error">{tenantErrors.nationalId}</p>
@@ -1012,7 +1012,7 @@ export default function Login({
                                 </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">
-                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#059669]" />
+                                    <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={handleChange} disabled={isLoading} className="w-4 h-4 accent-[#4F46E5]" />
                                     <span className="text-body-md">זכור אותי במכשיר זה</span>
                                 </label>
 

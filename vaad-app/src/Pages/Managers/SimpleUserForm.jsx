@@ -55,17 +55,17 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
     const newErrors = {};
 
     if (!formData.FullName?.trim()) {
-      newErrors.FullName = 'שם מלא הוא שדה חובה';
+      newErrors.FullName = 'שדה חובה — יש למלא שם מלא';
     }
 
     if (!formData.Email?.trim()) {
-      newErrors.Email = 'אימייל הוא שדה חובה';
+      newErrors.Email = 'שדה חובה — יש להזין אימייל';
     } else if (!isValidEmail(formData.Email)) {
       newErrors.Email = 'אימייל לא תקין';
     }
 
     if (!formData.Phone?.trim()) {
-      newErrors.Phone = 'טלפון הוא שדה חובה';
+      newErrors.Phone = 'שדה חובה — יש להזין טלפון';
     } else if (!isValidPhone(formData.Phone)) {
       newErrors.Phone = 'מספר טלפון לא תקין (9-10 ספרות)';
     }
@@ -184,7 +184,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
       <form id="simple-user-form" onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg" noValidate>
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="FullName" className={labelClass}>שם מלא <span className="text-light-error">*</span></label>
-          <input type="text" id="FullName" name="FullName" value={formData.FullName} onChange={handleInputChange} placeholder="הכנס שם מלא" disabled={loading}
+          <input type="text" id="FullName" name="FullName" value={formData.FullName} onChange={handleInputChange} placeholder="הכנס שם מלא" disabled={loading} required
             aria-invalid={!!errors.FullName} aria-describedby={errors.FullName ? 'FullName-error' : undefined} className={fieldInput('FullName')} />
           <FieldError name="FullName" />
         </div>
@@ -192,14 +192,14 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="userEmailField" className={labelClass}>דואר אלקטרוני <span className="text-light-error">*</span></label>
           <input type="email" id="userEmailField" name="Email" value={formData.Email} onChange={handleInputChange} placeholder="example@email.com"
-            autoComplete="new-password" data-form-type="other" data-lpignore="true" disabled={loading} dir="ltr"
+            autoComplete="new-password" data-form-type="other" data-lpignore="true" disabled={loading} dir="ltr" required
             aria-invalid={!!errors.Email} aria-describedby={errors.Email ? 'Email-error' : undefined} className={`${fieldInput('Email')} text-right`} />
           <FieldError name="Email" />
         </div>
 
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="Phone" className={labelClass}>טלפון <span className="text-light-error">*</span></label>
-          <input type="tel" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} placeholder="050-1234567" disabled={loading} dir="ltr"
+          <input type="tel" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} placeholder="050-1234567" disabled={loading} dir="ltr" required
             aria-invalid={!!errors.Phone} aria-describedby={errors.Phone ? 'Phone-error' : undefined} className={`${fieldInput('Phone')} font-mono tabular-nums text-right`} />
           <FieldError name="Phone" />
         </div>

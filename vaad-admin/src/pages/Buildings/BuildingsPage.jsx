@@ -4,6 +4,7 @@ import { EmptyState, SkeletonLoader } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow,
   CompactPager, PagerFooter, LazyListFooter, ToolbarMenu, LAZY_STEP, useIsMdUp,
+  usePagination, useLazyList, useColumnSearch, loadAllPages,
 } from '../../components/ui/TablePage';
 import { FormError } from '../../components/Field';
 import { fetchBuildings } from '../../api';
@@ -14,6 +15,18 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50];
 const COLUMNS = ['כתובת', 'עיר', 'קומות', 'דירות', 'מחיר מנוי', 'מיקוד', 'תאריך יצירה'];
 
 const buildingLabel = (b) => `${b.address || ''} ${b.addressNumber || ''}`.trim();
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'address', label: 'כתובת', value: buildingLabel },
+  { key: 'city', label: 'עיר', value: (b) => b.city },
+  { key: 'floors', label: 'קומות', value: (b) => b.numFloors, exact: true },
+  { key: 'apartments', label: 'דירות', value: (b) => b.numApartments, exact: true },
+  { key: 'price', label: 'מחיר מנוי', value: (b) => { const { price, plan } = getSubscriptionPrice(b.numApartments); return [`₪${price}`, plan]; } },
+  { key: 'zip', label: 'מיקוד', value: (b) => b.zipCode },
+  { key: 'created', label: 'תאריך יצירה', value: (b) => formatDate(b.createDate) },
+];
+const SEARCH_PAGE = 500;
 
 // Server-paged list (GET /api/Building/admin/buildings?page&pageSize&search -> { items, totalCount, totalPages }).
 // Desktop: one server page at a time + compact pager. Mobile: server pages of 50 appended on scroll.
@@ -28,9 +41,9 @@ export default function BuildingsPage() {
   const [pageSize, setPageSize] = useState(25);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [items, setItems] = useState([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
+  const [serverItems, setItems] = useState([]);
+  const [serverTotal, setTotalCount] = useState(0);
+  const [serverPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const requestId = useRef(0);
@@ -84,18 +97,37 @@ export default function BuildingsPage() {
     setPage(1);
   };
 
-  const showSkeleton = loading && !appending;
+  // The drawer searches all the buildings, so with an active field they are loaded once and paged here
+  const columnSearch = useColumnSearch(serverItems, SEARCH_COLUMNS, {
+    total: serverTotal,
+    loadKey: JSON.stringify([query, reloadKey]),
+    loadAll: () => loadAllPages(async (n) => {
+      const res = await fetchBuildings(n, SEARCH_PAGE, query);
+      const rows = Array.isArray(res?.items) ? res.items : [];
+      return { items: rows, total: Number(res?.totalCount ?? rows.length) || 0 };
+    }, { pageSize: SEARCH_PAGE }),
+  });
+  const searching = columnSearch.active;
+  const found = usePagination(columnSearch.rows, { resetKeys: [columnSearch.key, columnSearch.loading] });
+  const foundLazy = useLazyList(columnSearch.rows, { resetKeys: [columnSearch.key, columnSearch.loading] });
+  const items = !searching ? serverItems : isMdUp ? found.pageItems : foundLazy.visibleItems;
+  const totalCount = searching ? found.total : serverTotal;
+  const totalPages = searching ? found.totalPages : serverPages;
+
+  const showSkeleton = searching ? columnSearch.loading : loading && !appending;
   const hasMore = !isMdUp && !error && items.length < totalCount;
+  const emptyText = columnSearch.error ? 'טעינת הבניינים נכשלה' : query || searching ? 'לא נמצאו בניינים התואמים את החיפוש' : 'אין בניינים להצגה';
 
   return (
     <TablePage>
       <TableToolbar
         title="ניהול בניינים"
-        count={loading && !items.length ? undefined : totalCount}
+        count={loading && !serverItems.length ? undefined : totalCount}
         search={{ value: search, onChange: setSearch, placeholder: 'חפש בניין...' }}
+        columnSearch={columnSearch}
         actions={
           <ToolbarMenu
-            busy={loading && !appending && items.length > 0}
+            busy={loading && !appending && serverItems.length > 0}
             groups={[[{ key: 'refresh', icon: 'refresh', label: 'רענון רשימה', onSelect: reload, disabled: loading }]]}
           />
         }
@@ -108,14 +140,21 @@ export default function BuildingsPage() {
           <PagerFooter
             className="hidden md:grid"
             pager={
-              <CompactPager page={page} totalPages={totalPages} pageSize={pageSize} total={totalCount} onPageChange={setPage} disabled={loading} />
+              <CompactPager
+                page={searching ? found.page : page}
+                totalPages={totalPages}
+                pageSize={searching ? found.pageSize : pageSize}
+                total={totalCount}
+                onPageChange={searching ? found.setPage : setPage}
+                disabled={searching ? columnSearch.loading : loading}
+              />
             }
             middle={
               <label className="inline-flex items-center gap-1.5">
                 <span>שורות בעמוד</span>
                 <select
-                  value={pageSize}
-                  onChange={(e) => changePageSize(Number(e.target.value))}
+                  value={searching ? found.pageSize : pageSize}
+                  onChange={(e) => (searching ? found.setPageSize : changePageSize)(Number(e.target.value))}
                   className="h-8 px-2 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface tabular-nums focus:outline-none focus:border-light-primary"
                 >
                   {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
@@ -142,7 +181,7 @@ export default function BuildingsPage() {
               </thead>
               <tbody className={table.tbody}>
                 {!isMdUp ? null : items.length === 0 ? (
-                  <TableEmptyRow colSpan={COLUMNS.length}>{query ? 'לא נמצאו בניינים התואמים את החיפוש' : 'אין בניינים להצגה'}</TableEmptyRow>
+                  <TableEmptyRow colSpan={COLUMNS.length}>{emptyText}</TableEmptyRow>
                 ) : items.map((b) => {
                   const { price, plan } = getSubscriptionPrice(b.numApartments);
                   return (
@@ -168,7 +207,7 @@ export default function BuildingsPage() {
             {/* Mobile cards: next server page of 50 on scroll */}
             <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
               {isMdUp ? null : items.length === 0 ? (
-                <EmptyState icon="search_off" text={query ? 'לא נמצאו בניינים התואמים את החיפוש' : 'אין בניינים להצגה'} />
+                <EmptyState icon="search_off" text={emptyText} />
               ) : (
                 <>
                   {items.map((b) => {
@@ -200,8 +239,8 @@ export default function BuildingsPage() {
                     visible={items.length}
                     total={totalCount}
                     hasMore={hasMore}
-                    onLoadMore={loadNextPage}
-                    loading={loading}
+                    onLoadMore={searching ? foundLazy.loadMore : loadNextPage}
+                    loading={!searching && loading}
                   />
                 </>
               )}

@@ -3,14 +3,13 @@
    Fluid, responsive typography
    ============================================ */
 
-/* Import better fonts */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+/* The fonts are loaded in public/index.html */
 
 /* ============================================
    BASE TYPOGRAPHY
    ============================================ */
 body {
-  font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Assistant', 'Segoe UI', Arial, sans-serif;
   font-size: var(--fs-base);
   line-height: var(--lh-normal);
   color: var(--color-gray-900);
@@ -23,7 +22,12 @@ body {
 /* ============================================
    HEADINGS
    ============================================ */
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 h1, h2, h3, h4, h5, h6 {
+  font-family: 'Heebo', 'Assistant', sans-serif;
   font-weight: var(--fw-bold);
   line-height: var(--lh-tight);
   margin: 0;

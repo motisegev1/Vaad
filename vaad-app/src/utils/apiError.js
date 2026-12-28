@@ -35,12 +35,17 @@ export const messageFromBody = (text, status, fallback = 'הפעולה נכשל�
   return message || byStatus(status) || fallback;
 };
 
-/** Reads a failed response (its body is consumed) and returns an Error with a Hebrew message, .status and .errors. */
+/** Reads a failed response (its body is consumed) and returns an Error with a Hebrew message, .status, .errors, .code and .body. */
 export const apiError = async (response, fallback) => {
   let text = '';
   try { text = await response.text(); } catch { /* body already gone */ }
   const error = new Error(messageFromBody(text, response.status, fallback));
   error.status = response.status;
-  try { error.errors = JSON.parse(text)?.errors; } catch { /* no field errors */ }
+  try {
+    const body = JSON.parse(text);
+    error.errors = body?.errors;
+    error.code = body?.code; // e.g. 'person_exists'
+    error.body = body;
+  } catch { /* not JSON */ }
   return error;
 };

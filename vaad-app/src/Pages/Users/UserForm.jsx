@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { getDefaultVaadMonthly } from '../../Fetch/fetchBuildingSettings';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { Icon, Spinner } from '../../components/ui/kit';
+import { Button, Dialog, Icon, Spinner } from '../../components/ui/kit';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
@@ -12,6 +12,15 @@ import { isValidEmail, isValidPhone, toInt, validateFields } from '../../utils/f
 import { messageFromBody } from '../../utils/apiError';
 
 const PLACEHOLDER_PHONE = '000-0000000';
+
+// The apartment owner's details are asked only for a renter. Older records kept the renter as the owner: shown empty
+const ownerFields = ({ relationship, name, phone, ownerName, ownerPhone }) => {
+  const digits = (value) => (value || '').replace(/\D/g, '');
+  const self = (ownerName || '').trim() === (name || '').trim() && digits(ownerPhone) === digits(phone);
+  return relationship === 'שוכר' && !self
+    ? { OwnerName: ownerName || '', OwnerPhone: ownerPhone || '' }
+    : { OwnerName: '', OwnerPhone: '' };
+};
 
 const fieldInput = (invalid, extra = '') =>
   `w-full min-h-[44px] px-gutter-md py-gutter-sm rounded border bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 transition-colors duration-state-change disabled:opacity-60 ${
@@ -110,7 +119,37 @@ const MoreActionsMenu = ({ actions, disabled }) => {
   );
 };
 
-const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
+// What belongs to the apartment and not to the resident; everyone who lives in it shares these
+const apartmentFields = (apt) => ({
+  ApartmentID: apt.ApartmentID,
+  ApartmentNumber: apt.Number || '',
+  FloorNumber: apt.Floor ?? '',
+  ParkingNumber: apt.ParkingNumber || '',
+  ChargingStation: !!apt.ChargingStation,
+  VaadMonthly: apt.VaadMonthly || 0
+});
+
+// The phone / e-mail of a new resident already belongs to someone else (the server's "person_exists" answer)
+const ExistingPersonDialog = ({ conflict, newName, onChoose, onCancel }) => {
+  const byPhone = conflict.matchedBy === 'phone';
+  return (
+    <Dialog title={byPhone ? 'מספר הטלפון כבר קיים' : 'כתובת הדוא"ל כבר קיימת'} icon="group" onClose={onCancel} zClass="z-[1100]">
+      <div className="flex flex-col gap-gutter-lg">
+        <p className="text-body-lg">{conflict.message}.</p>
+        <div className="flex flex-col gap-gutter-sm">
+          {byPhone && <Button icon="person_add" onClick={() => onChoose('new')}>{newName} הוא דייר נוסף עם טלפון משותף</Button>}
+          <Button variant={byPhone ? 'outline' : 'primary'} icon="person" onClick={() => onChoose('same')}>
+            {conflict.existingName ? `זה אותו אדם, שייך את ${conflict.existingName} לדירה` : 'זה אותו אדם, שייך אותו לדירה'}
+          </Button>
+          <Button variant="outline" onClick={onCancel}>{byPhone ? 'חזרה לטופס' : 'חזרה לטופס לתיקון הדוא"ל'}</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+};
+
+/** initialApartmentId: a new resident for this apartment (its shared details are folded). */
+const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActions = [] }) => {
   const [formData, setFormData] = useState({
     FullName: '',
     Email: '', // Will be auto-generated if empty
@@ -123,8 +162,6 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
     FloorNumber: '',
     OwnerName: '', // New field for owner name when relationshipType is 'שוכר'
     OwnerPhone: '', // New field for owner phone when relationshipType is 'שוכר'
-    TenantName: '', // New field for tenant name
-    TenantPhone: '', // New field for tenant phone
     VaadMonthly: 0,
     BuildingId: null,
     ApartmentID: null,
@@ -136,6 +173,8 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [personConflict, setPersonConflict] = useState(null); // the server's "person_exists" answer
+  const [showApartmentDetails, setShowApartmentDetails] = useState(!initialApartmentId);
   const [apartments, setApartments] = useState([]);
   const [isAutoFilling, setIsAutoFilling] = useState(false);
   const [previousEmail, setPreviousEmail] = useState('');
@@ -216,10 +255,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         ApartmentNumber: user.ApartmentNumber || '',
         // The list shows 'לא צוין' when there is no floor
         FloorNumber: toInt(user.FloorNumber) ?? '',
-        OwnerName: user.OwnerName || '',
-        OwnerPhone: user.OwnerPhone || '',
-        TenantName: user.TenantName || '',
-        TenantPhone: user.TenantPhone || '',
+        ...ownerFields({ relationship: user.RelationshipType, name: user.FullName, phone: user.Phone, ownerName: user.OwnerName, ownerPhone: user.OwnerPhone }),
         VaadMonthly: user.VaadMonthly || 0,
         // Make sure BuildingId is set - try user's BuildingId first, then fall back to localStorage
         BuildingId: user.BuildingId || getCurrentBuildingId(),
@@ -246,8 +282,6 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         FloorNumber: '',
         OwnerName: '',
         OwnerPhone: '',
-        TenantName: '',
-        TenantPhone: '',
         VaadMonthly: 0,
         BuildingId: userData?.buildingId,
         ApartmentID: null,
@@ -292,7 +326,11 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
       const transformedApartments = apartmentsData.map(apt => ({
         ApartmentID: apt.apartmentID || apt.ApartmentID || apt.id,
         Number: apt.number || apt.Number || apt.apartmentNumber,
-        Floor: apt.floor || apt.Floor || apt.floorNumber || 1
+        Floor: apt.floor ?? apt.Floor ?? apt.floorNumber ?? '',
+        ParkingNumber: apt.parkingNumber,
+        ChargingStation: apt.chargingStation,
+        VaadMonthly: apt.vaadMonthly,
+        Residents: apt.residents || []
       }));
 
       // If editing a user and they have an apartment that's not in the API data, add it
@@ -304,7 +342,11 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
           transformedApartments.push({
             ApartmentID: user.ApartmentID,
             Number: user.ApartmentNumber || `${user.ApartmentID}`,
-            Floor: user.FloorNumber || 1
+            Floor: toInt(user.FloorNumber) ?? '',
+            ParkingNumber: user.ParkingNumber,
+            ChargingStation: user.ChargingStation,
+            VaadMonthly: user.VaadMonthly,
+            Residents: []
           });
         }
       }
@@ -320,6 +362,15 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
       });
 
       setApartments(transformedApartments);
+
+      const byId = (id) => transformedApartments.find(apt => String(apt.ApartmentID) === String(id));
+      const initial = !user && initialApartmentId && byId(initialApartmentId);
+      if (initial) setFormData(prev => (prev.ApartmentID ? prev : { ...prev, ...apartmentFields(initial) }));
+      // A resident saved without a fee: show the apartment's, otherwise saving would erase it for everyone in the apartment
+      const current = user?.ApartmentID && byId(user.ApartmentID);
+      if (current?.VaadMonthly > 0) {
+        setFormData(prev => (prev.ApartmentID === current.ApartmentID && !(Number(prev.VaadMonthly) > 0) ? { ...prev, VaadMonthly: current.VaadMonthly } : prev));
+      }
       
     } catch (error) {
       
@@ -328,7 +379,11 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         setApartments([{
           ApartmentID: user.ApartmentID,
           Number: user.ApartmentNumber || `${user.ApartmentID}`,
-          Floor: user.FloorNumber || 1
+          Floor: toInt(user.FloorNumber) ?? '',
+          ParkingNumber: user.ParkingNumber,
+          ChargingStation: user.ChargingStation,
+          VaadMonthly: user.VaadMonthly,
+          Residents: []
         }]);
       } else {
         setApartments([]);
@@ -342,16 +397,16 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
 
     // Required fields
     if (!formData.FullName?.trim()) {
-      newErrors.FullName = 'שם מלא הוא שדה חובה';
+      newErrors.FullName = 'שדה חובה — יש למלא שם מלא';
     }
 
     if (!formData.Phone?.trim()) {
-      newErrors.Phone = 'מספר טלפון הוא שדה חובה';
+      newErrors.Phone = 'שדה חובה — יש להזין מספר טלפון';
     }
 
     // Apartment validation - now required
     if (!formData.ApartmentID) {
-      newErrors.ApartmentID = 'בחירת דירה היא שדה חובה';
+      newErrors.ApartmentID = 'שדה חובה — יש לבחור דירה';
     }
 
     // Email - optional for residents, required for managers / vaad members (they log in with it)
@@ -398,17 +453,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
       const formattedPhone = formatPhoneNumber(value);
       setFormData(prev => ({
         ...prev,
-        [name]: formattedPhone,
-        // Owner (the default): the tenant phone follows the user's phone until it is edited by hand
-        ...(prev.RelationshipType === 'בעלים' && (!prev.TenantPhone || prev.TenantPhone === prev.Phone) && { TenantPhone: formattedPhone })
-      }));
-    }
-    // Owner (the default): the tenant name follows the user's name until it is edited by hand
-    else if (name === 'FullName') {
-      setFormData(prev => ({
-        ...prev,
-        FullName: value,
-        ...(prev.RelationshipType === 'בעלים' && (!prev.TenantName || prev.TenantName === prev.FullName) && { TenantName: value })
+        [name]: formattedPhone
       }));
     }
     // Special handling for email field
@@ -418,28 +463,6 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
         [name]: value
       }));
     }
-    // Special handling for relationship type change
-    else if (name === 'RelationshipType') {
-      setFormData(prev => {
-        const newData = {
-          ...prev,
-          [name]: value
-        };
-        
-        // If changing to 'בעלים', auto-fill tenant fields with user data
-        if (value === 'בעלים') {
-          newData.TenantName = prev.FullName || '';
-          newData.TenantPhone = prev.Phone || '';
-        }
-        // If changing to 'שוכר', clear tenant fields
-        else if (value === 'שוכר') {
-          newData.TenantName = '';
-          newData.TenantPhone = '';
-        }
-        
-        return newData;
-      });
-    } 
     else {
       setFormData(prev => ({
         ...prev,
@@ -498,6 +521,9 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
           return;
         }
 
+        // The apartment already chosen in the form stays; otherwise the one he lives in, with its own details
+        const hisApartment = apartments.find(apt => apt.ApartmentID === (userData.apartmentID || userData.ApartmentID));
+
         // Auto-fill the form with the fetched user data and building-specific roles
         setFormData(prev => ({
           ...prev,
@@ -507,14 +533,14 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
           IsVaad: currentBuildingData.isVaad === 'כן' ? 'כן' : 'לא',
           IsTenant: currentBuildingData.isTenant === 'כן' ? 'כן' : 'לא',
           RelationshipType: userData.relationshipType || userData.RelationshipType || 'בעלים',
-          ApartmentNumber: userData.apartmentNumber || userData.ApartmentNumber || '',
-          FloorNumber: userData.floorNumber || userData.FloorNumber || '',
-          OwnerName: userData.ownerName || userData.OwnerName || '',
-          OwnerPhone: userData.ownerPhone || userData.OwnerPhone || '',
-          TenantName: userData.tenantName || userData.TenantName || '',
-          TenantPhone: userData.tenantPhone || userData.TenantPhone || '',
-          VaadMonthly: userData.vaadMonthly || userData.VaadMonthly || 0,
-          ApartmentID: userData.apartmentID || userData.ApartmentID || null
+          ...ownerFields({
+            relationship: userData.relationshipType || userData.RelationshipType,
+            name: userData.fullName || userData.FullName,
+            phone: userData.phone || userData.Phone,
+            ownerName: userData.ownerName || userData.OwnerName,
+            ownerPhone: userData.ownerPhone || userData.OwnerPhone
+          }),
+          ...(!prev.ApartmentID && hisApartment && apartmentFields(hisApartment))
         }));
 
         // Show success message with building-specific role info
@@ -545,9 +571,7 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
     
     setFormData(prev => ({
       ...prev,
-      ApartmentID: apartmentId || null,
-      ApartmentNumber: selectedApartment?.Number || '',
-      FloorNumber: selectedApartment?.Floor || ''
+      ...(selectedApartment ? apartmentFields(selectedApartment) : { ApartmentID: null, ApartmentNumber: '', FloorNumber: '' })
     }));
 
     // Clear apartment error when user selects an apartment
@@ -562,8 +586,10 @@ const UserForm = ({ user, onSave, onCancel, moreActions = [] }) => {
  
   // Fixed handleSubmit function for UserForm.jsx
 // Updated handleSubmit function for UserForm.jsx
-const handleSubmit = async (e) => {
-  e.preventDefault();
+// existingPerson: the user's answer in ExistingPersonDialog ('same' / 'new')
+const handleSubmit = async (e, existingPerson) => {
+  e?.preventDefault();
+  setPersonConflict(null);
   
   // E-mail is optional for residents (required only for managers / vaad members - see validateForm)
   let finalFormData = { ...formData };
@@ -605,10 +631,8 @@ const handleSubmit = async (e) => {
 
       // Relationship and financial info
       RelationshipType: finalFormData.RelationshipType,
-      OwnerName: finalFormData.OwnerName || null,
-      OwnerPhone: finalFormData.OwnerPhone || null,
-      TenantName: finalFormData.TenantName || null,
-      TenantPhone: finalFormData.TenantPhone || null,
+      OwnerName: (finalFormData.RelationshipType === 'שוכר' && finalFormData.OwnerName) || null,
+      OwnerPhone: (finalFormData.RelationshipType === 'שוכר' && finalFormData.OwnerPhone) || null,
       VaadMonthly: toInt(finalFormData.VaadMonthly) ?? 0,
 
       // National ID - only sent when typed (or explicitly cleared); hashed server-side
@@ -620,6 +644,8 @@ const handleSubmit = async (e) => {
       IsVaad: finalFormData.IsVaad,
       IsTenant: finalFormData.IsTenant,
 
+      ...(existingPerson && { ExistingPerson: existingPerson }),
+
       // Include UserID for updates
       ...(user && { UserID: user.UserID }),
 
@@ -627,9 +653,9 @@ const handleSubmit = async (e) => {
       _users: []
     };
 
-    // Remove undefined values (but keep null values and don't remove OwnerName/OwnerPhone/TenantName/TenantPhone)
+    // Remove undefined values (but keep null values and don't remove OwnerName/OwnerPhone)
     Object.keys(userData).forEach(key => {
-      if (userData[key] === undefined || (userData[key] === '' && key !== 'Email' && key !== 'OwnerName' && key !== 'OwnerPhone' && key !== 'TenantName' && key !== 'TenantPhone')) {
+      if (userData[key] === undefined || (userData[key] === '' && key !== 'Email' && key !== 'OwnerName' && key !== 'OwnerPhone')) {
         delete userData[key];
       }
     });
@@ -659,7 +685,11 @@ const handleSubmit = async (e) => {
     }
 
   } catch (error) {
-    
+    if (error.code === 'person_exists') {
+      setPersonConflict(error.body);
+      return;
+    }
+
     // Set user-friendly error messages
     let displayError = 'שגיאה בשמירת הדייר. אנא נסה שוב.';
     
@@ -709,7 +739,8 @@ const handleSubmit = async (e) => {
     const handleEscKey = (event) => {
       if (event.key !== 'Escape' || loading) return;
       if (event.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
-      onCancel();
+      if (personConflict) setPersonConflict(null);
+      else onCancel();
     };
     document.addEventListener('keydown', handleEscKey);
     const previousOverflow = document.body.style.overflow;
@@ -718,9 +749,14 @@ const handleSubmit = async (e) => {
       document.removeEventListener('keydown', handleEscKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [onCancel, loading]);
+  }, [onCancel, loading, personConflict]);
 
-  const title = user ? 'עריכת דייר' : 'הוספת דייר חדש';
+  const apartment = apartments.find(apt => apt.ApartmentID === formData.ApartmentID);
+  const neighbours = (apartment?.Residents || []).filter(r => r.userID !== user?.UserID);
+  const addingToApartment = !user && !!initialApartmentId;
+  // An invalid value is never hidden
+  const apartmentDetailsOpen = showApartmentDetails || !!errors.FloorNumber || !!errors.VaadMonthly;
+  const title = user ? 'עריכת דייר' : addingToApartment && formData.ApartmentNumber ? `הוספת דייר לדירה ${formData.ApartmentNumber}` : 'הוספת דייר חדש';
   const help = 'font-label text-label-sm text-light-on-surface-variant';
 
   return createPortal(
@@ -762,7 +798,7 @@ const handleSubmit = async (e) => {
           </div>
         </header>
 
-        <form className="flex-1 min-h-0 flex flex-col" onSubmit={handleSubmit} autoComplete="off">
+        <form className="flex-1 min-h-0 flex flex-col" onSubmit={handleSubmit} noValidate autoComplete="off">
           {/* Honeypot fields to confuse autofill */}
           <input
             type="email"
@@ -915,6 +951,8 @@ const handleSubmit = async (e) => {
                 <input
                   id="email"
                   type="email"
+                  required={isStaff}
+                  data-required-message="שדה חובה — יש להזין דוא״ל לכניסה למערכת"
                   name="Email"
                   dir="ltr"
                   data-form-type="other"
@@ -942,7 +980,14 @@ const handleSubmit = async (e) => {
 
             {/* Apartment details */}
             <Section icon="door_front" title="פרטי דירה">
-              <Field label="דירה" htmlFor="apartment" required={isFieldRequired('ApartmentID')} error={errors.ApartmentID} errorId="apartment-error">
+              <Field label="דירה" htmlFor="apartment" required={isFieldRequired('ApartmentID')} error={errors.ApartmentID} errorId="apartment-error"
+                help={neighbours.length > 0 && (
+                  <span className={help}>
+                    {user ? 'דיירים נוספים בדירה: ' : 'גרים בדירה: '}
+                    {neighbours.map(r => `${r.fullName} (${r.relationshipType})`).join(', ')}
+                  </span>
+                )}
+              >
                 <SearchableSelect
                   id="apartment"
                   name="ApartmentID"
@@ -982,7 +1027,7 @@ const handleSubmit = async (e) => {
               {/* Owner Information - Show only when RelationshipType is 'שוכר' */}
               {formData.RelationshipType === 'שוכר' && (
                 <>
-                  <Field label="שם בעלים" htmlFor="ownerName">
+                  <Field label="שם בעל הדירה" htmlFor="ownerName">
                     <input
                       id="ownerName"
                       type="text"
@@ -993,7 +1038,7 @@ const handleSubmit = async (e) => {
                       placeholder="שם מלא של הבעלים"
                     />
                   </Field>
-                  <Field label="טלפון בעלים" htmlFor="ownerPhone">
+                  <Field label="טלפון בעל הדירה" htmlFor="ownerPhone">
                     <input
                       id="ownerPhone"
                       type="tel"
@@ -1008,35 +1053,20 @@ const handleSubmit = async (e) => {
                 </>
               )}
 
-              {/* Tenant Information - Show only when RelationshipType is 'בעלים' */}
-              {formData.RelationshipType === 'בעלים' && (
-                <>
-                  <Field label="שם דייר" htmlFor="tenantName" help={<span className={help}>מתמלא אוטומטית מפרטי המשתמש כשהוא בעלים</span>}>
-                    <input
-                      id="tenantName"
-                      type="text"
-                      name="TenantName"
-                      value={formData.TenantName}
-                      onChange={handleInputChange}
-                      className={fieldInput(false)}
-                      placeholder="שם מלא של הדייר"
-                    />
-                  </Field>
-                  <Field label="טלפון דייר" htmlFor="tenantPhone" help={<span className={help}>מתמלא אוטומטית מפרטי המשתמש כשהוא בעלים</span>}>
-                    <input
-                      id="tenantPhone"
-                      type="tel"
-                      name="TenantPhone"
-                      dir="ltr"
-                      value={formData.TenantPhone}
-                      onChange={handleInputChange}
-                      className={fieldInput(false, 'font-mono text-mono-md text-right')}
-                      placeholder="05X-XXX-XXXX"
-                    />
-                  </Field>
-                </>
+              {addingToApartment && (
+                <button
+                  type="button"
+                  onClick={() => setShowApartmentDetails(!apartmentDetailsOpen)}
+                  aria-expanded={apartmentDetailsOpen}
+                  className="md:col-span-2 justify-self-start inline-flex items-center gap-gutter-xs min-h-[32px] rounded font-label text-label-lg text-light-primary hover:underline focus-visible:ring-2 focus-visible:ring-light-primary/40"
+                >
+                  <Icon name={apartmentDetailsOpen ? 'expand_less' : 'expand_more'} />
+                  קומה, דמי ועד, חניה וטעינה של הדירה
+                </button>
               )}
 
+              {apartmentDetailsOpen && (
+              <>
               <Field label="קומה" htmlFor="floorNumber" error={errors.FloorNumber} errorId="floorNumber-error">
                 <input
                   id="floorNumber"
@@ -1052,7 +1082,9 @@ const handleSubmit = async (e) => {
                 />
               </Field>
 
-              <Field label="דמי ועד חודשיים (₪)" htmlFor="vaadMonthly" error={errors.VaadMonthly} errorId="vaadMonthly-error">
+              <Field label="דמי ועד חודשיים (₪)" htmlFor="vaadMonthly" error={errors.VaadMonthly} errorId="vaadMonthly-error"
+                help={neighbours.length > 0 && <span className={help}>הסכום הוא לדירה כולה ויתעדכן לכל הדיירים בה</span>}
+              >
                 <input
                   id="vaadMonthly"
                   type="number"
@@ -1098,6 +1130,8 @@ const handleSubmit = async (e) => {
                   <option value="true">כן</option>
                 </SearchableSelect>
               </Field>
+              </>
+              )}
             </Section>
 
             {/* Contact summary */}
@@ -1151,6 +1185,14 @@ const handleSubmit = async (e) => {
           </div>
         </form>
       </div>
+      {personConflict && (
+        <ExistingPersonDialog
+          conflict={personConflict}
+          newName={formData.FullName.trim()}
+          onChoose={(answer) => handleSubmit(null, answer)}
+          onCancel={() => setPersonConflict(null)}
+        />
+      )}
     </div>,
     document.body
   );

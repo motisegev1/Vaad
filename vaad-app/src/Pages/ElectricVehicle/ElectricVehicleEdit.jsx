@@ -171,7 +171,7 @@ const ElectricVehicleEdit = () => {
       onBack={handleCancel}
       error={error}
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
+      <form onSubmit={handleSubmit} noValidate data-native-checks className="flex flex-col gap-gutter-lg">
         <EvSection icon="local_parking" title="פרטי רכב">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
             <EvField label="תאריך" required>

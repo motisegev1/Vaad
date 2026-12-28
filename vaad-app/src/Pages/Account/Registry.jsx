@@ -8,6 +8,8 @@ import EmailVerification from './EmailVerification'; // Import the verification 
 import _ from 'lodash'; // Make sure lodash is installed
 import Spinner from '../../components/ui/Spinner';
 import { validateFields } from '../../utils/formValidation';
+import { MAX_APARTMENTS, getPlanByApartmentCount } from '../../config/subscriptionPlans';
+import PlanPicker from './PlanPicker';
 
 // Same limits as the server (Vaad_Api/Validation/InputRules.cs)
 const REGISTRATION_RULES = {
@@ -18,7 +20,7 @@ const REGISTRATION_RULES = {
     city: { label: 'עיר', required: true, maxLength: 100 },
     address: { label: 'רחוב', required: true, maxLength: 200 },
     addressNumber: { label: 'מספר רחוב', required: true, maxLength: 10 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: MAX_APARTMENTS },
     numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
 };
 
@@ -27,7 +29,8 @@ export default function Registry({
     setUserData, 
     setCurrentPage, 
     showBackButton = false, 
-    onBack 
+    onBack,
+    initialPlan = null // plan id chosen on the home page
 }) {
     const location = useLocation();
     const [formData, setFormData] = useState({
@@ -46,6 +49,7 @@ export default function Registry({
         isVaad: '',
     });
 
+    const [chosenPlan, setChosenPlan] = useState(initialPlan);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     
@@ -276,6 +280,16 @@ export default function Registry({
         }
     };
 
+    // Another plan than the typed number of apartments belongs to: ask for the number again
+    const handlePlanChoice = (plan) => {
+        setChosenPlan(plan.id);
+        const count = Number(formData.numApartments);
+        if (count && getPlanByApartmentCount(count) !== plan) {
+            setFormData(prevState => ({ ...prevState, numApartments: '' }));
+            document.getElementById('numApartments')?.focus();
+        }
+    };
+
     const handleSuggestionClick = (name, value) => {
         setFormData(prevState => ({
             ...prevState,
@@ -427,7 +441,7 @@ export default function Registry({
                 text="אנא מלא את הפרטים הבאים כדי להקים את חשבון הבניין שלך"
             />
 
-            <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-gutter-lg">
+            <form onSubmit={handleSubmit} noValidate data-native-checks autoComplete="off" className="flex flex-col gap-gutter-lg">
                 {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
 
                 {/* Full name & email */}
@@ -462,6 +476,7 @@ export default function Registry({
                             value={formData.isVaad}
                             onChange={(e) => setFormData({ ...formData, isVaad: e.target.value })}
                             required
+                            requiredMessage="שדה חובה — יש לבחור תפקיד"
                         >
                             <option value="">בחר אפשרות</option>
                             <option value="כן">חבר וועד / מנהל בניין</option>
@@ -549,13 +564,14 @@ export default function Registry({
                         <Field id="addressNumber" label="מספר רחוב" small>
                             <input type="text" id="addressNumber" name="addressNumber" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.addressNumber} onChange={handleChange} required />
                         </Field>
-                        <Field id="numApartments" label="מספר דירות" small>
+                        <Field id="numApartments" label="כמה דירות בבניין?" small>
                             <input type="text" id="numApartments" name="numApartments" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numApartments} onChange={handleChange} required />
                         </Field>
                         <Field id="numFloors" label="קומות (אופציונלי)" small>
                             <input type="text" id="numFloors" name="numFloors" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numFloors} onChange={handleChange} autoComplete="off" />
                         </Field>
                     </div>
+                    <PlanPicker chosen={chosenPlan} apartments={formData.numApartments} onChoose={handlePlanChoice} />
                 </fieldset>
 
                 {/* Password & confirm */}
@@ -577,7 +593,7 @@ export default function Registry({
                             <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-error"><AuthIcon name="error" className="!text-[16px]" />הסיסמאות אינן תואמות</p>
                         )}
                         {confirmMatch && (
-                            <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-primary"><AuthIcon name="check_circle" className="!text-[16px]" />הסיסמאות תואמות</p>
+                            <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-positive"><AuthIcon name="check_circle" className="!text-[16px]" />הסיסמאות תואמות</p>
                         )}
                     </Field>
                 </div>

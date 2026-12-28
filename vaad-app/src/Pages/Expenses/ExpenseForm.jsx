@@ -169,6 +169,8 @@ const ExpenseForm = ({
         </header>
 
         <form
+          noValidate
+          data-native-checks
           className="flex-1 min-h-0 flex flex-col"
           onSubmit={(e) => { e.preventDefault(); onSave(); }}
         >
@@ -190,6 +192,7 @@ const ExpenseForm = ({
                   onChange={onExpenseInputChange}
                   disabled={isCheck}
                   required
+                  requiredMessage="שדה חובה — יש לבחור תאריך"
                   invalid={!!validationErrors.date}
                   aria-describedby={validationErrors.date ? 'date-error' : undefined}
                 />
@@ -204,6 +207,7 @@ const ExpenseForm = ({
                   onChange={onExpenseInputChange}
                   placeholder="תאר את ההוצאה"
                   required
+                  data-required-message="שדה חובה — יש למלא תיאור להוצאה"
                   className={inputClass(!!validationErrors.description)}
                   aria-describedby={validationErrors.description ? 'description-error' : undefined}
                 />
@@ -221,6 +225,7 @@ const ExpenseForm = ({
                   onChange={onExpenseInputChange}
                   placeholder="0.00"
                   required
+                  data-required-message="שדה חובה — יש להזין סכום"
                   className={inputClass(!!validationErrors.amount, 'font-mono text-mono-md text-left tabular-nums')}
                   aria-describedby={validationErrors.amount ? 'amount-error' : undefined}
                 />

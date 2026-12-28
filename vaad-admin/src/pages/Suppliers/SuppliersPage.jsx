@@ -3,6 +3,7 @@ import { Button, EmptyState, SkeletonLoader } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow,
   PagerFooter, CompactPager, LazyListFooter, LAZY_STEP, useIsMdUp,
+  usePagination, useLazyList, useColumnSearch, loadAllPages,
 } from '../../components/ui/TablePage';
 import StatusPill from '../../components/StatusPill';
 import { FormError } from '../../components/Field';
@@ -14,6 +15,17 @@ import SupplierDialog, { splitServiceTypes } from './SupplierDialog';
 // Desktop: one page at a time + compact pager. Mobile: cards, the next server page is appended on scroll.
 const DESKTOP_PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'name', label: 'שם הספק', value: (s) => s.name },
+  { key: 'contact', label: 'איש קשר', value: (s) => s.contactPerson },
+  { key: 'phone', label: 'טלפון', value: (s) => s.phone },
+  { key: 'email', label: 'אימייל', value: (s) => s.email },
+  { key: 'service', label: 'סוגי שירות', value: (s) => splitServiceTypes(s.serviceType) },
+  { key: 'priority', label: 'עדיפות', value: (s) => s.priority, exact: true },
+];
+const SEARCH_PAGE = 200;
 
 const priorityTone = (p) => (p <= 3 ? 'error' : p <= 6 ? 'warning' : 'neutral');
 
@@ -114,10 +126,25 @@ export default function SuppliersPage() {
     setReloadKey((k) => k + 1);
   };
 
-  const { items, totalCount, totalPages } = data;
-  const showSkeleton = loading && !params.append;
+  // The drawer searches all the suppliers, so with an active field they are loaded once and paged here
+  const columnSearch = useColumnSearch(data.items, SEARCH_COLUMNS, {
+    total: data.totalCount,
+    loadKey: JSON.stringify([params.query, reloadKey]),
+    loadAll: () => loadAllPages(async (n) => {
+      const result = await getSuppliers(n, SEARCH_PAGE, params.query);
+      const rows = Array.isArray(result?.items) ? result.items : [];
+      return { items: rows, total: result?.totalCount ?? rows.length };
+    }, { pageSize: SEARCH_PAGE }),
+  });
+  const searching = columnSearch.active;
+  const found = usePagination(columnSearch.rows, { initialPageSize: DESKTOP_PAGE_SIZE, resetKeys: [columnSearch.key] });
+  const foundLazy = useLazyList(columnSearch.rows, { resetKeys: [columnSearch.key] });
+  const items = !searching ? data.items : isMdUp ? found.pageItems : foundLazy.visibleItems;
+  const totalCount = searching ? found.total : data.totalCount;
+  const totalPages = searching ? found.totalPages : data.totalPages;
+  const showSkeleton = searching ? columnSearch.loading : loading && !params.append;
   const hasMore = items.length < totalCount && !error;
-  const emptyText = params.query ? 'לא נמצאו ספקים התואמים את החיפוש' : 'אין ספקים להצגה';
+  const emptyText = columnSearch.error ? 'טעינת הספקים נכשלה' : params.query || searching ? 'לא נמצאו ספקים התואמים את החיפוש' : 'אין ספקים להצגה';
   const open = (supplier) => setDialog({ supplier });
 
   return (
@@ -126,6 +153,7 @@ export default function SuppliersPage() {
         title="ניהול ספקים"
         count={loaded ? totalCount : undefined}
         search={{ value: searchInput, onChange: setSearchInput, placeholder: 'חפש ספק...' }}
+        columnSearch={columnSearch}
         actions={<Button icon="add" onClick={() => setDialog({ supplier: null })}>הוסף ספק</Button>}
       />
 
@@ -137,13 +165,13 @@ export default function SuppliersPage() {
             className="hidden md:grid"
             pager={
               <CompactPager
-                page={params.page}
+                page={searching ? found.page : params.page}
                 totalPages={totalPages}
-                pageSize={params.pageSize}
+                pageSize={searching ? found.pageSize : params.pageSize}
                 total={totalCount}
                 itemCount={items.length}
-                onPageChange={setPage}
-                disabled={loading}
+                onPageChange={searching ? found.setPage : setPage}
+                disabled={searching ? columnSearch.loading : loading}
               />
             }
           >
@@ -216,8 +244,8 @@ export default function SuppliersPage() {
                     visible={items.length}
                     total={totalCount}
                     hasMore={hasMore}
-                    onLoadMore={loadNextChunk}
-                    loading={loading}
+                    onLoadMore={searching ? foundLazy.loadMore : loadNextChunk}
+                    loading={!searching && loading}
                   />
                 </>
               )}

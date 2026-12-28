@@ -387,7 +387,7 @@ const ForgotPassword = () => {
                                 required
                             />
                         </div>
-                        <AuthPrimaryButton icon="check_circle" loading={loading && !resending} loadingText="מאמת קוד..." disabled={loading || resetCode.length !== 6}>
+                        <AuthPrimaryButton icon="check_circle" loading={loading && !resending} loadingText="מאמת קוד..." disabled={loading}>
                             אמת קוד
                         </AuthPrimaryButton>
                         <div className="flex items-center justify-between gap-gutter-sm">

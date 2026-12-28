@@ -7,14 +7,15 @@ import { useTranslation } from '../../translations/translations';
 import {
     Users, CreditCard, CheckSquare,
     Bell, Settings, Home, HelpCircle,
-    MessageSquare, Shield, AlertTriangle, Info,
-    Zap, BarChart3, Landmark
+    MessageSquare, Shield, Info,
+    Zap, BarChart3, Landmark, Receipt
 } from 'lucide-react';
 import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
-import SubscriptionPill, { subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
+import SubscriptionPill, { needsAttention, subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
 import SubscriptionToast from './SubscriptionToast';
+import { BuildingsErrorNotice, NoAccessNotice } from './BuildingsNotice';
 import BuildingSwitcher from './BuildingSwitcher';
 import InstallMenuItem from '../../pwa/InstallMenuItem';
 import { fetchAllBuildings, getUserBuildings } from '../../Fetch/fetchBuilding';
@@ -28,15 +29,15 @@ import NotificationBell from '../../components/alerts/NotificationBell';
 // ---- Navigation structure for the 2026 shell (grouping and icons only; items come from getFilteredMenuItems) ----
 const NAV_GROUPS = [
     { label: 'ראשי', ids: ['dashboard', 'reports'] },
-    { label: 'כספים', ids: ['payments', 'expenses', 'bank-status'] },
-    { label: 'בניין ודיירים', ids: ['users', 'meetings', 'electric-vehicle', 'management-company', 'managers', 'personal-information'] },
-    { label: 'תפעול', ids: ['tasks', 'service-calls', 'messages', 'notifications'] },
-    { label: 'חשבון', ids: ['history', 'issue'] },
+    { label: 'כספים', ids: ['payments', 'one-time-payments', 'expenses', 'bank-status'] },
+    { label: 'בניין ודיירים', ids: ['users', 'electric-vehicle', 'management-company', 'managers', 'meetings', 'personal-information'] },
+    { label: 'תפעול', ids: ['tasks', 'messages', 'service-calls', 'notifications', 'history', 'issue'] },
 ];
 const NAV_SYMBOLS = {
     dashboard: 'dashboard',
     reports: 'bar_chart',
     payments: 'payments',
+    'one-time-payments': 'request_quote',
     expenses: 'receipt_long',
     'bank-status': 'account_balance',
     users: 'group',
@@ -55,6 +56,9 @@ const NAV_SYMBOLS = {
 };
 const BOTTOM_NAV_IDS = ['dashboard', 'payments', 'users', 'tasks'];
 const BOTTOM_NAV_LABELS = { payments: 'תשלומים' };
+
+const bottomTab = (active) => `min-w-0 flex flex-col items-center justify-center gap-[2px] font-label text-label-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70 ${active ? 'text-white' : 'text-on-chrome'}`;
+const bottomTabIcon = (active) => `h-7 w-12 inline-flex items-center justify-center rounded-full transition-colors duration-state-change ${active ? 'bg-light-primary' : ''}`;
 
 // 🔥 FIXED SUBSCRIPTION LOGIC: isExpired = true ONLY when BOTH trial AND payment expired
 const calculateCorrectSubscriptionStatus = (subscriptionData) => {
@@ -187,6 +191,7 @@ const Layout = ({ userData, onLogout }) => {
     }, [selectedBuildingId, location.pathname]);
     const [isBuildingsLoading, setIsBuildingsLoading] = useState(false);
     const [hasNoAccess, setHasNoAccess] = useState(false);
+    const [buildingsError, setBuildingsError] = useState(null); // null | 'failed' (can try again) | 'expired' (must log in again)
     // Building list under the header pill: null | 'open' | 'first' (opened by itself: no building is saved on this device)
     const [buildingSwitcher, setBuildingSwitcher] = useState(null);
     // Changes when another building is picked: the open page starts again with the new building's data
@@ -621,6 +626,7 @@ const Layout = ({ userData, onLogout }) => {
                     : await getUserBuildings(userId);
 
                 if (!buildings || buildings.length === 0) {
+                    setBuildingsError(null);
                     setHasNoAccess(true);
                     setAvailableBuildings([]);
                     setSelectedBuildingId(null);
@@ -636,6 +642,7 @@ const Layout = ({ userData, onLogout }) => {
                 }
 
                 setAvailableBuildings(buildings);
+                setBuildingsError(null);
 
                 const { building, needsChoice } = buildingToOpen(buildings, {
                     saved: lastBuilding.read(userId),
@@ -645,13 +652,20 @@ const Layout = ({ userData, onLogout }) => {
                 setSelectedBuildingId(building.buildingID);
                 updateLocalStorageBuilding(building, buildings);
                 // The page was already opened with the building of the login
-                if (building.buildingID !== user.buildingId) setPageKey(k => k + 1);
+                // After a failed load the page behind the notice has failed too: load it again
+                if (building.buildingID !== user.buildingId || buildingsError) setPageKey(k => k + 1);
                 if (needsChoice) setBuildingSwitcher('first');
                 else if (buildings.length === 1) lastBuilding.save(userId, building.buildingID);
             }
         } catch (error) {
-            setAvailableBuildings([]);
-            setHasNoAccess(true);
+            // Only the server can say there is no permission (403). Anything else is a failure, not a reason to log out.
+            if (error?.status === 403) {
+                setBuildingsError(null);
+                setAvailableBuildings([]);
+                setHasNoAccess(true);
+            } else {
+                setBuildingsError(error?.status === 401 ? 'expired' : 'failed');
+            }
         } finally {
             setIsBuildingsLoading(false);
         }
@@ -811,6 +825,14 @@ const Layout = ({ userData, onLogout }) => {
                 requiresAccess: true
             },
             {
+                id: 'one-time-payments',
+                label: 'תשלומים חד־פעמיים',
+                icon: <Receipt size={20} />,
+                path: '/app/one-time-payments',
+                color: '#d97706',
+                requiresAccess: true
+            },
+            {
                 id: 'management-company',
                 label: t('managementCompany'),
                 icon: <Shield size={20} />,
@@ -960,6 +982,18 @@ const Layout = ({ userData, onLogout }) => {
             document.removeEventListener('keydown', onKey);
         };
     }, [profileMenuOpen]);
+    // A short screen scrolls the menu: keep the current page's item in view
+    const navRef = useRef(null);
+    useEffect(() => {
+        const item = navRef.current?.querySelector('[aria-current="page"]');
+        if (!item) return;
+        const list = navRef.current.parentElement;
+        const below = item.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+        const above = item.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        if (below > 0) list.scrollTo({ top: list.scrollTop + below + 12, behavior: 'instant' });
+        else if (above < 0) list.scrollTo({ top: list.scrollTop + above - 12, behavior: 'instant' });
+    }, [location.pathname, isMobile, sidebarOpen, selectedBuildingId]); // the subscription row appears with the building and shortens the list
+
     const handleUserProfileClick = () => {
         navigate('/app/profile');
         if (isMobile) {
@@ -990,17 +1024,12 @@ const Layout = ({ userData, onLogout }) => {
         }
     };
 
-    const getCurrentPageTitle = () => {
-        const currentItem = menuItems.find(item => item.path === location.pathname);
-        return currentItem ? currentItem.label : 'דשבורד';
-    };
-
     // ---- 2026 shell redesign (Stitch vaad_1 / vaad_2) ----
     // Settings live in the account (avatar) menu, not in the main navigation
     const navItems = menuItems.filter(item => item.id !== 'settings');
     const groupedNav = NAV_GROUPS.map(group => ({
         ...group,
-        items: navItems.filter(item => group.ids.includes(item.id)),
+        items: group.ids.map(id => navItems.find(item => item.id === id)).filter(Boolean),
     }));
     const ungrouped = navItems.filter(item => !NAV_GROUPS.some(g => g.ids.includes(item.id)));
     if (ungrouped.length) groupedNav[groupedNav.length - 1].items.push(...ungrouped);
@@ -1023,27 +1052,27 @@ const Layout = ({ userData, onLogout }) => {
         <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs text-right">
             <BrandIcon size={isMobile ? 32 : 38} />
             <span className="flex flex-col">
-                <span className="font-title text-title-md text-light-on-surface leading-none dark:text-dark-on-surface">וועד AI</span>
-                <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">ניהול ועד בית</span>
+                <span className="font-title text-title-md text-white leading-tight">וועד AI</span>
+                <span className="font-label text-label-md text-chrome-muted">ניהול ועד בית</span>
             </span>
         </button>
     );
 
     const navList = (
-        <nav aria-label="ניווט ראשי" className="flex flex-col gap-gutter-lg">
+        <nav ref={navRef} aria-label="ניווט ראשי" className="flex flex-col gap-2.5">
             {groupedNav.filter(g => g.items.length).map(group => (
-                <div key={group.label} className="flex flex-col gap-gutter-xs">
-                    <span className="px-gutter-sm font-label text-label-md text-light-on-sidebar/70 dark:text-dark-on-surface-variant">{group.label}</span>
+                <div key={group.label} className="flex flex-col">
+                    <span className="px-gutter-sm font-label text-label-md text-chrome-muted">{group.label}</span>
                     {group.items.map(item => (
                         <button
                             key={item.id}
                             type="button"
                             onClick={() => handleMenuItemClick(item)}
                             aria-current={isActive(item) ? 'page' : undefined}
-                            className={`w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary ${
+                            className={`w-full flex items-center gap-gutter-md px-gutter-md py-1.5 rounded-lg font-label text-label-lg text-right transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-white/70 ${
                                 isActive(item)
-                                    ? 'bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary'
-                                    : 'text-light-on-sidebar hover:bg-light-sidebar-hover hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-low dark:hover:text-dark-on-surface'
+                                    ? 'bg-light-primary text-white'
+                                    : 'text-on-chrome hover:bg-chrome-hover hover:text-white'
                             }`}
                         >
                             {navIcon(item)}
@@ -1091,14 +1120,14 @@ const Layout = ({ userData, onLogout }) => {
             type="button"
             onClick={goToSubscriptionPayment}
             aria-current={location.pathname.includes('subscription-payment') ? 'page' : undefined}
-            className="w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded font-label text-label-lg text-right text-light-on-sidebar hover:bg-light-sidebar-hover hover:text-light-on-surface transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-low dark:hover:text-dark-on-surface"
+            className="w-full flex items-center gap-gutter-md px-gutter-md py-1.5 rounded-lg font-label text-label-lg text-right text-on-chrome hover:bg-chrome-hover hover:text-white transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-white/70"
         >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">workspace_premium</span>
             <span className="flex-1">מנוי ותשלום</span>
             {trialDaysLeft !== null && (
                 <span
                     className={`h-5 px-2 rounded-full font-label text-label-sm tabular-nums inline-flex items-center whitespace-nowrap ${
-                        trialDaysLeft < TRIAL_WARNING_DAYS ? 'bg-amber-100 text-amber-900' : 'bg-light-primary-soft text-light-on-primary-soft'
+                        trialDaysLeft < TRIAL_WARNING_DAYS ? 'bg-amber-100 text-amber-800' : 'bg-light-primary-soft text-light-on-primary-soft'
                     }`}
                     aria-label={`תקופת ניסיון: נותרו ${trialDaysLeft} ימים`}
                 >
@@ -1111,22 +1140,104 @@ const Layout = ({ userData, onLogout }) => {
         </button>
     ) : null;
 
-    const logoutButton = (
-        <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-error hover:bg-light-error-container font-label text-label-lg text-right dark:text-dark-error"
-        >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
-            <span>{t('logout')}</span>
-        </button>
+    const avatar = (
+        <span className="w-9 h-9 rounded-full overflow-hidden bg-light-positive text-white flex items-center justify-center font-headline text-label-lg shrink-0">
+            {isLoadingProfilePic ? (
+                <Spinner size="sm" decorative />
+            ) : userProfilePicture ? (
+                <img
+                    src={userProfilePicture}
+                    alt="תמונת פרופיל"
+                    className="w-full h-full object-cover"
+                    onError={() => setUserProfilePicture(null)}
+                />
+            ) : (
+                <span>{initials || <span className="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>}</span>
+            )}
+        </span>
     );
 
-    const iconButton = 'relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface-variant';
+    // Account menu: opens above the user card (desktop) or under the avatar of the top bar (mobile)
+    const profileMenu = profileMenuOpen && (
+        <div role="menu" className={`absolute z-50 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant ${isMobile ? 'left-0 top-full mt-gutter-xs w-60' : 'inset-x-0 bottom-full mb-gutter-xs'}`}>
+            {[
+                { key: 'profile', icon: 'person', label: 'הפרופיל שלי', onSelect: handleUserProfileClick },
+                { key: 'settings', icon: 'settings', label: 'הגדרות בניין ומערכת', onSelect: () => handleMenuItemClick({ path: '/app/settings' }) },
+            ].map(item => (
+                <button
+                    key={item.key}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setProfileMenuOpen(false); item.onSelect(); }}
+                    className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low"
+                >
+                    <span className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">{item.icon}</span>
+                    {item.label}
+                </button>
+            ))}
+            {isMobile && (
+                <>
+                    <div role="separator" className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setProfileMenuOpen(false); handleLogout(); }}
+                        className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-error hover:bg-light-error-container dark:text-dark-error"
+                    >
+                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+                        {t('logout')}
+                    </button>
+                </>
+            )}
+        </div>
+    );
+
+    // Bottom of the sidebar / drawer: the user, with logout in the same row
+    const userCard = (
+        <div ref={isMobile ? undefined : profileMenuRef} className="relative flex items-center gap-gutter-xs p-gutter-xs rounded-lg bg-chrome-hover">
+            <button
+                type="button"
+                onClick={isMobile ? handleUserProfileClick : () => setProfileMenuOpen(o => !o)}
+                title={isMobile ? 'הפרופיל שלי' : 'חשבון והגדרות'}
+                aria-haspopup={isMobile ? undefined : 'menu'}
+                aria-expanded={isMobile ? undefined : profileMenuOpen}
+                className="flex-1 min-w-0 flex items-center gap-gutter-sm p-gutter-xs rounded text-right hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+                {avatar}
+                <span className="flex-1 min-w-0 flex flex-col">
+                    <span className="font-label text-label-lg text-white leading-tight truncate">{userData?.name || t('user')}</span>
+                    <span className="font-label text-label-md text-chrome-muted leading-tight truncate">{roleLabel}</span>
+                </span>
+                {!isMobile && <span className="material-symbols-outlined text-[18px] text-chrome-muted" aria-hidden="true">unfold_more</span>}
+            </button>
+            {!isMobile && profileMenu}
+            <button
+                type="button"
+                onClick={handleLogout}
+                title={t('logout')}
+                aria-label={t('logout')}
+                className="w-9 h-9 shrink-0 inline-flex items-center justify-center rounded text-on-chrome hover:bg-light-error hover:text-white transition-colors duration-state-change focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+            </button>
+        </div>
+    );
+
+    // Buttons of the top bar: dark on mobile, light on desktop
+    const chromeButton = 'relative shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-on-chrome hover:bg-chrome-hover hover:text-white focus-visible:ring-2 focus-visible:ring-white/70';
+    const iconButton = isMobile ? chromeButton : 'relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface-variant';
+
+    const subscriptionPill = selectedSubscription && (
+        <SubscriptionPill
+            key={`subscription-${selectedBuildingId}`}
+            status={selectedSubscription}
+            onGoToPayment={goToSubscriptionPayment}
+        />
+    );
 
     // The current building, and switching to another one
     const buildingPill = isBuildingsLoading || !selectedBuildingId ? (
-        <span className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span className={`truncate font-label text-label-lg ${isMobile ? 'text-on-chrome' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'}`}>
             {isBuildingsLoading ? t('loadingBuildings') : hasNoAccess ? t('noPermissions') : ''}
         </span>
     ) : (
@@ -1146,29 +1257,19 @@ const Layout = ({ userData, onLogout }) => {
     return (
         <div dir="rtl" className="h-screen flex bg-light-surface overflow-hidden relative dark:bg-dark-surface">
             {/* No Access Warning Overlay */}
-            {hasNoAccess && (
-                <>
-                    <div className={styles.noAccessOverlay} />
-                    <div className={styles.noAccessWarning}>
-                        <AlertTriangle size={32} />
-                        <span>{t('noPermissions')}</span>
-                        {countdownValue !== null && (
-                            <span className={styles.countdownTimer}>
-                                יציאה בעוד: {countdownValue}
-                            </span>
-                        )}
-                    </div>
-                </>
+            {buildingsError && (
+                <BuildingsErrorNotice expired={buildingsError === 'expired'} retrying={isBuildingsLoading} onRetry={loadUserBuildings} onLogout={handleLogout} />
             )}
+            {hasNoAccess && <NoAccessNotice countdown={countdownValue} onLogout={handleLogout} />}
 
             {/* Desktop: persistent right sidebar */}
             {!isMobile && (
-                <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-light-sidebar border-l border-light-sidebar-border font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
-                    <div className="shrink-0 p-gutter-lg pb-gutter-md">{brand}</div>
-                    <div className="flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-lg">{navList}</div>
-                    <div className="shrink-0 p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+                <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-chrome font-body [color-scheme:dark]">
+                    <div className="shrink-0 px-gutter-lg pt-gutter-md pb-gutter-sm">{brand}</div>
+                    <div className="sidebar-scroll flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-sm">{navList}</div>
+                    <div className="shrink-0 px-gutter-md py-gutter-sm border-t border-chrome-border flex flex-col gap-gutter-xs">
                         {subscriptionMenuButton}
-                        {logoutButton}
+                        {userCard}
                     </div>
                 </aside>
             )}
@@ -1176,19 +1277,19 @@ const Layout = ({ userData, onLogout }) => {
             {/* Mobile: slide-over drawer */}
             {isMobile && sidebarOpen && (
                 <div role="dialog" aria-modal="true" aria-label="תפריט צידי" className="tw fixed inset-0 z-[1000] font-body">
-                    <div className="absolute inset-0 bg-light-inverse-surface/40" onClick={() => setSidebarOpen(false)} />
-                    <aside className="absolute top-0 right-0 h-full w-72 max-w-[85vw] flex flex-col bg-light-sidebar border-l border-light-sidebar-border shadow-lg dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
-                        <div className="flex items-center justify-between gap-gutter-sm p-gutter-lg border-b border-light-sidebar-border dark:border-dark-outline-variant">
+                    <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
+                    <aside className="absolute top-0 right-0 h-full w-72 max-w-[85vw] flex flex-col bg-chrome shadow-lg [color-scheme:dark]">
+                        <div className="flex items-center justify-between gap-gutter-sm p-gutter-lg border-b border-chrome-border">
                             {brand}
                             <button type="button" className={iconButton} onClick={() => setSidebarOpen(false)} aria-label="סגור תפריט">
                                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
                             </button>
                         </div>
-                        <div className="flex-1 overflow-y-auto p-gutter-lg">{navList}</div>
-                        <div className="p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+                        <div className="sidebar-scroll flex-1 min-h-0 overflow-y-auto p-gutter-lg">{navList}</div>
+                        <div className="shrink-0 p-gutter-md border-t border-chrome-border flex flex-col gap-gutter-sm">
                             <InstallMenuItem />
                             {subscriptionMenuButton}
-                            {logoutButton}
+                            {userCard}
                         </div>
                     </aside>
                 </div>
@@ -1196,9 +1297,9 @@ const Layout = ({ userData, onLogout }) => {
 
             {/* Workspace column */}
             <div className="flex-1 min-w-0 flex flex-col">
-                <header className="tw shrink-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
-                    <div className={`h-16 flex items-center justify-between gap-gutter-md ${isMobile ? 'px-gutter-lg' : 'px-page-margin'}`}>
-                        <div className="flex items-center gap-gutter-md min-w-0">
+                <header className={`tw sticky top-0 shrink-0 z-30 font-body ${isMobile ? 'bg-chrome' : 'bg-light-surface-container-lowest border-b border-light-outline-variant dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant'}`}>
+                    <div className={`h-16 flex items-center justify-between ${isMobile ? 'gap-gutter-sm px-gutter-md' : 'gap-gutter-md px-page-margin'}`}>
+                        <div className={`flex items-center min-w-0 ${isMobile ? 'flex-1 gap-gutter-sm' : 'gap-gutter-md'}`}>
                             {isMobile ? (
                                 <>
                                     <button type="button" className={iconButton} onClick={() => setSidebarOpen(true)} aria-label="פתח תפריט צידי">
@@ -1207,23 +1308,16 @@ const Layout = ({ userData, onLogout }) => {
                                     <button type="button" onClick={() => handleMenuItemClick({ path: '/app/dashboard' })} className="shrink-0" aria-label="וועד AI - לוח בקרה">
                                         <BrandIcon size={32} />
                                     </button>
-                                    <span className="font-title text-title-md text-light-on-surface truncate dark:text-dark-on-surface">{getCurrentPageTitle()}</span>
+                                    <div className="flex-1 min-w-0 flex">{buildingPill}</div>
                                 </>
                             ) : (
                                 buildingPill
                             )}
                         </div>
 
-                        <div className="flex items-center gap-gutter-md shrink-0">
+                        <div className={`flex items-center shrink-0 ${isMobile ? 'gap-gutter-sm' : 'gap-gutter-md'}`}>
                             {/* Subscription status: trial days left / active - a click opens the payment page (late: SubscriptionToast below) */}
-                            {selectedSubscription && (
-                                <SubscriptionPill
-                                    key={`subscription-${selectedBuildingId}`}
-                                    status={selectedSubscription}
-                                    compact={isMobile}
-                                    onGoToPayment={goToSubscriptionPayment}
-                                />
-                            )}
+                            {!isMobile && subscriptionPill}
 
                             {/* Notification bell: building alerts (insurance, checks, service calls) + new vaad messages */}
                             <NotificationBell
@@ -1234,75 +1328,30 @@ const Layout = ({ userData, onLogout }) => {
                                 onOpenMessages={handleNotificationClick}
                             />
 
-                            {userData && (
+                            {/* Desktop: the user is at the bottom of the sidebar */}
+                            {isMobile && userData && (
                                 <div ref={profileMenuRef} className="relative">
                                     <button
                                         type="button"
                                         onClick={() => setProfileMenuOpen(o => !o)}
-                                        title="חשבון"
+                                        aria-label="חשבון"
                                         aria-haspopup="menu"
                                         aria-expanded={profileMenuOpen}
-                                        className={`flex items-center gap-gutter-sm text-right ${isMobile ? '' : 'pr-gutter-md border-r border-light-outline-variant dark:border-dark-outline-variant'}`}
+                                        className="block rounded-full focus-visible:ring-2 focus-visible:ring-white/70"
                                     >
-                                        <span className="w-9 h-9 rounded-full overflow-hidden bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center font-headline text-label-lg shrink-0 dark:bg-dark-surface-container dark:text-dark-primary">
-                                            {isLoadingProfilePic ? (
-                                                <Spinner size="sm" decorative />
-                                            ) : userProfilePicture ? (
-                                                <img
-                                                    src={userProfilePicture}
-                                                    alt="תמונת פרופיל"
-                                                    className="w-full h-full object-cover"
-                                                    onError={() => setUserProfilePicture(null)}
-                                                />
-                                            ) : (
-                                                <span>{initials || <span className="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>}</span>
-                                            )}
-                                        </span>
-                                        {!isMobile && (
-                                            <span className="flex flex-col">
-                                                <span className="font-label text-label-lg text-light-on-surface leading-tight dark:text-dark-on-surface">{userData.name || t('user')}</span>
-                                                <span className="font-label text-label-md text-light-on-surface-variant leading-tight dark:text-dark-on-surface-variant">{roleLabel}</span>
-                                            </span>
-                                        )}
+                                        {avatar}
                                     </button>
-                                    {profileMenuOpen && (
-                                        <div role="menu" className="absolute left-0 top-full mt-gutter-xs z-50 w-60 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
-                                            {[
-                                                { key: 'profile', icon: 'person', label: 'הפרופיל שלי', onSelect: handleUserProfileClick },
-                                                { key: 'settings', icon: 'settings', label: 'הגדרות בניין ומערכת', onSelect: () => handleMenuItemClick({ path: '/app/settings' }) },
-                                            ].map(item => (
-                                                <button
-                                                    key={item.key}
-                                                    type="button"
-                                                    role="menuitem"
-                                                    onClick={() => { setProfileMenuOpen(false); item.onSelect(); }}
-                                                    className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low"
-                                                >
-                                                    <span className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">{item.icon}</span>
-                                                    {item.label}
-                                                </button>
-                                            ))}
-                                            <div role="separator" className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
-                                            <button
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => { setProfileMenuOpen(false); handleLogout(); }}
-                                                className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-error hover:bg-light-error-container dark:text-dark-error"
-                                            >
-                                                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
-                                                {t('logout')}
-                                            </button>
-                                        </div>
-                                    )}
+                                    {profileMenu}
                                 </div>
                             )}
                         </div>
                     </div>
-                    {isMobile && <div className="px-gutter-lg pb-gutter-sm flex">{buildingPill}</div>}
+                    {/* Mobile: only a trial or a renewal that is due; a regular subscription is in the drawer */}
+                    {isMobile && selectedSubscription && needsAttention(selectedSubscription) && <div className="px-gutter-md pb-gutter-sm flex">{subscriptionPill}</div>}
                 </header>
 
                 {/* Page Content (legacy pages are not inside .tw, so the scoped reset does not touch them) */}
-                <main className={`flex-1 overflow-y-auto relative bg-light-surface dark:bg-dark-surface ${isMobile ? 'pb-16' : ''}`}>
+                <main className={`flex-1 overflow-y-auto relative bg-light-surface dark:bg-dark-surface ${isMobile ? 'pb-24' : ''}`}>
                     <div key={pageKey} className={styles.contentWrapper}>
                         <Outlet />
                     </div>
@@ -1322,25 +1371,25 @@ const Layout = ({ userData, onLogout }) => {
 
             {/* Mobile: bottom navigation */}
             {isMobile && (
-                <nav aria-label="ניווט תחתון" className="tw fixed bottom-0 inset-x-0 z-[900] h-16 grid bg-light-surface-container-lowest border-t border-light-outline-variant font-body dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant" style={{ gridTemplateColumns: `repeat(${bottomNavItems.length + 1}, minmax(0, 1fr))` }}>
+                <nav aria-label="ניווט תחתון" className="tw fixed bottom-0 inset-x-0 z-[900] h-16 grid bg-chrome border-t border-chrome-border font-body" style={{ gridTemplateColumns: `repeat(${bottomNavItems.length + 1}, minmax(0, 1fr))` }}>
                     {bottomNavItems.map(item => (
                         <button
                             key={item.id}
                             type="button"
                             onClick={() => handleMenuItemClick(item)}
                             aria-current={isActive(item) ? 'page' : undefined}
-                            className={`flex flex-col items-center justify-center gap-gutter-xs font-label text-label-sm ${isActive(item) ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'}`}
+                            className={bottomTab(isActive(item))}
                         >
-                            {navIcon(item, isActive(item))}
+                            <span className={bottomTabIcon(isActive(item))}>{navIcon(item, isActive(item))}</span>
                             <span className="truncate max-w-full px-1">{BOTTOM_NAV_LABELS[item.id] || item.label}</span>
                         </button>
                     ))}
                     <button
                         type="button"
                         onClick={() => setSidebarOpen(true)}
-                        className="flex flex-col items-center justify-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        className={bottomTab(!bottomNavItems.some(isActive))}
                     >
-                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+                        <span className={bottomTabIcon(!bottomNavItems.some(isActive))}><span className="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span></span>
                         <span>עוד</span>
                     </button>
                 </nav>

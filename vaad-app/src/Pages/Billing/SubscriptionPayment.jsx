@@ -152,7 +152,7 @@ function StatusBanner({ banner }) {
   if (banner.kind === 'trial') {
     const pct = banner.total > 0 ? Math.min(100, Math.max(0, (banner.daysLeft / banner.total) * 100)) : 0;
     const tone = banner.warn
-      ? { box: 'border-amber-200 bg-amber-50 text-amber-900', bar: 'bg-amber-500', track: 'bg-amber-100', icon: 'hourglass_bottom' }
+      ? { box: 'border-amber-300 bg-amber-50 text-amber-800', bar: 'bg-amber-800', track: 'bg-amber-100', icon: 'hourglass_bottom' }
       : { box: 'border-light-primary/30 bg-light-primary-soft text-light-on-primary-soft', bar: 'bg-light-primary', track: 'bg-white/70', icon: 'hourglass_top' };
     return (
       <div role="status" className={`flex flex-col gap-gutter-sm p-gutter-md rounded-md border ${tone.box}`}>
@@ -178,7 +178,7 @@ function StatusBanner({ banner }) {
   }
   if (banner.kind === 'active') {
     return (
-      <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900">
+      <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800">
         <Icon name="verified" className="text-[22px] shrink-0" />
         <div className="flex flex-col min-w-0">
           <span className="font-label text-label-lg">מנוי פעיל · בתוקף עד {formatDate(banner.endDate)}</span>
@@ -188,7 +188,7 @@ function StatusBanner({ banner }) {
     );
   }
   return (
-    <div role="alert" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-red-200 bg-red-50 text-red-900">
+    <div role="alert" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-light-error/30 bg-light-error-container text-light-on-error-container">
       <Icon name="error" className="text-[22px] shrink-0" />
       <div className="flex flex-col min-w-0">
         <span className="font-label text-label-lg">
@@ -207,10 +207,10 @@ function StatusBanner({ banner }) {
 // Cell look per server status (paid | pending | unpaid | upcoming | trial | none)
 const CELL = {
   paid: { tag: 'שולם', icon: 'check_circle', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
-  pending: { tag: 'ממתין לאישור', icon: 'schedule', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
+  pending: { tag: 'ממתין לאישור', icon: 'schedule', cls: 'border-amber-300 bg-amber-50 text-amber-800' },
   trial: { tag: 'תקופת ניסיון', icon: 'hourglass_top', cls: 'border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant' },
   none: { tag: 'לפני ההצטרפות', icon: 'remove', cls: 'border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant opacity-60' },
-  unpaid: { tag: 'לא שולם', icon: 'error', cls: 'border-red-200 bg-white text-red-700 hover:bg-red-50' },
+  unpaid: { tag: 'לא שולם', icon: 'error', cls: 'border-light-error/30 bg-white text-light-error hover:bg-light-error-container' },
   upcoming: { tag: 'פתוח לתשלום', icon: 'radio_button_unchecked', cls: 'border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low' },
 };
 
@@ -292,22 +292,22 @@ function PeriodPicker({ openKeys, value, onChange, price, disabled }) {
 // Lock screen banner
 function LockBanner() {
   return (
-    <div role="alert" className="flex flex-col gap-gutter-md p-gutter-lg rounded-lg border border-red-200 bg-red-50 text-red-900">
+    <div role="alert" className="flex flex-col gap-gutter-md p-gutter-lg rounded-lg border border-light-error/30 bg-light-error-container text-light-on-error-container">
       <div className="flex flex-wrap items-center gap-gutter-sm">
-        <span className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center bg-red-600 text-white">
+        <span className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center bg-light-error text-white">
           <Icon name="lock" className="text-[26px]" />
         </span>
-        <span className="inline-flex items-center gap-1 h-7 px-3 rounded-full bg-red-600 text-white font-label text-label-md">
+        <span className="inline-flex items-center gap-1 h-7 px-3 rounded-full bg-light-error text-white font-label text-label-md">
           <Icon name="block" className="text-[16px]" />
           מנוי לא פעיל
         </span>
-        <span className="inline-flex items-center gap-1 h-7 px-3 rounded-full border border-red-300 bg-white text-red-800 font-label text-label-md">
+        <span className="inline-flex items-center gap-1 h-7 px-3 rounded-full border border-light-error/30 bg-white text-light-on-error-container font-label text-label-md">
           <Icon name="visibility_off" className="text-[16px]" />
           צפייה ועריכה נעולים
         </span>
       </div>
       <div className="flex flex-col gap-gutter-xs">
-        <h1 className="font-headline text-headline-md text-red-950">הגישה למערכת חסומה — נדרש הסדרת תשלום</h1>
+        <h1 className="font-headline text-headline-md text-light-on-error-container">הגישה למערכת חסומה — נדרש הסדרת תשלום</h1>
         <p className="font-body text-body-md">
           כל הנתונים של הבניין שמורים ומאובטחים ולא נמחק דבר. הגישה תיפתח מיד עם אישור התשלום:
           בחרו תקופה ואמצעי תשלום, שלמו ושלחו אישור בטופס.
@@ -781,7 +781,7 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
           <>
             <LockBanner />
             {pendingCount > 0 && !result && (
-              <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-amber-200 bg-amber-50 text-amber-900">
+              <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-amber-300 bg-amber-50 text-amber-800">
                 <Icon name="schedule" className="text-[20px] shrink-0" />
                 <span className="font-body text-body-md">
                   כבר התקבל דיווח תשלום על {pendingCount === 1 ? 'חודש אחד' : `${pendingCount} חודשים`} והוא ממתין לאימות. הגישה תיפתח מיד עם האישור (עד 24 שעות).
@@ -810,7 +810,7 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
         <StatusBanner banner={banner} />
         </>)}
         {reason && !locked && (
-          <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-amber-200 bg-amber-50 text-amber-900">
+          <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-amber-300 bg-amber-50 text-amber-800">
             <Icon name="info" className="text-[20px] shrink-0" />
             <div className="flex flex-col">
               <span className="font-label text-label-lg">{reason.title}</span>
@@ -819,7 +819,7 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
           </div>
         )}
         {result && (
-          <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900">
+          <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800">
             <Icon name="task_alt" className="text-[22px] shrink-0" />
             <div className="flex flex-col min-w-0">
               <span className="font-label text-label-lg">{locked ? 'דיווח התשלום התקבל' : `אישור התשלום ב-${result.methodName} נשלח בהצלחה`}</span>
@@ -872,7 +872,7 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
           <Card title="בחירת תקופת מנוי" icon="calendar_month">
             <div className="flex flex-col gap-gutter-md">
               {monthsError && !openKeysAll.length ? (
-                <div className="flex flex-col items-start gap-gutter-sm p-gutter-md rounded-md bg-red-50 text-red-800 font-label text-label-md">
+                <div className="flex flex-col items-start gap-gutter-sm p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">
                   <span className="inline-flex items-center gap-1"><Icon name="error" className="text-[18px]" />{monthsError}</span>
                   <button type="button" className="underline" onClick={() => loadMonths()}>נסו שוב</button>
                 </div>
@@ -929,7 +929,7 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
               </div>
 
               {monthsError && !yearData ? (
-                <div className="flex flex-col items-start gap-gutter-sm p-gutter-md rounded-md bg-red-50 text-red-800 font-label text-label-md">
+                <div className="flex flex-col items-start gap-gutter-sm p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">
                   <span className="inline-flex items-center gap-1"><Icon name="error" className="text-[18px]" />{monthsError}</span>
                   <button type="button" className="underline" onClick={() => loadMonths(year || undefined, { preselect: !years.length })}>נסו שוב</button>
                 </div>
@@ -1027,14 +1027,14 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
               </div>
               <Field id="tp-name" label="שם מלא" error={errors.fullName}>
                 <input
-                  id="tp-name" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} disabled={submitting}
+                  id="tp-name" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} disabled={submitting} required
                   aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'tp-name-desc' : undefined}
                   className={`${inputBase} ${errors.fullName ? 'border-light-error' : ''}`}
                 />
               </Field>
               <Field id="tp-email" label="אימייל לקבלת אישור" error={errors.email}>
                 <input
-                  id="tp-email" type="email" inputMode="email" autoComplete="email" dir="ltr" value={form.email} onChange={set('email')} disabled={submitting}
+                  id="tp-email" type="email" inputMode="email" autoComplete="email" dir="ltr" value={form.email} onChange={set('email')} disabled={submitting} required data-required-message="שדה חובה — יש להזין כתובת אימייל"
                   aria-invalid={!!errors.email} aria-describedby={errors.email ? 'tp-email-desc' : undefined}
                   className={`${inputBase} text-right ${errors.email ? 'border-light-error' : ''}`}
                 />
@@ -1067,15 +1067,15 @@ export default function SubscriptionPayment({ locked = false, buildingId: locked
               <div className="flex flex-col gap-gutter-xs">
                 <label className="flex items-start gap-gutter-sm cursor-pointer">
                   <input
-                    type="checkbox" checked={form.confirmed} onChange={set('confirmed')} disabled={submitting || !count || !m.available}
-                    className="mt-0.5 w-5 h-5 shrink-0 accent-[#005C55] cursor-pointer"
+                    type="checkbox" checked={form.confirmed} onChange={set('confirmed')} disabled={submitting || !count || !m.available} required data-required-message="שדה חובה — יש לאשר שהתשלום בוצע"
+                    className="mt-0.5 w-5 h-5 shrink-0 accent-[#4F46E5] cursor-pointer"
                   />
                   <span className="font-label text-label-lg">{m.confirm(totalText, count)}</span>
                 </label>
                 {errors.confirmed && <span className="font-label text-label-md text-light-error">{errors.confirmed}</span>}
               </div>
 
-              <Button type="submit" icon={locked ? 'lock_open' : 'send'} loading={submitting} loadingText="שולח..." disabled={!count || !form.confirmed || !m.available} className="w-full">
+              <Button type="submit" icon={locked ? 'lock_open' : 'send'} loading={submitting} loadingText="שולח..." disabled={!m.available} className="w-full">
                 {locked ? 'שלח אישור תשלום ושחרר גישה' : m.submit}
               </Button>
             </form>

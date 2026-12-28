@@ -21,20 +21,21 @@ const texts = {
   faqLead: 'כל מה שוועדי בית שואלים לפני שמתחילים',
 };
 
+// `id` as in config/subscriptionPlans.js: the sign-up form opens with the chosen plan.
 // Plans and prices: shown in #pricing and quoted in the FAQ (and its JSON-LD), so they never disagree
 const plans = [
   {
-    name: 'בניין קטן', size: 'עד 16 דירות', price: 59,
+    id: 'small', name: 'בניין קטן', size: 'עד 16 דירות', price: 59,
     description: 'מתאים לבתים משותפים קטנים וועדים בתחילת הדרך.',
     points: ['גבייה חודשית וקבלות דיגיטליות', 'פורטל דיירים: כניסה בטלפון ות.ז., בלי סיסמה', 'מעקב הוצאות, בנק וקריאות שירות'],
   },
   {
-    name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
+    id: 'medium', name: 'בניין בינוני', size: '17–40 דירות', price: 89, featured: true,
     description: 'הבחירה המועדפת לבניינים משותפים סטנדרטיים.',
     points: ['כל היכולות של מסלול בניין קטן', 'דוחות מתקדמים ומעקב יתרות בנק', 'ניהול משימות, ספקים והודעות לדיירים'],
   },
   {
-    name: 'בניין גדול / מגדל', size: '41+ דירות', price: 149,
+    id: 'large', name: 'בניין גדול / מגדל', size: '41–100 דירות', price: 149,
     description: 'למגדלי מגורים וועדים עם פעילות מרובה.',
     // EV charging is in every plan (no plan check in the code): not listed here as if it were extra
     points: ['כל היכולות ללא הגבלת דיירים', 'מתאים למגדלים עם עמדות טעינה ופעילות מרובה', 'הרשאות מרובות ותמיכה בעדיפות'],

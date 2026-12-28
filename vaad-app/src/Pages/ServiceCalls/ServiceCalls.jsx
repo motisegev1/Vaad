@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { useColumnSearch, SegmentedPills, TableFilterBar, TableHeader } from '../../components/ui/TablePage';
+import { Button } from '../../components/ui/kit';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager';
 import { getBuildingServiceCalls, replyToServiceCall, setServiceCallStatus } from '../../Fetch/fetchServiceCalls';
@@ -18,7 +20,7 @@ const Icon = ({ name, className = '' }) => (
 const STATUS = {
   Open: { label: 'פתוחה', className: 'bg-light-error-container text-light-on-error-container' },
   InProgress: { label: 'בטיפול', className: 'bg-light-tertiary-container text-light-on-tertiary-container' },
-  Resolved: { label: 'טופלה', className: 'bg-light-primary-soft text-light-on-primary-soft' },
+  Resolved: { label: 'טופלה', className: 'bg-light-positive-soft text-light-on-positive-soft' },
   Closed: { label: 'סגורה', className: 'bg-light-surface-container-high text-light-on-surface-variant' },
 };
 const STATUS_OPTIONS = [
@@ -32,6 +34,20 @@ const QUICK_REPLIES = [
   { text: 'הטכנאי תואם למחר בבוקר', status: 'InProgress' },
   { text: 'הפנייה הועברה לטיפול ספק', status: 'InProgress' },
   { text: 'התקלה טופלה והקריאה נסגרה', status: 'Resolved' },
+];
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'id', label: 'מספר קריאה', value: c => c.id, exact: true },
+  { key: 'subject', label: 'נושא', value: c => c.subject },
+  { key: 'description', label: 'תוכן הפנייה', value: c => c.description },
+  { key: 'tenant', label: 'דייר', value: c => c.tenantName },
+  { key: 'apartment', label: 'דירה', value: c => c.apartmentNumber, exact: true },
+  { key: 'phone', label: 'טלפון', value: c => (hasPhone(c.tenantPhone) ? c.tenantPhone : '') },
+  { key: 'date', label: 'תאריך פתיחה', value: c => formatDate(c.createdAt) },
+  { key: 'status', label: 'סטטוס', value: c => (STATUS[c.status] || STATUS.Open).label, type: 'chips', options: Object.values(STATUS).map(s => s.label) },
+  { key: 'urgency', label: 'דחיפות', value: c => (c.urgency === 'High' ? 'דחוף' : 'רגיל'), type: 'chips', options: ['דחוף', 'רגיל'] },
+  { key: 'category', label: 'קטגוריה', value: c => c.category, type: 'chips' },
 ];
 
 const FILTERS = [
@@ -68,7 +84,7 @@ function Kpi({ label, value, icon, tone }) {
   const tones = {
     error: { text: 'text-light-error', chip: 'bg-light-error-container text-light-on-error-container' },
     tertiary: { text: 'text-light-tertiary', chip: 'bg-light-tertiary-container text-light-on-tertiary-container' },
-    primary: { text: 'text-light-primary', chip: 'bg-light-primary-soft text-light-on-primary-soft' },
+    positive: { text: 'text-light-positive', chip: 'bg-light-positive-soft text-light-on-positive-soft' },
   }[tone];
   return (
     <div className="p-gutter-md lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md">
@@ -129,7 +145,7 @@ function ReplyForm({ call, onUpdated, compact = false }) {
   const id = `reply-${compact ? 'm' : 'd'}-${call.id}`;
 
   return (
-    <form onSubmit={send} className={`flex flex-col ${compact ? 'gap-gutter-xs' : 'gap-gutter-md'}`}>
+    <form onSubmit={send} noValidate className={`flex flex-col ${compact ? 'gap-gutter-xs' : 'gap-gutter-md'}`}>
       {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
           <h3 className="font-headline text-title-md text-light-on-surface">מענה לדייר ועדכון סטטוס</h3>
@@ -162,14 +178,15 @@ function ReplyForm({ call, onUpdated, compact = false }) {
           rows={compact ? 2 : 3}
           maxLength={2000}
           value={text}
-          onChange={e => setText(e.target.value)}
+          onChange={e => { setText(e.target.value); if (error) setError(''); }}
+          aria-invalid={!!error}
           placeholder={compact ? 'כתוב תגובה ועדכון סטטוס...' : 'כתוב עדכון ברור לדייר...'}
           className="w-full p-gutter-sm lg:p-gutter-md rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:shadow-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 resize-y"
         />
       </div>
 
       {error && <p role="alert" className="flex items-center gap-gutter-xs font-label text-label-md text-light-error"><Icon name="error" className="!text-[16px]" />{error}</p>}
-      {sent && <p role="status" className="flex items-center gap-gutter-xs font-label text-label-md text-light-primary"><Icon name="check_circle" className="!text-[16px]" />{sent}</p>}
+      {sent && <p role="status" className="flex items-center gap-gutter-xs font-label text-label-md text-light-positive"><Icon name="check_circle" className="!text-[16px]" />{sent}</p>}
 
       <div className={`flex items-center gap-gutter-sm ${compact ? 'justify-between' : 'justify-end'}`}>
         {compact && (
@@ -358,7 +375,7 @@ export default function ServiceCalls() {
     return [{ value: 'all', label: 'כל הקטגוריות' }, ...[...set].map(c => ({ value: c, label: c }))];
   }, [calls]);
 
-  const visible = useMemo(() => {
+  const searched = useMemo(() => {
     const q = search.trim().toLowerCase();
     const f = FILTERS.find(x => x.id === filter) || FILTERS[0];
     return calls
@@ -367,6 +384,8 @@ export default function ServiceCalls() {
       .filter(c => !q || [c.subject, c.description, c.tenantName, c.apartmentNumber, c.category, String(c.id)]
         .some(v => String(v || '').toLowerCase().includes(q)));
   }, [calls, filter, category, search]);
+  const columnSearch = useColumnSearch(searched, SEARCH_COLUMNS);
+  const visible = columnSearch.rows;
 
   // Desktop detail panel follows the selection; default to the first visible call.
   const selected = visible.find(c => c.id === selectedId) || null;
@@ -376,49 +395,29 @@ export default function ServiceCalls() {
 
   const updateCall = (updated) => setCalls(prev => prev.map(c => c.id === updated.id ? updated : c));
 
-  const pill = (active) => `px-gutter-md py-gutter-xs rounded-full font-label text-label-md shrink-0 transition-colors duration-state-change ${active ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container'}`;
-
   return (
     <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
-      {/* Title */}
-      <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">קריאות שירות מדיירים</h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">צפייה בכל פניות הדיירים ומענה ישיר המתעדכן בפורטל הדייר</p>
-        </div>
-        <button type="button" onClick={load} disabled={loading} aria-busy={loading || undefined} className="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low disabled:cursor-wait">
-          {loading ? <Spinner size="sm" decorative /> : <Icon name="refresh" />}
-          {loading ? 'מרענן...' : 'רענון'}
-        </button>
-      </div>
+      <TableHeader
+        title="קריאות שירות מדיירים"
+        count={loading ? undefined : calls.length}
+        note="צפייה בכל פניות הדיירים ומענה ישיר המתעדכן בפורטל הדייר"
+        actions={<Button variant="outline" icon="refresh" loading={loading} loadingText="מרענן..." onClick={load}>רענון</Button>}
+      />
 
       {/* KPIs (values shimmer while the calls load) */}
       <section aria-label="סיכום קריאות שירות" aria-busy={loading || undefined} className="grid grid-cols-2 md:grid-cols-3 gap-gutter-sm lg:gap-gutter-lg items-stretch">
         <Kpi label="קריאות פתוחות" value={loading ? kpiSkeleton : kpis.open} icon="inbox" tone="error" />
         <Kpi label="בטיפול ספק / ועד" value={loading ? kpiSkeleton : kpis.progress} icon="engineering" tone="tertiary" />
-        <div className="hidden md:block"><Kpi label="טופלו החודש" value={loading ? kpiSkeleton : kpis.closedThisMonth} icon="task_alt" tone="primary" /></div>
+        <div className="hidden md:block"><Kpi label="טופלו החודש" value={loading ? kpiSkeleton : kpis.closedThisMonth} icon="task_alt" tone="positive" /></div>
       </section>
 
-      {/* Filters & search */}
-      <section className="lg:p-gutter-md lg:rounded-md lg:bg-light-surface-container-lowest lg:border lg:border-light-outline-variant flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-gutter-md">
-        <div className="flex items-center gap-gutter-xs overflow-x-auto pb-1 lg:pb-0" role="group" aria-label="סינון לפי סטטוס">
-          {FILTERS.map(f => (
-            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)} className={pill(filter === f.id)}>
-              {f.label} (<span className="tabular-nums">{counts[f.id]}</span>)
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-gutter-sm lg:flex-1 lg:max-w-xl">
-          <div className="relative flex-1">
-            <Icon name="search" className="absolute right-3 top-1/2 -translate-y-1/2 text-light-on-surface-variant pointer-events-none" />
-            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="חיפוש לפי דירה, דייר או נושא..." aria-label="חיפוש קריאות"
-              className="w-full pr-10 pl-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:shadow-none focus:border-light-primary" />
-          </div>
-          <div className="sm:w-48">
-            <SearchableSelect size="sm" aria-label="סינון לפי קטגוריה" value={category} onValueChange={setCategory} options={categoryOptions} />
-          </div>
-        </div>
-      </section>
+      <TableFilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'חיפוש לפי דירה, דייר או נושא...' }}
+        columnSearch={columnSearch}
+        filters={<SegmentedPills ariaLabel="סינון לפי סטטוס" options={FILTERS.map((f) => ({ value: f.id, label: f.label, count: counts[f.id] }))} value={filter} onChange={setFilter} />}
+      >
+        <SearchableSelect className="w-44" aria-label="סינון לפי קטגוריה" value={category} onValueChange={setCategory} options={categoryOptions} />
+      </TableFilterBar>
 
       {error ? (
         <div role="alert" className="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md rounded-md border border-light-error/30 bg-light-error-container text-light-on-error-container">

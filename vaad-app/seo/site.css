@@ -1,18 +1,18 @@
 /* Static SEO pages (/articles). Same design tokens as the React landing page (tailwind.config.js):
    keep the two in step when the design changes. */
 :root {
-  --primary: #059669;
-  --primary-container: #047857;
+  --primary: #4f46e5;
+  --primary-container: #4338ca;
   --on-primary: #ffffff;
-  --on-primary-container: #ecfdf5;
-  --primary-soft: #ecfdf5;
-  --on-primary-soft: #047857;
-  --surface: #f6f8fa;
+  --on-primary-container: #eef2ff;
+  --primary-soft: #eef2ff;
+  --on-primary-soft: #4338ca;
+  --surface: #f3f4f6;
   --surface-lowest: #ffffff;
-  --surface-low: #f1f5f9;
-  --on-surface: #0f172a;
-  --on-surface-variant: #475569;
-  --outline-variant: #e2e8f0;
+  --surface-low: #f9fafb;
+  --on-surface: #111827;
+  --on-surface-variant: #4b5563;
+  --outline-variant: #e5e7eb;
   --inverse-surface: #1e293b;
   --radius: 6px;
   --radius-md: 8px;

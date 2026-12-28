@@ -1,5 +1,6 @@
 import React from 'react';
 import { EmptyState, Icon } from '../../components/ui/kit';
+import { useColumnSearch, ColumnSearchButton } from '../../components/ui/TablePage';
 import { balanceText, collectionPercent, collectionText, expenseText, incomeText, money, monthName, openMonthsText, periodName, shortDate } from './reportFormat';
 
 const card = 'rounded-md bg-light-surface-container-lowest border border-light-outline-variant';
@@ -49,7 +50,7 @@ const Ledger = ({ title, icon, color, total, lines, textOf, emptyText }) => (
   </section>
 );
 
-const LEGEND = [['הכנסות', 'bg-light-primary'], ['הוצאות', 'bg-light-tertiary']];
+const LEGEND = [['הכנסות', 'bg-light-positive'], ['הוצאות', 'bg-light-tertiary']];
 
 /* Two bars per month. In a monthly report the chosen month stands out; a click on a month opens its report. */
 const MonthsChart = ({ report, months, compact, onOpenMonth }) => {
@@ -86,7 +87,7 @@ const MonthsChart = ({ report, months, compact, onOpenMonth }) => {
               className={`flex-1 min-w-0 p-0 py-gutter-xs border-0 rounded bg-transparent hover:bg-light-surface-container-low cursor-pointer flex flex-col items-center gap-gutter-xs ${report.month === null || chosen ? '' : 'opacity-50'}`}
             >
               <span className="flex items-end justify-center gap-0.5 lg:gap-1 h-40 w-full">
-                <span className="w-2 lg:w-2.5 rounded-t-sm bg-light-primary" style={{ height: height(m.income) }} />
+                <span className="w-2 lg:w-2.5 rounded-t-sm bg-light-positive" style={{ height: height(m.income) }} />
                 <span className="w-2 lg:w-2.5 rounded-t-sm bg-light-tertiary" style={{ height: height(m.expenses) }} />
               </span>
               <span className={`font-label text-label-sm ${chosen ? 'font-bold text-light-on-surface' : muted}`}>{compact && months.length === 12 ? m.month : monthName(m.month, 'short')}</span>
@@ -127,9 +128,19 @@ const Categories = ({ report, title }) => (
 const th = `px-gutter-lg py-gutter-md text-right font-label text-label-md ${muted}`;
 const td = 'px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface';
 
+const NO_DEBTS = [];
+const DEBT_COLUMNS = [
+  { key: 'apartment', label: 'דירה', value: (d) => d.apartment, exact: true },
+  { key: 'names', label: 'שם דייר', value: (d) => d.names },
+  { key: 'months', label: 'חודשים פתוחים', value: (d) => openMonthsText(d) },
+  { key: 'debt', label: 'סכום חוב', value: (d) => (d.fee > 0 ? [money(d.debt), d.debt] : 'לא הוגדר סכום') },
+];
+
 const Debts = ({ report, lastReminder }) => {
   const { collection } = report;
-  const debts = collection?.debts || [];
+  const debts = collection?.debts || NO_DEBTS;
+  const columnSearch = useColumnSearch(debts, DEBT_COLUMNS);
+  const rows = columnSearch.rows;
   return (
     <section aria-label="ריכוז יתרות פתוחות לגבייה" className={`${card} overflow-hidden`}>
       <div className="p-gutter-lg border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
@@ -140,9 +151,12 @@ const Debts = ({ report, lastReminder }) => {
           </span>
         </div>
         {debts.length > 0 && (
-          <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md tabular-nums">
-            {debts.length === 1 ? 'דירה אחת בחוב' : `${debts.length} דירות בחוב`}
-          </span>
+          <div className="flex items-center gap-gutter-sm">
+            <span className="px-gutter-sm py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md tabular-nums">
+              {debts.length === 1 ? 'דירה אחת בחוב' : `${debts.length} דירות בחוב`}
+            </span>
+            <ColumnSearchButton search={columnSearch} />
+          </div>
         )}
       </div>
       {debts.length === 0 ? (
@@ -156,7 +170,8 @@ const Debts = ({ report, lastReminder }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {debts.map((d) => (
+              {rows.length === 0 && <tr><td colSpan={4} className={`${td} text-center ${muted}`}>לא נמצאו דירות התואמות לחיפוש</td></tr>}
+              {rows.map((d) => (
                 <tr key={d.apartment}>
                   <th scope="row" className={`${td} text-right font-semibold`}>{d.apartment}</th>
                   <td className={td}>{d.names.join(', ') || '—'}</td>
@@ -167,8 +182,8 @@ const Debts = ({ report, lastReminder }) => {
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-light-outline-variant bg-light-surface-container-low">
-                <th scope="row" colSpan={3} className={`${td} text-right font-semibold`}>סה״כ</th>
-                <td className={`${td} font-semibold`}><Amount value={collection.totalDebt} className="text-mono-md" /></td>
+                <th scope="row" colSpan={3} className={`${td} text-right font-semibold`}>{columnSearch.active ? 'סה״כ לתוצאות החיפוש' : 'סה״כ'}</th>
+                <td className={`${td} font-semibold`}><Amount value={columnSearch.active ? rows.reduce((sum, d) => sum + (Number(d.debt) || 0), 0) : collection.totalDebt} className="text-mono-md" /></td>
               </tr>
             </tfoot>
           </table>
@@ -195,12 +210,12 @@ export function DesktopReport({ report, lastReminder, onOpenMonth }) {
     <>
       <section aria-label="מדדים פיננסיים" className="grid grid-cols-2 xl:grid-cols-4 gap-gutter-md items-stretch">
         <Kpi filled label="יתרה נטו לתקופה" value={money(report.balance, true)} sub={balanceText(report)} icon="account_balance_wallet" />
-        <Kpi label={`סה״כ הכנסות (${periodName(report)})`} value={money(report.income)} sub={before(report.previous.income)} icon="trending_up" color="text-light-primary" />
+        <Kpi label={`סה״כ הכנסות (${periodName(report)})`} value={money(report.income)} sub={before(report.previous.income)} icon="trending_up" color="text-light-positive" />
         <Kpi label={`סה״כ הוצאות (${periodName(report)})`} value={money(report.expenses)} sub={before(report.previous.expenses)} icon="receipt_long" color="text-light-tertiary" />
-        <Kpi label="שיעור גבייה" value={collectionPercent(report) ?? '—'} sub={collectionText(report)} icon="pie_chart" color="text-light-primary" />
+        <Kpi label="שיעור גבייה" value={collectionPercent(report) ?? '—'} sub={collectionText(report)} icon="pie_chart" color="text-light-positive" />
       </section>
       <div className="grid grid-cols-2 gap-gutter-lg">
-        <Ledger title="סעיף הכנסות" icon="south_west" color="text-light-primary" total={report.income} lines={report.incomeLines} textOf={incomeText} emptyText="לא נרשמו תשלומים בתקופה הזו" />
+        <Ledger title="סעיף הכנסות" icon="south_west" color="text-light-positive" total={report.income} lines={report.incomeLines} textOf={incomeText} emptyText="לא נרשמו תשלומים בתקופה הזו" />
         <Ledger title="סעיף הוצאות" icon="north_east" color="text-light-on-surface" total={report.expenses} lines={report.expenseLines} textOf={expenseText} emptyText="לא נרשמו הוצאות בתקופה הזו" />
       </div>
       <div className="grid grid-cols-12 gap-gutter-lg items-stretch">
@@ -224,13 +239,13 @@ export function MobileReport({ report, onOpenMonth }) {
       <section aria-label="יתרה נטו" className="p-gutter-lg rounded-md bg-light-primary-container text-light-on-primary flex flex-col gap-gutter-sm">
         <div className="flex items-center justify-between gap-gutter-sm">
           <span className="font-label text-label-md text-light-on-primary-container">יתרה נטו לתקופה</span>
-          <span className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ${over ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-primary-soft text-light-on-primary-soft'}`}>{balanceText(report)}</span>
+          <span className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ${over ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-positive-soft text-light-on-positive-soft'}`}>{balanceText(report)}</span>
         </div>
         <span dir="ltr" className="font-headline text-headline-lg tabular-nums text-right">{money(balance, true)}</span>
         <span className="font-label text-label-sm text-light-on-primary-container">{collectionText(report)}{percent && ` • גבייה של ${percent}`}</span>
       </section>
       <div className="grid grid-cols-2 gap-gutter-sm">
-        {[['הכנסות', 'south_west', 'income', 'text-light-primary'], ['הוצאות', 'north_east', 'expenses', 'text-light-tertiary']].map(([label, icon, key, color]) => (
+        {[['הכנסות', 'south_west', 'income', 'text-light-positive'], ['הוצאות', 'north_east', 'expenses', 'text-light-tertiary']].map(([label, icon, key, color]) => (
           <section key={key} aria-label={label} className={`${card} p-gutter-md flex flex-col gap-gutter-xs min-w-0`}>
             <span className={`flex items-center gap-gutter-xs font-label text-label-md ${muted}`}><Icon name={icon} className={color} />{label}</span>
             <span dir="ltr" className={`font-headline text-title-lg tabular-nums text-right ${color}`}>{money(report[key])}</span>
@@ -241,10 +256,10 @@ export function MobileReport({ report, onOpenMonth }) {
       <section aria-label="יחס הוצאות מתוך ההכנסות" className={`${card} p-gutter-lg flex flex-col gap-gutter-sm`}>
         <div className="flex items-center justify-between gap-gutter-sm">
           <span className="font-label text-label-md">יחס הוצאות מתוך ההכנסות</span>
-          <span className={`font-label text-label-md tabular-nums ${over ? 'text-light-error' : 'text-light-primary'}`}>{usedPercent === null ? 'אין הכנסות' : `${usedPercent}% נוצלו`}</span>
+          <span className={`font-label text-label-md tabular-nums ${over ? 'text-light-error' : 'text-light-positive'}`}>{usedPercent === null ? 'אין הכנסות' : `${usedPercent}% נוצלו`}</span>
         </div>
         <div className="w-full h-2 rounded-full bg-light-surface-container overflow-hidden">
-          <div className={`h-full rounded-full ${over ? 'bg-light-error' : 'bg-light-primary'}`} style={{ width: `${Math.min(100, usedPercent ?? (over ? 100 : 0))}%` }} />
+          <div className={`h-full rounded-full ${over ? 'bg-light-error' : 'bg-light-positive'}`} style={{ width: `${Math.min(100, usedPercent ?? (over ? 100 : 0))}%` }} />
         </div>
       </section>
       <MonthsChart report={report} months={months} compact onOpenMonth={onOpenMonth} />

@@ -51,7 +51,7 @@ export const isValidDate = (value) => {
 const checkField = (value, rule, data) => {
   const { label, required, type = 'text', min, max, moreThan, minLength, maxLength, validate } = rule;
 
-  if (isBlank(value)) return required ? `${label} הוא שדה חובה` : null;
+  if (isBlank(value)) return required ? `שדה חובה — יש למלא ${label}` : null;
 
   if (type === 'int' || type === 'number') {
     const n = type === 'int' ? toInt(value) : toNumber(value);

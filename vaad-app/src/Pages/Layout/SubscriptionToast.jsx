@@ -27,7 +27,7 @@ export default function SubscriptionToast({ status, buildingId, onGoToPayment, i
         isMobile ? 'inset-x-gutter-md bottom-[76px]' : 'left-gutter-xl bottom-gutter-xl w-[380px]'
       }`}
     >
-      <span className="w-10 h-10 shrink-0 rounded-full inline-flex items-center justify-center bg-light-tertiary-container/10 text-light-tertiary-container dark:text-dark-tertiary">
+      <span className="w-10 h-10 shrink-0 rounded-full inline-flex items-center justify-center bg-light-tertiary-container text-light-on-tertiary-container dark:text-dark-tertiary">
         <Icon name="credit_card" className="text-[20px]" />
       </span>
       <div className="flex-1 min-w-0">

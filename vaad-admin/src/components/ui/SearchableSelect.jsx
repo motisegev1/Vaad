@@ -65,6 +65,7 @@ export default function SearchableSelect({
   searchPlaceholder = 'חיפוש...',
   noResultsText = 'לא נמצאו תוצאות',
   required = false,
+  requiredMessage, // shown under the field when it is missing (see fieldErrors.js)
   disabled = false,
   invalid = false,
   mono = false,
@@ -227,7 +228,7 @@ export default function SearchableSelect({
   let lastGroup;
 
   return (
-    <div ref={wrapperRef} className={`tw relative ${className}`}>
+    <div ref={wrapperRef} data-field-box="select" className={`tw relative ${className}`}>
       <button
         ref={triggerRef}
         id={id}
@@ -265,6 +266,7 @@ export default function SearchableSelect({
         name={name}
         value={stringValue}
         required={required}
+        data-required-message={requiredMessage}
         onChange={() => {}}
         onInvalid={() => triggerRef.current?.focus()}
         className="absolute inset-x-0 bottom-0 h-px w-full opacity-0 pointer-events-none"

@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import _ from 'lodash';
 import Spinner from '../../components/ui/Spinner';
 import { toInt, validateFields } from '../../utils/formValidation';
+import { MAX_APARTMENTS, getPlanByApartmentCount, roomInPlan } from '../../config/subscriptionPlans';
 import { messageFromBody } from '../../utils/apiError';
 
 // Same limits as the server (Building model)
@@ -16,7 +17,7 @@ const BUILDING_RULES = {
     address: { label: 'רחוב', required: true, maxLength: 200 },
     addressNumber: { label: 'מספר בית', required: true, maxLength: 10 },
     numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: MAX_APARTMENTS },
 };
 
 export default function AddBuilding() {
@@ -320,7 +321,7 @@ export default function AddBuilding() {
                             <p className={styles.trialText}>14 ימי ניסיון</p>
                         </div>
 
-                        <form onSubmit={handleSubmit} autoComplete="off">
+                        <form onSubmit={handleSubmit} noValidate data-native-checks autoComplete="off">
                             <div className={styles.formGroup}>
                                 <label htmlFor="city" className={styles.formLabel}>עיר</label>
                                 <div className={styles.inputWrapper}>
@@ -521,6 +522,7 @@ export default function AddBuilding() {
                                             value={formData.numApartments}
                                             onChange={handleChange}
                                             min="1"
+                                            max={MAX_APARTMENTS}
                                             required
                                         />
                                         <div className={styles.inputIconWrapper}>
@@ -529,6 +531,12 @@ export default function AddBuilding() {
                                     </div>
                                 </div>
                             </div>
+
+                            {roomInPlan(formData.numApartments) && (
+                                <p role="status" className="mb-4 text-sm">
+                                    {getPlanByApartmentCount(Number(formData.numApartments)).name}, {getPlanByApartmentCount(Number(formData.numApartments)).price} ₪ לחודש. {roomInPlan(formData.numApartments)}
+                                </p>
+                            )}
 
                             <button
                                 type="submit"

@@ -385,27 +385,6 @@ html {
   display: none;
 }
 
-/* Custom scrollbar */
-.scrollbar-custom::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.scrollbar-custom::-webkit-scrollbar-track {
-  background: var(--color-gray-100);
-  border-radius: var(--radius-full);
-}
-
-.scrollbar-custom::-webkit-scrollbar-thumb {
-  background: var(--color-gray-400);
-  border-radius: var(--radius-full);
-  transition: background var(--transition-base);
-}
-
-.scrollbar-custom::-webkit-scrollbar-thumb:hover {
-  background: var(--color-gray-500);
-}
-
 /* ============================================
    STAGGER ANIMATIONS
    ============================================ */

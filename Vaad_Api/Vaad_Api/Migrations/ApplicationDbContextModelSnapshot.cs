@@ -904,6 +904,78 @@ namespace Vaad_Api.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("VaadReact.Server.Models.OneTimeCharge", b =>
+                {
+                    b.Property<int>("OneTimeChargeID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("OneTimeChargeID"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ApartmentID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OneTimeCollectionID")
+                        .HasColumnType("int");
+
+                    b.HasKey("OneTimeChargeID");
+
+                    b.HasIndex("ApartmentID");
+
+                    b.HasIndex("OneTimeCollectionID", "ApartmentID")
+                        .IsUnique();
+
+                    b.ToTable("OneTimeCharges");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.OneTimeCollection", b =>
+                {
+                    b.Property<int>("OneTimeCollectionID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("OneTimeCollectionID"));
+
+                    b.Property<int>("BuildingID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DeletedByUserID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("DueDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("OneTimeCollectionID");
+
+                    b.HasIndex("BuildingID", "DueDate");
+
+                    b.ToTable("OneTimeCollections");
+                });
+
             modelBuilder.Entity("VaadReact.Server.Models.Payment", b =>
                 {
                     b.Property<int>("PaymentID")
@@ -962,6 +1034,9 @@ namespace Vaad_Api.Migrations
                     b.Property<bool>("IsPaid")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("OneTimeChargeID")
+                        .HasColumnType("int");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -998,6 +1073,8 @@ namespace Vaad_Api.Migrations
                     b.HasKey("PaymentID");
 
                     b.HasIndex("ApartmentID");
+
+                    b.HasIndex("OneTimeChargeID");
 
                     b.ToTable("Payments");
                 });
@@ -2527,6 +2604,36 @@ namespace Vaad_Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("VaadReact.Server.Models.OneTimeCharge", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Apartment", "Apartment")
+                        .WithMany()
+                        .HasForeignKey("ApartmentID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.OneTimeCollection", "Collection")
+                        .WithMany("Charges")
+                        .HasForeignKey("OneTimeCollectionID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Apartment");
+
+                    b.Navigation("Collection");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.OneTimeCollection", b =>
+                {
+                    b.HasOne("VaadReact.Server.Models.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Building");
+                });
+
             modelBuilder.Entity("VaadReact.Server.Models.Payment", b =>
                 {
                     b.HasOne("VaadReact.Server.Models.Apartment", "Apartment")
@@ -2534,6 +2641,11 @@ namespace Vaad_Api.Migrations
                         .HasForeignKey("ApartmentID")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("VaadReact.Server.Models.OneTimeCharge", null)
+                        .WithMany()
+                        .HasForeignKey("OneTimeChargeID")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Apartment");
                 });
@@ -2810,6 +2922,11 @@ namespace Vaad_Api.Migrations
             modelBuilder.Entity("VaadReact.Server.Models.MeetingAgendaItem", b =>
                 {
                     b.Navigation("Votes");
+                });
+
+            modelBuilder.Entity("VaadReact.Server.Models.OneTimeCollection", b =>
+                {
+                    b.Navigation("Charges");
                 });
 
             modelBuilder.Entity("VaadReact.Server.Models.ServiceCall", b =>

@@ -57,6 +57,8 @@ const calculateUnpaidApartments = (users, payments, buildingCreateDate = null, v
 
   const paymentsByApartment = {};
   payments.forEach(payment => {
+    // A one-time payment does not pay the month's vaad
+    if ((payment.paymentType || payment.PaymentType || '').includes('חד פעמי')) return;
     const apartmentNumber = (payment.apartmentNumber || payment.ApartmentNumber)?.toString();
     const paymentDate = new Date(payment.date || payment.Date);
     const paymentMonth = paymentDate.getMonth() + 1;

@@ -167,8 +167,7 @@ export const deletePaymentVaad = async (paymentId) => {
 
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP ${response.status}: Delete payment failed`);
+      throw await apiError(response, 'מחיקת התשלום נכשלה. אנא נסה שוב.');
     }
 
     const result = await response.json();

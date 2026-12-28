@@ -32,3 +32,6 @@ secrets.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Log files of the API (LoggerService, IIS stdout)
+Vaad_Api/[Ll]ogs/

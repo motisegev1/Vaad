@@ -57,8 +57,9 @@ builder.Services.AddHttpContextAccessor();
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 Console.WriteLine($"🔧 Environment: {builder.Environment.EnvironmentName}");
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
+builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
 {
+    options.AddInterceptors(new Vaad_Api.Middleware.SqlTimingInterceptor(services.GetRequiredService<IHttpContextAccessor>()));
     options.UseSqlServer(connectionString,
         sqlServerOptions =>
         {
@@ -321,6 +322,9 @@ app.Use(async (context, next) =>
 
     await next();
 });
+
+// Server-Timing header on API responses (Middleware/ServerTiming.cs)
+Vaad_Api.Middleware.ServerTimingExtensions.UseServerTiming(app, app.Environment.IsDevelopment());
 
 // ✅ SIMPLIFIED: Middleware pipeline
 app.UseHttpsRedirection();

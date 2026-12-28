@@ -5,19 +5,29 @@ import ManagementCompanyForm from './ManagementCompanyForm';
 import ErrorPopup from '../../components/ErrorPopup/ErrorPopup';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
 import { Icon, EmptyState, Button, SkeletonLoader, btnOutline } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'name', label: 'שם החברה', value: (c) => c.Name },
+  { key: 'contact', label: 'איש קשר', value: (c) => c.ContactPerson },
+  { key: 'phone', label: 'טלפון', value: (c) => c.Phone },
+  { key: 'email', label: 'דוא"ל', value: (c) => c.Email },
+  { key: 'address', label: 'כתובת', value: (c) => c.Address },
+  { key: 'status', label: 'סטטוס', value: (c) => (c.IsActive ? 'פעיל' : 'לא פעיל'), type: 'chips', options: ['פעיל', 'לא פעיל'] },
+];
 
 // Active / inactive pill (display only; status is changed in the edit dialog)
 const StatusPill = ({ company, small = false }) => (
   <span
     className={`inline-flex items-center gap-[4px] px-gutter-sm py-[2px] rounded-full font-label ${small ? 'text-label-sm' : 'text-label-md'} whitespace-nowrap ${
       company.IsActive
-        ? 'bg-light-primary-soft text-light-on-primary-soft'
+        ? 'bg-light-positive-soft text-light-on-positive-soft'
         : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant'
     }`}
   >
-    <span className={`w-1.5 h-1.5 rounded-full ${company.IsActive ? 'bg-light-primary' : 'bg-light-outline'}`} aria-hidden="true" />
+    <span className={`w-1.5 h-1.5 rounded-full ${company.IsActive ? 'bg-light-positive' : 'bg-light-outline'}`} aria-hidden="true" />
     {company.IsActive ? 'פעיל' : 'לא פעיל'}
   </span>
 );
@@ -36,7 +46,7 @@ const ContactLine = ({ icon, children, href, dir }) => (
 const ManagementCompany = () => {
   // State declarations - initialize all states first
   const [companies, setCompanies] = useState([]);
-  const [filteredCompanies, setFilteredCompanies] = useState([]);
+  const [searchedCompanies, setFilteredCompanies] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('active'); // Changed default to 'active'
   const [showForm, setShowForm] = useState(false);
@@ -183,15 +193,14 @@ const ManagementCompany = () => {
     setFilteredCompanies(filtered);
   }, [searchTerm, statusFilter, companies]);
 
-  // Debug effect - keep minimal logging
-  useEffect(() => {
-  }, [companies, filteredCompanies]);
+  const columnSearch = useColumnSearch(searchedCompanies, SEARCH_COLUMNS);
+  const filteredCompanies = columnSearch.rows;
 
   // Calculate pagination AFTER filteredCompanies is set
-  const pager = usePagination(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies] });
+  const pager = usePagination(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies, columnSearch.key] });
   const currentCompanies = pager.pageItems;
   const currentPage = pager.page;
-  const lazy = useLazyList(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies] });
+  const lazy = useLazyList(filteredCompanies, { resetKeys: [searchTerm, statusFilter, companies, columnSearch.key] });
 
   // Clear filters function
   const clearFilters = () => {
@@ -359,7 +368,7 @@ const ManagementCompany = () => {
   const primaryCompany = companies.find(c => c.IsActive);
   const telHref = (phone) => `tel:${String(phone).replace(/[^\d+]/g, '')}`;
   const hasFilters = !!(searchTerm || statusFilter !== 'active');
-  const emptyText = hasFilters ? 'לא נמצאו חברות ניהול התואמות לחיפוש' : 'אין חברות ניהול פעילות';
+  const emptyText = hasFilters || columnSearch.active ? 'לא נמצאו חברות ניהול התואמות לחיפוש' : 'אין חברות ניהול פעילות';
 
   return (
     <>
@@ -368,6 +377,7 @@ const ManagementCompany = () => {
           title="חברת ניהול"
           count={loading ? undefined : totalCompanies}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, איש קשר, טלפון, דוא״ל...' }}
+          columnSearch={columnSearch}
           filters={(
             <SegmentedPills
               ariaLabel="סינון לפי סטטוס"
@@ -382,7 +392,6 @@ const ManagementCompany = () => {
           )}
           actions={(
             <>
-              <Button icon="add" onClick={handleAddCompany}>הוסף חברת ניהול</Button>
               <ToolbarMenu
                 busy={isExporting}
                 groups={[
@@ -395,6 +404,7 @@ const ManagementCompany = () => {
                   ],
                 ]}
               />
+              <Button icon="add" onClick={handleAddCompany}>הוסף חברת ניהול</Button>
             </>
           )}
         >
@@ -415,7 +425,7 @@ const ManagementCompany = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <table className={`${table.table} hidden md:table`}>
+              <ScrollTable className="hidden md:flex">
                 <thead className={table.thead}>
                   <tr>
                     {['שם החברה', 'איש קשר', 'טלפון', 'דוא"ל', 'כתובת', 'סטטוס'].map(h => (
@@ -438,10 +448,10 @@ const ManagementCompany = () => {
                       <td className={table.td}><StatusPill company={company} /></td>
                     </tr>
                   )) : (
-                    <tr><td colSpan="6"><EmptyState icon={hasFilters ? 'search_off' : 'shield_person'} text={emptyText} /></td></tr>
+                    <tr><td colSpan="6"><EmptyState icon={hasFilters || columnSearch.active ? 'search_off' : 'shield_person'} text={emptyText} /></td></tr>
                   )}
                 </tbody>
-              </table>
+              </ScrollTable>
 
               {/* Mobile cards */}
               <div className="md:hidden w-full overflow-x-hidden flex flex-col gap-gutter-sm p-gutter-sm">
@@ -463,7 +473,7 @@ const ManagementCompany = () => {
                     </div>
                   </article>
                 )) : (
-                  <EmptyState icon={hasFilters ? 'search_off' : 'shield_person'} text={emptyText} />
+                  <EmptyState icon={hasFilters || columnSearch.active ? 'search_off' : 'shield_person'} text={emptyText} />
                 )}
                 <LazyListFooter {...lazy} />
               </div>

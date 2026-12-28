@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Vaad_Api.ModelDTO;
+using VaadReact.Server.Models;
 
 namespace Vaad_Api.Validation
 {
@@ -40,19 +41,23 @@ namespace Vaad_Api.Validation
         public static string? Amount(decimal amount) =>
             amount <= 0 ? "יש להזין סכום גדול מ-0" : amount > MaxAmount ? "הסכום שהוזן גדול מדי" : null;
 
-        /// <summary>Address of a new building. Trims the values in place.</summary>
+        // Trimmed, without invisible direction marks, and with every run of spaces as one
+        private static string? OneSpace(string? text) =>
+            text == null ? null : Regex.Replace(Regex.Replace(text, @"\p{Cf}", ""), @"\s+", " ").Trim();
+
+        /// <summary>Address of a new building. Cleans the values in place: "דרך  הים" and "דרך הים" are the same building.</summary>
         public static string? NewBuilding(ref string? city, ref string? address, ref string? addressNumber, int? numApartments, int? numFloors)
         {
-            city = city?.Trim();
-            address = address?.Trim();
-            addressNumber = addressNumber?.Trim();
+            city = OneSpace(city);
+            address = OneSpace(address);
+            addressNumber = OneSpace(addressNumber);
             if (string.IsNullOrEmpty(city)) return "עיר הוא שדה חובה";
             if (city.Length > 100) return "שם העיר ארוך מדי (עד 100 תווים)";
             if (string.IsNullOrEmpty(address)) return "רחוב הוא שדה חובה";
             if (address.Length > 200) return "שם הרחוב ארוך מדי (עד 200 תווים)";
             if (string.IsNullOrEmpty(addressNumber)) return "מספר בית הוא שדה חובה";
             if (addressNumber.Length > 10) return "מספר הבית ארוך מדי (עד 10 תווים)";
-            if (numApartments is null or < 1 or > 1000) return "מספר הדירות חייב להיות מספר שלם בין 1 ל-1000";
+            if (numApartments is null or < 1 or > SubscriptionPricing.MaxApartments) return $"מספר הדירות חייב להיות מספר שלם בין 1 ל-{SubscriptionPricing.MaxApartments}";
             if (numFloors is < 0 or > 200) return "מספר הקומות חייב להיות בין 0 ל-200";
             return null;
         }

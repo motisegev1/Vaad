@@ -696,7 +696,7 @@ public class AuthController : ControllerBase
                     createDate = parsedDate;
                 }
             }
-            if (!InputRules.IsDate(createDate)) createDate = DateTime.Now;
+            if (!InputRules.IsDate(createDate) || createDate > DateTime.Now) createDate = DateTime.Now;
 
             // Store temporary user data in DATABASE (NOT session) - REMOVED ApartmentNumber
             var tempUser = new TempUserRegistration
@@ -834,6 +834,7 @@ public class AuthController : ControllerBase
             {
             _context.ChangeTracker.Clear();
             await using var transaction = await _context.Database.BeginTransactionAsync();
+            await _context.LockBuildingCreationAsync();
 
             var verificationRecord = await _context.EmailVerificationCodes
                 .FirstOrDefaultAsync(c =>
@@ -940,12 +941,12 @@ public class AuthController : ControllerBase
                     buildingAddress,
                     user.Phone
                 );
-
+                if (!adminNotificationSent) _logger.LogError("Admin notice of a new registration was not sent. UserID {UserId}", user.UserID);
             }
             catch (Exception notificationEx)
             {
-                // Silent fail - don't show error to user, just log it
-                
+                // The registration itself succeeded: only logged
+                _logger.LogError(notificationEx, "Admin notice of a new registration was not sent. UserID {UserId}", user.UserID);
             }
 
             Console.WriteLine("=== COMPLETE REGISTRATION WITH SUBSCRIPTION DEBUG END ===");

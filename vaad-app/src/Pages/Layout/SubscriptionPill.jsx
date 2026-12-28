@@ -3,7 +3,7 @@ import { Icon } from '../../components/ui/kit';
 
 // Header subscription status, shown next to the bell while the subscription is valid: one 36px pill (dot + short text + arrow).
 // A click always goes straight to #/subscription-payment. The exact date is in the tooltip.
-//   trial  -> "תקופת ניסיון · נותרו X ימים" (turquoise; warning colour under 5 days)
+//   trial  -> "תקופת ניסיון · נותרו X ימים" (indigo; warning colour under 5 days)
 //   active -> "מנוי פעיל · לחידוש מראש" (amber when the payment is due within 3 days)
 // A late building has no pill: SubscriptionToast.jsx asks for the payment.
 // status comes from subscriptionPillStatus() below (shared with the "מנוי ותשלום" item of the side menu).
@@ -22,6 +22,9 @@ const formatDate = (value) => {
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
+
+/** A trial, or a payment that is due soon: worth a line of its own on mobile */
+export const needsAttention = ({ kind, days }) => kind === 'trial' || (kind === 'active' && days <= DUE_SOON_DAYS);
 
 export const daysText = (n) => (n === 1 ? 'יום אחד' : `${n} ימים`);
 
@@ -51,32 +54,32 @@ export function subscriptionPillStatus(corrected) {
   return { kind: 'active', days: Math.max(0, paymentDaysRemaining), endDate: paymentDue };
 }
 
-function describe({ kind, days, endDate }, compact) {
+function describe({ kind, days, endDate }) {
   const date = formatDate(endDate);
   if (kind === 'trial') {
     const left = days <= 0 ? 'מסתיימת היום' : `נותרו ${daysText(days)}`;
     return {
       tone: days < TRIAL_WARNING_DAYS ? 'soon' : 'trial',
-      text: compact ? (days <= 0 ? 'ניסיון · היום' : `ניסיון · ${days} ימים`) : `תקופת ניסיון · ${left}`,
+      text: `תקופת ניסיון · ${left}`,
       tooltip: `תקופת הניסיון מסתיימת ב-${date} · לחצו לתשלום מנוי`,
     };
   }
   return {
     tone: days <= DUE_SOON_DAYS ? 'soon' : 'active',
-    text: compact ? 'מנוי פעיל' : 'מנוי פעיל · לחידוש מראש',
+    text: 'מנוי פעיל · לחידוש מראש',
     tooltip: date ? `המנוי בתוקף עד ${date} · לחצו לחידוש מראש` : 'לחצו לחידוש מראש',
   };
 }
 
 const TONES = {
   trial: { pill: 'bg-light-primary-soft border-light-primary/30 text-light-on-primary-soft hover:bg-light-primary/15 focus-visible:ring-light-primary/40', dot: 'bg-light-primary' },
-  active: { pill: 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 focus-visible:ring-emerald-300', dot: 'bg-emerald-600' },
-  soon: { pill: 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100 focus-visible:ring-amber-300', dot: 'bg-amber-500' },
+  active: { pill: 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 focus-visible:ring-emerald-300', dot: 'bg-emerald-700' },
+  soon: { pill: 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 focus-visible:ring-amber-300', dot: 'bg-amber-800' },
 };
 
-export default function SubscriptionPill({ status, onGoToPayment, compact = false }) {
+export default function SubscriptionPill({ status, onGoToPayment }) {
   if (!status || status.kind === 'late') return null;
-  const info = describe(status, compact);
+  const info = describe(status);
   const tone = TONES[info.tone];
 
   return (
@@ -88,7 +91,7 @@ export default function SubscriptionPill({ status, onGoToPayment, compact = fals
       className={`tw inline-flex items-center gap-2 h-9 px-3 rounded-full border whitespace-nowrap font-label text-label-lg transition-colors focus-visible:outline-none focus-visible:ring-2 ${tone.pill}`}
     >
       <span className={`w-2 h-2 rounded-full shrink-0 ${tone.dot}`} aria-hidden="true" />
-      <span className={compact ? 'max-w-[9rem] truncate' : ''}>{info.text}</span>
+      <span>{info.text}</span>
       <Icon name="chevron_left" className="text-[18px] -me-1" />
     </button>
   );

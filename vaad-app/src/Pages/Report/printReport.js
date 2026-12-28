@@ -1,7 +1,6 @@
 import { toast } from '../../components/ui/feedback';
 import { balanceText, collectionPercent, collectionText, expenseText, incomeText, money, monthName, openMonthsText, periodName } from './reportFormat';
-
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { escapeHtml } from '../../utils/escapeHtml';
 
 const amount = (value) => `<td class="n"><bdi dir="ltr">${money(value)}</bdi></td>`;
 const cell = (value) => `<td>${escapeHtml(value)}</td>`;

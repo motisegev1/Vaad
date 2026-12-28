@@ -37,7 +37,7 @@ namespace VaadReact.Server.Data
             typeof(Payment), typeof(Expense), typeof(Tasks), typeof(Supplier), typeof(ManagementCompanys),
             typeof(Announcement), typeof(VaadsMessages), typeof(BuildingPayment), typeof(Bank),
             typeof(ServiceCall), typeof(ElectricVehicleConsumption), typeof(PersonalInformation), typeof(BuildingInsurance),
-            typeof(Meeting)
+            typeof(Meeting), typeof(OneTimeCollection)
         };
 
         private static readonly HashSet<Type> SoftDeleteTypeSet = new(SoftDeleteTypes);
@@ -112,6 +112,15 @@ namespace VaadReact.Server.Data
             await SaveChangesAsync();
             return user;
         }
+
+        /// <summary>
+        /// Makes requests that create a building wait for each other until the current transaction ends, so two people
+        /// registering the same address at the same moment cannot both pass the "already registered" check.
+        /// </summary>
+        public Task LockBuildingCreationAsync() =>
+            Database.ExecuteSqlRawAsync(
+                "DECLARE @r int; EXEC @r = sp_getapplock @Resource = 'create-building', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000; " +
+                "IF @r < 0 THROW 50001, 'create-building lock timeout', 1;");
 
         /// <summary>Loads a record by entity name + key, including soft-deleted rows. Null when unknown / not found.</summary>
         public async Task<object?> FindIncludingDeletedAsync(string entityTypeName, string id)

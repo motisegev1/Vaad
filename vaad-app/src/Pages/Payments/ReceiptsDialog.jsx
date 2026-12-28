@@ -15,7 +15,7 @@ import { CHECK_NOTE, MONTH_NAMES, downloadReceiptsPdf, money, printReceipt, rece
 
 const FIRST_ROWS = 6;
 
-const readCommittee = () => {
+export const readCommittee = () => {
   let user = {};
   try { user = JSON.parse(authStorage.getItem('user')) || {}; } catch { /* no address is shown */ }
   const b = user.selectedBuildingInfo || user.currentBuilding || {};
@@ -41,7 +41,7 @@ const StatusTag = ({ paidMonths }) => {
       title={`שולמו ${paidMonths} מתוך 12 חודשי השנה`}
       className={`shrink-0 inline-flex items-center px-gutter-sm py-[2px] rounded border font-label text-label-md whitespace-nowrap ${
         full
-          ? 'border-light-primary/30 bg-light-primary-soft text-light-on-primary-soft'
+          ? 'border-light-positive/30 bg-light-positive-soft text-light-on-positive-soft'
           : 'border-light-outline-variant bg-light-surface-container text-light-on-surface-variant'
       }`}
     >

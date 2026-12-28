@@ -263,7 +263,7 @@ const ElectricVehicleCreate = () => {
       onBack={handleCancel}
       error={error}
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
+      <form onSubmit={handleSubmit} noValidate data-native-checks className="flex flex-col gap-gutter-lg">
         <EvSection icon="person" title="פרטים כלליים">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
             <div className="md:col-span-2">
@@ -275,6 +275,8 @@ const ElectricVehicleCreate = () => {
                     if (tenant) handleTenantSelection(tenant);
                   }}
                   aria-label="בחר דייר"
+                  required
+                  requiredMessage="שדה חובה — יש לבחור דייר"
                   searchPlaceholder="חיפוש לפי שם, דירה או קומה..."
                   disabled={isLoadingUsers}
                   className="w-full"

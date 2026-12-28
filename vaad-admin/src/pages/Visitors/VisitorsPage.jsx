@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Dialog, EmptyState, Icon, KpiCard, SkeletonLoader, SpinnerBlock, btnOutline } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow, SegmentedPills, PagerFooter, CompactPager, ToolbarMenu,
+  usePagination, useColumnSearch, loadAllPages,
 } from '../../components/ui/TablePage';
 import StatusPill from '../../components/StatusPill';
 import { FormError } from '../../components/Field';
@@ -13,6 +14,7 @@ import { getSiteAnalyticsSummary, getSiteVisitor, getSiteVisitors } from '../../
 // Server: Vaad_Api Controllers/SiteAnalyticsController.cs (system admins only).
 
 const PAGE_SIZE = 50;
+const NO_ROWS = [];
 const DAY_OPTIONS = [
   { value: 7, label: '7 ימים' },
   { value: 30, label: '30 ימים' },
@@ -56,11 +58,31 @@ const pct = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : '
 const place = (v) => [v.city, v.country].filter(Boolean).join(', ') || '-';
 const source = (v) => (v.utmSource ? `${v.utmSource}${v.utmCampaign ? ` / ${v.utmCampaign}` : ''}` : v.firstReferrer || 'כניסה ישירה');
 
+const STATUS = {
+  registered: { label: 'נרשם', tone: 'success', icon: 'how_to_reg' },
+  user: { label: 'משתמש קיים', tone: 'info', icon: 'person' },
+  opened: { label: 'פתח הרשמה', tone: 'warning', icon: 'app_registration' },
+  visitor: { label: 'מבקר', tone: 'neutral', icon: 'visibility' },
+};
+const statusOf = (v) => STATUS[v.registeredAt ? 'registered' : v.userId ? 'user' : v.registerOpenedAt ? 'opened' : 'visitor'];
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'last', label: 'ביקור אחרון', value: (v) => fmtDateTime(v.lastSeenAt) },
+  { key: 'user', label: 'שם משתמש', value: (v) => v.userName },
+  { key: 'device', label: 'מכשיר', value: (v) => (DEVICE[v.deviceType] || {}).label, type: 'chips', options: Object.values(DEVICE).map((d) => d.label) },
+  { key: 'browser', label: 'דפדפן ומערכת הפעלה', value: (v) => [v.browser, v.os] },
+  { key: 'place', label: 'מיקום', value: place },
+  { key: 'source', label: 'מקור', value: source },
+  { key: 'visits', label: 'ביקורים', value: (v) => v.visitCount, exact: true },
+  { key: 'scroll', label: 'גלילה (%)', value: (v) => v.maxScroll, exact: true },
+  { key: 'status', label: 'סטטוס', value: (v) => statusOf(v).label, type: 'chips', options: Object.values(STATUS).map((s) => s.label) },
+];
+const SEARCH_PAGE = 200; // the most rows the server returns in one page
+
 function VisitorStatus({ v }) {
-  if (v.registeredAt) return <StatusPill tone="success" icon="how_to_reg">נרשם</StatusPill>;
-  if (v.userId) return <StatusPill tone="info" icon="person">משתמש קיים</StatusPill>;
-  if (v.registerOpenedAt) return <StatusPill tone="warning" icon="app_registration">פתח הרשמה</StatusPill>;
-  return <StatusPill tone="neutral" icon="visibility">מבקר</StatusPill>;
+  const { label, tone, icon } = statusOf(v);
+  return <StatusPill tone={tone} icon={icon}>{label}</StatusPill>;
 }
 
 function DeviceCell({ v }) {
@@ -80,6 +102,7 @@ export default function VisitorsPage() {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [page, setPage] = useState(1);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [summary, setSummary] = useState(null);
   const [list, setList] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -115,11 +138,23 @@ export default function VisitorsPage() {
   useEffect(() => { loadSummary(); }, [loadSummary]);
   useEffect(() => { loadList(); }, [loadList]);
 
-  const items = list?.items || [];
-  const total = list?.total ?? 0;
+  // The drawer searches all the visitors that match the filters, so with an active field they are loaded once and paged here
+  const listQuery = { days, filter: filter || undefined, search: debounced || undefined };
+  const columnSearch = useColumnSearch(list?.items || NO_ROWS, SEARCH_COLUMNS, {
+    total: list?.total ?? 0,
+    loadKey: JSON.stringify([days, filter, debounced, refreshTick]),
+    loadAll: () => loadAllPages(async (n) => {
+      const data = await getSiteVisitors({ page: n, pageSize: SEARCH_PAGE, ...listQuery });
+      return { items: data?.items || [], total: data?.total ?? 0 };
+    }, { pageSize: SEARCH_PAGE }),
+  });
+  const searching = columnSearch.active;
+  const found = usePagination(columnSearch.rows, { initialPageSize: PAGE_SIZE, resetKeys: [columnSearch.key] });
+  const items = searching ? found.pageItems : columnSearch.rows;
+  const total = searching ? found.total : list?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const showSkeleton = loading && !list;
-  const emptyText = debounced || filter ? 'לא נמצאו מבקרים התואמים את הסינון' : 'עדיין אין ביקורים בתקופה זו';
+  const showSkeleton = searching ? columnSearch.loading : loading && !list;
+  const emptyText = columnSearch.error ? 'טעינת המבקרים נכשלה' : debounced || filter || searching ? 'לא נמצאו מבקרים התואמים את הסינון' : 'עדיין אין ביקורים בתקופה זו';
 
   return (
     <TablePage>
@@ -127,6 +162,7 @@ export default function VisitorsPage() {
         title="ביקורים באתר"
         count={list ? total : undefined}
         search={{ value: search, onChange: setSearch, placeholder: 'חיפוש לפי עיר, מקור, שם או מייל' }}
+        columnSearch={columnSearch}
         filters={
           <>
             <SegmentedPills options={DAY_OPTIONS} value={days} onChange={setDays} ariaLabel="תקופה" />
@@ -136,7 +172,7 @@ export default function VisitorsPage() {
         actions={
           <ToolbarMenu
             busy={loading && !!list}
-            groups={[[{ key: 'refresh', icon: 'refresh', label: 'רענון', onSelect: () => { loadSummary(); loadList(); }, disabled: loading }]]}
+            groups={[[{ key: 'refresh', icon: 'refresh', label: 'רענון', onSelect: () => { loadSummary(); loadList(); setRefreshTick((t) => t + 1); }, disabled: loading }]]}
           />
         }
       />
@@ -147,7 +183,7 @@ export default function VisitorsPage() {
 
       <TableCard
         footer={!showSkeleton && (
-          <PagerFooter pager={<CompactPager page={page} totalPages={totalPages} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={loading} />}>
+          <PagerFooter pager={<CompactPager page={searching ? found.page : page} totalPages={totalPages} pageSize={PAGE_SIZE} total={total} onPageChange={searching ? found.setPage : setPage} disabled={!searching && loading} />}>
             <span className="tabular-nums">{fmtNumber(total)} מבקרים</span>
           </PagerFooter>
         )}

@@ -1,10 +1,9 @@
 import { authStorage } from '../../utils/authStorage';
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getBillingSettings } from '../../Fetch/fetchBuildingSettings';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
-import { X } from "lucide-react";
 import { getListUsers } from '../../Fetch/fetchUser';
 import {
   addPaymentVaad,
@@ -14,9 +13,9 @@ import {
   generateWhatsAppMessage,
   testDownloadUrl,
   validateDownloadUrl,
-  checkOneTimePayment,
   updatePaymentCheckStatus,
-  updatePaymentCheck
+  updatePaymentCheck,
+  deletePaymentVaad
 } from '../../Fetch/fetchPayment';
 
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
@@ -26,14 +25,13 @@ import ReceiptsDialog from './ReceiptsDialog';
 import styles from "./Payment.module.css";
 import { tenantOption } from '../../utils/tenantOption';
 import {
-  PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal, ils, isPendingCheck, paymentIdOf,
-  checksOf, checkIdOf, newCheckRow, checksError, methodShort, CHECK_METHOD
+  PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal, ils, ilsExact, isPendingCheck, paymentIdOf,
+  checksOf, checkIdOf, newCheckRow, checksError, methodShort, CHECK_METHOD, isCheckPayment, checkStatusOf
 } from "./PaymentsView";
 import { toast, confirmAction } from '../../components/ui/feedback';
+import { useColumnSearch } from '../../components/ui/TablePage';
+import { unpaidThisMonth } from './unpaidThisMonth';
 import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
-
-// Values from the DB go into the print window's HTML: escape them
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Payment Method Badge Component
 export default function PaymentPage() {
@@ -47,12 +45,10 @@ export default function PaymentPage() {
   const [isLoadingPayments, setIsLoadingPayments] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedApartmentFilter, setSelectedApartmentFilter] = useState(""); // For apartment number filtering
-  const [showOneTimePaymentsOnly, setShowOneTimePaymentsOnly] = useState(false); // Filter for one-time payments
   const location = useLocation();
   const navigate = useNavigate();
   // Opened from the dashboard's "show all debtors" link -> start with the unpaid filter on
   const [showUnpaidOnly, setShowUnpaidOnly] = useState(() => !!location.state?.unpaidOnly); // Filter for unpaid payments
-  const [showUnpaidOneTimeOnly, setShowUnpaidOneTimeOnly] = useState(false); // Filter for users who haven't paid one-time payment
   // Checks not cleared yet (opened from the bell's "payment-checks" alert -> start with this filter on)
   const [showPendingChecksOnly, setShowPendingChecksOnly] = useState(() => !!location.state?.pendingChecks);
   const [updatingCheckId, setUpdatingCheckId] = useState(null);
@@ -61,11 +57,26 @@ export default function PaymentPage() {
     if (location.state?.pendingChecks) {
       setShowPendingChecksOnly(true);
       setShowUnpaidOnly(false);
-      setShowOneTimePaymentsOnly(false);
-      setShowUnpaidOneTimeOnly(false);
     }
   }, [location.key, location.state]);
   const [yearFilter, setYearFilter] = useState("all"); // "all" or a year string
+  // Residents of the building, for "לא שילמו החודש" (apartments without any payment are not in the payments list). null = not loaded
+  const [residents, setResidents] = useState(null);
+  const [residentsError, setResidentsError] = useState("");
+  const loadResidents = useCallback(async () => {
+    setResidentsError("");
+    const currentId = () => JSON.parse(authStorage.getItem('user') || '{}')?.buildingId;
+    const id = currentId();
+    try {
+      const list = id ? (await getListUsers(id)) || [] : [];
+      if (currentId() === id) setResidents(list); // the building may have been switched meanwhile
+    } catch {
+      setResidentsError("שגיאה בטעינת רשימת הדיירים");
+    }
+  }, []);
+  useEffect(() => { if (showUnpaidOnly && residents === null) loadResidents(); }, [showUnpaidOnly, residents, loadResidents]);
+  // The apartment to select in the payment form once its tenants are loaded (opened from a row without payments)
+  const [formApartment, setFormApartment] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [paymentsError, setPaymentsError] = useState("");
@@ -80,17 +91,13 @@ export default function PaymentPage() {
   const [receiptsOf, setReceiptsOf] = useState(null);
   const closeReceipts = useCallback(() => setReceiptsOf(null), []);
 
-  // The paid month being deleted
-  const [deletingMonth, setDeletingMonth] = useState(null);
+  // Paid months are being changed or cancelled together (the form's "ניהול חודשים ששולמו" panel)
+  const [paidBusy, setPaidBusy] = useState(false);
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
   const exportDropdownRef = useRef(null);
-
-  // WhatsApp dropdown state for unpaid one-time users
-  const [isWhatsappOneTimeDropdownOpen, setIsWhatsappOneTimeDropdownOpen] = useState(false);
-  const whatsappOneTimeDropdownRef = useRef(null);
 
   // Mobile dropdown state
   const [isMobileDropdownOpen, setIsMobileDropdownOpen] = useState(false);
@@ -110,8 +117,8 @@ export default function PaymentPage() {
   const [isPaymentComplete, setIsPaymentComplete] = useState(false);
   const [completedPaymentData, setCompletedPaymentData] = useState(null);
   const [additionalPaymentDetails, setAdditionalPaymentDetails] = useState("");
-  // Method per month when it differs from paymentMethod ({ "03": "check" }); cleared when the main method changes
-  const [monthMethodOverrides, setMonthMethodOverrides] = useState({});
+  // New payment: paymentMethod is the active method, and each month keeps the one it was marked with ({ "03": "check" })
+  const [monthMethodIds, setMonthMethodIds] = useState({});
   // The checks of the payment (several per payment): rows of the form's "פרטי צ׳קים" section (newCheckRow)
   const [checks, setChecks] = useState([]);
 
@@ -125,11 +132,6 @@ export default function PaymentPage() {
   // Month selection
   const [selectedMonths, setSelectedMonths] = useState([]);
   const [paymentYear, setPaymentYear] = useState(new Date().getFullYear().toString());
-  const [paymentType, setPaymentType] = useState("regular"); // "regular" or "one_time"
-
-  // One-time payment duplicate warning state
-  const [showOneTimeWarning, setShowOneTimeWarning] = useState(false);
-  const [existingOneTimePayments, setExistingOneTimePayments] = useState([]);
 
   // Users dropdown
   const [users, setUsers] = useState([]);
@@ -144,37 +146,18 @@ export default function PaymentPage() {
     { id: "bank_transfer", name: "העברה בנקאית" },
     { id: "credit", name: "אשראי" }
   ];
+  // The buttons of a new payment; credit stays for payments already saved with it
+  const newPaymentMethods = ["check", "cash", "bank_transfer"].map((id) => paymentMethods.find((m) => m.id === id));
   const paymentMethodIdOf = (name) => {
     if (name === "כרטיס אשראי" || name === "Credit Card") return "credit";
     return paymentMethods.find((m) => m.name === name)?.id || "cash";
   };
-  // The checks section starts with one row (amount = the months paid by check) the first time a check method is chosen
-  const ensureCheckRow = (checkMonthsCount) => {
-    setChecks((prev) => {
-      if (prev.length > 0) return prev;
-      const total = (parseFloat(amount) || 0) * checkMonthsCount;
-      return [newCheckRow({ amount: total > 0 ? String(total) : '' })];
-    });
-  };
-  // Main method: applies to every month (per-month choices are reset)
+  // New payment: the active method for the next clicks. Edit: the method of the payment itself
   const handlePaymentMethodChange = (methodId) => {
     setPaymentMethod(methodId);
-    setMonthMethodOverrides({});
-    if (methodId === "check") {
-      const count = currentView === "edit" ? 1 : (paymentType === "one_time" ? selectedMonths : getNewlySelectedMonths()).length;
-      ensureCheckRow(count);
-    }
+    if (currentView === "edit" && methodId === "check" && checks.length === 0) setChecks([newCheckRow({ amount: parseFloat(amount) > 0 ? String(parseFloat(amount)) : '' })]);
   };
-  const handleMonthMethod = (month, methodId) => {
-    if (methodId === "check") ensureCheckRow(1);
-    setMonthMethodOverrides((prev) => {
-      const next = { ...prev };
-      if (methodId === paymentMethod) delete next[month];
-      else next[month] = methodId;
-      return next;
-    });
-  };
-  const monthMethodId = (month) => monthMethodOverrides[month] || paymentMethod;
+  const monthMethodId = (month) => monthMethodIds[month] || paymentMethod;
   // Rows of the form -> the API's PaymentCheckInput
   const checksPayload = () => checks.map((c) => ({
     PaymentCheckId: c.paymentCheckId || null,
@@ -409,22 +392,20 @@ export default function PaymentPage() {
       return overallMatch;
     });
 
-  // Paid method per month ("03" -> "מזומן") for the form's month tags
-  const calculatePaidMonthMethods = (tenantEmail, apartmentNum, year, currentPaymentType) => {
+  // A value per paid month ("03" -> read(payment)) for the form's month cards
+  const calculatePaidMonths = (tenantEmail, apartmentNum, year, read) => {
     if (!apartmentNum || !year || !groupedPayments.length) return {};
     const group = findPaymentGroup(tenantEmail, apartmentNum, year);
     const result = {};
     (group?.paymentDetails || []).forEach((payment) => {
-      const isOneTime = (payment.paymentType || payment.PaymentType || '').includes('חד פעמי');
-      if ((currentPaymentType === 'one_time') !== isOneTime) return;
       const date = new Date(payment.date || payment.Date);
       if (Number.isNaN(date.getTime())) return;
-      result[String(date.getMonth() + 1).padStart(2, '0')] = payment.paymentMethod || payment.PaymentMethod;
+      result[String(date.getMonth() + 1).padStart(2, '0')] = read(payment);
     });
     return result;
   };
 
-  const calculateAlreadyPaidMonths = (tenantEmail, apartmentNum, year, currentPaymentType = null) => {
+  const calculateAlreadyPaidMonths = (tenantEmail, apartmentNum, year) => {
     if (!apartmentNum || !year || !groupedPayments.length) {
       return [];
     }
@@ -432,25 +413,8 @@ export default function PaymentPage() {
     const matchingGroup = findPaymentGroup(tenantEmail, apartmentNum, year);
 
     if (matchingGroup && matchingGroup.paymentDetails) {
-      // Filter payments by payment type if specified
-      // For "regular" (ועד בית) - only count non-one-time payments
-      // For "one_time" (חד פעמי) - only count one-time payments
-      const filteredPayments = matchingGroup.paymentDetails.filter(payment => {
-        const paymentTypeValue = payment.paymentType || payment.PaymentType || '';
-        const isOneTimePayment = paymentTypeValue.includes('חד פעמי');
-
-        if (currentPaymentType === 'one_time') {
-          return isOneTimePayment;
-        } else if (currentPaymentType === 'regular') {
-          return !isOneTimePayment;
-        }
-        // If no payment type specified, return all (backward compatibility)
-        return true;
-      });
-
-      // Extract months from filtered payments
       const paidMonths = new Set();
-      filteredPayments.forEach(payment => {
+      matchingGroup.paymentDetails.forEach(payment => {
         const paymentDate = payment.date || payment.Date;
         if (paymentDate) {
           const date = new Date(paymentDate);
@@ -487,11 +451,8 @@ export default function PaymentPage() {
       const totalAmount = groupedPayment.totalAmount || payments.reduce((sum, p) => sum + (p.Amount || p.amount || 0), 0);
       const year = groupedPayment.year;
 
-      // Determine payment type text
-      const paymentTypeText = groupedPayment.paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום ועד בית";
-
       // Create short, clean message (exactly like Dashboard approach)
-      let whatsappMessage = `📄 קבלה על ${paymentTypeText} - דירה ${apartmentNumber}\n`;
+      let whatsappMessage = `📄 קבלה על תשלום ועד בית - דירה ${apartmentNumber}\n`;
       whatsappMessage += `💰 סה"כ: ₪${totalAmount.toLocaleString()}\n`;
       whatsappMessage += `📊 ${payments.length} תשלומים`;
       
@@ -558,67 +519,6 @@ export default function PaymentPage() {
     }
   };
 
-    
-
-    
-
-
-
-
-
-
-
-  // Check for existing one-time payments before submitting
-  const checkExistingOneTimePayments = async () => {
-    try {
-      const userData = JSON.parse(authStorage.getItem('user'));
-      const buildingIdValue = userData?.buildingId;
-
-      if (!buildingIdValue || !apartmentNumber) {
-        return { exists: false };
-      }
-
-      const result = await checkOneTimePayment(buildingIdValue, apartmentNumber);
-      return result;
-    } catch (error) {
-      console.error('Error checking one-time payments:', error);
-      return { exists: false };
-    }
-  };
-
-  // Handle pre-submit validation for one-time payments
-  const handlePreSubmit = async () => {
-    // Only check for one-time payments (not in edit mode)
-    if (paymentType === "one_time" && !editingPaymentId) {
-      setIsProcessing(true);
-      const existingResult = await checkExistingOneTimePayments();
-      setIsProcessing(false);
-
-      if (existingResult.exists && existingResult.payments && existingResult.payments.length > 0) {
-        // Show warning dialog with existing payment details
-        setExistingOneTimePayments(existingResult.payments);
-        setShowOneTimeWarning(true);
-        return; // Don't submit yet, wait for user confirmation
-      }
-    }
-
-    // No existing one-time payments or not a one-time payment, proceed with submit
-    handleSubmit();
-  };
-
-  // Confirm and proceed with one-time payment after user acknowledges warning
-  const handleConfirmOneTimePayment = () => {
-    setShowOneTimeWarning(false);
-    setExistingOneTimePayments([]);
-    handleSubmit();
-  };
-
-  // Cancel one-time payment submission
-  const handleCancelOneTimePayment = () => {
-    setShowOneTimeWarning(false);
-    setExistingOneTimePayments([]);
-  };
-
   // UPDATED: handleSubmit - creates separate payment record for each month
   const handleSubmit = async () => {
     setIsProcessing(true);
@@ -627,9 +527,8 @@ export default function PaymentPage() {
       const userData = JSON.parse(authStorage.getItem('user'));
       const buildingId = userData?.buildingId;
 
-      // For one-time payments, use selectedMonths directly
-      // For regular payments, use getNewlySelectedMonths() to filter out already paid months
-      const newMonthsToPayFor = paymentType === "one_time" ? selectedMonths : getNewlySelectedMonths();
+      // Without the months that were already paid
+      const newMonthsToPayFor = getNewlySelectedMonths();
 
       if (newMonthsToPayFor.length === 0) {
         toast.info('לא נבחרו חודשים', 'אנא בחר לפחות חודש אחד חדש לתשלום');
@@ -667,10 +566,10 @@ export default function PaymentPage() {
         BuildingNumber: String(buildingNumber ?? ''),
         Date: new Date(`${paymentYear}-${newMonthsToPayFor[0].padStart(2, '0')}-01`).toISOString(),
         Amount: monthlyAmount,
-        PaymentMethod: getPaymentMethodName(paymentMethod),
+        PaymentMethod: getPaymentMethodName(monthMethodId(newMonthsToPayFor[0])),
         MonthMethods: monthMethods,
         Checks: hasCheckMonth ? checksPayload() : null,
-        PaymentType: paymentType === "one_time" ? "חד פעמי" : "ועד בית",
+        PaymentType: "ועד בית",
         AdditionalDetails: additionalPaymentDetails,
         TenantEmail: (email || '').trim(),
         TenantId: toInt(selectedTenant?.userId || selectedTenant?.UserID || selectedTenant?.userID),
@@ -720,8 +619,8 @@ export default function PaymentPage() {
             amount: monthlyAmount,
             tenantName: selectedTenant?.fullName,
             TenantName: selectedTenant?.fullName,
-            paymentMethod: p.paymentMethod || getPaymentMethodName(paymentMethod),
-            PaymentMethod: p.paymentMethod || getPaymentMethodName(paymentMethod)
+            paymentMethod: p.paymentMethod || getPaymentMethodName(monthMethodId(String(p.month).padStart(2, '0'))),
+            PaymentMethod: p.paymentMethod || getPaymentMethodName(monthMethodId(String(p.month).padStart(2, '0')))
           })),
           months: successfulPayments.map(p => p.month), // Use actual paid months, not selectedMonths
           year: paymentYear,  // Add year at the top level
@@ -729,8 +628,7 @@ export default function PaymentPage() {
           tenantId: tenantId,
           apartmentNumber: apartmentNumber,
           buildingNumber: buildingNumber,
-          paymentMethod: paymentMethod,
-          paymentType: paymentType, // Add payment type for WhatsApp message
+          paymentMethod: monthMethodId(newMonthsToPayFor[0]),
           additionalDetails: additionalPaymentDetails,
           checkNumber: hasCheckMonth ? checks.map((c) => c.checkNumber).filter(Boolean).join(', ') : "",
           email: email,
@@ -776,44 +674,26 @@ export default function PaymentPage() {
     }
   };
 
-  // Month toggle functions
-  const handleMonthToggle = (monthValue) => {
-    // Only handle unpaid months - paid months are disabled and only trash icon works
-    if (alreadyPaidMonths.includes(monthValue)) {
-      return; // Do nothing for paid months
+  // A click marks the month with the active method; again with the same method unmarks it, with another one replaces it
+  const handleMonthPaint = (monthValue) => {
+    if (alreadyPaidMonths.includes(monthValue)) return;
+    if (selectedMonths.includes(monthValue) && monthMethodId(monthValue) === paymentMethod) {
+      setSelectedMonths((prev) => prev.filter((m) => m !== monthValue));
+      return;
     }
-
-    setSelectedMonths(prev => {
-      if (prev.includes(monthValue)) {
-        return prev.filter(month => month !== monthValue);
-      } else {
-        return [...prev, monthValue].sort();
-      }
-    });
+    setMonthMethodIds((prev) => ({ ...prev, [monthValue]: paymentMethod }));
+    setSelectedMonths((prev) => (prev.includes(monthValue) ? prev : [...prev, monthValue].sort()));
   };
 
+  // The months that are neither paid nor marked get the active method; months already marked keep theirs
+  const freeMonths = months.map((m) => m.value).filter((m) => !alreadyPaidMonths.includes(m) && !selectedMonths.includes(m));
   const handleSelectAllMonths = () => {
-    const unpaidMonths = months
-      .map(month => month.value)
-      .filter(monthValue => !alreadyPaidMonths.includes(monthValue));
-
-    const newlySelectedMonths = getNewlySelectedMonths();
-
-    if (newlySelectedMonths.length === unpaidMonths.length) {
-      setSelectedMonths(selectedMonths.filter(month => alreadyPaidMonths.includes(month)));
-    } else {
-      setSelectedMonths([...alreadyPaidMonths, ...unpaidMonths]);
-    }
+    setMonthMethodIds((prev) => ({ ...prev, ...Object.fromEntries(freeMonths.map((m) => [m, paymentMethod])) }));
+    setSelectedMonths((prev) => [...prev, ...freeMonths].sort());
   };
-
-  const handlePaymentTypeChange = (type) => {
-    setPaymentType(type);
-
-    // If "one_time" (תשלום חד פעמי) is selected, uncheck all months and only select current month
-    if (type === "one_time") {
-      const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-      setSelectedMonths([currentMonth]);
-    }
+  const handleClearMonths = () => {
+    setSelectedMonths(alreadyPaidMonths);
+    setMonthMethodIds({});
   };
 
   const getSelectedMonthNames = () => {
@@ -823,131 +703,126 @@ export default function PaymentPage() {
       .join(', ');
   };
 
-  // Direct delete function with confirmation
-  const handleDeleteMonthPaymentDirect = async (monthValue, monthLabel) => {
-    const confirmed = await confirmAction({
-      title: `מחיקת התשלום עבור ${monthLabel}`,
-      message: `האם אתה בטוח שברצונך למחוק את התשלום עבור ${monthLabel}? פעולה זו תמחק את התשלום מהמסד הנתונים ולא ניתן לבטלה.`,
-      confirmLabel: 'מחק תשלום',
-    });
-    
-    if (!confirmed) {
-      return;
+  // The saved payments of a paid month in the open form
+  const paymentMonthOf = (p) => new Date(p.date || p.Date).getMonth() + 1;
+  const formTenantEmail = () => selectedTenant?.email || originalPaymentData?.tenantEmail || originalPaymentData?.TenantEmail || null;
+  const paidPaymentsOf = (monthValues) => {
+    const wanted = new Set(monthValues.map(Number));
+    const group = findPaymentGroup(formTenantEmail(), apartmentNumber, paymentYear);
+    return (group?.paymentDetails || []).filter((p) => wanted.has(paymentMonthOf(p)));
+  };
+  // One request per payment; the rest go on when one fails. Resolves to the payments that were saved.
+  const runOnPaid = async (targets, action, doneTitle, failTitle) => {
+    setPaidBusy(true);
+    const failed = [];
+    let reason = '';
+    for (const payment of targets) {
+      try {
+        await action(payment);
+      } catch (error) {
+        failed.push(payment);
+        reason = reason || error.message;
+      }
     }
-
-    setDeletingMonth(monthValue);
-    try {
-      // Find the payment for this specific month from grouped payments
-      const payment = getPaymentForMonth(monthValue);
-      
-      if (!payment) {
-        await deletePaymentByApartmentMonthYear(monthValue, monthLabel);
-        return;
-      }
-
-      const paymentId = payment.id || payment.paymentId || payment.PaymentId || payment.paymentID;
-
-      if (!paymentId) {
-        await deletePaymentByApartmentMonthYear(monthValue, monthLabel);
-        return;
-      }
-
-      // Use the same authenticated fetch method as other API calls
-      const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
-      
-      const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Payment/DeleteVaadPayment`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ PaymentId: paymentId })
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        toast.success('התשלום נמחק', `התשלום עבור ${monthLabel} נמחק בהצלחה`);
-        
-        // Refresh payments data
-        await fetchPayments();
-        
-        // Update UI state
-        setAlreadyPaidMonths(prev => prev.filter(month => month !== monthValue));
-        setSelectedMonths(prev => prev.filter(month => month !== monthValue));
-        
-      } else {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'שגיאה במחיקת התשלום');
-      }
-      
-    } catch (error) {
-      console.error('Error deleting payment:', error);
-      toast.error(`שגיאה במחיקת התשלום עבור ${monthLabel}`, error.message);
-    } finally {
-      setDeletingMonth(null);
-    }
+    await fetchPayments();
+    window.dispatchEvent(new Event('buildingAlertsChanged'));
+    setPaidBusy(false);
+    const names = (list) => list.map((p) => months[paymentMonthOf(p) - 1]?.label).join(', ');
+    if (failed.length > 0) toast.error(failTitle, `לא נשמרו: ${names(failed)}${reason ? ` – ${reason}` : ''}`);
+    else toast.success(doneTitle, names(targets));
+    return targets.filter((p) => !failed.includes(p));
   };
 
-  // Alternative deletion method if payment ID is not found
-  const deletePaymentByApartmentMonthYear = async (monthValue, monthLabel) => {
-    try {
-      // Try to find payment ID from the raw payments array
-      let foundPaymentId = null;
-      
-      // Search through all payments to find one matching apartment, month, year
-      const monthNumber = parseInt(monthValue);
-      const targetYear = parseInt(paymentYear);
-      
-      for (const payment of payments) {
-        const paymentDate = new Date(payment.date || payment.Date);
-        const paymentMonth = paymentDate.getMonth() + 1;
-        const paymentYear = paymentDate.getFullYear();
-        const paymentApartment = payment.apartmentNumber || payment.ApartmentNumber;
-        
-        if (paymentApartment?.toString() === apartmentNumber?.toString() &&
-            paymentMonth === monthNumber &&
-            paymentYear === targetYear) {
-          foundPaymentId = payment.paymentID || payment.PaymentID || payment.id;
-          break;
-        }
-      }
-      
-      if (foundPaymentId) {
-        // Use the same authenticated fetch method as other API calls
-        const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
-        
-        const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Payment/DeleteVaadPayment`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ PaymentId: foundPaymentId })
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          toast.success('התשלום נמחק', `התשלום עבור ${monthLabel} נמחק בהצלחה`);
-          
-          // Refresh payments data
-          await fetchPayments();
-          
-          // Update UI state
-          setAlreadyPaidMonths(prev => prev.filter(month => month !== monthValue));
-          setSelectedMonths(prev => prev.filter(month => month !== monthValue));
-          
-          return;
-        } else {
-          const errorData = await response.json();
-          throw new Error(errorData.message || 'שגיאה במחיקת התשלום');
-        }
-      }
-      
-      // If still no payment found, show error
-      toast.error(`לא ניתן למצוא את נתוני התשלום עבור ${monthLabel}`,
-            `אנא נסה לרענן את הדף ולנסות שוב, או פנה למנהל המערכת.`);
-
-    } catch (error) {
-      toast.error(`שגיאה במחיקת התשלום עבור ${monthLabel}`, error.message);
+  // check = { checkNumber, dueDate }: the check that pays the months moved to "צ'ק"
+  const handleChangePaidMethod = async (monthValues, methodId, check) => {
+    const name = getPaymentMethodName(methodId);
+    const methodOf = (p) => p.paymentMethod || p.PaymentMethod;
+    const batchOf = (p) => p.referenceNumber || p.ReferenceNumber || `id-${paymentIdOf(p)}`;
+    const amountOf = (p) => parseFloat(p.amount ?? p.Amount) || 0;
+    const emailOf = (p) => p.tenantEmail || p.TenantEmail || '';
+    const targets = paidPaymentsOf(monthValues).filter((p) => methodOf(p) !== name);
+    if (targets.length === 0) {
+      toast.info('אין מה לשנות', `החודשים שסומנו כבר רשומים ב${name}`);
+      return false;
     }
+    // The checks of each batch after the change: those it has, and the new check for the months that move to it
+    const ids = new Set(targets.map(paymentIdOf));
+    const checksAfter = (batch) => {
+      const checkRow = payments.find((p) => batchOf(p) === batch && methodOf(p) === CHECK_METHOD &&
+        String(p.apartmentNumber || p.ApartmentNumber) === String(apartmentNumber));
+      const stored = checkRow ? checksOf(checkRow) : [];
+      const kept = stored.length > 0
+        ? stored.map((c) => ({ PaymentCheckId: checkIdOf(c), CheckNumber: c.checkNumber ?? c.CheckNumber, Amount: c.amount ?? c.Amount, DueDate: c.dueDate ?? c.DueDate, Status: c.status ?? c.Status }))
+        : checkRow
+          ? [{ CheckNumber: checkRow.checkNumber || checkRow.CheckNumber || '', Amount: amountOf(checkRow), DueDate: checkRow.date || checkRow.Date, Status: checkRow.checkStatus || checkRow.CheckStatus || 'pending' }]
+          : [];
+      const amount = targets.filter((p) => batchOf(p) === batch).reduce((sum, p) => sum + amountOf(p), 0);
+      return [...kept, { CheckNumber: check.checkNumber.trim(), Amount: amount, DueDate: `${check.dueDate}T12:00:00`, Status: 'pending' }];
+    };
+    const leavesCheck = targets.some((p) => methodOf(p) === CHECK_METHOD &&
+      payments.some((o) => batchOf(o) === batchOf(p) && methodOf(o) === CHECK_METHOD && !ids.has(paymentIdOf(o))));
+    const confirmed = await confirmAction({
+      tone: 'primary',
+      icon: 'edit_calendar',
+      title: `שינוי אמצעי התשלום ל${name}`,
+      message: [
+        targets.length === 1 ? 'תשלום אחד ישתנה.' : `${targets.length} תשלומים ישתנו.`,
+        targets.some(emailOf) ? 'הדייר יקבל במייל אישור מעודכן לכל תשלום.' : '',
+        leavesCheck ? 'הצ׳ק הרשום נשאר עבור שאר החודשים שלו, ויש לעדכן את סכומו בעריכת התשלום.' : '',
+      ].filter(Boolean).join(' '),
+      confirmLabel: 'שנה אמצעי תשלום',
+    });
+    if (!confirmed) return false;
+
+    const activeBuildingId = JSON.parse(authStorage.getItem('user') || '{}')?.buildingId;
+    const checksByBatch = methodId === 'check' ? Object.fromEntries(targets.map((p) => [batchOf(p), checksAfter(batchOf(p))])) : {};
+    const saved = await runOnPaid(targets, async (p) => {
+      const month = paymentMonthOf(p);
+      const response = await UpdatePaymentVaad({
+        PaymentId: paymentIdOf(p),
+        BuildingId: activeBuildingId,
+        ApartmentNumber: String(apartmentNumber),
+        BuildingNumber: String(buildingNumber ?? ''),
+        Date: new Date(`${paymentYear}-${String(month).padStart(2, '0')}-01T12:00:00`).toISOString(),
+        Amount: amountOf(p),
+        PaymentMethod: name,
+        PaymentType: p.paymentType || p.PaymentType || 'ועד בית',
+        AdditionalDetails: p.additionalDetails || p.AdditionalDetails || '',
+        CheckNumber: methodId === 'check' ? check.checkNumber.trim() : null,
+        CheckStatus: null,
+        Checks: methodId === 'check' ? checksByBatch[batchOf(p)] : null,
+        TenantEmail: emailOf(p),
+        CardLastFour: null,
+        PaymentMonth: month,
+        PaymentYear: toInt(paymentYear),
+      });
+      if (!response?.success) throw new Error('התשלום לא עודכן');
+    }, `אמצעי התשלום שונה ל${name}`, 'חלק מהתשלומים לא עודכנו');
+    // The payment open for editing follows the change, so saving the form does not bring the old values back
+    if (currentView === 'edit') {
+      if (saved.some((p) => paymentIdOf(p) === editingPaymentId)) setPaymentMethod(methodId);
+      const batch = batchOf(originalPaymentData);
+      if (checksByBatch[batch] && saved.some((p) => batchOf(p) === batch)) setChecks(checkRowsFrom(checksByBatch[batch]));
+    }
+    return saved.length === targets.length;
+  };
+
+  const handleCancelPaid = async (monthValues) => {
+    const targets = paidPaymentsOf(monthValues);
+    if (targets.length === 0) return false;
+    const total = targets.reduce((sum, p) => sum + (parseFloat(p.amount ?? p.Amount) || 0), 0);
+    const names = monthValues.map((m) => months.find((x) => x.value === m)?.label).join(', ');
+    const confirmed = await confirmAction({
+      title: 'ביטול תשלומים',
+      message: `${targets.length === 1 ? 'תשלום אחד יימחק' : `${targets.length} תשלומים יימחקו`} (${names} ${paymentYear}), בסך ${ils(total)}. אי אפשר לשחזר תשלום שנמחק.`,
+      confirmLabel: 'בטל תשלומים',
+      cancelLabel: 'חזרה',
+    });
+    if (!confirmed) return false;
+    const saved = await runOnPaid(targets, (p) => deletePaymentVaad(paymentIdOf(p)), 'התשלומים בוטלו', 'חלק מהתשלומים לא בוטלו');
+    // The payment open for editing no longer exists
+    if (currentView === 'edit' && saved.some((p) => paymentIdOf(p) === editingPaymentId)) handleCancelEdit();
+    return saved.length === targets.length;
   };
 
   // Handle editing a specific month's payment
@@ -1052,6 +927,7 @@ export default function PaymentPage() {
   // Event listeners
   useEffect(() => {
     const handleBuildingChange = () => {
+      setResidents(null); // of the previous building
       if (currentView === "list") {
         fetchPayments();
       }
@@ -1091,13 +967,6 @@ export default function PaymentPage() {
       fetchVaadMonthlyData();
     }
   }, []); // Empty dependency array - runs only on mount
-
-  // Fetch users when "דיירים שלא שילמו תשלום חד פעמי" filter is activated
-  useEffect(() => {
-    if (showUnpaidOneTimeOnly && users.length === 0 && !isLoadingUsers) {
-      fetchUsers();
-    }
-  }, [showUnpaidOneTimeOnly]);
 
   // Fetch VaadMonthly data
   const fetchVaadMonthlyData = async () => {
@@ -1195,16 +1064,13 @@ export default function PaymentPage() {
       if (isMobileDropdownOpen && mobileDropdownRef.current && !mobileDropdownRef.current.contains(event.target)) {
         setIsMobileDropdownOpen(false);
       }
-      if (isWhatsappOneTimeDropdownOpen && whatsappOneTimeDropdownRef.current && !whatsappOneTimeDropdownRef.current.contains(event.target)) {
-        setIsWhatsappOneTimeDropdownOpen(false);
-      }
     };
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isExportDropdownOpen, isMobileDropdownOpen, isWhatsappOneTimeDropdownOpen]);
+  }, [isExportDropdownOpen, isMobileDropdownOpen]);
 
   // Fetch payments from backend
   const fetchPayments = async () => {
@@ -1222,7 +1088,8 @@ export default function PaymentPage() {
 
       const response = await getListPaymentsByBuildingId(buildingId);
 
-      setPayments(response || []);
+      // One-time payments have their own screen (Pages/OneTimePayments)
+      setPayments((response || []).filter((p) => !(p.paymentType || p.PaymentType || '').includes('חד פעמי')));
     } catch (error) {
       setPaymentsError("שגיאה בטעינת רשימת התשלומים");
       setPayments([]);
@@ -1307,276 +1174,6 @@ export default function PaymentPage() {
     setSelectedPaymentForView(null);
   };
 
-  // Get one-time payment amount from existing payments
-  const getOneTimePaymentAmount = () => {
-    // Find an existing one-time payment to get the amount
-    for (const group of groupedPayments) {
-      const oneTimePayment = group.paymentDetails?.find(payment =>
-        payment.PaymentType === "חד פעמי" || payment.paymentType === "חד פעמי"
-      );
-      if (oneTimePayment) {
-        return oneTimePayment.amount || oneTimePayment.Amount || 0;
-      }
-    }
-    return 0;
-  };
-
-  // Send WhatsApp message with list of users who haven't paid one-time payment
-  const sendWhatsAppUnpaidOneTimeList = (includePhones = false) => {
-    if (usersWithoutOneTimePayment.length === 0) {
-      toast.info('אין דיירים שלא שילמו תשלום חד פעמי');
-      return;
-    }
-
-    const userData = JSON.parse(authStorage.getItem('user'));
-    const buildingAddress = userData?.buildingAddress || 'הבניין';
-    const oneTimeAmount = getOneTimePaymentAmount();
-    const totalDebt = oneTimeAmount * usersWithoutOneTimePayment.length;
-
-    let message = `🏠 *דוח דיירים שלא שילמו תשלום חד פעמי*\n`;
-    message += `📍 ${buildingAddress}\n`;
-    message += `📅 תאריך: ${new Date().toLocaleDateString('he-IL')}\n`;
-    message += `${'═'.repeat(30)}\n\n`;
-
-    message += `📊 *סיכום:*\n`;
-    message += `• מספר דיירים: ${usersWithoutOneTimePayment.length}\n`;
-    if (oneTimeAmount > 0) {
-      message += `• סכום לתשלום: ₪${oneTimeAmount.toLocaleString()}\n`;
-      message += `• סה"כ חוב: ₪${totalDebt.toLocaleString()}\n`;
-    }
-    message += `\n`;
-
-    message += `📋 *רשימת דיירים:*\n\n`;
-
-    // Sort users by apartment number
-    const sortedUsers = [...usersWithoutOneTimePayment].sort((a, b) => {
-      const numA = parseInt(a.ApartmentNumber || a.apartmentNumber) || 0;
-      const numB = parseInt(b.ApartmentNumber || b.apartmentNumber) || 0;
-      return numA - numB;
-    });
-
-    sortedUsers.forEach((user, index) => {
-      const userName = user.FullName || user.fullName || `${user.FirstName || user.firstName || ''} ${user.LastName || user.lastName || ''}`.trim() || '-';
-      const aptNumber = user.ApartmentNumber || user.apartmentNumber || '-';
-      const phone = user.Phone || user.phone || '';
-
-      message += `${index + 1}. *דירה ${aptNumber}*\n`;
-      message += `   👤 ${userName}\n`;
-      if (oneTimeAmount > 0) {
-        message += `   💰 ₪${oneTimeAmount.toLocaleString()}\n`;
-      }
-
-      if (includePhones) {
-        if (phone) {
-          message += `   📞 ${phone}\n`;
-        } else {
-          message += `   ❌ אין מספר טלפון\n`;
-        }
-      }
-      message += `\n`;
-    });
-
-    message += `${'─'.repeat(30)}\n`;
-    message += `💻 *נוצר ע"י vaad-ai.co.il*\n`;
-    message += `⏰ ${new Date().toLocaleString('he-IL')}`;
-
-    // Send WhatsApp message (no phone number = user chooses contact)
-    const whatsappTab = sendWhatsAppMessage(message, null);
-
-    if (!whatsappTab) {
-      toast.error('חלון WhatsApp נחסם על ידי הדפדפן', 'אנא אשר חלונות קופצים.');
-    }
-  };
-
-  // Print unpaid one-time payment users list
-  const printUnpaidOneTimeList = () => {
-    if (usersWithoutOneTimePayment.length === 0) {
-      toast.info('אין דיירים שלא שילמו תשלום חד פעמי');
-      return;
-    }
-
-    const userData = JSON.parse(authStorage.getItem('user'));
-    const buildingAddress = userData?.buildingAddress || 'הבניין';
-    const oneTimeAmount = getOneTimePaymentAmount();
-    const totalDebt = oneTimeAmount * usersWithoutOneTimePayment.length;
-
-    // Sort users by apartment number
-    const sortedUsers = [...usersWithoutOneTimePayment].sort((a, b) => {
-      const numA = parseInt(a.ApartmentNumber || a.apartmentNumber) || 0;
-      const numB = parseInt(b.ApartmentNumber || b.apartmentNumber) || 0;
-      return numA - numB;
-    });
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html dir="rtl" lang="he">
-      <head>
-        <meta charset="UTF-8">
-        <title>דיירים שלא שילמו תשלום חד פעמי</title>
-        <style>
-          * { box-sizing: border-box; margin: 0; padding: 0; }
-          body {
-            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
-            padding: 20px;
-            direction: rtl;
-            color: #333;
-          }
-          .header {
-            text-align: center;
-            margin-bottom: 25px;
-            padding-bottom: 15px;
-            border-bottom: 2px solid #dc3545;
-          }
-          .header h1 {
-            color: #dc3545;
-            font-size: 24px;
-            margin-bottom: 8px;
-          }
-          .header .building {
-            font-size: 16px;
-            color: #666;
-            margin-bottom: 5px;
-          }
-          .header .date {
-            font-size: 14px;
-            color: #888;
-          }
-          .summary {
-            background: #f8f9fa;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            display: flex;
-            justify-content: space-around;
-            flex-wrap: wrap;
-            gap: 10px;
-          }
-          .summary-item {
-            text-align: center;
-          }
-          .summary-item .label {
-            font-size: 12px;
-            color: #666;
-          }
-          .summary-item .value {
-            font-size: 18px;
-            font-weight: bold;
-            color: #dc3545;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 15px;
-          }
-          th {
-            background: #dc3545;
-            color: white;
-            padding: 12px 8px;
-            text-align: right;
-            font-weight: 600;
-          }
-          td {
-            padding: 10px 8px;
-            border-bottom: 1px solid #eee;
-            text-align: right;
-          }
-          tr:nth-child(even) { background: #f9f9f9; }
-          tr:hover { background: #fff3f3; }
-          .row-number {
-            width: 40px;
-            text-align: center;
-            color: #888;
-            font-size: 12px;
-          }
-          .footer {
-            margin-top: 30px;
-            text-align: center;
-            font-size: 12px;
-            color: #888;
-            padding-top: 15px;
-            border-top: 1px solid #eee;
-          }
-          @media print {
-            body { padding: 10px; }
-            .header { margin-bottom: 15px; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>🏠 דיירים שלא שילמו תשלום חד פעמי</h1>
-          <div class="building">${escapeHtml(buildingAddress)}</div>
-          <div class="date">תאריך: ${new Date().toLocaleDateString('he-IL')}</div>
-        </div>
-
-        <div class="summary">
-          <div class="summary-item">
-            <div class="label">מספר דיירים</div>
-            <div class="value">${usersWithoutOneTimePayment.length}</div>
-          </div>
-          ${oneTimeAmount > 0 ? `
-          <div class="summary-item">
-            <div class="label">סכום לתשלום</div>
-            <div class="value">₪${oneTimeAmount.toLocaleString()}</div>
-          </div>
-          <div class="summary-item">
-            <div class="label">סה"כ חוב</div>
-            <div class="value">₪${totalDebt.toLocaleString()}</div>
-          </div>
-          ` : ''}
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th class="row-number">#</th>
-              <th>שם דייר</th>
-              <th>דירה</th>
-              <th>טלפון</th>
-              <th>אימייל</th>
-              ${oneTimeAmount > 0 ? '<th>סכום</th>' : ''}
-            </tr>
-          </thead>
-          <tbody>
-            ${sortedUsers.map((user, index) => {
-              const userName = user.FullName || user.fullName || `${user.FirstName || user.firstName || ''} ${user.LastName || user.lastName || ''}`.trim() || '-';
-              const aptNumber = user.ApartmentNumber || user.apartmentNumber || '-';
-              const phone = user.Phone || user.phone || '-';
-              const email = user.Email || user.email || '-';
-              return `
-                <tr>
-                  <td class="row-number">${index + 1}</td>
-                  <td>${escapeHtml(userName)}</td>
-                  <td>${escapeHtml(aptNumber)}</td>
-                  <td>${escapeHtml(phone)}</td>
-                  <td>${escapeHtml(email)}</td>
-                  ${oneTimeAmount > 0 ? `<td>₪${oneTimeAmount.toLocaleString()}</td>` : ''}
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-
-        <div class="footer">
-          נוצר ע"י vaad-ai.co.il | ${new Date().toLocaleString('he-IL')}
-        </div>
-      </body>
-      </html>
-    `;
-
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-      }, 250);
-    } else {
-      toast.error('חלון ההדפסה נחסם על ידי הדפדפן', 'אנא אשר חלונות קופצים.');
-    }
-  };
-
   // Updated handleEditPayment to handle new payment methods
   const handleEditPayment = async (groupedPayment) => {
     const latestPayment = groupedPayment.paymentDetails
@@ -1595,13 +1192,7 @@ export default function PaymentPage() {
     setOriginalPaymentData({
       ...latestPayment,
       groupTenantEmail: groupedPayment.tenantEmail || groupedPayment.TenantEmail,
-      groupTenantEmails: groupedPayment.tenantEmails,
-      // Other months of the same batch paid by check: their amounts count toward the checks' expected total
-      otherBatchCheckAmount: (groupedPayment.paymentDetails || [])
-        .filter((p) => paymentIdOf(p) !== paymentIdOf(latestPayment) &&
-          (p.referenceNumber || p.ReferenceNumber) === (latestPayment.referenceNumber || latestPayment.ReferenceNumber) &&
-          (p.paymentMethod || p.PaymentMethod) === CHECK_METHOD)
-        .reduce((sum, p) => sum + (parseFloat(p.amount ?? p.Amount) || 0), 0)
+      groupTenantEmails: groupedPayment.tenantEmails
     });
     setSelectedTenant(null);
 
@@ -1617,7 +1208,7 @@ export default function PaymentPage() {
     setEmail(paymentEmail || groupEmail || firstTenantEmail || "");
 
     setAdditionalPaymentDetails(latestPayment.additionalDetails || latestPayment.AdditionalDetails || "");
-    setMonthMethodOverrides({});
+    setMonthMethodIds({});
     // The checks of the payment's batch (rows paid by check before the multi-check form have one, from the row itself)
     const storedChecks = checksOf(latestPayment);
     setChecks(storedChecks.length > 0
@@ -1630,14 +1221,6 @@ export default function PaymentPage() {
             status: (latestPayment.checkStatus || latestPayment.CheckStatus) === 'cleared' ? 'cleared' : 'pending',
           })]
         : []);
-
-    const paymentTypeText = latestPayment.paymentType || latestPayment.PaymentType;
-    // Set payment type based on the payment's PaymentType field
-    if (paymentTypeText === "חד פעמי") {
-      setPaymentType("one_time");
-    } else {
-      setPaymentType("regular");
-    }
 
     // Updated payment method mapping
     const method = latestPayment.paymentMethod || latestPayment.PaymentMethod;
@@ -1728,9 +1311,6 @@ export default function PaymentPage() {
         (originalPaymentData?.groupTenantEmails?.length > 0 ? originalPaymentData.groupTenantEmails[0] : null) ||
         "";
 
-      // Get payment type text based on paymentType state
-      const paymentTypeText = paymentType === "one_time" ? "חד פעמי" : "ועד בית";
-
       // Get the month from the original payment being edited
       const originalMonth = originalPaymentData?.paymentMonth || originalPaymentData?.PaymentMonth;
       const selectedMonth = originalMonth ? parseInt(originalMonth) : (selectedMonths.length > 0 ? parseInt(selectedMonths[0]) : 1);
@@ -1743,7 +1323,7 @@ export default function PaymentPage() {
         Date: new Date(`${paymentYear}-${String(selectedMonth).padStart(2, '0')}-01T12:00:00`).toISOString(),
         Amount: toNumber(amount),
         PaymentMethod: getPaymentMethodName(paymentMethod),
-        PaymentType: paymentTypeText,
+        PaymentType: "ועד בית",
         AdditionalDetails: additionalPaymentDetails,
         CheckNumber: paymentMethod === "check" ? checks.map((c) => String(c.checkNumber || '').trim()).filter(Boolean).join(', ') : null,
         CheckStatus: null,
@@ -1791,9 +1371,8 @@ export default function PaymentPage() {
     setSelectedMonths([]);
     setAlreadyPaidMonths([]);
     setPaymentYear(new Date().getFullYear().toString());
-    setPaymentType("regular"); // Default to תשלום ועד בית
-    setPaymentMethod("cash");
-    setMonthMethodOverrides({});
+    setPaymentMethod("check");
+    setMonthMethodIds({});
     setChecks([]);
     setVaadMonthlyError("");
   };
@@ -1832,28 +1411,29 @@ export default function PaymentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
+  // A row without payments has no details to show: open the payment form for its apartment
+  const handleOpenGroup = (group) => {
+    if (group.paymentDetails.length > 0) { handleViewDetails(group); return; }
+    setFormApartment(String(group.apartmentNumber));
+    handleNewPayment();
+  };
+  useEffect(() => {
+    if (!formApartment || currentView !== "form" || users.length === 0 || isLoadingUsers || isLoadingVaadMonthly) return;
+    const tenant = users.find((u) => String(u.apartmentNumber ?? '').trim() === formApartment);
+    if (tenant) handleTenantSelection(tenant);
+    setFormApartment("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formApartment, currentView, users, isLoadingUsers, isLoadingVaadMonthly]);
+
   // Filter grouped payments based on search term and apartment filter
-  const filteredGroupedPayments = groupedPayments
+  const listedGroups = showUnpaidOnly ? unpaidThisMonth(groupedPayments, residents) : groupedPayments;
+  const searchedGroupedPayments = listedGroups
     .map(group => {
-      // Filter payments based on payment type
-      // By default: show only "ועד בית" payments (exclude "חד פעמי")
-      // When checkbox is checked: show only "חד פעמי" payments
-      const filteredPayments = group.paymentDetails?.filter(payment => {
-        // "צ׳קים שלא נפרעו": every payment (regular or one-time) made by a check that was not cleared yet
-        if (showPendingChecksOnly) return isPendingCheck(payment);
-        const paymentType = payment.paymentType || payment.PaymentType || payment.type || '';
-        // Check for one-time payment - handles "חד פעמי", "תשלום חד פעמי", etc.
-        const isOneTimePayment = paymentType.includes("חד פעמי");
+      // "צ׳קים שלא נפרעו": only the payments made by a check that was not cleared yet
+      const filteredPayments = (group.paymentDetails || []).filter((payment) => !showPendingChecksOnly || isPendingCheck(payment));
 
-        if (showOneTimePaymentsOnly) {
-          return isOneTimePayment; // Show only one-time payments
-        } else {
-          return !isOneTimePayment; // Show only regular payments (ועד בית)
-        }
-      }) || [];
-
-      // If no payments match the filter, return null to filter it out later
-      if (filteredPayments.length === 0) {
+      // If no payments match the filter, return null to filter it out later ("לא שילמו החודש" also lists apartments without any)
+      if (filteredPayments.length === 0 && !showUnpaidOnly) {
         return null;
       }
 
@@ -1877,21 +1457,6 @@ export default function PaymentPage() {
       // Year filter (chips above the table)
       if (yearFilter !== 'all' && String(group.year) !== yearFilter) return false;
 
-      // Unpaid filter - show only apartments that haven't paid for current month in current year
-      if (showUnpaidOnly) {
-        const currentMonth = new Date().getMonth() + 1;
-        const currentYear = new Date().getFullYear();
-
-        // Check if this group is for current year and doesn't have current month payment
-        const isCurrentYear = group.year === currentYear;
-        const hasCurrentMonthPayment = group.months.includes(currentMonth);
-
-        // Only show if it's current year and doesn't have current month payment
-        if (!isCurrentYear || hasCurrentMonthPayment) {
-          return false;
-        }
-      }
-
       // Search term filter
       const matchesSearch = !searchTerm || (() => {
         const searchLower = searchTerm.toLowerCase();
@@ -1911,33 +1476,22 @@ export default function PaymentPage() {
       return matchesSearch && matchesApartment;
     });
 
-  // Get apartments that have paid one-time payment
-  const apartmentsWithOneTimePayment = useMemo(() => {
-    const apartments = new Set();
-    groupedPayments.forEach(group => {
-      const hasOneTimePayment = group.paymentDetails?.some(payment =>
-        payment.PaymentType === "חד פעמי" || payment.paymentType === "חד פעמי"
-      );
-      if (hasOneTimePayment && group.apartmentNumber) {
-        apartments.add(group.apartmentNumber.toString());
-      }
-    });
-    return apartments;
-  }, [groupedPayments]);
-
-  // Get users who haven't paid one-time payment
-  const usersWithoutOneTimePayment = useMemo(() => {
-    if (!showUnpaidOneTimeOnly || !users.length) return [];
-
-    return users.filter(user => {
-      const userApartment = user.ApartmentNumber?.toString() || user.apartmentNumber?.toString();
-      return userApartment && !apartmentsWithOneTimePayment.has(userApartment);
-    });
-  }, [users, apartmentsWithOneTimePayment, showUnpaidOneTimeOnly]);
+  // "חיפוש בכל העמודות" drawer, on top of the search box and the filters
+  const columnSearch = useColumnSearch(searchedGroupedPayments, [
+    { key: 'year', label: 'שנה', value: (g) => g.year, type: 'chips' },
+    { key: 'tenant', label: 'דייר', value: (g) => g.tenantName || g.tenantEmail },
+    { key: 'apartment', label: 'דירה', value: (g) => g.apartmentNumber, exact: true },
+    { key: 'months', label: 'חודשים ששולמו', value: (g) => g.months.map((m) => months[m - 1]?.label), type: 'chips', options: months.map((m) => m.label) },
+    { key: 'amount', label: 'סה״כ סכום', value: (g) => [ils(g.totalAmount), g.totalAmount] },
+    { key: 'method', label: 'אמצעי תשלום', value: (g) => [...g.paymentMethods.filter(Boolean), ...(g.pendingChecks > 0 ? ['צ׳ק שלא נפרע'] : [])], type: 'chips' },
+    { key: 'email', label: 'אישור במייל', value: (g) => (g.emailsSent ? 'נשלח' : 'לא נשלח'), type: 'chips' },
+  ]);
+  const filteredGroupedPayments = columnSearch.rows;
+  useEffect(() => { setCurrentPage(1); }, [columnSearch.key]);
 
   // Get unique apartment numbers for filter dropdown
   const getUniqueApartmentNumbers = () => {
-    const apartmentNumbers = groupedPayments.map(group => group.apartmentNumber?.toString()).filter(Boolean);
+    const apartmentNumbers = listedGroups.map(group => group.apartmentNumber?.toString()).filter(Boolean);
     return [...new Set(apartmentNumbers)].sort((a, b) => parseInt(a) - parseInt(b));
   };
 
@@ -2051,20 +1605,11 @@ export default function PaymentPage() {
     const paidMonths = calculateAlreadyPaidMonths(
       tenant.email,
       tenant.apartmentNumber || apartmentNumber,
-      paymentYear,
-      paymentType
+      paymentYear
     );
     setAlreadyPaidMonths(paidMonths);
 
-    // Initialize selectedMonths based on payment type
-    // If "one_time" payment is selected, only select current month
-    // Otherwise, initialize with paid months
-    if (paymentType === "one_time") {
-      const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-      setSelectedMonths([currentMonth]);
-    } else {
-      setSelectedMonths(paidMonths);
-    }
+    setSelectedMonths(paidMonths);
 
     let vaadAmount = null;
 
@@ -2104,38 +1649,34 @@ export default function PaymentPage() {
     }
   };
 
+  // Another resident or year starts with no marked months; a refresh of the payments keeps the marks
+  const monthsOwnerRef = useRef("");
   useEffect(() => {
+    const owner = apartmentNumber && paymentYear ? `${apartmentNumber}|${paymentYear}|${selectedTenant?.userID ?? selectedTenant?.userId ?? selectedTenant?.email ?? ''}` : "";
+    const sameOwner = owner !== "" && monthsOwnerRef.current === owner;
+    monthsOwnerRef.current = owner;
     if (apartmentNumber && paymentYear) {
       const tenantEmail = selectedTenant?.email || null;
 
       const paidMonths = calculateAlreadyPaidMonths(
         tenantEmail,
         apartmentNumber,
-        paymentYear,
-        paymentType
+        paymentYear
       );
 
       setAlreadyPaidMonths(paidMonths);
 
-      if (paymentType === "one_time") {
-        const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-        setSelectedMonths([currentMonth]);
-      } else {
-        setSelectedMonths(paidMonths);
-      }
+      setSelectedMonths((prev) => sameOwner
+        ? [...new Set([...paidMonths, ...prev.filter((m) => !alreadyPaidMonths.includes(m))])].sort()
+        : paidMonths);
     } else {
       // Clear paid months if we don't have apartment or year
       setAlreadyPaidMonths([]);
     }
-  }, [apartmentNumber, paymentYear, selectedTenant, groupedPayments, paymentType]);
+  }, [apartmentNumber, paymentYear, selectedTenant, groupedPayments]);
 
   // Additional useEffect to ensure alreadyPaidMonths are always included in selectedMonths
-  // BUT: If payment type is "one_time", skip this and only keep current month selected
   useEffect(() => {
-    if (paymentType === "one_time") {
-      return;
-    }
-
     if (alreadyPaidMonths.length > 0) {
       setSelectedMonths(prev => {
         const newlySelected = prev.filter(month => !alreadyPaidMonths.includes(month));
@@ -2143,7 +1684,7 @@ export default function PaymentPage() {
         return combined;
       });
     }
-  }, [alreadyPaidMonths, paymentType]);
+  }, [alreadyPaidMonths]);
 
   const resetForm = () => {
     setIsPaymentComplete(false);
@@ -2170,7 +1711,6 @@ export default function PaymentPage() {
         apartmentNumber: completedPaymentData.apartmentNumber,
         buildingNumber: completedPaymentData.buildingNumber,
         paymentMethod: completedPaymentData.paymentMethod,
-        paymentType: completedPaymentData.paymentType, // Add payment type for WhatsApp message
         additionalDetails: completedPaymentData.additionalDetails,
         checkNumber: completedPaymentData.checkNumber,
         email: completedPaymentData.email,
@@ -2211,11 +1751,13 @@ export default function PaymentPage() {
     }
 
     const newMonthsCount = getNewlySelectedMonths().length;
-    if (newMonthsCount > 1) {
-      return `צור ${newMonthsCount} תשלומים וקבל קבלות`;
-    } else {
-      return "שלם עכשיו וקבל קבלה";
-    }
+    const total = calculateTotalAmount();
+    return (
+      <>
+        <span>{newMonthsCount > 1 ? "שלם עכשיו וקבל קבלות" : "שלם עכשיו וקבל קבלה"}</span>
+        {total > 0 && <span dir="ltr" className="font-mono tabular-nums">({ilsExact(total)})</span>}
+      </>
+    );
   };
 
   // View Details Modal Component
@@ -2276,10 +1818,14 @@ export default function PaymentPage() {
 
   const newMonths = getNewlySelectedMonths();
   // Months being paid now and their methods (edit: the one record being edited)
-  const formMonths = isEditMode ? [] : (paymentType === "one_time" ? selectedMonths : newMonths);
+  const formMonths = isEditMode ? [] : newMonths;
   const formMethodIds = isEditMode ? [paymentMethod] : formMonths.map(monthMethodId);
   const showChecks = isFormOpen && formMethodIds.includes("check");
   const distinctMethodIds = [...new Set(formMethodIds)];
+  // Live totals per method, in the order of the method buttons
+  const methodTotals = newPaymentMethods
+    .map((m) => ({ ...m, count: isEditMode ? 0 : formMethodIds.filter((id) => id === m.id).length }))
+    .filter((m) => m.count > 0);
   const methodMix = !isEditMode && distinctMethodIds.length > 1
     ? {
         label: `משולב (${distinctMethodIds.map((id) => methodShort(getPaymentMethodName(id))).join(' + ')})`,
@@ -2289,22 +1835,35 @@ export default function PaymentPage() {
       }
     : null;
   const monthlyAmountValue = parseFloat(amount) || 0;
+  // Edit: the other months of the same batch paid by check count toward the checks' expected total
+  const editedBatch = originalPaymentData?.referenceNumber || originalPaymentData?.ReferenceNumber;
+  const otherBatchCheckAmount = !isEditMode || !editedBatch ? 0 : payments
+    .filter((p) => isCheckPayment(p) && paymentIdOf(p) !== editingPaymentId &&
+      (p.referenceNumber || p.ReferenceNumber) === editedBatch &&
+      String(p.apartmentNumber || p.ApartmentNumber) === String(apartmentNumber))
+    .reduce((sum, p) => sum + (parseFloat(p.amount ?? p.Amount) || 0), 0);
   const checksExpectedTotal = isEditMode
-    ? (paymentMethod === "check" ? monthlyAmountValue : 0) + (originalPaymentData?.otherBatchCheckAmount || 0)
+    ? (paymentMethod === "check" ? monthlyAmountValue : 0) + otherBatchCheckAmount
     : formMethodIds.filter((id) => id === "check").length * monthlyAmountValue;
-  const paidMonthMethods = isFormOpen
-    ? calculatePaidMonthMethods(
-        selectedTenant?.email || originalPaymentData?.tenantEmail || originalPaymentData?.TenantEmail || null,
-        apartmentNumber, paymentYear, paymentType)
+  // One check for all the check months, until the user changes its amount or adds another check
+  useEffect(() => {
+    if (!showChecks || isEditMode) return;
+    const sum = checksExpectedTotal > 0 ? String(Math.round(checksExpectedTotal * 100) / 100) : '';
+    setChecks((prev) => {
+      if (prev.length === 0) return [newCheckRow({ amount: sum, autoAmount: sum })];
+      const [first] = prev;
+      return prev.length === 1 && first.amount === first.autoAmount && first.amount !== sum ? [{ ...first, amount: sum, autoAmount: sum }] : prev;
+    });
+  }, [showChecks, isEditMode, checksExpectedTotal]);
+  const paidMonthValues = (read) => isFormOpen
+    ? calculatePaidMonths(
+        formTenantEmail(), apartmentNumber, paymentYear, read)
     : {};
-  const unpaidMonthsCount = months.filter((m) => !alreadyPaidMonths.includes(m.value)).length;
-  const submitDisabled =
-    isProcessing ||
-    !apartmentNumber ||
-    (isEditMode ? selectedMonths.length === 0 : (paymentType === "one_time" ? selectedMonths.length === 0 : newMonths.length === 0)) ||
-    !paymentYear ||
-    !amount ||
-    (!isEditMode && !selectedTenant);
+  const paidMonthMethods = paidMonthValues((p) => p.paymentMethod || p.PaymentMethod);
+  // "pending" / "cleared" for months paid by check
+  const paidMonthChecks = paidMonthValues((p) => (isCheckPayment(p) ? checkStatusOf(p) : null));
+  // Missing fields are marked in the form on submit (ui/fieldErrors), so the button stays clickable
+  const submitDisabled = isProcessing || paidBusy;
 
   const availableYears = [...new Set(groupedPayments.map((g) => g.year).filter(Boolean))]
     .sort((a, b) => b - a)
@@ -2314,17 +1873,16 @@ export default function PaymentPage() {
     fn(value);
     setCurrentPage(1);
   };
-  // The three filter flags are shown as one set of mutually exclusive pills.
-  const listMode = showPendingChecksOnly ? "pendingChecks" : showUnpaidOneTimeOnly ? "unpaidOneTime" : showUnpaidOnly ? "unpaid" : showOneTimePaymentsOnly ? "oneTime" : "all";
+  // The two filter flags are shown as one set of mutually exclusive pills.
+  const listMode = showPendingChecksOnly ? "pendingChecks" : showUnpaidOnly ? "unpaid" : "all";
   const pendingChecksCount = payments.filter(isPendingCheck).length;
   const setListMode = (mode) => {
     setShowPendingChecksOnly(mode === "pendingChecks");
     setShowUnpaidOnly(mode === "unpaid");
-    setShowOneTimePaymentsOnly(mode === "oneTime");
-    setShowUnpaidOneTimeOnly(mode === "unpaidOneTime");
+    if (mode === "unpaid") setYearFilter("all"); // the list is about this month: an older year would leave it empty
     setCurrentPage(1);
   };
-  const hasActiveFilters = !!searchTerm || !!selectedApartmentFilter || yearFilter !== "all" || listMode !== "all";
+  const hasActiveFilters = columnSearch.active || !!searchTerm || !!selectedApartmentFilter || yearFilter !== "all" || listMode !== "all";
   const filteredTotalAmount = filteredGroupedPayments.reduce((sum, g) => sum + (Number(g.totalAmount) || 0), 0);
   const filteredPaymentsCount = filteredGroupedPayments.reduce((sum, g) => sum + (g.paymentDetails?.length || 0), 0);
 
@@ -2339,10 +1897,11 @@ export default function PaymentPage() {
   return (
     <>
       <PaymentsListView
-        totalCount={groupedPayments.length}
+        totalCount={listedGroups.length}
         summary={`סה״כ ${ils(filteredTotalAmount)} · ${filteredPaymentsCount.toLocaleString('he-IL')} תשלומים`}
         search={searchTerm}
         onSearch={resetToFirstPage(setSearchTerm)}
+        columnSearch={columnSearch}
         years={availableYears}
         yearFilter={yearFilter}
         onYearFilter={resetToFirstPage(setYearFilter)}
@@ -2353,18 +1912,17 @@ export default function PaymentPage() {
         onApartmentFilter={resetToFirstPage(setSelectedApartmentFilter)}
         hasActiveFilters={hasActiveFilters}
         onClearFilters={() => {
+          columnSearch.clear();
           setSearchTerm("");
           setSelectedApartmentFilter("");
-          setShowOneTimePaymentsOnly(false);
           setShowUnpaidOnly(false);
-          setShowUnpaidOneTimeOnly(false);
           setShowPendingChecksOnly(false);
           setYearFilter("all");
           setCurrentPage(1);
         }}
-        isLoading={isLoadingPayments}
-        error={paymentsError}
-        onRetry={fetchPayments}
+        isLoading={isLoadingPayments || (showUnpaidOnly && residents === null && !residentsError)}
+        error={paymentsError || (showUnpaidOnly && residents === null ? residentsError : "")}
+        onRetry={() => { if (paymentsError) fetchPayments(); if (residentsError) loadResidents(); }}
         groups={currentGroupedPayments}
         allGroups={filteredGroupedPayments}
         pagination={{
@@ -2378,7 +1936,7 @@ export default function PaymentPage() {
           setPage: paginate,
           total: filteredGroupedPayments.length,
         }}
-        onOpenGroup={handleViewDetails}
+        onOpenGroup={handleOpenGroup}
         pageActions={{
           onNewPayment: handleNewPayment,
           onExportAll: () => exportToExcel(true),
@@ -2387,20 +1945,15 @@ export default function PaymentPage() {
           onOpenYearly: () => setShowStatusOverview(true),
           onOpenExcelUpload: () => setShowExcelUpload(true),
         }}
-        unpaidOneTime={{
-          isLoading: isLoadingUsers,
-          users: usersWithoutOneTimePayment,
-          onPrint: printUnpaidOneTimeList,
-          onWhatsApp: (withPhones) => sendWhatsAppUnpaidOneTimeList(withPhones),
-        }}
         pendingChecksCount={pendingChecksCount}
       />
 
       {isFormOpen && (
         <PaymentFormModal
           isEdit={isEditMode}
-          onClose={() => (isEditMode ? handleCancelEdit() : setCurrentView("list"))}
-          canEscape={!showOneTimeWarning && !isProcessing}
+          onClose={() => { setFormApartment(""); if (isEditMode) handleCancelEdit(); else setCurrentView("list"); }}
+          canEscape={!isProcessing && !paidBusy}
+          subtitle={selectedTenant ? [apartmentNumber && `דירה ${apartmentNumber}`, monthlyAmountValue > 0 && `${ils(monthlyAmountValue)} לחודש`].filter(Boolean).join(' · ') : ''}
           tenants={{
             options: tenantOptions,
             selectedKey: selectedTenantKey,
@@ -2411,19 +1964,20 @@ export default function PaymentPage() {
             isLoading: isLoadingUsers,
             error: usersError,
           }}
-          paymentType={paymentType}
-          onPaymentType={handlePaymentTypeChange}
           paymentYear={paymentYear}
           onPaymentYear={setPaymentYear}
           yearOptions={generateYearOptions()}
           months={months}
           alreadyPaidMonths={alreadyPaidMonths}
           selectedMonths={selectedMonths}
-          onToggleMonth={handleMonthToggle}
+          onPaintMonth={handleMonthPaint}
           onSelectAllMonths={handleSelectAllMonths}
-          selectAllLabel={newMonths.length === unpaidMonthsCount ? "בטל בחירת חודשים חדשים" : "בחר כל החודשים הפנויים"}
-          onDeletePaidMonth={handleDeleteMonthPaymentDirect}
-          deletingMonth={deletingMonth}
+          canSelectAll={freeMonths.length > 0}
+          onClearMonths={handleClearMonths}
+          canClearMonths={newMonths.length > 0}
+          onChangePaidMethod={handleChangePaidMethod}
+          onCancelPaid={handleCancelPaid}
+          paidBusy={paidBusy}
           isProcessing={isProcessing}
           amount={amount}
           onAmount={setAmount}
@@ -2433,24 +1987,15 @@ export default function PaymentPage() {
             error: vaadMonthlyError,
             showMissing: !!selectedTenant && !isLoadingVaadMonthly && !(autoAmount > 0),
           }}
-          summary={
-            amount && newMonths.length > 0
-              ? {
-                  monthly: parseFloat(amount) || 0,
-                  count: newMonths.length,
-                  names: getNewlySelectedMonthNames(),
-                  total: calculateTotalAmount(),
-                  records: isEditMode ? 0 : newMonths.length,
-                }
-              : null
-          }
+          methodTotals={methodTotals}
+          monthlyAmount={monthlyAmountValue}
           paymentMethod={paymentMethod}
-          paymentMethods={paymentMethods}
+          paymentMethods={isEditMode ? paymentMethods : newPaymentMethods}
+          paidMethodOptions={newPaymentMethods}
           onPaymentMethod={handlePaymentMethodChange}
-          monthMethods={monthMethodOverrides}
-          onMonthMethod={handleMonthMethod}
+          monthMethodId={monthMethodId}
           paidMonthMethods={paidMonthMethods}
-          methodMix={methodMix}
+          paidMonthChecks={paidMonthChecks}
           showChecks={showChecks}
           checks={checks}
           onChecks={setChecks}
@@ -2461,7 +2006,7 @@ export default function PaymentPage() {
           onNotes={setAdditionalPaymentDetails}
           submitLabel={isEditMode ? (isProcessing ? "מעדכן תשלום..." : "עדכן תשלום") : getSubmitButtonText()}
           submitDisabled={submitDisabled}
-          onSubmit={isEditMode ? handleUpdatePayment : handlePreSubmit}
+          onSubmit={isEditMode ? handleUpdatePayment : handleSubmit}
         />
       )}
 
@@ -2476,8 +2021,8 @@ export default function PaymentPage() {
             tenantName: selectedTenant?.fullName,
             apartment: apartmentNumber,
             building: buildingNumber,
-            type: paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום וועד בית",
-            method: methodMix ? methodMix.label : getPaymentMethodName(paymentMethod),
+            type: "תשלום וועד בית",
+            method: methodMix ? methodMix.label : getPaymentMethodName(distinctMethodIds[0] || paymentMethod),
             checkNumber: completedPaymentData?.checkNumber || "",
             monthly: parseFloat(amount) || 0,
             monthsCount: newMonths.length,
@@ -2495,72 +2040,6 @@ export default function PaymentPage() {
           initialYear={receiptsOf.year}
           onClose={closeReceipts}
         />
-      )}
-
-      {/* One-Time Payment Warning Modal (legacy styling, opens above the form modal) */}
-      {showOneTimeWarning && (
-        <div className={styles.modalOverlay} onClick={handleCancelOneTimePayment}>
-          <div className={`${styles.modal} ${styles.warningModal}`} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.modalHeader}>
-              <h2 className={styles.modalTitle}>⚠️ תשלום חד פעמי קיים</h2>
-              <button
-                className={styles.modalCloseBtn}
-                onClick={handleCancelOneTimePayment}
-                aria-label="סגור"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <div className={styles.modalContent}>
-              <p className={styles.warningText}>
-                קיים כבר תשלום חד פעמי עבור דירה זו. להלן פרטי התשלומים הקודמים:
-              </p>
-              <div className={styles.existingPaymentsList}>
-                {existingOneTimePayments.map((payment, index) => (
-                  <div key={payment.paymentId || index} className={styles.existingPaymentItem}>
-                    <div className={styles.existingPaymentRow}>
-                      <span className={styles.existingPaymentLabel}>תאריך:</span>
-                      <span className={styles.existingPaymentValue}>
-                        {new Date(payment.date).toLocaleDateString('he-IL')}
-                      </span>
-                    </div>
-                    <div className={styles.existingPaymentRow}>
-                      <span className={styles.existingPaymentLabel}>סכום:</span>
-                      <span className={styles.existingPaymentValue}>₪{payment.amount?.toLocaleString()}</span>
-                    </div>
-                    <div className={styles.existingPaymentRow}>
-                      <span className={styles.existingPaymentLabel}>אמצעי תשלום:</span>
-                      <span className={styles.existingPaymentValue}>{payment.paymentMethod}</span>
-                    </div>
-                    {payment.tenantName && (
-                      <div className={styles.existingPaymentRow}>
-                        <span className={styles.existingPaymentLabel}>שם הדייר:</span>
-                        <span className={styles.existingPaymentValue}>{payment.tenantName}</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <p className={styles.warningQuestion}>
-                האם אתה בטוח שברצונך להוסיף תשלום חד פעמי נוסף?
-              </p>
-            </div>
-            <div className={styles.modalFooter}>
-              <button
-                className={`${styles.button} ${styles.buttonSecondary}`}
-                onClick={handleCancelOneTimePayment}
-              >
-                ביטול
-              </button>
-              <button
-                className={`${styles.button} ${styles.buttonPrimary}`}
-                onClick={handleConfirmOneTimePayment}
-              >
-                המשך בתשלום
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {showExcelUpload && (

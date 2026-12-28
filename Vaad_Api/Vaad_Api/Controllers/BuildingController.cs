@@ -204,6 +204,10 @@ namespace Vaad_Api.Controllers
                 {
                 _context.ChangeTracker.Clear();
                 await using var transaction = await _context.Database.BeginTransactionAsync();
+                await _context.LockBuildingCreationAsync();
+                // Again, now that no one else can add it at the same moment (double click, two members)
+                if (await _context.Buildings.AnyAsync(b => b.City == buildingData.City && b.Address == buildingData.Address &&
+                                                           b.AddressNumber == buildingData.AddressNumber)) return 0;
 
                 // Create new building
                 var building = new Building
@@ -255,6 +259,11 @@ namespace Vaad_Api.Controllers
                 await transaction.CommitAsync();
                 return building.BuildingID;
                 });
+
+                if (buildingId == 0)
+                {
+                    return Conflict(new { message = "הבניין כבר רשום במערכת. רענן את הדף ובדוק את רשימת הבניינים שלך.", buildingExists = true });
+                }
 
                 // Create subscription for the new building  
                 var subscriptionCreated = await _subscriptionService.CreateBuildingSubscription(buildingId);
@@ -640,6 +649,24 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        // Adds apartments until the building has as many as are registered (and paid for), using the first free numbers.
+        // Never removes any. The caller saves.
+        private async Task AddMissingApartmentsAsync(Building building)
+        {
+            var numbers = await _context.Apartments
+                .Where(a => a.BuildingID == building.BuildingID)
+                .Select(a => a.Number)
+                .ToListAsync();
+            var taken = numbers.Select(n => n?.Trim()).ToHashSet();
+            var missing = building.NumApartments - numbers.Count;
+            for (var i = 1; missing > 0; i++)
+            {
+                if (taken.Contains(i.ToString())) continue;
+                _context.Apartments.Add(new Apartment { BuildingID = building.BuildingID, Number = i.ToString(), Floor = 0, VaadMonthly = 0, ParkingNumber = "" });
+                missing--;
+            }
+        }
+
         // NEW: Update building for admin
         [Authorize]
         [HttpPut("admin/buildings/{id}")]
@@ -659,6 +686,16 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { success = false, message = "הבניין לא נמצא" });
                 }
 
+                // The subscription price follows the apartment count: a vaad may only raise it, up to the cap
+                if (updateDto.NumApartments > Math.Max(SubscriptionPricing.MaxApartments, building.NumApartments))
+                {
+                    return BadRequest(new { success = false, message = $"אפשר לנהל עד {SubscriptionPricing.MaxApartments} דירות בבניין" });
+                }
+                if (updateDto.NumApartments < building.NumApartments && !_access.IsAdmin(User))
+                {
+                    return BadRequest(new { success = false, message = $"אי אפשר להקטין את מספר הדירות (רשומות {building.NumApartments}). לשינוי יש לפנות לתמיכה." });
+                }
+
                 // Update building properties
                 building.Address = updateDto.Address.Trim();
                 building.City = updateDto.City.Trim();
@@ -673,6 +710,7 @@ namespace Vaad_Api.Controllers
                 building.BankName = updateDto.BankName;
                 building.BankAccountName = updateDto.BankAccountName;
 
+                await AddMissingApartmentsAsync(building);
                 await _context.SaveChangesAsync();
 
                 return NoContent();

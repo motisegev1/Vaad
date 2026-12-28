@@ -6,11 +6,14 @@ namespace VaadReact.Server.Models
     // vaad-admin lib/validation.js getSubscriptionPrice) mirror these same tiers.
     public static class SubscriptionPricing
     {
+        // Largest building the service accepts. Buildings registered above it before the cap keep their size but cannot grow.
+        public const int MaxApartments = 100;
+
         public record Plan(string Id, string Name, decimal Price, int MinApartments, int? MaxApartments);
 
         public static readonly Plan Small = new("small", "בניין קטן", 59m, 1, 16);
         public static readonly Plan Medium = new("medium", "בניין בינוני", 89m, 17, 40);
-        public static readonly Plan Large = new("large", "בניין גדול", 149m, 41, null);
+        public static readonly Plan Large = new("large", "בניין גדול", 149m, 41, MaxApartments);
 
         public static readonly IReadOnlyList<Plan> All = new[] { Small, Medium, Large };
 

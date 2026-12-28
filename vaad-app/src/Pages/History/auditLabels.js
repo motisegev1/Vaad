@@ -20,6 +20,7 @@ export const ENTITY_TYPES = [
   { value: 'Apartment', label: 'דירה' },
   { value: 'Building', label: 'בניין' },
   { value: 'Payment', label: 'תשלום ועד' },
+  { value: 'OneTimeCollection', label: 'גבייה חד־פעמית' },
   { value: 'Expense', label: 'הוצאה' },
   { value: 'Tasks', label: 'משימה' },
   { value: 'Supplier', label: 'ספק' },

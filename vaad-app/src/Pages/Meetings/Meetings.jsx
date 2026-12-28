@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Button, Dialog, EmptyState, Icon, SkeletonLoader } from '../../components/ui/kit';
-import { TableEmptyRow, table } from '../../components/ui/TablePage';
+import { ColumnSearchButton, TableEmptyRow, table, useColumnSearch } from '../../components/ui/TablePage';
 import { confirmAction, toast } from '../../components/ui/feedback';
 import { enhancedTokenManager } from '../../utils/enhancedTokenManager';
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
@@ -123,7 +123,7 @@ function Attendance({ meeting, busy, run }) {
   const defaultMark = (a) => (meeting.locationMode === 'Zoom' || (meeting.locationMode === 'Hybrid' && a.rsvp === 'Zoom') ? 'Zoom' : 'InPerson');
   return (
     <Card title="רישום נוכחות דיירים" sub={`${quorum.attended} מתוך ${quorum.total} דירות • ${quorumText(meeting, quorum.attended)}`}
-      aside={<span className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-lg tabular-nums ${quorum.attended >= quorum.required ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container text-light-on-surface'}`}>{percent}%</span>}>
+      aside={<span className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-lg tabular-nums ${quorum.attended >= quorum.required ? 'bg-light-positive text-light-on-positive' : 'bg-light-surface-container text-light-on-surface'}`}>{percent}%</span>}>
       <ul className="list-none p-0 m-0 flex flex-col divide-y divide-light-outline-variant max-h-[560px] overflow-y-auto">
         {meeting.apartments.map((a) => {
           const [label, tone] = statusTag(a);
@@ -132,7 +132,7 @@ function Attendance({ meeting, busy, run }) {
           return (
             <li key={a.apartmentId} className="py-gutter-sm flex items-center gap-gutter-sm">
               <label className="flex-1 min-w-0 min-h-[36px] flex items-center gap-gutter-sm cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 shrink-0 accent-[#059669]" checked={!!a.proxy || !!a.attendance} disabled={!!a.proxy || !open || !!busy}
+                <input type="checkbox" className="w-4 h-4 shrink-0 accent-[#4F46E5]" checked={!!a.proxy || !!a.attendance} disabled={!!a.proxy || !open || !!busy}
                   onChange={(e) => mark(a, e.target.checked ? defaultMark(a) : null)} />
                 <span className="min-w-0 flex flex-col">
                   <span className="font-label text-label-lg truncate">דירה {a.number}{a.names.length > 0 && ` • ${a.names.join(', ')}`}{a.isVaad && ' (ועד)'}</span>
@@ -156,20 +156,33 @@ const PROTOCOL = {
   draft: ['טיוטה', 'bg-light-tertiary-container text-light-on-tertiary-container'],
   none: ['ממתין לסיכום', 'bg-light-surface-container text-light-on-surface-variant'],
 };
+const protocolOf = (m) => PROTOCOL[m.summarySentAt ? 'sent' : m.hasSummary ? 'draft' : 'none'];
 const ProtocolTag = ({ m }) => {
-  const [label, tone] = PROTOCOL[m.summarySentAt ? 'sent' : m.hasSummary ? 'draft' : 'none'];
+  const [label, tone] = protocolOf(m);
   return <span className={`${chip} ${tone}`}>{label}</span>;
 };
 
-function History({ history, total, onOpen }) {
+const HISTORY_COLUMNS = [
+  { key: 'date', label: 'תאריך', value: (m) => meetingDate(m.startsAt) },
+  { key: 'title', label: 'נושא הישיבה', value: (m) => m.title },
+  { key: 'attended', label: 'נוכחות (מספר דירות)', value: (m) => m.attended, exact: true },
+  { key: 'proxies', label: 'ייפויי כוח', value: (m) => m.proxies, exact: true },
+  { key: 'decision', label: 'החלטה מרכזית', value: (m) => m.mainDecision },
+  { key: 'protocol', label: 'סטטוס פרוטוקול', value: (m) => protocolOf(m)[0], type: 'chips', options: Object.values(PROTOCOL).map(([label]) => label) },
+];
+
+function History({ history: allMeetings, total, onOpen }) {
+  const columnSearch = useColumnSearch(allMeetings, HISTORY_COLUMNS);
+  const history = columnSearch.rows;
+  const emptyText = columnSearch.active ? 'לא נמצאו ישיבות התואמות לחיפוש' : 'עוד אין ישיבות שהסתיימו';
   const view = (m) => <button type="button" onClick={() => onOpen(m.id)} className="min-h-[36px] inline-flex items-center gap-gutter-xs whitespace-nowrap font-label text-label-lg text-light-primary hover:underline"><Icon name="description" />צפייה בפרוטוקול</button>;
   return (
-    <Card title="ישיבות קודמות" sub="כל ישיבה שהסתיימה עוברת לכאן אוטומטית">
+    <Card title="ישיבות קודמות" sub="כל ישיבה שהסתיימה עוברת לכאן אוטומטית" aside={allMeetings.length > 0 && <ColumnSearchButton search={columnSearch} />}>
       <div className="hidden lg:block overflow-x-auto">
         <table className={table.table}>
           <thead className={table.thead}><tr>{['תאריך', 'נושא הישיבה', 'נוכחות', 'ייפויי כוח', 'החלטה מרכזית', 'סטטוס פרוטוקול', ''].map((t, i) => <th key={i} className={table.th}>{t}</th>)}</tr></thead>
           <tbody className={table.tbody}>
-            {history.length === 0 && <TableEmptyRow colSpan={7}>עוד אין ישיבות שהסתיימו</TableEmptyRow>}
+            {history.length === 0 && <TableEmptyRow colSpan={7}>{emptyText}</TableEmptyRow>}
             {history.map((m) => (
               <tr key={m.id}>
                 <td className={`${table.td} tabular-nums whitespace-nowrap`}>{meetingDate(m.startsAt)}</td>
@@ -185,7 +198,7 @@ function History({ history, total, onOpen }) {
         </table>
       </div>
       <div className="lg:hidden flex flex-col gap-gutter-sm">
-        {history.length === 0 && <EmptyState icon="history" text="עוד אין ישיבות שהסתיימו" />}
+        {history.length === 0 && <EmptyState icon="history" text={emptyText} />}
         {history.map((m) => (
           <article key={m.id} className="p-gutter-md rounded border border-light-outline-variant flex flex-col gap-gutter-xs">
             <div className="flex items-center justify-between gap-gutter-sm"><span className="font-label text-label-md text-light-on-surface-variant tabular-nums">{meetingDate(m.startsAt)}</span><ProtocolTag m={m} /></div>

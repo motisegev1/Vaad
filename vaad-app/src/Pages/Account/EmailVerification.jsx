@@ -328,6 +328,7 @@ export default function EmailVerification({
             </div>
 
             <form
+                noValidate
                 className="flex flex-col gap-gutter-lg"
                 onSubmit={(e) => { e.preventDefault(); if (!busy && !codeIncomplete) handleVerification(); }}
             >
