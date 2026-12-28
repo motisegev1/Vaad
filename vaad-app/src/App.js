@@ -695,6 +695,16 @@ function AppContent() {
     };
   }, []);
 
+  // Another building was chosen (Layout): the subscription monitoring has to follow it
+  useEffect(() => {
+    const onBuildingChanged = () => {
+      const stored = enhancedTokenManager.getUserData();
+      setUserData(prev => (prev && stored && stored.buildingId !== prev.buildingId ? stored : prev));
+    };
+    window.addEventListener('buildingChanged', onBuildingChanged);
+    return () => window.removeEventListener('buildingChanged', onBuildingChanged);
+  }, []);
+
   // 🔥 NEW: Listen for token expiration events
   useEffect(() => {
     const handleTokenExpired = (event) => {

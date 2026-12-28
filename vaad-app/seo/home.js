@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { texts, plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints } = require('../src/Pages/LandingPage/landingContent');
+const { texts, plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints, installGuides } = require('../src/Pages/LandingPage/landingContent');
 
 const FILE = path.resolve(__dirname, '..', process.env.BUILD_PATH || 'build', 'index.html');
 
@@ -35,6 +35,8 @@ ${plans.map((p) => `<h3>${esc(p.name)} (${esc(p.size)}): ${p.price} ₪ לחוד
 <p>${esc(texts.pricingNote)}</p></section>
 <section><h2>שאלות נפוצות</h2><p>${esc(texts.faqLead)}</p>
 ${faqs.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('\n')}</section>
+<section><h2>${esc(texts.installTitle)}</h2>
+${installGuides.map((g) => `<h3>${esc(g.name)}</h3><ol>${g.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`).join('\n')}</section>
 </main>
 <footer>${list(['<a href="/privacy/">מדיניות פרטיות</a>', '<a href="/terms/">תנאי שימוש</a>'])}</footer>
 </div>`;

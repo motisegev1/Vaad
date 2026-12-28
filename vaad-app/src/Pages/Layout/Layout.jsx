@@ -1,6 +1,6 @@
 // components/Layout/Layout.jsx - FIXED SUBSCRIPTION LOGIC
 import { authStorage } from '../../utils/authStorage';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
@@ -14,9 +14,11 @@ import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
 import SubscriptionPill, { subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
-import AdminBuildingPicker from './AdminBuildingPicker';
+import SubscriptionToast from './SubscriptionToast';
+import BuildingSwitcher from './BuildingSwitcher';
 import InstallMenuItem from '../../pwa/InstallMenuItem';
-import { getUserBuildings } from '../../Fetch/fetchBuilding';
+import { fetchAllBuildings, getUserBuildings } from '../../Fetch/fetchBuilding';
+import { buildingToOpen, lastBuilding } from '../../utils/lastBuilding';
 import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
 import { getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { hasUnreadMessages, markMessagesAsRead } from '../../Fetch/fetchVaadsMessages';
@@ -153,13 +155,11 @@ const getBuildingDisplayAddress = (building) => {
     return addressParts.length > 0 ? addressParts.join(' ') : (building.buildingName || 'כתובת לא זמינה');
 };
 
-// System admin: the building chosen for this browser session (sessionStorage, so a new session asks again)
-const ADMIN_BUILDING_KEY = 'adminSelectedBuilding';
+// System admin: full roles in every building
 const ADMIN_ROLES = { isVaad: 'כן', isManager: 'כן', isTenant: 'לא' };
-const asAdminBuilding = (b) => ({ ...b, userRoles: ADMIN_ROLES });
-const readAdminBuilding = () => {
-    try { return JSON.parse(sessionStorage.getItem(ADMIN_BUILDING_KEY) || 'null'); } catch { return null; }
-};
+
+// The subscription status is read building by building, only when the list is opened: at most for this many buildings
+const MAX_STATUS_REQUESTS = 60;
 
 const Layout = ({ userData, onLogout }) => {
     const { language } = useLanguage();
@@ -187,8 +187,10 @@ const Layout = ({ userData, onLogout }) => {
     }, [selectedBuildingId, location.pathname]);
     const [isBuildingsLoading, setIsBuildingsLoading] = useState(false);
     const [hasNoAccess, setHasNoAccess] = useState(false);
-    // Building picker: null | 'required' (admin, right after login, cannot be dismissed) | 'switch'
-    const [buildingPicker, setBuildingPicker] = useState(null);
+    // Building list under the header pill: null | 'open' | 'first' (opened by itself: no building is saved on this device)
+    const [buildingSwitcher, setBuildingSwitcher] = useState(null);
+    // Changes when another building is picked: the open page starts again with the new building's data
+    const [pageKey, setPageKey] = useState(0);
 
     // Cross-building notification state
     const [hasNewMessages, setHasNewMessages] = useState(false);
@@ -208,12 +210,12 @@ const Layout = ({ userData, onLogout }) => {
 
 
     // Load building subscription data using AdminDashboard API for consistency
-    const loadBuildingSubscriptions = async () => {
+    const loadBuildingSubscriptions = async (buildings) => {
         try {
             setIsLoadingSubscriptions(true);
 
             // Only the user's own buildings (the admin-only dashboard endpoint is not available to clients)
-            const buildingStatuses = await Promise.all(availableBuildings.map(async (b) => {
+            const buildingStatuses = await Promise.all(buildings.map(async (b) => {
                 const buildingId = Number(b.buildingID ?? b.buildingId);
                 let sub = null;
                 let unavailable = false;
@@ -281,16 +283,17 @@ const Layout = ({ userData, onLogout }) => {
                     };
                 });
 
-                setBuildingSubscriptions(subscriptionResults);
-                
-                // Store in localStorage for future use
-                localStorage.setItem('buildingSubscriptions', JSON.stringify(subscriptionResults));
-            } else {
-                setBuildingSubscriptions([]);
+                const loadedIds = new Set(subscriptionResults.map(r => r.building.buildingID));
+                setBuildingSubscriptions(prev => {
+                    const next = [...prev.filter(s => !loadedIds.has(s.building?.buildingID)), ...subscriptionResults];
+                    // Store in localStorage for future use
+                    localStorage.setItem('buildingSubscriptions', JSON.stringify(next));
+                    return next;
+                });
+                return subscriptionResults;
             }
         } catch (error) {
             console.error('Error loading building subscriptions:', error);
-            setBuildingSubscriptions([]);
         } finally {
             setIsLoadingSubscriptions(false);
         }
@@ -308,12 +311,18 @@ const Layout = ({ userData, onLogout }) => {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    // Load subscriptions when available buildings change
+    // On load and after a switch: the subscription of the open building only
     useEffect(() => {
-        if (availableBuildings.length > 0) {
-            loadBuildingSubscriptions();
-        }
-    }, [availableBuildings]);
+        const building = availableBuildings.find(b => b.buildingID === selectedBuildingId);
+        if (building) loadBuildingSubscriptions([building]);
+    }, [availableBuildings, selectedBuildingId]);
+
+    // The status dots in the list: the other buildings are read when the list is first opened
+    useEffect(() => {
+        if (!buildingSwitcher) return;
+        const missing = availableBuildings.filter(b => !findSubscriptionEntry(buildingSubscriptions, b.buildingID));
+        if (missing.length) loadBuildingSubscriptions(missing.slice(0, MAX_STATUS_REQUESTS));
+    }, [buildingSwitcher]);
 
     // Countdown timer for noAccessWarning
     useEffect(() => {
@@ -606,24 +615,10 @@ const Layout = ({ userData, onLogout }) => {
                 const user = JSON.parse(storedUser);
                 const userId = user.userId;
 
-                const buildings = await getUserBuildings(userId);
-
-                // System admin: works in one chosen building per session (any building in the system)
-                if (isAdmin()) {
-                    const memberships = Array.isArray(buildings) ? buildings : [];
-                    const chosen = readAdminBuilding();
-                    if (!chosen) {
-                        setAvailableBuildings(memberships);
-                        setBuildingPicker('required');
-                        return;
-                    }
-                    const merged = [asAdminBuilding(chosen), ...memberships.filter(b => b.buildingID !== chosen.buildingID)];
-                    setAvailableBuildings(merged);
-                    setSelectedBuildingId(chosen.buildingID);
-                    updateLocalStorageBuilding(merged[0], merged);
-                    return;
-                }
-
+                const admin = isAdmin();
+                const buildings = admin
+                    ? (await fetchAllBuildings()).map(b => ({ ...b, userRoles: ADMIN_ROLES })) // works in any building
+                    : await getUserBuildings(userId);
 
                 if (!buildings || buildings.length === 0) {
                     setHasNoAccess(true);
@@ -642,21 +637,17 @@ const Layout = ({ userData, onLogout }) => {
 
                 setAvailableBuildings(buildings);
 
-                const currentBuildingId = user.buildingId;
-
-                let selectedBuilding = null;
-
-                if (currentBuildingId && buildings.find(b => b.buildingID === currentBuildingId)) {
-                    selectedBuilding = buildings.find(b => b.buildingID === currentBuildingId);
-                    setSelectedBuildingId(currentBuildingId);
-                } else if (buildings.length > 0) {
-                    selectedBuilding = buildings[0];
-                    setSelectedBuildingId(buildings[0].buildingID);
-                }
-
-                if (selectedBuilding) {
-                    updateLocalStorageBuilding(selectedBuilding, buildings);
-                }
+                const { building, needsChoice } = buildingToOpen(buildings, {
+                    saved: lastBuilding.read(userId),
+                    fromLogin: user.buildingId,
+                    isAdmin: admin
+                });
+                setSelectedBuildingId(building.buildingID);
+                updateLocalStorageBuilding(building, buildings);
+                // The page was already opened with the building of the login
+                if (building.buildingID !== user.buildingId) setPageKey(k => k + 1);
+                if (needsChoice) setBuildingSwitcher('first');
+                else if (buildings.length === 1) lastBuilding.save(userId, building.buildingID);
             }
         } catch (error) {
             setAvailableBuildings([]);
@@ -693,6 +684,13 @@ const Layout = ({ userData, onLogout }) => {
                         // Add consistent display address
                         displayAddress: displayAddress
                     },
+                    // Read by the reports, meetings and tasks pages
+                    currentBuilding: {
+                        ...(user.currentBuilding?.buildingId === selectedBuilding.buildingID ? user.currentBuilding : null),
+                        buildingId: selectedBuilding.buildingID,
+                        buildingName: [selectedBuilding.address, selectedBuilding.addressNumber].filter(Boolean).join(' '),
+                        ...selectedBuilding.userRoles
+                    },
                     userRoles: selectedBuilding.userRoles || null
                 };
 
@@ -705,28 +703,32 @@ const Layout = ({ userData, onLogout }) => {
     };
 
 
-    // Admin picked a building (after login, or "החלף בניין" in the account menu)
-    const handleAdminBuildingPick = (picked) => {
-        const building = asAdminBuilding(picked);
-        sessionStorage.setItem(ADMIN_BUILDING_KEY, JSON.stringify(building));
-        localStorage.removeItem('buildingNeedPay');
-        const merged = [building, ...availableBuildings.filter(b => b.buildingID !== building.buildingID)];
-        setAvailableBuildings(merged);
-        setSelectedBuildingId(building.buildingID);
-        updateLocalStorageBuilding(building, merged);
-        setBuildingPicker(null);
-        navigate('/app/dashboard');
+    // Subscription of one of the user's buildings has expired (trial and payment both over)
+    const buildingNeedsPayment = async (building) => {
+        const entry = findSubscriptionEntry(buildingSubscriptions, building.buildingID) || (await loadBuildingSubscriptions([building]))?.[0];
+        return entry?.subscription?.isExpired === true;
     };
 
-    // Subscription of one of the user's buildings has expired (trial and payment both over)
-    const buildingNeedsPayment = (building) =>
-        buildingSubscriptions.some(s => s.building?.buildingID === building.buildingID && s.subscription?.isExpired === true);
+    const buildingStatus = (building) => {
+        const status = findSubscriptionEntry(buildingSubscriptions, building.buildingID)?.subscription?.correctedStatus;
+        return status ? (status.isExpired ? 'late' : 'ok') : null;
+    };
 
-    // Manager of several buildings picked one of their own buildings ("החלף בניין")
-    const handleOwnBuildingPick = (building) => {
-        setBuildingPicker(null);
-        if (building.buildingID === selectedBuildingId) return;
-        if (buildingNeedsPayment(building)) {
+    // Closed without choosing (also on the first login): stay in the building that is open, and remember it
+    const closeBuildingSwitcher = useCallback(() => {
+        if (buildingSwitcher === 'first') lastBuilding.save(currentUserId, selectedBuildingId);
+        setBuildingSwitcher(null);
+    }, [buildingSwitcher, currentUserId, selectedBuildingId]);
+
+    // A building was picked in the list under the header pill
+    const handleBuildingPick = async (building) => {
+        setBuildingSwitcher(null);
+        if (building.buildingID === selectedBuildingId) {
+            lastBuilding.save(currentUserId, building.buildingID);
+            return;
+        }
+        // The server blocks the data of a building with an expired subscription, except for a system admin
+        if (!isAdmin() && await buildingNeedsPayment(building)) {
             const displayAddress = getBuildingDisplayAddress(building);
             localStorage.setItem('buildingNeedPay', JSON.stringify({
                 address: building.address || '',
@@ -740,9 +742,13 @@ const Layout = ({ userData, onLogout }) => {
             return;
         }
         localStorage.removeItem('buildingNeedPay');
+        lastBuilding.save(currentUserId, building.buildingID);
         setSelectedBuildingId(building.buildingID);
         updateLocalStorageBuilding(building, availableBuildings);
-        navigate('/app/dashboard');
+        setPageKey(k => k + 1);
+        // Stay on the same page, except pages of one record or payment of the previous building
+        if (location.pathname.startsWith('/app/electric-vehicle/')) navigate('/app/electric-vehicle');
+        else if (location.pathname === '/app/subscription-payment') navigate('/app/dashboard');
     };
 
     // Load buildings on mount
@@ -967,7 +973,6 @@ const Layout = ({ userData, onLogout }) => {
             // Clear specific localStorage items
             localStorage.removeItem('buildingNeedPay');
             localStorage.removeItem('buildingSubscriptions');
-            sessionStorage.removeItem(ADMIN_BUILDING_KEY);
 
             // Clear profile picture cache
             sessionStorage.removeItem('userProfilePicture');
@@ -1119,20 +1124,24 @@ const Layout = ({ userData, onLogout }) => {
 
     const iconButton = 'relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface-variant';
 
-    // Current building (read-only). Regular users always work in their own building;
-    // a system admin switches through the account menu → "החלף בניין".
-    const currentBuilding = availableBuildings.find(b => b.buildingID === selectedBuildingId);
-    const currentBuildingText = isBuildingsLoading
-        ? t('loadingBuildings')
-        : currentBuilding
-            ? getBuildingDisplayAddress(currentBuilding)
-            : hasNoAccess ? t('noPermissions') : '';
-    const buildingLabel = currentBuildingText ? (
-        <div className="flex items-center gap-gutter-sm min-w-0 font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" title={currentBuildingText}>
-            <span className="material-symbols-outlined text-[20px] shrink-0 text-light-primary dark:text-dark-primary" aria-hidden="true">apartment</span>
-            <span className="truncate">{currentBuildingText}</span>
-        </div>
-    ) : null;
+    // The current building, and switching to another one
+    const buildingPill = isBuildingsLoading || !selectedBuildingId ? (
+        <span className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {isBuildingsLoading ? t('loadingBuildings') : hasNoAccess ? t('noPermissions') : ''}
+        </span>
+    ) : (
+        <BuildingSwitcher
+            buildings={availableBuildings}
+            currentId={selectedBuildingId}
+            statusOf={buildingStatus}
+            open={!!buildingSwitcher}
+            firstChoice={buildingSwitcher === 'first'}
+            isMobile={isMobile}
+            onOpen={() => setBuildingSwitcher('open')}
+            onClose={closeBuildingSwitcher}
+            onSelect={handleBuildingPick}
+        />
+    );
 
     return (
         <div dir="rtl" className="h-screen flex bg-light-surface overflow-hidden relative dark:bg-dark-surface">
@@ -1175,7 +1184,6 @@ const Layout = ({ userData, onLogout }) => {
                                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
                             </button>
                         </div>
-                        {buildingLabel && <div className="px-gutter-lg py-gutter-md border-b border-light-sidebar-border dark:border-dark-outline-variant">{buildingLabel}</div>}
                         <div className="flex-1 overflow-y-auto p-gutter-lg">{navList}</div>
                         <div className="p-gutter-lg border-t border-light-sidebar-border dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
                             <InstallMenuItem />
@@ -1202,12 +1210,12 @@ const Layout = ({ userData, onLogout }) => {
                                     <span className="font-title text-title-md text-light-on-surface truncate dark:text-dark-on-surface">{getCurrentPageTitle()}</span>
                                 </>
                             ) : (
-                                buildingLabel
+                                buildingPill
                             )}
                         </div>
 
                         <div className="flex items-center gap-gutter-md shrink-0">
-                            {/* Subscription status: trial days left / active / late - a click opens the payment page */}
+                            {/* Subscription status: trial days left / active - a click opens the payment page (late: SubscriptionToast below) */}
                             {selectedSubscription && (
                                 <SubscriptionPill
                                     key={`subscription-${selectedBuildingId}`}
@@ -1262,7 +1270,6 @@ const Layout = ({ userData, onLogout }) => {
                                             {[
                                                 { key: 'profile', icon: 'person', label: 'הפרופיל שלי', onSelect: handleUserProfileClick },
                                                 { key: 'settings', icon: 'settings', label: 'הגדרות בניין ומערכת', onSelect: () => handleMenuItemClick({ path: '/app/settings' }) },
-                                                ...((isAdmin() || availableBuildings.length > 1) ? [{ key: 'switch-building', icon: 'swap_horiz', label: 'החלף בניין', onSelect: () => setBuildingPicker('switch') }] : []),
                                             ].map(item => (
                                                 <button
                                                     key={item.key}
@@ -1291,24 +1298,25 @@ const Layout = ({ userData, onLogout }) => {
                             )}
                         </div>
                     </div>
+                    {isMobile && <div className="px-gutter-lg pb-gutter-sm flex">{buildingPill}</div>}
                 </header>
 
                 {/* Page Content (legacy pages are not inside .tw, so the scoped reset does not touch them) */}
                 <main className={`flex-1 overflow-y-auto relative bg-light-surface dark:bg-dark-surface ${isMobile ? 'pb-16' : ''}`}>
-                    <div className={styles.contentWrapper}>
+                    <div key={pageKey} className={styles.contentWrapper}>
                         <Outlet />
                     </div>
                 </main>
             </div>
 
-            {buildingPicker && (
-                <AdminBuildingPicker
-                    required={buildingPicker === 'required'}
-                    currentBuildingId={selectedBuildingId}
-                    buildings={isAdmin() ? null : availableBuildings}
-                    needsPayment={buildingNeedsPayment}
-                    onSelect={isAdmin() ? handleAdminBuildingPick : handleOwnBuildingPick}
-                    onClose={() => setBuildingPicker(null)}
+            {/* Late subscription. Not on the payment page itself: it would only cover the form it leads to */}
+            {selectedSubscription?.kind === 'late' && !hasNoAccess && !location.pathname.includes('subscription-payment') && (
+                <SubscriptionToast
+                    key={`subscription-toast-${selectedBuildingId}`}
+                    status={selectedSubscription}
+                    buildingId={selectedBuildingId}
+                    isMobile={isMobile}
+                    onGoToPayment={goToSubscriptionPayment}
                 />
             )}
 

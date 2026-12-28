@@ -16,6 +16,8 @@ const texts = {
   pricingTitle: 'תמחור פשוט ושקוף לפי גודל הבניין',
   pricingLead: 'כל היכולות כלולות בכל המסלולים • 14 יום ניסיון חינם ללא כרטיס אשראי',
   pricingNote: 'המחירים כוללים מע״מ • ניתן לבטל בכל עת ללא התחייבות',
+  installTitle: 'וועד AI כמו אפליקציה בטלפון',
+  installLead: 'מוסיפים את וועד AI למסך הבית בחצי דקה, בלי חנות אפליקציות. צפו בסרטון או עקבו אחרי השלבים:',
   faqLead: 'כל מה שוועדי בית שואלים לפני שמתחילים',
 };
 
@@ -95,4 +97,16 @@ const securityPoints = [
   { icon: 'receipt_long', title: 'שקיפות מלאה', text: 'כל תשלום והוצאה מתועדים עם קבלה, ודוחות זמינים לכל הדיירים.' },
 ];
 
-module.exports = { texts, plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints };
+// The same steps as in public/videos/install-app.mp4
+const installGuides = [
+  {
+    name: 'באייפון',
+    steps: ['פותחים בספארי את vaad-ai.co.il', 'לוחצים על כפתור השיתוף (לא רואים אותו? קודם לוחצים על שלוש הנקודות)', 'בוחרים "הוסף למסך הבית"', 'לוחצים "הוסף"'],
+  },
+  {
+    name: 'באנדרואיד',
+    steps: ['פותחים בכרום את vaad-ai.co.il', 'לוחצים על שלוש הנקודות', 'בוחרים "הוסף למסך הבית" או "התקן אפליקציה"', 'מאשרים'],
+  },
+];
+
+module.exports = { installGuides, texts, plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints };

@@ -13,9 +13,10 @@ import { AUTH_IMAGE, AuthBackdrop } from '../../components/auth/AuthShell';
 import BrandIcon from '../../components/ui/BrandIcon';
 import { SpinnerBlock } from '../../components/ui/Spinner';
 import InstallBanner from '../../pwa/InstallBanner';
+import InstallVideo from '../../pwa/InstallVideo';
 import ChatWidget from '../../components/landing/ChatWidget';
 import { track, trackScrollDepth } from '../../utils/siteAnalytics';
-import { plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints, texts } from './landingContent';
+import { plans, faqs, FAQ_JSON_LD, features, tenantPoints, securityPoints, installGuides, texts } from './landingContent';
 
 // Anonymous visit tracking per view (see utils/siteAnalytics.js): path shown in the admin's timeline, plus an action event
 const VIEW_TRACKING = {
@@ -630,6 +631,34 @@ const LandingPage = ({
           </p>
         </section>
 
+        {/* Add to the home screen: video + the same steps as text */}
+        <section id="install" aria-labelledby="install-title" className="scroll-mt-16 bg-light-surface-container-lowest border-y border-light-outline-variant py-gutter-xl lg:py-section">
+          <div className="max-w-5xl mx-auto px-gutter-lg lg:px-page-margin grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_280px] gap-gutter-xl items-center">
+            <div className="flex flex-col gap-gutter-xl">
+              <div className="flex flex-col gap-gutter-xs">
+                <h2 id="install-title" className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface text-balance">{texts.installTitle}</h2>
+                <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">{texts.installLead}</p>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+                {installGuides.map(guide => (
+                  <div key={guide.name} className="p-gutter-lg rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-gutter-md">
+                    <h3 className="font-headline text-title-md text-light-on-surface">{guide.name}</h3>
+                    <ol className="flex flex-col gap-gutter-sm">
+                      {guide.steps.map((step, i) => (
+                        <li key={step} className="flex items-start gap-gutter-sm font-body text-body-md text-light-on-surface">
+                          <span aria-hidden="true" className="w-6 h-6 shrink-0 rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md tabular-nums inline-flex items-center justify-center">{i + 1}</span>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <InstallVideo className="mx-auto" />
+          </div>
+        </section>
+
         {/* Final CTA */}
         <section className="max-w-7xl mx-auto px-gutter-lg lg:px-page-margin py-gutter-xl lg:py-section">
           <div className="p-gutter-xl rounded-lg bg-light-primary text-light-on-primary flex flex-wrap items-center justify-between gap-gutter-lg">
@@ -656,6 +685,7 @@ const LandingPage = ({
             <a href="/articles/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">מדריכים ומאמרים</a>
             <button type="button" onClick={showLogin} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">כניסה למערכת</button>
             <button type="button" onClick={showRegistry} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">הרשמה</button>
+            <button type="button" onClick={() => scrollTo('install')} className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">התקנה בטלפון</button>
             {/* Static HTML pages from seo/build.js (seo/privacy.js, seo/terms.js), not React routes */}
             <a href="/privacy/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">מדיניות פרטיות</a>
             <a href="/terms/" className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary">תנאי שימוש</a>
