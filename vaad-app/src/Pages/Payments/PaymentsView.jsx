@@ -480,6 +480,7 @@ function ModalFrame({ labelledBy, onEscape, children, maxWidth = 'sm:max-w-3xl' 
 /* ------------------------------------------------------------------ */
 
 // Colour, icon and short name of each brush (payment method ids of Payment.jsx, and the eraser)
+// Credit card is not offered for new payments; an existing credit payment still shows (and can keep) its method
 const PAINT = {
   cash: { name: 'מזומן', icon: 'payments', on: 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' },
   check: { name: 'צ׳ק', icon: 'receipt_long', on: 'border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
@@ -743,7 +744,7 @@ export function PaymentFormModal({
                 value={paymentMethod}
                 onValueChange={onPaymentMethod}
                 aria-labelledby="payment-method-label"
-                options={paymentMethods.map((m) => ({ value: m.id, label: m.name }))}
+                options={paymentMethods.filter((m) => m.id !== 'credit' || paymentMethod === 'credit').map((m) => ({ value: m.id, label: m.name }))}
                 required
               />
             </div>
@@ -751,7 +752,7 @@ export function PaymentFormModal({
             <div className="flex flex-col gap-gutter-xs">
               <span id="payment-brush-label" className={labelCls}>צביעה מהירה: בחרו אמצעי תשלום ולחצו על החודשים</span>
               <div role="group" aria-labelledby="payment-brush-label" className="flex flex-wrap gap-gutter-xs">
-                {[...paymentMethods, { id: ERASER, name: 'נקה בחירה' }].map((m) => {
+                {[...paymentMethods.filter((m) => m.id !== 'credit'), { id: ERASER, name: 'נקה בחירה' }].map((m) => {
                   const active = brush === m.id;
                   const paint = PAINT[m.id];
                   return (
