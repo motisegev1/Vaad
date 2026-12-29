@@ -11,12 +11,13 @@ namespace Vaad_Api.Controllers
     /// Change history (AuditLogs, written automatically by ApplicationDbContext) and restore of soft-deleted records.
     ///   GET  api/AuditLog/building/{buildingId}  - managers / vaad members of the building (and system admins)
     ///   GET  api/AuditLog/admin                  - system admins, all buildings
-    ///   POST api/AuditLog/{id}/restore           - restores everything deleted in that operation
+    ///   POST api/AuditLog/{id}/restore           - restores everything deleted in that operation,
+    ///                                              or undoes a removal from an apartment (AuditLogController.Removals.cs)
     /// </summary>
     [ApiController]
     [Route("api/[controller]")]
     [Authorize]
-    public class AuditLogController : ControllerBase
+    public partial class AuditLogController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
 
@@ -94,11 +95,14 @@ namespace Vaad_Api.Controllers
         {
             var log = await _context.AuditLogs.FirstOrDefaultAsync(a => a.Id == id);
             if (log == null) return NotFound(new { message = "הרשומה לא נמצאה בהיסטוריה" });
-            if (log.Action != AuditActions.Deleted) return BadRequest(new { message = "ניתן לשחזר רק פעולות מחיקה" });
+            var removal = IsRemoval(log);
+            if (log.Action != AuditActions.Deleted && !removal) return BadRequest(new { message = "ניתן לשחזר רק פעולות מחיקה או הסרה" });
 
             var admin = IsAdmin;
             if (!admin && (log.BuildingID is not int buildingId || !await CanManageBuildingAsync(buildingId)))
                 return StatusCode(StatusCodes.Status403Forbidden, new { message = "אין לך הרשאה לשחזר רשומה זו" });
+
+            if (removal) return await RestoreRemovalAsync(log);
 
             // Everything deleted together (e.g. a tenant with their building / apartment links) comes back together.
             var deletedTogether = await _context.AuditLogs
@@ -123,13 +127,18 @@ namespace Vaad_Api.Controllers
         private async Task<object> QueryAsync(IQueryable<AuditLog> logs, AuditQuery q, bool includeBuilding)
         {
             if (!string.IsNullOrWhiteSpace(q.EntityType)) logs = logs.Where(a => a.EntityType == q.EntityType);
-            if (!string.IsNullOrWhiteSpace(q.Action)) logs = logs.Where(a => a.Action == q.Action);
+            if (!string.IsNullOrWhiteSpace(q.Action)) logs = FilterByAction(logs, q.Action);
             if (q.From.HasValue) logs = logs.Where(a => a.CreatedAt >= q.From.Value.ToUniversalTime());
             if (q.To.HasValue) logs = logs.Where(a => a.CreatedAt < q.To.Value.ToUniversalTime().AddDays(1));
             if (!string.IsNullOrWhiteSpace(q.Search))
             {
                 var s = q.Search.Trim();
-                logs = logs.Where(a => (a.EntityTitle != null && a.EntityTitle.Contains(s)) || a.EntityId == s);
+                // Resident links have no title of their own - they are found by the resident's name
+                var apartmentLinks = _context.UserApartments.IgnoreQueryFilters().Where(l => l.User.FullName.Contains(s)).Select(l => l.UserApartmentID.ToString());
+                var buildingLinks = _context.UserBuildings.IgnoreQueryFilters().Where(l => l.User.FullName.Contains(s)).Select(l => l.UserBuildingID.ToString());
+                logs = logs.Where(a => (a.EntityTitle != null && a.EntityTitle.Contains(s)) || a.EntityId == s ||
+                                       (a.EntityType == nameof(UserApartment) && apartmentLinks.Contains(a.EntityId)) ||
+                                       (a.EntityType == nameof(UserBuilding) && buildingLinks.Contains(a.EntityId)));
             }
 
             var pageSize = Math.Clamp(q.PageSize, 1, 200);
@@ -163,6 +172,8 @@ namespace Vaad_Api.Controllers
                 ? new List<AuditLog>()
                 : await _context.AuditLogs.Where(a => a.Action == AuditActions.Restored && deletedIds.Contains(a.EntityId)).ToListAsync();
 
+            var links = await LinkInfoAsync(items);
+
             return new
             {
                 total,
@@ -180,10 +191,11 @@ namespace Vaad_Api.Controllers
                     entityType = a.EntityType,
                     entityLabel = EntityLabels.TryGetValue(a.EntityType, out var label) ? label : a.EntityType,
                     entityId = a.EntityId,
-                    entityTitle = a.EntityTitle,
-                    action = a.Action,
+                    entityTitle = links.TryGetValue(a.Id, out var link) ? link.Title : a.EntityTitle,
+                    action = IsRemoval(a) ? RemovedAction : a.Action,
                     changes = ParseChanges(a.Changes),
-                    canRestore = a.Action == AuditActions.Deleted &&
+                    currentResidents = link?.CurrentResidents,
+                    canRestore = IsRemoval(a) ? link?.CanRestore == true : a.Action == AuditActions.Deleted &&
                                  // Old rows of a removed module (events) stay readable, but there is nothing to restore into
                                  ApplicationDbContext.SoftDeleteTypes.Any(t => t.Name == a.EntityType) &&
                                  !restores.Any(r => r.EntityType == a.EntityType && r.EntityId == a.EntityId && r.CreatedAt >= a.CreatedAt)

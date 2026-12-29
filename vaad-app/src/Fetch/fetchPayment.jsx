@@ -2,6 +2,7 @@ import { authStorage } from '../utils/authStorage';
 import React from "react";
 import { dashboardReadHeaders } from '../utils/dashboardToken';
 import { apiError } from '../utils/apiError';
+import { authenticatedFetchWithRefresh } from '../utils/enhancedTokenManager';
 
 // fetchPayment.js - API functions for payment management
 
@@ -157,25 +158,13 @@ export const getVaadMonthlySimple = async (buildingId) => {
 
 // Delete payment
 export const deletePaymentVaad = async (paymentId) => {
-  try {
-
-    const response = await fetch(`${API_URL}/api/payment/DeleteVaadPayment`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ PaymentId: paymentId })
-    });
-
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || `HTTP ${response.status}: Delete payment failed`);
-    }
-
-    const result = await response.json();
-    return result;
-  } catch (err) {
-    throw err;
-  }
+  const response = await authenticatedFetchWithRefresh(`${API_URL}/api/Payment/DeleteVaadPayment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ PaymentId: paymentId })
+  });
+  if (!response.ok) throw await apiError(response, 'שגיאה במחיקת התשלום');
+  return response.json();
 };
 
 // Generate secure download link for payment email file

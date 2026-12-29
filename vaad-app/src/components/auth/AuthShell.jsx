@@ -137,7 +137,7 @@ export function authInputClass(hasError, { icon = true, toggle = false, mono = f
     return [
         'min-w-0 w-full py-gutter-sm rounded border bg-light-surface-container-lowest text-light-on-surface',
         mono ? 'font-mono text-mono-md' : 'font-body text-body-md',
-        'placeholder:text-light-on-surface-variant/70 focus:shadow-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 disabled:opacity-60',
+        'placeholder:font-body placeholder:text-body-md placeholder:text-light-on-surface-variant focus:shadow-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 disabled:opacity-60',
         icon ? 'pr-10' : 'pr-gutter-md',
         toggle ? 'pl-10' : 'pl-gutter-md',
         hasError ? 'border-light-error' : 'border-light-outline-variant',
@@ -203,6 +203,37 @@ export function AuthPrimaryButton({ icon, loading, loadingText, children, disabl
     );
 }
 
+/** The system's address on the verification e-mails (Brevo:SenderEmail on the server). */
+export const OFFICIAL_SENDER = 'noreply@vaad-ai.co.il';
+
+/** What to do when the verification e-mail is not in the inbox. Fits any mail provider. */
+export function SpamSteps() {
+    const steps = [
+        { title: 'בדקו בתיקיית הספאם / Junk', text: 'לפעמים המייל הראשון ממערכת חדשה מגיע לשם, או ללשונית "קידומי מכירות".' },
+        { title: 'חפשו את השולח הרשמי', text: <span dir="ltr" className="inline-block max-w-full break-all font-mono text-mono-md text-light-on-surface select-all">{OFFICIAL_SENDER}</span> },
+        { title: 'סמנו את ההודעה כ"לא ספאם"', text: 'כך גם הקבלות וההתראות הבאות יגיעו ישר לתיבת הדואר הנכנס.' },
+    ];
+    return (
+        <section aria-labelledby="spam-steps-title" className="p-gutter-lg rounded-md border border-amber-300 bg-amber-50 flex flex-col gap-gutter-md">
+            <h2 id="spam-steps-title" className="flex items-center gap-gutter-sm font-label text-label-lg text-amber-900">
+                <AuthIcon name="mark_email_unread" className="!text-[20px] shrink-0" />
+                לא רואים את המייל?
+            </h2>
+            <ol className="flex flex-col gap-gutter-md">
+                {steps.map((s, i) => (
+                    <li key={s.title} className="flex items-start gap-gutter-sm">
+                        <span className="w-6 h-6 shrink-0 rounded-full bg-amber-800 text-white inline-flex items-center justify-center font-mono text-label-md tabular-nums" aria-hidden="true">{i + 1}</span>
+                        <div className="min-w-0 flex flex-col">
+                            <span className="font-label text-label-lg text-light-on-surface">{s.title}</span>
+                            <span className="font-body text-body-md text-light-on-surface-variant">{s.text}</span>
+                        </div>
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+}
+
 export function AuthPasswordToggle({ shown, onToggle }) {
     return (
         <button type="button" onClick={onToggle} aria-label={shown ? 'הסתר סיסמה' : 'הצג סיסמה'} className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:text-light-primary">
@@ -211,14 +242,14 @@ export function AuthPasswordToggle({ shown, onToggle }) {
     );
 }
 
-export function PasswordRules({ password, rules }) {
+export function PasswordRules({ id, password, rules }) {
     const list = rules || [
         { ok: password.length >= 8, text: 'לפחות 8 תווים' },
         { ok: /[a-z]/.test(password), text: 'אות קטנה באנגלית' },
         { ok: /[0-9]/.test(password), text: 'ספרה אחת לפחות' },
     ];
     return (
-        <div className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+        <div id={id} className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-light-on-surface">דרישות הסיסמה</span>
             <ul className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm" aria-live="polite">
                 {list.map(r => (

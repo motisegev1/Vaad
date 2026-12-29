@@ -1,16 +1,15 @@
 import React from 'react';
 import { Icon } from '../../components/ui/kit';
 
-// Header subscription status, shown next to the bell while the subscription is valid: one 36px pill (dot + short text + arrow).
-// A click always goes straight to #/subscription-payment. The exact date is in the tooltip.
-//   trial  -> "תקופת ניסיון · נותרו X ימים" (turquoise; warning colour under 5 days)
-//   active -> "מנוי פעיל · לחידוש מראש" (amber when the payment is due within 3 days)
+// Header reminder that the subscription is about to end: icon, "המנוי מסתיים בעוד X ימים", and a "חידוש מנוי" button that
+// opens #/subscription-payment. Shown only in the last RENEWAL_REMINDER_DAYS days (trial or paid); with more time left there
+// is nothing to do, so nothing is shown. The exact date is in the tooltip.
 // A late building has no pill: SubscriptionToast.jsx asks for the payment.
 // status comes from subscriptionPillStatus() below (shared with the "מנוי ותשלום" item of the side menu).
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 export const TRIAL_WARNING_DAYS = 5;
-const DUE_SOON_DAYS = 3;
+export const RENEWAL_REMINDER_DAYS = 14;
 
 const validDate = (value) => {
   if (!value || String(value).startsWith('0001-01-01')) return null;
@@ -23,6 +22,21 @@ const formatDate = (value) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
+/*
+ * The last calendar day the subscription still covers. The end is exclusive: a payment due at 1.2 00:00 covers up to and
+ * including 31.1, and the building is late from 1.2.
+ */
+const lastDayOf = (end) => {
+  const last = new Date(end.getTime() - 1);
+  return new Date(last.getFullYear(), last.getMonth(), last.getDate());
+};
+
+// Calendar days from today to the last covered day: 0 = it ends today (rounded, because of daylight saving changes)
+const calendarDaysLeft = (end, now) => {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((lastDayOf(end) - today) / DAY_MS));
+};
+
 export const daysText = (n) => (n === 1 ? 'יום אחד' : `${n} ימים`);
 
 /*
@@ -30,7 +44,7 @@ export const daysText = (n) => (n === 1 ? 'יום אחד' : `${n} ימים`);
  * (calculateCorrectSubscriptionStatus: expired only when BOTH the trial and the paid period are over).
  * Returns null when the status is unknown (nothing is shown then).
  *   { kind: 'trial' | 'active' | 'late', days, endDate, noDate? }
- *   trial: days left in the trial · active: days to the next payment · late: days since the period ended
+ *   trial / active: calendar days left, 0 = ends today · late: days since the period ended
  */
 export function subscriptionPillStatus(corrected) {
   if (!corrected) return null;
@@ -47,49 +61,37 @@ export function subscriptionPillStatus(corrected) {
   const { trialActive, paymentActive, trialDaysRemaining, paymentDaysRemaining } = corrected.details || {};
   // The period that keeps the building open the longest decides (a paid month during the trial = active)
   const useTrial = trialActive && (!paymentActive || trialDaysRemaining >= paymentDaysRemaining);
-  if (useTrial) return { kind: 'trial', days: Math.max(0, trialDaysRemaining), endDate: trialEnd };
-  return { kind: 'active', days: Math.max(0, paymentDaysRemaining), endDate: paymentDue };
+  const endDate = useTrial ? trialEnd : paymentDue;
+  if (!endDate) return null;
+  return { kind: useTrial ? 'trial' : 'active', days: calendarDaysLeft(endDate, now), endDate };
 }
 
-function describe({ kind, days, endDate }, compact) {
-  const date = formatDate(endDate);
-  if (kind === 'trial') {
-    const left = days <= 0 ? 'מסתיימת היום' : `נותרו ${daysText(days)}`;
-    return {
-      tone: days < TRIAL_WARNING_DAYS ? 'soon' : 'trial',
-      text: compact ? (days <= 0 ? 'ניסיון · היום' : `ניסיון · ${days} ימים`) : `תקופת ניסיון · ${left}`,
-      tooltip: `תקופת הניסיון מסתיימת ב-${date} · לחצו לתשלום מנוי`,
-    };
-  }
-  return {
-    tone: days <= DUE_SOON_DAYS ? 'soon' : 'active',
-    text: compact ? 'מנוי פעיל' : 'מנוי פעיל · לחידוש מראש',
-    tooltip: date ? `המנוי בתוקף עד ${date} · לחצו לחידוש מראש` : 'לחצו לחידוש מראש',
-  };
-}
+export const showRenewalReminder = (status) =>
+  !!status && status.kind !== 'late' && status.days >= 0 && status.days <= RENEWAL_REMINDER_DAYS;
 
-const TONES = {
-  trial: { pill: 'bg-light-primary-soft border-light-primary/30 text-light-on-primary-soft hover:bg-light-primary/15 focus-visible:ring-light-primary/40', dot: 'bg-light-primary' },
-  active: { pill: 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 focus-visible:ring-emerald-300', dot: 'bg-emerald-600' },
-  soon: { pill: 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100 focus-visible:ring-amber-300', dot: 'bg-amber-500' },
-};
+export const renewalText = (days) => (days === 0 ? 'המנוי מסתיים היום' : `המנוי מסתיים בעוד ${daysText(days)}`);
 
-export default function SubscriptionPill({ status, onGoToPayment, compact = false }) {
-  if (!status || status.kind === 'late') return null;
-  const info = describe(status, compact);
-  const tone = TONES[info.tone];
+// fullWidth: the mobile layout, a row of its own under the header with a larger button
+export default function SubscriptionPill({ status, onGoToPayment, fullWidth = false }) {
+  if (!showRenewalReminder(status)) return null;
+  const subject = status.kind === 'trial' ? 'תקופת הניסיון בתוקף' : 'המנוי בתוקף';
 
   return (
-    <button
-      type="button"
-      onClick={() => onGoToPayment?.()}
-      title={info.tooltip}
-      aria-label={`${info.text}. ${info.tooltip}`}
-      className={`tw inline-flex items-center gap-2 h-9 px-3 rounded-full border whitespace-nowrap font-label text-label-lg transition-colors focus-visible:outline-none focus-visible:ring-2 ${tone.pill}`}
+    <div
+      title={`${subject} עד ${formatDate(lastDayOf(status.endDate))}`}
+      className={`tw inline-flex items-center gap-gutter-sm p-1 rounded-full border border-light-outline-variant bg-light-surface-container-low whitespace-nowrap font-label text-label-lg text-light-on-surface dark:bg-dark-surface-container dark:border-dark-outline-variant dark:text-dark-on-surface ${fullWidth ? 'w-full' : ''}`}
     >
-      <span className={`w-2 h-2 rounded-full shrink-0 ${tone.dot}`} aria-hidden="true" />
-      <span className={compact ? 'max-w-[9rem] truncate' : ''}>{info.text}</span>
-      <Icon name="chevron_left" className="text-[18px] -me-1" />
-    </button>
+      <span className="w-7 h-7 shrink-0 rounded-full inline-flex items-center justify-center bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container-high dark:text-dark-primary">
+        <Icon name="calendar_clock" className="text-[18px]" />
+      </span>
+      <span className={fullWidth ? 'flex-1 min-w-0 truncate' : ''}>{renewalText(status.days)}</span>
+      <button
+        type="button"
+        onClick={() => onGoToPayment?.()}
+        className={`${fullWidth ? 'h-9 px-gutter-lg' : 'h-7 px-gutter-md'} shrink-0 rounded-full inline-flex items-center justify-center bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 dark:bg-dark-primary dark:text-dark-on-primary`}
+      >
+        חידוש מנוי
+      </button>
+    </div>
   );
 }

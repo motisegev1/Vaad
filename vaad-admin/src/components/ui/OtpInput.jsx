@@ -95,14 +95,14 @@ export default function OtpInput({ id, value, onChange, disabled, invalid, descr
   );
 }
 
-/** 45 -> "0:45" */
-export const formatCountdown = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+/** 45 -> "00:45" */
+export const formatCountdown = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** Seconds left until `time` (ms). By the clock: phones stop timers while the user is away in the mail app. */
 export function useSecondsUntil(time) {
-  const [now, setNow] = useState(Date.now);
+  const [, setTick] = useState(0);
   useEffect(() => {
-    const update = () => setNow(Date.now());
+    const update = () => setTick((n) => n + 1);
     update();
     if (!time || time <= Date.now()) return undefined;
     const timer = setInterval(() => {
@@ -115,5 +115,5 @@ export function useSecondsUntil(time) {
       document.removeEventListener('visibilitychange', update);
     };
   }, [time]);
-  return time ? Math.min(3600, Math.max(0, Math.ceil((time - now) / 1000))) : 0;
+  return time ? Math.min(3600, Math.max(0, Math.ceil((time - Date.now()) / 1000))) : 0;
 }

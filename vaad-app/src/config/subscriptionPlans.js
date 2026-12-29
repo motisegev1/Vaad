@@ -366,6 +366,11 @@ export const SUBSCRIPTION_PLANS = {
   }
 };
 
+// A new building can have up to this many apartments. The server enforces it (InputRules.MaxNewBuildingApartments).
+// Existing larger buildings keep the LARGE plan.
+export const MAX_NEW_BUILDING_APARTMENTS = 100;
+export const TOO_MANY_APARTMENTS_TEXT = `וועד AI תומכת בבניינים של עד ${MAX_NEW_BUILDING_APARTMENTS} דירות. לא ניתן לרשום בניין גדול יותר.`;
+
 // פונקציה לקבלת חבילה לפי מספר דירות
 export const getPlanByApartmentCount = (apartmentCount) => {
   if (apartmentCount <= 16) {

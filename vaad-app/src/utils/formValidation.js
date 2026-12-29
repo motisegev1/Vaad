@@ -49,7 +49,7 @@ export const isValidDate = (value) => {
 };
 
 const checkField = (value, rule, data) => {
-  const { label, required, type = 'text', min, max, moreThan, minLength, maxLength, validate } = rule;
+  const { label, required, type = 'text', min, max, maxMessage, moreThan, minLength, maxLength, validate } = rule;
 
   if (isBlank(value)) return required ? `${label} הוא שדה חובה` : null;
 
@@ -58,7 +58,7 @@ const checkField = (value, rule, data) => {
     if (n === null) return type === 'int' ? `${label}: יש להזין מספר שלם בלבד` : `${label}: יש להזין מספר בלבד`;
     if (moreThan !== undefined && n <= moreThan) return `${label}: יש להזין מספר גדול מ-${moreThan}`;
     if (min !== undefined && n < min) return `${label}: הערך המינימלי הוא ${min}`;
-    if (max !== undefined && n > max) return `${label}: הערך המקסימלי הוא ${max.toLocaleString('he-IL')}`;
+    if (max !== undefined && n > max) return maxMessage || `${label}: הערך המקסימלי הוא ${max.toLocaleString('he-IL')}`;
   }
   if (type === 'email' && !isValidEmail(value)) return `${label}: כתובת המייל אינה תקינה`;
   if (type === 'phone' && !isValidPhone(value)) return `${label}: מספר הטלפון אינו תקין (9-10 ספרות)`;

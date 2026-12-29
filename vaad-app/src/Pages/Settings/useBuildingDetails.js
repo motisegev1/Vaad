@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBuildingById, updateBuilding } from '../../Fetch/fetchBuilding';
 import { getUserBuildings } from '../../Fetch/fetchUser';
 import { toInt, validateFields } from '../../utils/formValidation';
+import { MAX_NEW_BUILDING_APARTMENTS } from '../../config/subscriptionPlans';
 
 // Building details for the settings screen (building card + bank card).
 // Loading logic is the one EditBuilding used: the user's current building from getUserBuildings
@@ -115,10 +116,14 @@ async function loadBuilding() {
   return { info, buildingId };
 }
 
-export function validateBuildingDetails(values) {
+// saved: the stored details. The apartment count cannot be raised above the limit; a building that is already larger can
+// keep its count or lower it (the server enforces it: InputRules.ApartmentsChange).
+export function validateBuildingDetails(values, saved) {
+  const maxApartments = Math.max(MAX_NEW_BUILDING_APARTMENTS, toInt(saved?.numApartments) ?? 0);
   return validateFields(values, {
     numFloors: { label: 'מספר קומות', type: 'int', required: true, min: 0, max: 200 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: maxApartments,
+      maxMessage: `לא ניתן להגדיל את מספר הדירות מעל ${maxApartments}. וועד AI תומכת בבניינים של עד ${MAX_NEW_BUILDING_APARTMENTS} דירות.` },
     zipCode: { label: 'מיקוד', maxLength: 10 },
   }).errors;
 }

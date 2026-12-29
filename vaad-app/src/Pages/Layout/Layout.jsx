@@ -13,7 +13,7 @@ import {
 import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
-import SubscriptionPill, { subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
+import SubscriptionPill, { daysText, showRenewalReminder, subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
 import SubscriptionToast from './SubscriptionToast';
 import BuildingSwitcher from './BuildingSwitcher';
 import InstallMenuItem from '../../pwa/InstallMenuItem';
@@ -1100,9 +1100,9 @@ const Layout = ({ userData, onLogout }) => {
                     className={`h-5 px-2 rounded-full font-label text-label-sm tabular-nums inline-flex items-center whitespace-nowrap ${
                         trialDaysLeft < TRIAL_WARNING_DAYS ? 'bg-amber-100 text-amber-900' : 'bg-light-primary-soft text-light-on-primary-soft'
                     }`}
-                    aria-label={`תקופת ניסיון: נותרו ${trialDaysLeft} ימים`}
+                    aria-label={trialDaysLeft === 0 ? 'תקופת הניסיון מסתיימת היום' : `תקופת ניסיון: נותרו ${daysText(trialDaysLeft)}`}
                 >
-                    {trialDaysLeft} ימים
+                    {trialDaysLeft === 0 ? 'היום' : daysText(trialDaysLeft)}
                 </span>
             )}
             {selectedSubscription?.kind === 'late' && (
@@ -1215,15 +1215,8 @@ const Layout = ({ userData, onLogout }) => {
                         </div>
 
                         <div className="flex items-center gap-gutter-md shrink-0">
-                            {/* Subscription status: trial days left / active - a click opens the payment page (late: SubscriptionToast below) */}
-                            {selectedSubscription && (
-                                <SubscriptionPill
-                                    key={`subscription-${selectedBuildingId}`}
-                                    status={selectedSubscription}
-                                    compact={isMobile}
-                                    onGoToPayment={goToSubscriptionPayment}
-                                />
-                            )}
+                            {/* Subscription ends within 14 days: reminder + renewal (mobile: a row of its own below; late: SubscriptionToast) */}
+                            {!isMobile && <SubscriptionPill status={selectedSubscription} onGoToPayment={goToSubscriptionPayment} />}
 
                             {/* Notification bell: building alerts (insurance, checks, service calls) + new vaad messages */}
                             <NotificationBell
@@ -1299,6 +1292,11 @@ const Layout = ({ userData, onLogout }) => {
                         </div>
                     </div>
                     {isMobile && <div className="px-gutter-lg pb-gutter-sm flex">{buildingPill}</div>}
+                    {isMobile && showRenewalReminder(selectedSubscription) && (
+                        <div className="px-gutter-lg pb-gutter-sm flex">
+                            <SubscriptionPill status={selectedSubscription} onGoToPayment={goToSubscriptionPayment} fullWidth />
+                        </div>
+                    )}
                 </header>
 
                 {/* Page Content (legacy pages are not inside .tw, so the scoped reset does not touch them) */}

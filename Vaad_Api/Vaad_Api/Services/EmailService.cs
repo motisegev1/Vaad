@@ -423,12 +423,13 @@ namespace Vaad_Api.Services
             
             אם לא ביקשת להירשם למערכת שלנו, אנא התעלם ממייל זה.
             
-            © 2025 מערכת ניהול ועד בית";
+            © {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}";
         }
 
         // The code comes first, so it is readable in the phone's notification without opening the mail.
+        // No brand name: it is already the sender's name, and "AI" as the only Latin word counts as an all-capitals subject in spam filters.
         // Not for password reset: that code alone replaces the password, so it must not show on a locked phone.
-        private static string CodeSubject(string code, string what) => $"{code} - {what} ל{EmailLayout.BrandName}";
+        private static string CodeSubject(string code, string what) => $"{code} - {what}";
 
         public Task<bool> SendLoginCodeEmailAsync(string toEmail, string loginCode, string fullName, string loginUrl, int validMinutes, bool hasPassword) =>
             SendEmailAsync(toEmail, CodeSubject(loginCode, "קוד הכניסה שלך"),
@@ -504,7 +505,7 @@ namespace Vaad_Api.Services
             
             אם לא ביקשת לאפס את הסיסמה שלך, אנא התעלם ממייל זה.
             
-            © 2025 מערכת ניהול ועד בית";
+            © {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}";
         }
 
         // Payment confirmation email HTML template with month support
@@ -895,7 +896,7 @@ namespace Vaad_Api.Services
                     </tr>
                     <tr>
                         <td class=""footer"">
-                            <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
+                            <p>© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline} - כל הזכויות שמורות</p>
                             <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
                         </td>
                     </tr>
@@ -940,7 +941,7 @@ namespace Vaad_Api.Services
 
             תודה על התשלום!
 
-            © 2025 מערכת ניהול ועד בית";
+            © {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}";
         }
 
         // Payment reminder email HTML template
@@ -1333,7 +1334,7 @@ namespace Vaad_Api.Services
                     </tr>
                     <tr>
                         <td class=""footer"">
-                            <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
+                            <p>© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline} - כל הזכויות שמורות</p>
                             <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
                         </td>
                     </tr>
@@ -1376,7 +1377,7 @@ namespace Vaad_Api.Services
 
 תודה על שיתוף הפעולה וההבנה.
 
-© 2025 מערכת ניהול ועד בית
+© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}
 מייל זה נשלח אוטומטית, אנא אל תשיב עליו";
         }
 
@@ -1543,7 +1544,7 @@ namespace Vaad_Api.Services
 
     אנו כאן לעזור לך! במקרה של שאלות או בעיות, אל תהסס לפנות אלינו.
 
-    © 2025 מערכת ניהול ועד בית
+    © {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}
     מייל זה נשלח אוטומטית, אנא אל תשיב עליו";
         }
 
@@ -1866,7 +1867,7 @@ namespace Vaad_Api.Services
                     </tr>
                     <tr>
                         <td class=""footer"">
-                            <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
+                            <p>© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline} - כל הזכויות שמורות</p>
                             <p>מייל זה נשלח אוטומטית, אנא אל תשיב עליו</p>
                         </td>
                     </tr>
@@ -1900,7 +1901,7 @@ namespace Vaad_Api.Services
 
 תודה על קריאת ההודעה!
 
-© 2025 מערכת ניהול ועד בית
+© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}
 מייל זה נשלח אוטומטית, אנא אל תשיב עליו";
         }
 
@@ -2223,7 +2224,7 @@ namespace Vaad_Api.Services
                     </tr>
                     <tr>
                         <td class=""footer"">
-                            <p>© 2025 מערכת ניהול ועד בית - כל הזכויות שמורות</p>
+                            <p>© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline} - כל הזכויות שמורות</p>
                             <p>הודעה אוטומטית ממערכת ניהול ועד הבית</p>
                         </td>
                     </tr>
@@ -2269,7 +2270,7 @@ namespace Vaad_Api.Services
 חשבון: 367397
 על שם: הילה ומוטי שגב
 
-© 2025 מערכת ניהול ועד בית
+© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}
 הודעה אוטומטית ממערכת ניהול ועד הבית";
         }
 
@@ -2374,7 +2375,7 @@ namespace Vaad_Api.Services
 
 המשתמש השלים את תהליך אימות המייל ונוצר חשבון פעיל במערכת.
 
-© 2025 מערכת ניהול ועד בית
+© {DateTime.Now.Year} {EmailLayout.BrandName} - {EmailLayout.Tagline}
 הודעה אוטומטית ממערכת ניהול ועד הבית";
         }
 
