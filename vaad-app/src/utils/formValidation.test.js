@@ -41,3 +41,10 @@ test('messageFromBody shows Hebrew only', () => {
   expect(messageFromBody('<html>שגיאה</html>', 502, 'נכשל')).toBe('נכשל');
   expect(messageFromBody('', 403)).toContain('הרשאה');
 });
+
+test('maxMessage replaces the default text only above the maximum', () => {
+  const rules = { apartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 100, maxMessage: 'גדול מדי' } };
+  expect(validateFields({ apartments: '100' }, rules).isValid).toBe(true);
+  expect(validateFields({ apartments: '101' }, rules).firstError).toBe('גדול מדי');
+  expect(validateFields({ apartments: '0' }, rules).firstError).toBe('מספר דירות: הערך המינימלי הוא 1');
+});

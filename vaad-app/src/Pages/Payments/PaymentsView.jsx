@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
@@ -19,6 +19,7 @@ import {
   useIsMdUp,
   ToolbarMenu,
 } from '../../components/ui/TablePage';
+import { ERASER } from '../../utils/quickPaint';
 import { toNumber, isValidDate, MAX_AMOUNT } from '../../utils/formValidation';
 
 /*
@@ -478,6 +479,85 @@ function ModalFrame({ labelledBy, onEscape, children, maxWidth = 'sm:max-w-3xl' 
 /* Payment form modal                                                  */
 /* ------------------------------------------------------------------ */
 
+// Colour, icon and short name of each brush (payment method ids of Payment.jsx, and the eraser)
+const PAINT = {
+  cash: { name: 'מזומן', icon: 'payments', on: 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' },
+  check: { name: 'צ׳ק', icon: 'receipt_long', on: 'border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
+  bank_transfer: { name: 'העברה בנקאית', icon: 'account_balance', on: 'border-sky-600 bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-200' },
+  credit: { name: 'אשראי', icon: 'credit_card', on: 'border-violet-600 bg-violet-50 text-violet-900 dark:bg-violet-950 dark:text-violet-200' },
+  [ERASER]: { name: 'נקה בחירה', icon: 'ink_eraser', on: 'border-light-on-surface-variant bg-light-surface-container-high text-light-on-surface dark:bg-dark-surface-container-high dark:text-dark-on-surface' },
+};
+const idlePaint =
+  'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant';
+
+function YearStepper({ year, years, onChange, disabled }) {
+  const sorted = [...years].map(Number).sort((a, b) => a - b);
+  const current = Number(year);
+  const previous = sorted.filter((y) => y < current).pop();
+  const next = sorted.find((y) => y > current);
+  const step = (target, icon, label) => (
+    <button
+      type="button"
+      onClick={() => onChange(String(target))}
+      disabled={disabled || !target}
+      aria-label={label}
+      className={`w-10 h-10 inline-flex items-center justify-center rounded text-light-on-surface hover:bg-light-surface-container disabled:opacity-40 ${focusRing} dark:text-dark-on-surface dark:hover:bg-dark-surface-container`}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+  return (
+    <div role="group" aria-label="שנת תשלום" className={`inline-flex items-center rounded border ${divider} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest`}>
+      {step(previous, 'chevron_right', 'השנה הקודמת')}
+      <span aria-live="polite" className={`min-w-[52px] text-center font-mono text-title-md tabular-nums ${strong}`}>{year}</span>
+      {step(next, 'chevron_left', 'השנה הבאה')}
+    </div>
+  );
+}
+
+/** The recorded payments of the year in one place: choose some, then edit one or delete them together. */
+function PaidMonthsPanel({ payments, year, onDelete, onEdit, isDeleting, disabled }) {
+  const [chosenIds, setChosenIds] = useState([]);
+  const chosen = payments.filter((p) => chosenIds.includes(p.id));
+  const toggle = (id) => setChosenIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const locked = disabled || isDeleting;
+  return (
+    <div id="paid-months-panel" className={`rounded-md border ${divider} bg-light-surface-container-lowest flex flex-col dark:bg-dark-surface-container-lowest`}>
+      <p className={`px-gutter-md py-gutter-sm border-b ${divider} font-body text-body-md ${muted}`}>
+        סמנו חודשים ששולמו ב-<span className="tabular-nums">{year}</span> כדי לערוך או למחוק את התשלום
+      </p>
+      <ul className="grid grid-cols-1 sm:grid-cols-2">
+        {payments.map((p) => (
+          <li key={p.id}>
+            <label className="min-h-[44px] px-gutter-md py-gutter-xs flex items-center gap-gutter-sm cursor-pointer hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <input type="checkbox" checked={chosenIds.includes(p.id)} disabled={locked} onChange={() => toggle(p.id)} className="w-4 h-4 shrink-0 accent-light-primary" />
+              <span className={`font-label text-label-lg ${strong}`}>{p.monthLabel}</span>
+              <span className={`min-w-0 truncate font-body text-body-md ${muted}`}>{p.method}</span>
+              <span className={`mr-auto font-mono text-mono-md tabular-nums ${strong}`} dir="ltr">{ils(p.amount)}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className={`px-gutter-md py-gutter-sm border-t ${divider} flex flex-wrap items-center gap-gutter-sm`}>
+        <button type="button" onClick={() => onEdit(chosen[0])} disabled={locked || chosen.length !== 1} title={chosen.length > 1 ? 'אפשר לערוך תשלום אחד בכל פעם' : undefined} className={`${smallBtn} min-h-[36px]`}>
+          <Icon name="edit" className="!text-[16px]" />
+          ערוך תשלום
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(chosen)}
+          disabled={locked || chosen.length === 0}
+          aria-busy={isDeleting || undefined}
+          className={`${smallBtn} min-h-[36px]`}
+        >
+          {isDeleting ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" className="!text-[16px]" />}
+          {isDeleting ? 'מוחק...' : chosen.length > 1 ? `מחק ${chosen.length} תשלומים` : 'מחק תשלום'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PaymentFormModal({
   isEdit,
   onClose,
@@ -491,23 +571,28 @@ export function PaymentFormModal({
   months,
   alreadyPaidMonths,
   selectedMonths,
-  onToggleMonth,
+  onPaintMonth,
+  repeatable,
   onSelectAllMonths,
-  selectAllLabel,
-  onDeletePaidMonth,
-  deletingMonth,
+  allSelected,
+  hasFreeMonths,
+  paidPayments = [],
+  onDeletePaid,
+  onEditPaid,
+  isDeletingPaid,
+  editMonth,
   isProcessing,
   amount,
   onAmount,
   amountInfo,
-  summary,
+  breakdown = [],
+  total = 0,
   paymentMethod,
   paymentMethods,
   onPaymentMethod,
-  monthMethods = {},
-  onMonthMethod,
-  paidMonthMethods = {},
-  methodMix,
+  brush,
+  onBrush,
+  methodOfMonth,
   showChecks,
   checks = [],
   onChecks,
@@ -522,6 +607,9 @@ export function PaymentFormModal({
 }) {
   const paid = new Set(alreadyPaidMonths);
   const selected = new Set(selectedMonths);
+  const [isPaidPanelOpen, setIsPaidPanelOpen] = useState(false);
+  const paidMethodOf = (month) => paidPayments.find((p) => p.month === month)?.method;
+  const monthsCount = breakdown.reduce((sum, b) => sum + b.count, 0);
 
   return (
     <ModalFrame labelledBy="payment-modal-title" onEscape={canEscape ? onClose : null}>
@@ -550,7 +638,7 @@ export function PaymentFormModal({
         className="flex-1 p-gutter-lg sm:p-gutter-xl overflow-y-auto flex flex-col gap-gutter-lg"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!submitDisabled) onSubmit();
+          if (!submitDisabled && !isDeletingPaid) onSubmit();
         }}
         noValidate
       >
@@ -579,141 +667,23 @@ export function PaymentFormModal({
             {tenants.error && <span className="font-body text-body-md text-light-error dark:text-dark-error">{tenants.error}</span>}
           </div>
 
-          <div className={`p-gutter-md sm:p-gutter-lg rounded-md bg-light-surface-container-low border ${divider} flex flex-col gap-gutter-md dark:bg-dark-surface-container-low`}>
-            <h3 className={`font-headline text-title-md ${strong}`}>תקופת התשלום</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-              <div className="flex flex-col gap-gutter-xs">
-                <span id="payment-type-label" className={labelCls}>
-                  סוג תשלום
-                  <Required />
-                </span>
-                <SearchableSelect
-                  value={paymentType}
-                  onValueChange={onPaymentType}
-                  aria-labelledby="payment-type-label"
-                  options={[
-                    { value: 'regular', label: 'תשלום וועד בית' },
-                    { value: 'one_time', label: 'תשלום חד פעמי' },
-                  ]}
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-gutter-xs">
-                <span id="payment-year-label" className={labelCls}>
-                  שנת תשלום
-                  <Required />
-                </span>
-                <SearchableSelect
-                  value={String(paymentYear)}
-                  onValueChange={onPaymentYear}
-                  aria-labelledby="payment-year-label"
-                  mono
-                  searchPlaceholder="חיפוש שנה..."
-                  options={yearOptions.map((y) => ({ value: String(y), label: String(y) }))}
-                  required
-                />
-              </div>
-            </div>
-
-            <fieldset className="flex flex-col gap-gutter-xs min-w-0" disabled={isProcessing} aria-labelledby="payment-months-label">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <span id="payment-months-label" className={labelCls}>
-                  חודשים לתשלום
-                  <Required />
-                </span>
-                {!isEdit && (
-                  <button
-                    type="button"
-                    onClick={onSelectAllMonths}
-                    className={`px-gutter-md py-gutter-xs rounded border border-light-primary text-light-primary font-label text-label-md hover:bg-light-surface-container whitespace-nowrap ${focusRing} dark:border-dark-primary dark:text-dark-primary`}
-                  >
-                    {selectAllLabel}
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-xs">
-                {months.map((m, i) => {
-                  const isPaid = paid.has(m.value);
-                  const isChecked = selected.has(m.value);
-                  const disabled = isProcessing || isPaid || isEdit;
-                  const paidMethod = isPaid ? paidMonthMethods[m.value] : null;
-                  const showMethodPicker = !isPaid && isChecked && !isEdit && !!onMonthMethod;
-                  return (
-                    <div
-                      key={m.value}
-                      className={`flex flex-col gap-gutter-xs px-gutter-md py-gutter-sm rounded border ${
-                        isPaid
-                          ? 'border-light-primary/30 bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary'
-                          : isChecked
-                            ? 'border-light-primary bg-light-surface-container-lowest text-light-on-surface dark:bg-dark-surface-container-lowest dark:text-dark-on-surface'
-                            : 'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-gutter-xs min-w-0">
-                      <label className={`flex flex-1 items-center justify-between gap-gutter-xs min-w-0 ${disabled ? 'cursor-default' : 'cursor-pointer'}`}>
-                        <span className="font-label text-label-md truncate">
-                          <span className="font-mono tabular-nums">{i + 1}</span> · {m.label}
-                          {isPaid && (
-                            <>
-                              <span className={paidMethod ? 'sr-only' : 'hidden sm:inline'}> (שולם{paidMethod ? ` ב${paidMethod}` : ''})</span>
-                              {!paidMethod && <span className="sr-only sm:hidden"> (שולם)</span>}
-                            </>
-                          )}
-                          {paidMethod && (
-                            <span
-                              aria-hidden="true"
-                              title={`שולם ב${paidMethod}`}
-                              className="ms-gutter-xs inline-flex items-center px-1.5 rounded-full border border-light-primary/25 bg-light-surface-container-lowest text-[11px] leading-[18px] text-light-primary align-middle dark:bg-dark-surface-container-lowest dark:text-dark-primary"
-                            >
-                              {methodShort(paidMethod)}
-                            </span>
-                          )}
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          disabled={disabled}
-                          onChange={() => onToggleMonth(m.value)}
-                          className="w-4 h-4 shrink-0 accent-light-primary rounded"
-                        />
-                      </label>
-                      {isPaid && (
-                        <button
-                          type="button"
-                          onClick={() => onDeletePaidMonth(m.value, m.label)}
-                          disabled={!!deletingMonth}
-                          aria-busy={deletingMonth === m.value || undefined}
-                          title={deletingMonth === m.value ? 'מוחק...' : `מחק תשלום עבור ${m.label}`}
-                          aria-label={deletingMonth === m.value ? `מוחק את התשלום עבור ${m.label}...` : `מחק תשלום עבור ${m.label}`}
-                          className={`w-6 h-6 shrink-0 inline-flex items-center justify-center rounded text-light-error hover:bg-light-error-container disabled:opacity-50 disabled:cursor-not-allowed aria-busy:disabled:opacity-100 aria-busy:disabled:cursor-wait ${focusRing} dark:text-dark-error`}
-                        >
-                          {deletingMonth === m.value ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" className="!text-[16px]" />}
-                        </button>
-                      )}
-                      </div>
-                      {showMethodPicker && (
-                        <select
-                          aria-label={`אמצעי תשלום עבור ${m.label}`}
-                          value={monthMethods[m.value] || paymentMethod}
-                          onChange={(e) => onMonthMethod(m.value, e.target.value)}
-                          className={`w-full h-7 px-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface cursor-pointer ${focusRing} dark:bg-dark-surface-container-low dark:text-dark-on-surface dark:border-dark-outline-variant`}
-                        >
-                          {paymentMethods.map((o) => (
-                            <option key={o.id} value={o.id}>{o.name}</option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </fieldset>
-          </div>
-        </div>
-
-        {/* Part 2 – amount, method, email, notes */}
-        <div className={`flex flex-col gap-gutter-md pt-gutter-md border-t ${divider}`}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <div className="flex flex-col gap-gutter-xs">
+              <span id="payment-type-label" className={labelCls}>
+                סוג תשלום
+                <Required />
+              </span>
+              <SearchableSelect
+                value={paymentType}
+                onValueChange={onPaymentType}
+                aria-labelledby="payment-type-label"
+                options={[
+                  { value: 'regular', label: 'תשלום וועד בית' },
+                  { value: 'one_time', label: 'תשלום חד פעמי' },
+                ]}
+                required
+              />
+            </div>
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="payment-amount" className={labelCls}>
                 סכום לחודש
@@ -750,36 +720,125 @@ export function PaymentFormModal({
               )}
               {amountInfo.showMissing && <span className="font-body text-label-md text-light-error dark:text-dark-error">לא נמצא תשלום חודשי עבור דייר זה - אנא הזן סכום ידנית</span>}
             </div>
+          </div>
+        </div>
 
+        {/* Part 2 – the year's months, painted with the active method */}
+        <section aria-labelledby="payment-months-title" className={`p-gutter-md sm:p-gutter-lg rounded-md bg-light-surface-container-low border ${divider} flex flex-col gap-gutter-md dark:bg-dark-surface-container-low`}>
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <h3 id="payment-months-title" className={`font-headline text-title-md ${strong}`}>
+              חודשים לתשלום
+              <Required />
+            </h3>
+            <YearStepper year={paymentYear} years={yearOptions} onChange={onPaymentYear} disabled={isProcessing || isDeletingPaid} />
+          </div>
+
+          {isEdit ? (
             <div className="flex flex-col gap-gutter-xs">
               <span id="payment-method-label" className={labelCls}>
                 אמצעי תשלום
                 <Required />
               </span>
               <SearchableSelect
-                value={methodMix ? '' : paymentMethod}
+                value={paymentMethod}
                 onValueChange={onPaymentMethod}
                 aria-labelledby="payment-method-label"
-                placeholder={methodMix ? methodMix.label : undefined}
                 options={paymentMethods.map((m) => ({ value: m.id, label: m.name }))}
                 required
               />
-              {methodMix ? (
-                <span className="flex flex-wrap items-center gap-gutter-xs" aria-live="polite">
-                  <span className={`${pill} !py-0.5 bg-light-primary-soft text-light-on-primary-soft border border-light-primary/20 dark:bg-dark-surface-container dark:text-dark-primary`}>
-                    <Icon name="call_split" className="!text-[14px]" />
-                    משולב: {methodMix.detail}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-gutter-xs">
+              <span id="payment-brush-label" className={labelCls}>צביעה מהירה: בחרו אמצעי תשלום ולחצו על החודשים</span>
+              <div role="group" aria-labelledby="payment-brush-label" className="flex flex-wrap gap-gutter-xs">
+                {[...paymentMethods, { id: ERASER, name: 'נקה בחירה' }].map((m) => {
+                  const active = brush === m.id;
+                  const paint = PAINT[m.id];
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={isProcessing}
+                      onClick={() => onBrush(m.id)}
+                      className={`inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md rounded-full border font-label text-label-lg whitespace-nowrap transition-colors duration-state-change disabled:opacity-50 ${focusRing} ${active ? `${paint.on} ring-1 ring-current` : idlePaint}`}
+                    >
+                      <Icon name={paint.icon} className="!text-[18px]" />
+                      {m.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <fieldset className="min-w-0 grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm" disabled={isProcessing || isDeletingPaid || isEdit} aria-labelledby="payment-months-title">
+            {months.map((m, i) => {
+              const isPaid = paid.has(m.value);
+              const isLocked = isPaid && !repeatable;
+              const isPainted = !isEdit && !isLocked && selected.has(m.value);
+              const paint = isPainted ? PAINT[methodOfMonth(m.value)] : null;
+              const paidMethod = isPaid ? paidMethodOf(m.value) : null;
+              const paidText = `שולם${paidMethod ? ` · ${methodShort(paidMethod)}` : ''}`;
+              return (
+                <button
+                  key={m.value}
+                  type="button"
+                  disabled={isLocked}
+                  aria-pressed={isPainted}
+                  onClick={() => onPaintMonth(m.value)}
+                  className={`min-w-0 min-h-[60px] px-gutter-md py-gutter-sm rounded-md border flex items-center justify-between gap-gutter-xs text-right transition-colors duration-state-change ${focusRing} ${
+                    isPainted
+                      ? `${paint.on} ring-1 ring-current`
+                      : isPaid
+                        ? 'border-light-outline-variant bg-light-surface-container-high text-light-on-surface-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface-variant dark:border-dark-outline-variant'
+                        : idlePaint
+                  } ${isEdit && editMonth === m.value ? 'ring-2 ring-light-primary dark:ring-dark-primary' : ''}`}
+                >
+                  <span className="min-w-0 flex flex-col">
+                    <span className="font-label text-label-lg truncate">
+                      <span className="font-mono tabular-nums">{i + 1}</span> · {m.label}
+                    </span>
+                    <span className="font-body text-label-md truncate">
+                      {isPainted ? paint.name : isPaid ? paidText : 'פנוי'}
+                      {isPainted && isPaid && ' (תשלום נוסף)'}
+                    </span>
                   </span>
-                  <span className={`font-body text-label-md ${muted}`}>בחירה כאן תחיל אמצעי אחד על כל החודשים</span>
-                </span>
-              ) : (
-                onMonthMethod && !isEdit && selectedMonths.length > paid.size && (
-                  <span className={`font-body text-label-md ${muted}`}>ניתן לשנות אמצעי תשלום לכל חודש בנפרד ברשימת החודשים</span>
-                )
+                  {(isPainted || isPaid) && <Icon name={isPainted ? paint.icon : 'check_circle'} className="shrink-0" />}
+                </button>
+              );
+            })}
+          </fieldset>
+
+          {!isEdit && (
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <button type="button" onClick={onSelectAllMonths} disabled={isProcessing || !hasFreeMonths} className={`${smallBtn} min-h-[36px]`}>
+                <Icon name={allSelected ? 'deselect' : 'select_all'} className="!text-[16px]" />
+                {allSelected ? 'נקה את כל החודשים' : 'צבע את כל החודשים הפנויים'}
+              </button>
+              {paidPayments.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={isPaidPanelOpen}
+                  aria-controls="paid-months-panel"
+                  onClick={() => setIsPaidPanelOpen((open) => !open)}
+                  className={`${smallBtn} min-h-[36px]`}
+                >
+                  <Icon name="edit_calendar" className="!text-[16px]" />
+                  <span>עריכת חודשים ששולמו (<span className="tabular-nums">{paidPayments.length}</span>)</span>
+                  <Icon name={isPaidPanelOpen ? 'expand_less' : 'expand_more'} className="!text-[16px]" />
+                </button>
               )}
             </div>
-          </div>
+          )}
 
+          {!isEdit && isPaidPanelOpen && paidPayments.length > 0 && (
+            <PaidMonthsPanel payments={paidPayments} year={paymentYear} onDelete={onDeletePaid} onEdit={onEditPaid} isDeleting={isDeletingPaid} disabled={isProcessing} />
+          )}
+        </section>
+
+        {/* Part 3 – checks (only when a month is paid by check), email, notes */}
+        <div className="flex flex-col gap-gutter-md">
           {showChecks && onChecks && (
             <ChecksEditor checks={checks} onChange={onChecks} expectedTotal={checksExpectedTotal} disabled={isProcessing} />
           )}
@@ -817,33 +876,41 @@ export function PaymentFormModal({
             </div>
           </div>
 
-          {summary && (
-            <div className={`p-gutter-md rounded-md border ${divider} bg-light-surface-container-low flex flex-col gap-gutter-xs dark:bg-dark-surface-container-low`} aria-live="polite">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <span className={`font-label text-label-md ${muted}`}>
-                  <span className="tabular-nums">{summary.count}</span> × <span className="tabular-nums" dir="ltr">{ils(summary.monthly)}</span> · {summary.names}
-                </span>
-                <span className="font-headline text-title-lg text-light-primary tabular-nums whitespace-nowrap dark:text-dark-primary" dir="ltr">
-                  {ils(summary.total)}
-                </span>
-              </div>
-              {summary.records > 1 && <span className={`font-body text-label-md ${muted}`}>ייווצרו {summary.records} רשומות תשלום נפרדות</span>}
-            </div>
-          )}
+          <p className={`flex items-center gap-gutter-xs font-body text-label-md ${muted}`}>
+            <Icon name="description" className="!text-[16px]" />
+            פרטי התשלום מאובטחים ומוצפנים. קבלה תישמר במערכת כקובץ אימייל
+          </p>
         </div>
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
 
-      <footer className={`px-gutter-lg sm:px-gutter-xl py-gutter-md border-t ${divider} bg-light-surface-container-low flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-gutter-sm dark:bg-dark-surface-container-low`}>
-        <div className={`flex items-center gap-gutter-xs ${muted}`}>
-          <Icon name="description" className="!text-[16px]" />
-          <span className="font-body text-label-md sm:text-body-md">פרטי התשלום מאובטחים ומוצפנים. קבלה תישמר במערכת כקובץ אימייל</span>
+      {/* Always in view under the scrolling form: what will be charged, and the action */}
+      <footer className={`px-gutter-lg sm:px-gutter-xl pt-gutter-md pb-[max(12px,env(safe-area-inset-bottom))] border-t ${divider} bg-light-surface-container-lowest flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-sm dark:bg-dark-surface-container-lowest`}>
+        <div className="min-w-0 flex flex-col gap-gutter-xs" role="status">
+          <div className="flex items-baseline justify-between sm:justify-start gap-gutter-sm">
+            <span className={`font-label text-label-lg ${muted}`}>
+              {isEdit ? 'סכום התשלום' : monthsCount === 0 ? 'עוד לא נבחרו חודשים' : `סה״כ ל${monthsCount === 1 ? 'חודש אחד' : `-${monthsCount} חודשים`}`}
+            </span>
+            {(isEdit || monthsCount > 0) && (
+              <span className="font-headline text-title-lg text-light-primary tabular-nums dark:text-dark-primary" dir="ltr">{ils(total)}</span>
+            )}
+          </div>
+          {!isEdit && breakdown.length > 0 && (
+            <ul className="flex flex-wrap gap-gutter-xs" aria-label="פירוט לפי אמצעי תשלום">
+              {breakdown.map((b) => (
+                <li key={b.id} className={`${pill} !py-0.5 border ${PAINT[b.id].on}`}>
+                  <Icon name={PAINT[b.id].icon} className="!text-[14px]" />
+                  <span>{b.name}: <span className="tabular-nums">{b.count}</span> · <span className="tabular-nums" dir="ltr">{ils(b.total)}</span></span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <button
           type="button"
-          className={`${primaryBtn} px-gutter-xl whitespace-nowrap ${isProcessing ? 'disabled:cursor-wait disabled:opacity-90' : ''}`}
+          className={`${primaryBtn} min-h-[44px] px-gutter-xl whitespace-nowrap shrink-0 ${isProcessing ? 'disabled:cursor-wait disabled:opacity-90' : ''}`}
           onClick={onSubmit}
-          disabled={submitDisabled}
+          disabled={submitDisabled || isDeletingPaid}
           aria-busy={isProcessing || undefined}
         >
           {isProcessing && <Spinner size="sm" tone="onPrimary" decorative />}
@@ -897,15 +964,28 @@ export const checksError = (rows) => {
 
 function ChecksEditor({ checks, onChange, expectedTotal, disabled }) {
   const total = checksTotal(checks);
-  const update = (key, patch) => onChange(checks.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  // auto: the amount still follows the painted months (Payment.jsx); typing an amount or adding a check ends that
+  const update = (key, patch) => onChange(checks.map((c) => (c.key === key ? { ...c, ...patch, auto: c.auto && !('amount' in patch) } : c)));
   const remove = (key) => onChange(checks.filter((c) => c.key !== key));
   const add = () => {
     const last = checks[checks.length - 1];
     const remaining = Math.round((expectedTotal - total) * 100) / 100;
-    onChange([...checks, newCheckRow({ dueDate: last ? addMonthIso(last.dueDate) : todayIso(), amount: remaining > 0 ? String(remaining) : '' })]);
+    onChange([...checks.map((c) => ({ ...c, auto: false })), newCheckRow({ dueDate: last ? addMonthIso(last.dueDate) : todayIso(), amount: remaining > 0 ? String(remaining) : '' })]);
   };
   const mismatch = expectedTotal > 0 && checks.length > 0 && Math.abs(total - expectedTotal) > 0.005;
-  const field = `${inputBase} px-gutter-sm h-10`;
+  const field = `${inputBase} min-w-0 px-gutter-sm h-10`;
+  const deleteButton = (key, n, className) => (
+    <button
+      type="button"
+      onClick={() => remove(key)}
+      disabled={disabled || checks.length <= 1}
+      aria-label={`מחק צ׳ק ${n}`}
+      title={checks.length <= 1 ? 'נדרש לפחות צ׳ק אחד' : 'מחק צ׳ק'}
+      className={`w-10 h-10 ${className.includes('hidden') ? '' : 'inline-flex'} items-center justify-center rounded text-light-error hover:bg-light-error-container disabled:opacity-40 disabled:cursor-not-allowed ${focusRing} dark:text-dark-error ${className}`}
+    >
+      <Icon name="delete" className="!text-[18px]" />
+    </button>
+  );
 
   return (
     <section aria-labelledby="payment-checks-title" className={`p-gutter-md sm:p-gutter-lg rounded-md border ${divider} bg-light-surface-container-low flex flex-col gap-gutter-md dark:bg-dark-surface-container-low`}>
@@ -926,7 +1006,12 @@ function ChecksEditor({ checks, onChange, expectedTotal, disabled }) {
         {checks.map((c, i) => {
           const n = i + 1;
           return (
-            <li key={c.key} className={`p-gutter-sm sm:p-0 rounded border sm:border-0 ${divider} grid grid-cols-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_auto] gap-gutter-sm items-end`}>
+            <li key={c.key} className={`p-gutter-md sm:p-0 rounded-md border sm:border-0 ${divider} bg-light-surface-container-lowest sm:bg-transparent grid grid-cols-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_auto] gap-gutter-sm items-end dark:bg-dark-surface-container-lowest dark:sm:bg-transparent`}>
+              {/* Phone: the card's title row, delete at its far (left) end */}
+              <div className="col-span-2 sm:hidden flex items-center justify-between">
+                <span className={`font-label text-label-lg ${strong}`}>צ׳ק <span dir="ltr" className="tabular-nums">#{n}</span></span>
+                {deleteButton(c.key, n, '-my-gutter-xs -ml-gutter-sm')}
+              </div>
               <label className="flex flex-col gap-gutter-xs min-w-0">
                 <span className={`font-label text-label-sm ${muted} ${i > 0 ? 'sm:sr-only' : ''}`}>מספר צ׳ק<Required /></span>
                 <input
@@ -938,7 +1023,7 @@ function ChecksEditor({ checks, onChange, expectedTotal, disabled }) {
                   onChange={(e) => update(c.key, { checkNumber: e.target.value })}
                   placeholder="מס׳ צ׳ק"
                   aria-label={`מספר צ׳ק ${n}`}
-                  className={`${field} font-mono tabular-nums text-left`}
+                  className={`${field} font-mono placeholder:font-body tabular-nums text-left`}
                 />
               </label>
               <label className="flex flex-col gap-gutter-xs min-w-0">
@@ -979,16 +1064,7 @@ function ChecksEditor({ checks, onChange, expectedTotal, disabled }) {
                   <option value="cleared">נפרע</option>
                 </select>
               </label>
-              <button
-                type="button"
-                onClick={() => remove(c.key)}
-                disabled={disabled || checks.length <= 1}
-                aria-label={`מחק צ׳ק ${n}`}
-                title={checks.length <= 1 ? 'נדרש לפחות צ׳ק אחד' : 'מחק צ׳ק'}
-                className={`col-span-2 sm:col-span-1 justify-self-end w-10 h-10 inline-flex items-center justify-center rounded text-light-error hover:bg-light-error-container disabled:opacity-40 disabled:cursor-not-allowed ${focusRing} dark:text-dark-error`}
-              >
-                <Icon name="delete" className="!text-[18px]" />
-              </button>
+              {deleteButton(c.key, n, 'hidden sm:inline-flex')}
             </li>
           );
         })}

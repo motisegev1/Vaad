@@ -10,6 +10,7 @@ import { useTranslation } from '../../translations/translations';
 import { useApiWithErrorHandling } from '../../hooks/useApiWithErrorHandling';
 import { addTenantEmail, loginTenant, loginTenantWithCode, resendTenantLoginCode } from '../../Fetch/fetchTenant';
 import { pendingLogin } from '../../utils/pendingLogin';
+import { verificationResend } from '../../utils/verificationResend';
 import { lastBuilding } from '../../utils/lastBuilding';
 import { tenantSession } from '../../utils/tenantSession';
 import { isValidIsraeliId } from '../../utils/israeliId';
@@ -73,6 +74,7 @@ export default function Login({
         if (!pending || pending.done) return undefined;
         return pendingLogin.onDoneElsewhere(pending, () => {
             setPending({ ...pending, done: true });
+            setAddEmail(null);
             setLoginCode('');
             setError('');
             setSuccess('');
@@ -429,6 +431,17 @@ export default function Login({
         setCodeAttempt(n => n + 1);
     };
 
+    // Vaad: back to the login form, where the address is typed. A tenant's address is on the account; only one
+    // that was typed here a moment ago (addEmail) can be corrected.
+    const canChangeEmail = pending?.kind === 'vaad' || !!addEmail;
+    const changeEmail = () => {
+        const typed = addEmail;
+        const label = pending.label;
+        endCodeStep();
+        if (typed) setAddEmail(typed);
+        else setFormData(prev => ({ ...prev, email: prev.email || label }));
+    };
+
     // Back to the first step
     const endCodeStep = () => {
         setAddEmail(null);
@@ -447,19 +460,6 @@ export default function Login({
         } catch {
             setError('ההעתקה לא הצליחה. אפשר לזכור את הקוד ולהקליד אותו באפליקציה.');
         }
-    };
-
-    const pasteCode = async () => {
-        let text;
-        try {
-            text = await navigator.clipboard.readText();
-        } catch {
-            return; // the user did not allow it: the code can still be typed
-        }
-        const code = text.replace(/\s/g, '').match(/^\d{6}$/)?.[0];
-        setSuccess('');
-        setError(code ? '' : 'לא נמצא קוד בן 6 ספרות להדבקה. יש להעתיק את הקוד מהמייל.');
-        if (code) changeCode(code);
     };
 
     const resendCode = async () => {
@@ -548,10 +548,11 @@ export default function Login({
         setResendSuccess('');
 
         try {
-            await executeWithErrorHandling(
+            const data = await executeWithErrorHandling(
                 () => resendVerificationCode(resendEmail)
             );
-            setResendSuccess(t('newVerificationCodeSent'));
+            verificationResend.save(resendEmail, data.resendSeconds);
+            setResendSuccess(data.message);
             setShowResendVerification(false);
             
             // Auto-navigate to verification page after successful email send
@@ -682,7 +683,6 @@ export default function Login({
                 return;
             }
             if (data.requiresCode) {
-                setAddEmail(null);
                 startCodeStep('tenant', data, data.emailHint);
                 return;
             }
@@ -797,8 +797,7 @@ export default function Login({
                         <p className="text-body-md lg:text-body-lg text-light-on-surface-variant">
                             {codeToCopy ? 'התחלת להיכנס מהאפליקציה או מדפדפן אחר? העתיקו את הקוד, חזרו לשם והדביקו אותו.' : codeStep ? (
                                 <>
-                                    {mode === 'vaad' ? 'הסיסמה אומתה.' : 'הטלפון ותעודת הזהות אומתו.'} להשלמת הכניסה, הזינו את הקוד בן 6 הספרות ששלחנו למייל{' '}
-                                    <span dir="ltr" className="font-mono text-light-on-surface break-all">{pending.label}</span>
+                                    {mode === 'vaad' ? 'הסיסמה אומתה.' : 'הטלפון ותעודת הזהות אומתו.'} להשלמת הכניסה, הזינו את הקוד בן 6 הספרות ששלחנו למייל.
                                 </>
                             ) : addEmail
                                 ? 'הטלפון ותעודת הזהות אומתו. חסרה רק כתובת אימייל, שאליה יישלח קוד האימות.'
@@ -860,7 +859,7 @@ export default function Login({
                                 </button>
                                 {error && <p role="alert" className="text-label-md text-light-error">{error}</p>}
                                 <div role="status">
-                                    {copied && <Notice tone="success" icon="check_circle">עכשיו פתחו את האפליקציה מהאייקון במסך הבית ולחצו על "הדבקת הקוד".</Notice>}
+                                    {copied && <Notice tone="success" icon="check_circle">עכשיו פתחו את האפליקציה מהאייקון במסך הבית והדביקו את הקוד בתיבות.</Notice>}
                                 </div>
                                 <p className="text-label-md text-light-on-surface-variant">הקוד תקף ל-5 דקות מרגע השליחה ולכניסה אחת. אין להעביר אותו לאף אחד.</p>
                                 <button type="button" onClick={() => { setCodeToCopy(null); setError(''); }} className="self-start font-label text-label-md text-light-primary hover:underline">
@@ -879,19 +878,29 @@ export default function Login({
                             </div>
                         ) : pending ? (
                             <form onSubmit={(e) => { e.preventDefault(); submitCode(loginCode); }} className="flex flex-col gap-5" noValidate>
+                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant">
+                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                        <Icon name="mail" className="text-light-primary shrink-0" />
+                                        <span dir="ltr" className="font-mono text-mono-md text-light-on-surface break-all">{pending.label}</span>
+                                    </span>
+                                    {canChangeEmail
+                                        ? (
+                                            <button type="button" onClick={changeEmail} disabled={isLoading} className="min-h-[32px] font-label text-label-lg text-light-primary hover:underline disabled:opacity-50">
+                                                החלפת מייל
+                                            </button>
+                                        )
+                                        : <span className="text-label-md text-light-on-surface-variant">לשינוי הכתובת פנו לוועד הבית</span>}
+                                </div>
                                 <div className="flex flex-col gap-2">
                                     <OtpInput key={codeAttempt} id="login-code" value={loginCode} onChange={changeCode} disabled={isLoading} invalid={!!error} describedBy="login-code-feedback login-code-help" autoFocus />
                                     <p id="login-code-feedback" role={error ? 'alert' : 'status'} className={`min-h-[20px] flex items-center gap-1 font-label text-label-md ${error ? 'text-light-error' : 'text-light-primary'}`}>
                                         {(error || success) && <Icon name={error ? 'error' : 'check_circle'} className="!text-[16px] shrink-0" />}
                                         <span>{error || success}</span>
                                     </p>
-                                    {!!navigator.clipboard?.readText && (
-                                        <button type="button" onClick={pasteCode} disabled={isLoading} className="self-start inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant font-label text-label-md text-light-primary hover:bg-light-surface-container">
-                                            <Icon name="content_paste" className="!text-[16px]" />
-                                            הדבקת הקוד
-                                        </button>
-                                    )}
-                                    <p id="login-code-help" className="text-label-md text-light-on-surface-variant">הקוד תקף ל-5 דקות. לא הגיע? כדאי לבדוק גם בתיקיית הספאם.</p>
+                                    <div id="login-code-help" className="flex items-start gap-2 px-3 py-2.5 rounded border border-amber-300 bg-amber-50 text-body-md text-amber-900">
+                                        <Icon name="mark_email_unread" className="mt-0.5 shrink-0" />
+                                        <p className="min-w-0"><span className="font-label text-label-lg">הקוד לא הגיע?</span> בדקו בתיקיית הספאם / Junk. הקוד תקף ל-5 דקות.</p>
+                                    </div>
                                 </div>
 
                                 <label className="inline-flex items-center gap-2 cursor-pointer select-none w-fit">

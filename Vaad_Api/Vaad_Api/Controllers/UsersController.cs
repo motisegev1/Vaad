@@ -2004,10 +2004,16 @@ namespace Vaad_Api.Controllers
 
                 return Ok(new { message = "המשתמש נמחק בהצלחה", deletedUserId = deleteUserRequest.UserID });
             }
+            catch (DbUpdateException ex)
+            {
+                // Records CanUserBeDeleted doesn't check (messages, events, meetings...) still point to the user
+                Console.Error.WriteLine(ex);
+                return Conflict(new { message = "לא ניתן למחוק את המשתמש לחלוטין כי קיים במערכת מידע שמקושר אליו. אפשר להסיר אותו מהבניין במקום." });
+            }
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex);
-                return BadRequest(new { message = "UsersController DeleteUser: Error" });
+                return BadRequest(new { message = "שגיאה במחיקת המשתמש. אנא נסה שוב." });
             }
         }
 
@@ -2090,9 +2096,6 @@ namespace Vaad_Api.Controllers
                             userBuildingRole.EndDate = DateTime.UtcNow;
                         }
                     }
-
-                    // update user IsTenant
-                    userBuildingRole.IsTenant = "לא";
 
                     await _context.SaveChangesAsync();
 

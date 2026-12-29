@@ -51,36 +51,67 @@ namespace Vaad_Api.Services
         /// <summary>Sends a new code, at most once in ResendSeconds. adminApp: the link opens vaad-admin.</summary>
         public async Task<SendResult> SendAsync(string email, string fullName, string purpose, bool adminApp = false)
         {
-            var oldCodes = await _context.EmailVerificationCodes
-                .Where(c => c.Email == email && c.Purpose == purpose)
-                .ToListAsync();
-
-            // A code went out a moment ago: it is still good, do not flood the mailbox
-            var now = DateTime.Now;
-            var recent = oldCodes.Where(c => !c.IsUsed && c.CreatedAt > now.AddSeconds(-ResendSeconds)).MaxBy(c => c.CreatedAt);
-            if (recent != null && LocalCode == null)
-                return new SendResult(true, false, Math.Clamp((int)Math.Ceiling((recent.CreatedAt.AddSeconds(ResendSeconds) - now).TotalSeconds), 1, ResendSeconds));
-
-            _context.EmailVerificationCodes.RemoveRange(oldCodes);
-            var record = new EmailVerificationCode
-            {
-                Email = email,
-                Code = LocalCode ?? GenerateCode(),
-                CreatedAt = now,
-                ExpiresAt = now.AddMinutes(ValidMinutes),
-                Purpose = purpose
-            };
-            _context.EmailVerificationCodes.Add(record);
-            await _context.SaveChangesAsync();
+            var (record, waitSeconds) = await IssueAsync(email, purpose, ValidMinutes, LocalCode);
+            if (record == null) return new SendResult(true, false, waitSeconds); // the last code is still good
 
             if (LocalCode != null || await _emailService.SendLoginCodeEmailAsync(email, record.Code, fullName, Link(record.Code, purpose, adminApp), ValidMinutes,
                     hasPassword: purpose == VaadPurpose))
                 return new SendResult(true, true, ResendSeconds);
 
             // Not delivered: remove it, so trying again right away sends a new one
+            await DiscardAsync(record);
+            return new SendResult(false, false, 0);
+        }
+
+        // One at a time, so two requests that arrive together (double click, two tabs) cannot both pass the cooldown check.
+        // Held only for the database work, never while an e-mail is being sent.
+        private static readonly SemaphoreSlim IssueLock = new(1, 1);
+
+        /// <summary>
+        /// Saves a new code in place of the old ones, at most once in ResendSeconds for each address and purpose.
+        /// Record is null when the last code went out less than that ago; WaitSeconds says how long is left.
+        /// Saves the context, together with any other change that is waiting in it.
+        /// </summary>
+        /// <param name="fixedCode">Local work only: this code, with no cooldown.</param>
+        public async Task<(EmailVerificationCode? Record, int WaitSeconds)> IssueAsync(
+            string email, string purpose, int validMinutes, string? fixedCode = null)
+        {
+            await IssueLock.WaitAsync();
+            try
+            {
+                var oldCodes = await _context.EmailVerificationCodes
+                    .Where(c => c.Email == email && c.Purpose == purpose)
+                    .ToListAsync();
+
+                var now = DateTime.Now;
+                var recent = oldCodes.Where(c => !c.IsUsed && c.CreatedAt > now.AddSeconds(-ResendSeconds)).MaxBy(c => c.CreatedAt);
+                if (recent != null && fixedCode == null)
+                    return (null, Math.Clamp((int)Math.Ceiling((recent.CreatedAt.AddSeconds(ResendSeconds) - now).TotalSeconds), 1, ResendSeconds));
+
+                _context.EmailVerificationCodes.RemoveRange(oldCodes);
+                var record = new EmailVerificationCode
+                {
+                    Email = email,
+                    Code = fixedCode ?? GenerateCode(),
+                    CreatedAt = now,
+                    ExpiresAt = now.AddMinutes(validMinutes),
+                    Purpose = purpose
+                };
+                _context.EmailVerificationCodes.Add(record);
+                await _context.SaveChangesAsync();
+                return (record, ResendSeconds);
+            }
+            finally
+            {
+                IssueLock.Release();
+            }
+        }
+
+        /// <summary>The e-mail was not delivered: without its code, trying again does not have to wait.</summary>
+        public async Task DiscardAsync(EmailVerificationCode record)
+        {
             _context.EmailVerificationCodes.Remove(record);
             await _context.SaveChangesAsync();
-            return new SendResult(false, false, 0);
         }
 
         /// <summary>Uses up the code. WrongGuess: there was a live code and this was not it.</summary>

@@ -693,7 +693,7 @@ export const deleteUserCompletely = async (userId, buildingId = null) => {
       ...(buildingId && { BuildingId: buildingId })
     };
 
-    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/DeleteUserCompletely`, {
+    const response = await authenticatedFetchWithRefresh(`${API_URL}/api/users/DeleteUser`, {
       method: 'DELETE',
       body: JSON.stringify(requestData)
     });
@@ -763,26 +763,16 @@ export const deleteUserSmart = async (userId, buildingId = null) => {
 
 
 /**
- * Show user deletion options based on their role and dependencies
+ * Show user deletion options based on their role and dependencies.
+ * Removal from the apartment is not one of them: it is its own item in the "פעולות נוספות" menu.
  * @param {Object} user - User object with role information
  * @param {number} buildingId - Building ID
- * @param {number} apartmentId - Apartment ID (optional)
  * @returns {Promise<Object>} - Available actions and their descriptions
  */
-export const getUserDeletionOptions = async (user, buildingId, apartmentId = null) => {
+export const getUserDeletionOptions = async (user, buildingId) => {
   try {
     const isManager = user.isManager === "כן" || user.IsManager === "כן";
     const options = [];
-
-    // Always available: Remove from apartment (if apartment specified)
-    if (apartmentId) {
-      options.push({
-        action: 'removeFromApartment',
-        label: `הסר מדירה ${user.apartmentNumber || apartmentId}`,
-        description: 'הסרה מדירה ספציפית, המשתמש יישאר בבניין',
-        severity: 'low'
-      });
-    }
 
     // Manager-specific options
     if (isManager) {
@@ -1040,6 +1030,15 @@ export const resendVerificationCode = async (email) => {
     body: JSON.stringify({ email }),
   });
   return readAuthResponse(response, 'שגיאה בשליחת קוד חדש. אנא נסה שוב.');
+};
+
+/** Like resendVerificationCode, for a user who has to verify the e-mail before resetting the password. */
+export const resendVerificationForReset = async (email) => {
+  const response = await publicFetch(`${API_URL}/api/auth/resend-email-verification-for-reset`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+  return readAuthResponse(response, 'שגיאה בשליחת קוד האימות. אנא נסה שוב.');
 };
 
 export const completeRegistration = async (email) => {

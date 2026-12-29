@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './AddBuilding.module.css';
 import { Mail, Lock, User, Phone, Home, Plus, Shield, ArrowLeft, Eye, EyeOff, Building } from 'lucide-react';
 import { addBuildingForUser } from '../../Fetch/fetchBuilding';
+import { MAX_NEW_BUILDING_APARTMENTS, TOO_MANY_APARTMENTS_TEXT } from '../../config/subscriptionPlans';
 import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress';
 import { useNavigate } from 'react-router-dom';
 import _ from 'lodash';
@@ -16,7 +17,7 @@ const BUILDING_RULES = {
     address: { label: 'רחוב', required: true, maxLength: 200 },
     addressNumber: { label: 'מספר בית', required: true, maxLength: 10 },
     numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: MAX_NEW_BUILDING_APARTMENTS, maxMessage: TOO_MANY_APARTMENTS_TEXT },
 };
 
 export default function AddBuilding() {

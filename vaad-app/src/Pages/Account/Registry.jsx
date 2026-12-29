@@ -7,7 +7,9 @@ import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress
 import EmailVerification from './EmailVerification'; // Import the verification component
 import _ from 'lodash'; // Make sure lodash is installed
 import Spinner from '../../components/ui/Spinner';
-import { validateFields } from '../../utils/formValidation';
+import { validateFields, isValidEmail, toInt } from '../../utils/formValidation';
+import { verificationResend } from '../../utils/verificationResend';
+import { MAX_NEW_BUILDING_APARTMENTS, SUBSCRIPTION_PLANS, TOO_MANY_APARTMENTS_TEXT, getPlanByApartmentCount } from '../../config/subscriptionPlans';
 
 // Same limits as the server (Vaad_Api/Validation/InputRules.cs)
 const REGISTRATION_RULES = {
@@ -18,7 +20,7 @@ const REGISTRATION_RULES = {
     city: { label: 'עיר', required: true, maxLength: 100 },
     address: { label: 'רחוב', required: true, maxLength: 200 },
     addressNumber: { label: 'מספר רחוב', required: true, maxLength: 10 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: 1000 },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: MAX_NEW_BUILDING_APARTMENTS, maxMessage: TOO_MANY_APARTMENTS_TEXT },
     numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
 };
 
@@ -299,6 +301,32 @@ export default function Registry({
         }
     };
 
+    // Saves the registration under this address and sends the verification e-mail to it
+    const sendRegistration = async (email) => {
+        const data = await registerUser({
+            ...formData,
+            fullName: formData.fullName.trim(),
+            email,
+            city: formData.city.trim(),
+            address: formData.address.trim(),
+            addressNumber: formData.addressNumber.trim(),
+            phone: getCleanPhoneNumber(formData.phone)
+        });
+
+        verificationResend.save(email, data.resendSeconds);
+        setPendingEmail(email);
+        localStorage.setItem('pendingVerification', JSON.stringify({
+            email,
+            timestamp: Date.now()
+        }));
+    };
+
+    // "טעות במייל? עדכן" on the verification screen: the same registration, sent again to the corrected address
+    const handleChangeEmail = async (email) => {
+        await sendRegistration(email);
+        setFormData(prevState => ({ ...prevState, email }));
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -329,23 +357,7 @@ export default function Registry({
 
         try {
             // Trimmed values and a digits-only phone for the backend
-            const email = formData.email.trim();
-            await registerUser({
-                ...formData,
-                fullName: formData.fullName.trim(),
-                email,
-                city: formData.city.trim(),
-                address: formData.address.trim(),
-                addressNumber: formData.addressNumber.trim(),
-                phone: getCleanPhoneNumber(formData.phone)
-            });
-
-            // Store pending verification info
-            setPendingEmail(email);
-            localStorage.setItem('pendingVerification', JSON.stringify({
-                email,
-                timestamp: Date.now()
-            }));
+            await sendRegistration(formData.email.trim());
 
             // Move to verification step
             setVerificationStep('verification');
@@ -394,6 +406,8 @@ export default function Registry({
                 email={pendingEmail}
                 onVerificationComplete={handleVerificationComplete}
                 onBack={handleBackToForm}
+                // Opened from the login screen there is no form to send again: the link goes back to registration
+                onChangeEmail={formData.password ? handleChangeEmail : undefined}
                 setCurrentPage={setCurrentPage}
             />
         );
@@ -428,17 +442,18 @@ export default function Registry({
             />
 
             <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-gutter-lg">
+                <p className="font-body text-body-md text-light-on-surface-variant">שדות המסומנים ב-<span className="text-light-error">*</span> הם שדות חובה</p>
                 {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
 
                 {/* Full name & email */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                    <Field id="fullName" label="שם מלא">
+                    <Field id="fullName" label="שם מלא" required>
                         <div className="relative">
                             <AuthFieldIcon name="person" />
                             <input type="text" id="fullName" name="fullName" className={authInputClass(false)} placeholder="ישראל ישראלי" value={formData.fullName} onChange={handleChange} autoComplete="name" required />
                         </div>
                     </Field>
-                    <Field id="email" label="דואר אלקטרוני">
+                    <Field id="email" label="דואר אלקטרוני" required>
                         <div className="relative">
                             <AuthFieldIcon name="mail" />
                             <input type="email" id="email" name="email" dir="ltr" className={`${authInputClass(false)} text-left`} placeholder="name@example.com" value={formData.email} onChange={handleChange} required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
@@ -448,13 +463,13 @@ export default function Registry({
 
                 {/* Phone & role */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                    <Field id="phone" label="טלפון" hint="הקלד מספר טלפון — המקף יתווסף אוטומטית">
+                    <Field id="phone" label="טלפון" required hint="הקלד מספר טלפון — המקף יתווסף אוטומטית">
                         <div className="relative">
                             <AuthFieldIcon name="call" />
                             <input type="tel" id="phone" name="phone" dir="ltr" inputMode="tel" className={`${authInputClass(false, { mono: true })} text-left tabular-nums`} placeholder="050-1234567" value={formData.phone} onChange={handleChange} aria-describedby="phone-hint" autoComplete="tel" required />
                         </div>
                     </Field>
-                    <Field id="isvaad" label="תפקיד">
+                    <Field id="isvaad" label="תפקיד" required>
                         <SearchableSelect
                             id="isvaad"
                             name="isvaad"
@@ -475,7 +490,7 @@ export default function Registry({
                     <legend className="sr-only">פרטי הבניין</legend>
                     <span className="font-label text-label-md text-light-primary" aria-hidden="true">פרטי הבניין</span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                        <Field id="city" label="עיר" small>
+                        <Field id="city" label="עיר" small required>
                             <div className="relative">
                                 <AuthFieldIcon name="location_city" />
                                 <input
@@ -512,7 +527,7 @@ export default function Registry({
                                 )}
                             </div>
                         </Field>
-                        <Field id="address" label="רחוב" small>
+                        <Field id="address" label="רחוב" small required>
                             <div className="relative">
                                 <AuthFieldIcon name="signpost" />
                                 <input
@@ -545,29 +560,32 @@ export default function Registry({
                             </div>
                         </Field>
                     </div>
-                    <div className="grid grid-cols-3 gap-gutter-sm">
-                        <Field id="addressNumber" label="מספר רחוב" small>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-md sm:gap-gutter-sm items-end">
+                        <Field id="addressNumber" label="מספר רחוב" small required>
                             <input type="text" id="addressNumber" name="addressNumber" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.addressNumber} onChange={handleChange} required />
-                        </Field>
-                        <Field id="numApartments" label="מספר דירות" small>
-                            <input type="text" id="numApartments" name="numApartments" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numApartments} onChange={handleChange} required />
                         </Field>
                         <Field id="numFloors" label="קומות (אופציונלי)" small>
                             <input type="text" id="numFloors" name="numFloors" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numFloors} onChange={handleChange} autoComplete="off" />
                         </Field>
+                        <div className="col-span-2 sm:col-span-1">
+                            <Field id="numApartments" label="כמה דירות בבניין?" small required>
+                                <input type="text" id="numApartments" name="numApartments" inputMode="numeric" className={`${authInputClass(false, { icon: false, mono: true })} tabular-nums`} placeholder="הזן מספר" value={formData.numApartments} onChange={handleChange} aria-describedby="plan-status" autoComplete="off" required />
+                            </Field>
+                        </div>
                     </div>
+                    <PlanCards apartments={toInt(formData.numApartments)} />
                 </fieldset>
 
                 {/* Password & confirm */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                    <Field id="password" label="סיסמה">
+                    <Field id="password" label="סיסמה" required>
                         <div className="relative">
                             <AuthFieldIcon name="lock" />
-                            <input type={showPassword ? 'text' : 'password'} id="password" name="password" dir="ltr" placeholder="••••••••" className={`${authInputClass(passwordErrors.length > 0 && !!formData.password, { toggle: true, mono: true })} text-left`} value={formData.password} onChange={handleChange} required autoComplete="new-password" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
+                            <input type={showPassword ? 'text' : 'password'} id="password" name="password" dir="ltr" placeholder="••••••••" className={`${authInputClass(passwordErrors.length > 0 && !!formData.password, { toggle: true, mono: true })} text-left`} value={formData.password} onChange={handleChange} required aria-describedby="password-rules" autoComplete="new-password" autoCorrect="off" autoCapitalize="off" spellCheck="false" />
                             <AuthPasswordToggle shown={showPassword} onToggle={() => setShowPassword(!showPassword)} />
                         </div>
                     </Field>
-                    <Field id="confirmPassword" label="אימות סיסמה">
+                    <Field id="confirmPassword" label="אימות סיסמה" required>
                         <div className="relative">
                             <AuthFieldIcon name="lock" />
                             <input type={showConfirmPassword ? 'text' : 'password'} id="confirmPassword" name="confirmPassword" dir="ltr" placeholder="••••••••" className={`${authInputClass(confirmMismatch, { toggle: true, mono: true })} text-left`} value={formData.confirmPassword} onChange={handleChange} required autoComplete="new-password" autoCorrect="off" autoCapitalize="off" spellCheck="false" aria-invalid={confirmMismatch} />
@@ -582,11 +600,20 @@ export default function Registry({
                     </Field>
                 </div>
 
-                <PasswordRules password={formData.password} />
+                <PasswordRules id="password-rules" password={formData.password} />
 
                 <AuthPrimaryButton icon="person_add" loading={isLoading} loadingText="נרשם..." disabled={isLoading}>
                     הרשם
                 </AuthPrimaryButton>
+
+                <p className="-mt-gutter-sm flex items-start justify-center gap-gutter-xs font-body text-body-md text-light-on-surface-variant">
+                    <AuthIcon name="mark_email_read" className="mt-px shrink-0 text-light-primary" />
+                    <span className="min-w-0">
+                        {isValidEmail(formData.email)
+                            ? <>לאחר ההרשמה יישלח מייל אימות לכתובת <span dir="ltr" className="font-mono text-mono-md text-light-on-surface break-all">{formData.email.trim()}</span></>
+                            : 'לאחר ההרשמה יישלח מייל אימות לכתובת שהזנת'}
+                    </span>
+                </p>
 
                 <div className="text-center pt-gutter-xs">
                     <span className="font-body text-body-md text-light-on-surface-variant">כבר יש לך חשבון? </span>
@@ -599,12 +626,62 @@ export default function Registry({
 
 /* ---------- local helpers (module level so inputs keep focus) ---------- */
 
-function Field({ id, label, hint, small, children }) {
+function Field({ id, label, hint, small, required, children }) {
     return (
         <div className="flex flex-col gap-gutter-xs min-w-0">
-            <label htmlFor={id} className={`font-label ${small ? 'text-label-md' : 'text-label-lg'} text-light-on-surface`}>{label}</label>
+            <label htmlFor={id} className={`font-label ${small ? 'text-label-md' : 'text-label-lg'} text-light-on-surface`}>
+                {label}
+                {required && <span className="text-light-error" aria-hidden="true"> *</span>}
+            </label>
             {children}
             {hint && <span id={`${id}-hint`} className="font-label text-label-sm text-light-on-surface-variant">{hint}</span>}
+        </div>
+    );
+}
+
+// Prices come from the plans config (same as the server's SubscriptionPricing). The plan follows the number of
+// apartments, so the cards only show it and are not buttons.
+const PLAN_CARDS = [
+    { ...SUBSCRIPTION_PLANS.SMALL, size: 'עד 16 דירות' },
+    { ...SUBSCRIPTION_PLANS.MEDIUM, size: '17–40 דירות' },
+    { ...SUBSCRIPTION_PLANS.LARGE, size: '41–100 דירות' },
+];
+
+function PlanCards({ apartments }) {
+    const tooMany = apartments > MAX_NEW_BUILDING_APARTMENTS;
+    const current = apartments > 0 && !tooMany ? getPlanByApartmentCount(apartments) : null;
+    return (
+        <div className="flex flex-col gap-gutter-sm">
+            <ul className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm" aria-label="תוכניות לפי גודל הבניין">
+                {PLAN_CARDS.map(p => {
+                    const active = current?.id === p.id;
+                    return (
+                        <li
+                            key={p.id}
+                            aria-current={active || undefined}
+                            className={`p-gutter-md rounded-md border flex sm:flex-col items-center sm:items-start justify-between gap-gutter-xs transition-colors duration-state-change ${active ? 'border-light-primary ring-1 ring-light-primary bg-light-primary-soft' : 'border-light-outline-variant bg-light-surface-container-lowest'}`}
+                        >
+                            <div className="min-w-0 flex flex-col">
+                                <span className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${active ? 'text-light-on-primary-soft' : 'text-light-on-surface'}`}>
+                                    {p.name}
+                                    {active && <AuthIcon name="check_circle" className="!text-[16px]" />}
+                                </span>
+                                <span className="font-body text-body-md text-light-on-surface-variant">{p.size}</span>
+                            </div>
+                            <span className="font-body text-body-md text-light-on-surface-variant whitespace-nowrap">
+                                <span className="font-headline text-title-md text-light-on-surface tabular-nums" dir="ltr">₪{p.price}</span> לחודש
+                            </span>
+                        </li>
+                    );
+                })}
+            </ul>
+            <p id="plan-status" aria-live="polite" className={`font-body text-body-md ${tooMany ? 'text-light-error' : 'text-light-on-surface-variant'}`}>
+                {tooMany
+                    ? TOO_MANY_APARTMENTS_TEXT
+                    : !current
+                        ? 'הזינו את מספר הדירות והתוכנית המתאימה תסומן אוטומטית.'
+                        : `ל-${apartments} דירות מתאימה תוכנית ${current.name}.`}
+            </p>
         </div>
     );
 }

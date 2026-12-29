@@ -91,6 +91,11 @@ namespace VaadReact.Server.Data
             entry.Property(DeletedByProperty).CurrentValue = null;
         }
 
+        private readonly HashSet<object> _logAsRestored = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The next save logs this record's changes as "Restored" instead of "Updated" (undo of a removal).</summary>
+        public void LogAsRestored(object entity) => _logAsRestored.Add(entity);
+
         public bool IsSoftDeleted(object entity) => Entry(entity).Property(IsDeletedProperty).CurrentValue is true;
 
         /// <summary>
@@ -287,7 +292,7 @@ namespace VaadReact.Server.Data
                                 if (before != after) changes.Add(new FieldChange(name, before, after));
                             }
                             if (changes.Count > 0)
-                                pending.Add(new PendingAudit { Entry = entry, Action = AuditActions.Updated, Changes = changes });
+                                pending.Add(new PendingAudit { Entry = entry, Action = _logAsRestored.Remove(entry.Entity) ? AuditActions.Restored : AuditActions.Updated, Changes = changes });
                             break;
                         }
 

@@ -29,6 +29,9 @@ appsettings.Production.json
 .env*
 secrets.json
 
+# Runtime logs
+Vaad_Api/Logs/
+
 # OS
 .DS_Store
 Thumbs.db

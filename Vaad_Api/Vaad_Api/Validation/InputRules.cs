@@ -40,7 +40,13 @@ namespace Vaad_Api.Validation
         public static string? Amount(decimal amount) =>
             amount <= 0 ? "יש להזין סכום גדול מ-0" : amount > MaxAmount ? "הסכום שהוזן גדול מדי" : null;
 
-        /// <summary>Address of a new building. Trims the values in place.</summary>
+        /// <summary>
+        /// A building with more apartments cannot be created (sign-up, "add building", admin create). Existing larger
+        /// buildings keep working, but no building can grow past the limit (ApartmentsChange). Mirrored in vaad-app config/subscriptionPlans.js (MAX_NEW_BUILDING_APARTMENTS).
+        /// </summary>
+        public const int MaxNewBuildingApartments = 100;
+
+        /// <summary>Address and size of a new building. Trims the values in place.</summary>
         public static string? NewBuilding(ref string? city, ref string? address, ref string? addressNumber, int? numApartments, int? numFloors)
         {
             city = city?.Trim();
@@ -52,10 +58,20 @@ namespace Vaad_Api.Validation
             if (address.Length > 200) return "שם הרחוב ארוך מדי (עד 200 תווים)";
             if (string.IsNullOrEmpty(addressNumber)) return "מספר בית הוא שדה חובה";
             if (addressNumber.Length > 10) return "מספר הבית ארוך מדי (עד 10 תווים)";
-            if (numApartments is null or < 1 or > 1000) return "מספר הדירות חייב להיות מספר שלם בין 1 ל-1000";
+            if (numApartments is null or < 1) return $"מספר הדירות חייב להיות מספר שלם בין 1 ל-{MaxNewBuildingApartments}";
+            if (numApartments > MaxNewBuildingApartments) return $"וועד AI תומכת בבניינים של עד {MaxNewBuildingApartments} דירות. לא ניתן לרשום בניין גדול יותר.";
             if (numFloors is < 0 or > 200) return "מספר הקומות חייב להיות בין 0 ל-200";
             return null;
         }
+
+        /// <summary>
+        /// Apartment count of an existing building: cannot be raised above the limit. A building that is already larger
+        /// can keep its count (its other details stay editable) or lower it.
+        /// </summary>
+        public static string? ApartmentsChange(int current, int next) =>
+            next > MaxNewBuildingApartments && next > current
+                ? $"לא ניתן להגדיל את מספר הדירות מעל {Math.Max(current, MaxNewBuildingApartments)}. וועד AI תומכת בבניינים של עד {MaxNewBuildingApartments} דירות."
+                : null;
 
         /// <summary>Sign-up form. Trims the values in place.</summary>
         public static string? Registration(UserAddUpdateDTO r)

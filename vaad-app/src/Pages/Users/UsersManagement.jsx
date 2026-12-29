@@ -92,7 +92,7 @@ const SmartDeletionModal = ({ isOpen, onClose, user, buildingId, apartmentId, on
   const loadDeletionOptions = async () => {
     try {
       setLoading(true);
-      const options = await getUserDeletionOptions(user, buildingId, apartmentId);
+      const options = await getUserDeletionOptions(user, buildingId);
       setDeletionOptions(options.options || []);
     } catch (error) {
       console.error('Error loading deletion options:', error);
@@ -1524,7 +1524,7 @@ const Users = () => {
     closeUserForm();
     const ok = await confirmAction({
       title: 'הסרה מהדירה',
-      message: `${user.FullName || 'הדייר'} יוסר מדירה ${user.ApartmentNumber || ''}. מנהל או חבר ועד יישאר בבניין עם התפקיד שלו.`,
+      message: `${user.FullName || 'הדייר'} יוסר מדירה ${user.ApartmentNumber || ''}. מי שאין לו דירה נוספת בבניין יוסר גם מהבניין, אלא אם הוא מנהל או חבר ועד. ההיסטוריה נשמרת.`,
       confirmLabel: 'הסר מהדירה'
     });
     if (!ok) return;
@@ -1547,7 +1547,7 @@ const Users = () => {
     }] : []),
     {
       key: 'delete',
-      label: 'מחיקה / הסרה',
+      label: 'אפשרויות הסרה נוספות…',
       icon: 'delete',
       danger: true,
       onSelect: () => { const user = editingUser; closeUserForm(); handleDeleteUser(user); }
@@ -1575,19 +1575,6 @@ const Users = () => {
     
     // Enhanced messages based on action type and result
     switch (action.action) {
-      case 'removeFromApartment':
-        if (result.stillInBuilding) {
-          const roleText = result.isManager && result.isVaad ? 'מנהל וחבר ועד' :
-                          result.isManager ? 'מנהל' : 
-                          result.isVaad ? 'חבר ועד' : '';
-          message = `המשתמש הוסר מהדירה אך נשאר בבניין${roleText ? ` כ${roleText}` : ''}`;
-        } else if (result.removedFromBuilding) {
-          message = 'המשתמש הוסר מהדירה ומהבניין לגמרי';
-        } else {
-          message = result.message || 'המשתמש הוסר מהדירה בהצלחה';
-        }
-        break;
-        
       case 'removeManagerRole':
         if (result.hasApartments) {
           message = 'הרשאות הניהול הוסרו, המשתמש נשאר כדייר';

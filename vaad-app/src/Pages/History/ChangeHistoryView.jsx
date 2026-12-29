@@ -31,7 +31,7 @@ const itemTitle = (item) => item.entityTitle || `#${item.entityId}`;
 
 function ChangeDetailsDialog({ item, onClose, onRestore, showBuilding }) {
   const changes = item.changes || [];
-  const isUpdate = item.action === 'Updated';
+  const isUpdate = item.action !== 'Deleted' && item.action !== 'Created'; // before / after columns
   const valueHeader = item.action === 'Deleted' ? 'ערך לפני המחיקה' : 'ערך';
 
   return (
@@ -39,7 +39,7 @@ function ChangeDetailsDialog({ item, onClose, onRestore, showBuilding }) {
       title={`${item.entityLabel}: ${itemTitle(item)}`}
       subtitle={`${formatWhen(item.createdAt)} · ${item.userName || 'מערכת'}${showBuilding && item.buildingName ? ` · ${item.buildingName}` : ''}`}
       icon={(AUDIT_ACTIONS[item.action] || {}).icon || 'history'}
-      iconTone={item.action === 'Deleted' ? 'error' : 'primary'}
+      iconTone={item.action === 'Deleted' || item.action === 'Removed' ? 'error' : 'primary'}
       onClose={onClose}
       size="sm:max-w-2xl"
       footer={(
@@ -98,6 +98,13 @@ function ChangeDetailsDialog({ item, onClose, onRestore, showBuilding }) {
   );
 }
 
+const restoreMessage = (item) => {
+  if (item.action !== 'Removed') return `${item.entityLabel} "${itemTitle(item)}" ישוחזר, יחד עם כל מה שנמחק איתו באותה פעולה.`;
+  const others = item.currentResidents || [];
+  const base = `"${itemTitle(item)}" יוחזר, יחד עם כל השיוכים שהוסרו באותה פעולה.`;
+  return others.length > 0 ? `${base} שים לב: בדירה רשומים כרגע ${others.join(', ')}. הם יישארו, והדייר יתווסף אליהם.` : base;
+};
+
 export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBuilding = false, toolbarExtra = null, title = 'היסטוריית שינויים' }) {
   const isMdUp = useIsMdUp();
   const [action, setAction] = useState('');
@@ -147,8 +154,8 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
     const ok = await confirm({
       tone: 'primary',
       icon: 'restore',
-      title: 'שחזור רשומה',
-      message: `${item.entityLabel} "${itemTitle(item)}" ישוחזר, יחד עם כל מה שנמחק איתו באותה פעולה.`,
+      title: item.action === 'Removed' ? 'החזרת דייר' : 'שחזור רשומה',
+      message: restoreMessage(item),
       confirmLabel: 'שחזר'
     });
     if (!ok) return;

@@ -671,18 +671,6 @@ public class AuthController : ControllerBase
                 _context.TempUserRegistrations.RemoveRange(oldTempRegistrations);
             }
 
-            // Clean up old verification codes for this email
-            var existingCodes = await _context.EmailVerificationCodes
-                .Where(c => c.Email == register.Email && c.Purpose == "registration")
-                .ToListAsync();
-            if (existingCodes.Any())
-            {
-                _context.EmailVerificationCodes.RemoveRange(existingCodes);
-            }
-
-            // Generate 6-digit verification code
-            var verificationCode = GenerateVerificationCode();
-
             // Parse CreateDate - use provided date or default to current date
             DateTime createDate = DateTime.Now;
             if (register.CreateDate.HasValue)
@@ -721,28 +709,24 @@ public class AuthController : ControllerBase
 
             await _context.TempUserRegistrations.AddAsync(tempUser);
 
-            // Store verification code in database
-            var emailVerification = new EmailVerificationCode
+            // Saves the new code and the registration above together. Within the cooldown nothing is saved and nothing is sent.
+            var (code, waitSeconds) = await _loginCodes.IssueAsync(register.Email, "registration", VerificationCodeMinutes);
+            if (code == null)
             {
-                Email = register.Email,
-                Code = verificationCode,
-                CreatedAt = DateTime.Now,
-                ExpiresAt = DateTime.Now.AddMinutes(15), // Code expires in 15 minutes
-                Purpose = "registration"
-            };
-
-            await _context.EmailVerificationCodes.AddAsync(emailVerification);
-            await _context.SaveChangesAsync();
+                return StatusCode(StatusCodes.Status429TooManyRequests,
+                    new { message = VerificationCooldownMessage(waitSeconds), resendSeconds = waitSeconds });
+            }
 
             // Send verification email
             var emailSent = await _emailService.SendVerificationEmailAsync(
                 register.Email,
-                verificationCode,
+                code.Code,
                 register.FullName
             );
 
             if (!emailSent)
             {
+                await _loginCodes.DiscardAsync(code);
                 return StatusCode(500, new { message = "שגיאה בשליחת מייל האימות. אנא נסה שוב." });
             }
 
@@ -750,6 +734,7 @@ public class AuthController : ControllerBase
             {
                 message = "קוד אימות נשלח לכתובת המייל שלך. אנא בדוק את תיבת הדואר שלך.",
                 email = register.Email,
+                resendSeconds = waitSeconds,
                 requiresVerification = true
             });
         }
@@ -1035,44 +1020,7 @@ public class AuthController : ControllerBase
                 }
 
                 // User exists but not verified - send verification email
-                var verificationCode = GenerateVerificationCode();
-
-                // Remove old verification codes for this email
-                var existingCodes = await _context.EmailVerificationCodes
-                    .Where(c => c.Email == request.Email && c.Purpose == "registration")
-                    .ToListAsync();
-
-                if (existingCodes.Any())
-                {
-                    _context.EmailVerificationCodes.RemoveRange(existingCodes);
-                }
-
-                // Create new verification record
-                var emailVerification = new EmailVerificationCode
-                {
-                    Email = request.Email,
-                    Code = verificationCode,
-                    CreatedAt = DateTime.Now,
-                    ExpiresAt = DateTime.Now.AddMinutes(15),
-                    Purpose = "registration"
-                };
-
-                await _context.EmailVerificationCodes.AddAsync(emailVerification);
-                await _context.SaveChangesAsync();
-
-                // Send verification email
-                var emailSent = await _emailService.SendVerificationEmailAsync(
-                    request.Email,
-                    verificationCode,
-                    existingUser.FullName
-                );
-
-                if (!emailSent)
-                {
-                    return StatusCode(500, new { message = "שגיאה בשליחת מייל האימות. אנא נסה שוב." });
-                }
-
-                return Ok(new { message = "קוד אימות חדש נשלח לכתובת המייל שלך." });
+                return await SendNewVerificationCodeAsync(existingUser.Email, existingUser.FullName, "registration");
             }
 
             // If not in Users table, check TempUserRegistrations (original logic)
@@ -1091,45 +1039,7 @@ public class AuthController : ControllerBase
                 return BadRequest(new { message = "תוקף הרישום פג. אנא התחל את תהליך ההרשמה מחדש." });
             }
 
-            // Generate new verification code for temp user
-            var tempVerificationCode = GenerateVerificationCode();
-
-            // Remove old codes for this email
-            var existingTempCodes = await _context.EmailVerificationCodes
-                .Where(c => c.Email == request.Email && c.Purpose == "registration")
-                .ToListAsync();
-
-            if (existingTempCodes.Any())
-            {
-                _context.EmailVerificationCodes.RemoveRange(existingTempCodes);
-            }
-
-            // Create new verification record
-            var tempEmailVerification = new EmailVerificationCode
-            {
-                Email = request.Email,
-                Code = tempVerificationCode,
-                CreatedAt = DateTime.Now,
-                ExpiresAt = DateTime.Now.AddMinutes(15),
-                Purpose = "registration"
-            };
-
-            await _context.EmailVerificationCodes.AddAsync(tempEmailVerification);
-            await _context.SaveChangesAsync();
-
-            // Send verification email
-            var tempEmailSent = await _emailService.SendVerificationEmailAsync(
-                request.Email,
-                tempVerificationCode,
-                tempUser.FullName
-            );
-
-            if (!tempEmailSent)
-            {
-                return StatusCode(500, new { message = "שגיאה בשליחת מייל האימות. אנא נסה שוב." });
-            }
-
-            return Ok(new { message = "קוד אימות חדש נשלח לכתובת המייל שלך." });
+            return await SendNewVerificationCodeAsync(tempUser.Email, tempUser.FullName, "registration");
         }
         catch (Exception ex)
         {
@@ -1157,45 +1067,8 @@ public class AuthController : ControllerBase
                 return BadRequest(new { message = "כתובת המייל כבר מאומתת." });
             }
 
-            // Generate new verification code
-            var verificationCode = GenerateVerificationCode();
-
-            // Remove old verification codes for this email with this specific purpose
-            var existingCodes = await _context.EmailVerificationCodes
-                .Where(c => c.Email == request.Email && c.Purpose == "email-verification-for-reset")
-                .ToListAsync();
-
-            if (existingCodes.Any())
-            {
-                _context.EmailVerificationCodes.RemoveRange(existingCodes);
-            }
-
-            // Create new verification record with specific purpose
-            var emailVerification = new EmailVerificationCode
-            {
-                Email = request.Email,
-                Code = verificationCode,
-                CreatedAt = DateTime.Now,
-                ExpiresAt = DateTime.Now.AddMinutes(15),
-                Purpose = "email-verification-for-reset" // Different purpose for reset flow
-            };
-
-            await _context.EmailVerificationCodes.AddAsync(emailVerification);
-            await _context.SaveChangesAsync();
-
-            // Send verification email (you can create a specific template for this)
-            var emailSent = await _emailService.SendVerificationEmailAsync(
-                request.Email,
-                verificationCode,
-                user.FullName
-            );
-
-            if (!emailSent)
-            {
-                return StatusCode(500, new { message = "שגיאה בשליחת מייל האימות. אנא נסה שוב." });
-            }
-
-            return Ok(new { message = "קוד אימות חדש נשלח לכתובת המייל שלך." });
+            // Its own purpose: verify-email-for-reset accepts only these codes
+            return await SendNewVerificationCodeAsync(user.Email, user.FullName, "email-verification-for-reset");
         }
         catch (Exception ex)
         {
@@ -1588,6 +1461,28 @@ public class AuthController : ControllerBase
         if (string.IsNullOrWhiteSpace(email)) return false;
         var adminEmails = _config.GetSection("Admin:Emails").Get<string[]>() ?? Array.Empty<string>();
         return adminEmails.Any(e => string.Equals(e?.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private const int VerificationCodeMinutes = 15;
+
+    private static string VerificationCooldownMessage(int waitSeconds) =>
+        $"מייל אימות נשלח לכתובת הזו לפני פחות מדקה. אפשר לשלוח מייל חדש בעוד {waitSeconds} שניות.";
+
+    // "Send again" of the e-mail verification screens: at most once a minute for each address.
+    // Like the login codes, asking too early is not an error: nothing is sent and resendSeconds says how long is left.
+    private async Task<IActionResult> SendNewVerificationCodeAsync(string email, string fullName, string purpose)
+    {
+        var (code, waitSeconds) = await _loginCodes.IssueAsync(email, purpose, VerificationCodeMinutes);
+        if (code == null)
+            return Ok(new { message = VerificationCooldownMessage(waitSeconds), sent = false, resendSeconds = waitSeconds });
+
+        if (!await _emailService.SendVerificationEmailAsync(email, code.Code, fullName))
+        {
+            await _loginCodes.DiscardAsync(code);
+            return StatusCode(500, new { message = "שגיאה בשליחת מייל האימות. אנא נסה שוב." });
+        }
+
+        return Ok(new { message = "מייל אימות חדש נשלח לכתובת המייל שלך.", sent = true, resendSeconds = waitSeconds });
     }
 
     private static string GenerateVerificationCode() => LoginCodeService.GenerateCode();

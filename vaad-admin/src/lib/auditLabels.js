@@ -4,6 +4,8 @@ export const AUDIT_ACTIONS = {
   Created: { label: 'נוצר', filter: 'נוצרו', icon: 'add_circle', className: 'bg-light-primary-soft text-light-on-primary-soft' },
   Updated: { label: 'עודכן', filter: 'עודכנו', icon: 'edit', className: 'bg-light-tertiary-container text-light-on-tertiary-container' },
   Deleted: { label: 'נמחק', filter: 'נמחקו', icon: 'delete', className: 'bg-light-error-container text-light-on-error-container' },
+  // A resident removed from an apartment / building: the link is kept but inactive
+  Removed: { label: 'הוסר', filter: 'הוסרו', icon: 'person_remove', className: 'bg-light-error-container text-light-on-error-container' },
   Restored: { label: 'שוחזר', filter: 'שוחזרו', icon: 'restore', className: 'bg-light-surface-container-high text-light-on-surface-variant' },
 };
 
@@ -150,6 +152,7 @@ export const changeSummary = (item) => {
     return names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} ועוד ${names.length - 3}`;
   }
   if (item.action === 'Created') return 'רשומה חדשה';
+  if (item.action === 'Removed') return `${item.entityType === 'UserApartment' ? 'הוסר מהדירה' : 'הוסר מהבניין'}${item.canRestore ? ' · ניתן לשחזר' : ''}`;
   if (item.action === 'Deleted') return item.canRestore ? 'ניתן לשחזר' : 'נמחק';
-  return 'שוחזר מהמחיקה';
+  return (item.changes || []).length > 0 ? 'שוחזר מהסרה' : 'שוחזר מהמחיקה';
 };

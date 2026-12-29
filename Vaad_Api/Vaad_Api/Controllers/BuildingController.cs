@@ -659,6 +659,11 @@ namespace Vaad_Api.Controllers
                     return NotFound(new { success = false, message = "הבניין לא נמצא" });
                 }
 
+                if (InputRules.ApartmentsChange(building.NumApartments, updateDto.NumApartments) is string invalid)
+                {
+                    return BadRequest(new { success = false, message = invalid });
+                }
+
                 // Update building properties
                 building.Address = updateDto.Address.Trim();
                 building.City = updateDto.City.Trim();

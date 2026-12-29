@@ -26,7 +26,7 @@ function useEditableCard(building, fields, validate) {
 
   const submit = async (e) => {
     e?.preventDefault();
-    const found = validate(form);
+    const found = validate(form, building.data);
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);

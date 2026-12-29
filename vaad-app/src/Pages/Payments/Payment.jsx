@@ -16,7 +16,8 @@ import {
   validateDownloadUrl,
   checkOneTimePayment,
   updatePaymentCheckStatus,
-  updatePaymentCheck
+  updatePaymentCheck,
+  deletePaymentVaad
 } from '../../Fetch/fetchPayment';
 
 import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
@@ -30,6 +31,7 @@ import {
   checksOf, checkIdOf, newCheckRow, checksError, methodShort, CHECK_METHOD
 } from "./PaymentsView";
 import { toast, confirmAction } from '../../components/ui/feedback';
+import { ERASER, methodBreakdown, paintMonth } from '../../utils/quickPaint';
 import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
 
 // Values from the DB go into the print window's HTML: escape them
@@ -81,7 +83,7 @@ export default function PaymentPage() {
   const closeReceipts = useCallback(() => setReceiptsOf(null), []);
 
   // The paid month being deleted
-  const [deletingMonth, setDeletingMonth] = useState(null);
+  const [isDeletingPaid, setIsDeletingPaid] = useState(false);
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
@@ -110,7 +112,9 @@ export default function PaymentPage() {
   const [isPaymentComplete, setIsPaymentComplete] = useState(false);
   const [completedPaymentData, setCompletedPaymentData] = useState(null);
   const [additionalPaymentDetails, setAdditionalPaymentDetails] = useState("");
-  // Method per month when it differs from paymentMethod ({ "03": "check" }); cleared when the main method changes
+  // Quick paint (new payment): paymentMethod is the active brush, unless the eraser is on
+  const [isErasing, setIsErasing] = useState(false);
+  // Method of each painted month ({ "03": "check" }); a preselected month without one follows paymentMethod
   const [monthMethodOverrides, setMonthMethodOverrides] = useState({});
   // The checks of the payment (several per payment): rows of the form's "פרטי צ׳קים" section (newCheckRow)
   const [checks, setChecks] = useState([]);
@@ -148,33 +152,16 @@ export default function PaymentPage() {
     if (name === "כרטיס אשראי" || name === "Credit Card") return "credit";
     return paymentMethods.find((m) => m.name === name)?.id || "cash";
   };
-  // The checks section starts with one row (amount = the months paid by check) the first time a check method is chosen
-  const ensureCheckRow = (checkMonthsCount) => {
-    setChecks((prev) => {
-      if (prev.length > 0) return prev;
-      const total = (parseFloat(amount) || 0) * checkMonthsCount;
-      return [newCheckRow({ amount: total > 0 ? String(total) : '' })];
-    });
-  };
-  // Main method: applies to every month (per-month choices are reset)
-  const handlePaymentMethodChange = (methodId) => {
-    setPaymentMethod(methodId);
-    setMonthMethodOverrides({});
-    if (methodId === "check") {
-      const count = currentView === "edit" ? 1 : (paymentType === "one_time" ? selectedMonths : getNewlySelectedMonths()).length;
-      ensureCheckRow(count);
-    }
-  };
-  const handleMonthMethod = (month, methodId) => {
-    if (methodId === "check") ensureCheckRow(1);
-    setMonthMethodOverrides((prev) => {
-      const next = { ...prev };
-      if (methodId === paymentMethod) delete next[month];
-      else next[month] = methodId;
-      return next;
-    });
+  const handleBrush = (id) => {
+    setIsErasing(id === ERASER);
+    if (id !== ERASER) setPaymentMethod(id);
   };
   const monthMethodId = (month) => monthMethodOverrides[month] || paymentMethod;
+  // The one method of these months; the active brush may be another one by now
+  const mainMethodId = (monthList) => {
+    const ids = [...new Set(monthList.map(monthMethodId))];
+    return ids.length === 1 ? ids[0] : paymentMethod;
+  };
   // Rows of the form -> the API's PaymentCheckInput
   const checksPayload = () => checks.map((c) => ({
     PaymentCheckId: c.paymentCheckId || null,
@@ -409,19 +396,27 @@ export default function PaymentPage() {
       return overallMatch;
     });
 
-  // Paid method per month ("03" -> "מזומן") for the form's month tags
-  const calculatePaidMonthMethods = (tenantEmail, apartmentNum, year, currentPaymentType) => {
-    if (!apartmentNum || !year || !groupedPayments.length) return {};
+  // The payments already recorded for the form's apartment, year and payment type, by month
+  const findPaidPayments = (tenantEmail, apartmentNum, year, currentPaymentType) => {
+    if (!apartmentNum || !year || !groupedPayments.length) return [];
     const group = findPaymentGroup(tenantEmail, apartmentNum, year);
-    const result = {};
-    (group?.paymentDetails || []).forEach((payment) => {
-      const isOneTime = (payment.paymentType || payment.PaymentType || '').includes('חד פעמי');
-      if ((currentPaymentType === 'one_time') !== isOneTime) return;
-      const date = new Date(payment.date || payment.Date);
-      if (Number.isNaN(date.getTime())) return;
-      result[String(date.getMonth() + 1).padStart(2, '0')] = payment.paymentMethod || payment.PaymentMethod;
-    });
-    return result;
+    return (group?.paymentDetails || [])
+      .filter((payment) => (currentPaymentType === 'one_time') === (payment.paymentType || payment.PaymentType || '').includes('חד פעמי'))
+      .map((payment) => {
+        const date = new Date(payment.date || payment.Date);
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        return {
+          id: paymentIdOf(payment),
+          month,
+          monthLabel: months.find((m) => m.value === month)?.label || '',
+          method: payment.paymentMethod || payment.PaymentMethod || '',
+          amount: payment.amount ?? payment.Amount ?? 0,
+          payment,
+          group,
+        };
+      })
+      .filter((row) => row.id && row.monthLabel)
+      .sort((a, b) => a.month.localeCompare(b.month));
   };
 
   const calculateAlreadyPaidMonths = (tenantEmail, apartmentNum, year, currentPaymentType = null) => {
@@ -667,7 +662,7 @@ export default function PaymentPage() {
         BuildingNumber: String(buildingNumber ?? ''),
         Date: new Date(`${paymentYear}-${newMonthsToPayFor[0].padStart(2, '0')}-01`).toISOString(),
         Amount: monthlyAmount,
-        PaymentMethod: getPaymentMethodName(paymentMethod),
+        PaymentMethod: getPaymentMethodName(mainMethodId(newMonthsToPayFor)),
         MonthMethods: monthMethods,
         Checks: hasCheckMonth ? checksPayload() : null,
         PaymentType: paymentType === "one_time" ? "חד פעמי" : "ועד בית",
@@ -729,7 +724,7 @@ export default function PaymentPage() {
           tenantId: tenantId,
           apartmentNumber: apartmentNumber,
           buildingNumber: buildingNumber,
-          paymentMethod: paymentMethod,
+          paymentMethod: mainMethodId(newMonthsToPayFor),
           paymentType: paymentType, // Add payment type for WhatsApp message
           additionalDetails: additionalPaymentDetails,
           checkNumber: hasCheckMonth ? checks.map((c) => c.checkNumber).filter(Boolean).join(', ') : "",
@@ -776,38 +771,39 @@ export default function PaymentPage() {
     }
   };
 
-  // Month toggle functions
-  const handleMonthToggle = (monthValue) => {
-    // Only handle unpaid months - paid months are disabled and only trash icon works
-    if (alreadyPaidMonths.includes(monthValue)) {
-      return; // Do nothing for paid months
-    }
-
-    setSelectedMonths(prev => {
-      if (prev.includes(monthValue)) {
-        return prev.filter(month => month !== monthValue);
-      } else {
-        return [...prev, monthValue].sort();
-      }
-    });
+  // A click on a month of the calendar. A paid month is changed only in "עריכת חודשים ששולמו";
+  // one-time payments may repeat in a month, so there every month can be painted.
+  const handlePaintMonth = (month) => {
+    if (paymentType !== "one_time" && alreadyPaidMonths.includes(month)) return;
+    const next = paintMonth({ selected: selectedMonths, methods: monthMethodOverrides }, month, isErasing ? ERASER : paymentMethod, paymentMethod);
+    setSelectedMonths(next.selected);
+    setMonthMethodOverrides(next.methods);
   };
 
+  // Paints every free month that is not painted yet; when all of them are, clears them
   const handleSelectAllMonths = () => {
-    const unpaidMonths = months
-      .map(month => month.value)
-      .filter(monthValue => !alreadyPaidMonths.includes(monthValue));
-
-    const newlySelectedMonths = getNewlySelectedMonths();
-
-    if (newlySelectedMonths.length === unpaidMonths.length) {
-      setSelectedMonths(selectedMonths.filter(month => alreadyPaidMonths.includes(month)));
-    } else {
-      setSelectedMonths([...alreadyPaidMonths, ...unpaidMonths]);
+    const free = months.map((month) => month.value).filter((month) => !alreadyPaidMonths.includes(month));
+    const kept = paymentType === "one_time" ? [] : alreadyPaidMonths;
+    if (free.every((month) => selectedMonths.includes(month))) {
+      setSelectedMonths(kept);
+      setMonthMethodOverrides({});
+      return;
     }
+    setIsErasing(false);
+    setSelectedMonths([...new Set([...kept, ...selectedMonths, ...free])].sort());
+    setMonthMethodOverrides((prev) => ({ ...Object.fromEntries(free.map((month) => [month, monthMethodId(month)])), ...prev }));
+  };
+
+  const handlePaymentYearChange = (year) => {
+    if (currentView === "form" && getNewlySelectedMonths().length > 0) {
+      toast.info('בחירת החודשים אופסה', 'כל תשלום נשמר לשנה אחת. את החודשים בשנה החדשה יש לצבוע מחדש.');
+    }
+    setPaymentYear(year);
   };
 
   const handlePaymentTypeChange = (type) => {
     setPaymentType(type);
+    setMonthMethodOverrides({});
 
     // If "one_time" (תשלום חד פעמי) is selected, uncheck all months and only select current month
     if (type === "one_time") {
@@ -823,230 +819,57 @@ export default function PaymentPage() {
       .join(', ');
   };
 
-  // Direct delete function with confirmation
-  const handleDeleteMonthPaymentDirect = async (monthValue, monthLabel) => {
+  // "עריכת חודשים ששולמו": deletes the chosen payments (rows of findPaidPayments) after one confirmation
+  const handleDeletePaidPayments = async (rows) => {
+    const names = rows.map((row) => row.monthLabel).join(', ');
     const confirmed = await confirmAction({
-      title: `מחיקת התשלום עבור ${monthLabel}`,
-      message: `האם אתה בטוח שברצונך למחוק את התשלום עבור ${monthLabel}? פעולה זו תמחק את התשלום מהמסד הנתונים ולא ניתן לבטלה.`,
-      confirmLabel: 'מחק תשלום',
+      title: rows.length === 1 ? `מחיקת התשלום עבור ${names}` : `מחיקת ${rows.length} תשלומים`,
+      message: `התשלומים עבור ${names} ${paymentYear} יימחקו והחודשים יחזרו להיות פתוחים לתשלום. לא ניתן לבטל את הפעולה.`,
+      confirmLabel: rows.length === 1 ? 'מחק תשלום' : `מחק ${rows.length} תשלומים`,
     });
-    
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
-    setDeletingMonth(monthValue);
+    setIsDeletingPaid(true);
+    const deleted = [];
+    let failure = null;
     try {
-      // Find the payment for this specific month from grouped payments
-      const payment = getPaymentForMonth(monthValue);
-      
-      if (!payment) {
-        await deletePaymentByApartmentMonthYear(monthValue, monthLabel);
-        return;
+      for (const row of rows) {
+        try {
+          await deletePaymentVaad(row.id);
+          deleted.push(row);
+        } catch (error) {
+          failure = failure || { row, error };
+        }
       }
-
-      const paymentId = payment.id || payment.paymentId || payment.PaymentId || payment.paymentID;
-
-      if (!paymentId) {
-        await deletePaymentByApartmentMonthYear(monthValue, monthLabel);
-        return;
-      }
-
-      // Use the same authenticated fetch method as other API calls
-      const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
-      
-      const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Payment/DeleteVaadPayment`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ PaymentId: paymentId })
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        toast.success('התשלום נמחק', `התשלום עבור ${monthLabel} נמחק בהצלחה`);
-        
-        // Refresh payments data
+      if (deleted.length > 0) {
         await fetchPayments();
-        
-        // Update UI state
-        setAlreadyPaidMonths(prev => prev.filter(month => month !== monthValue));
-        setSelectedMonths(prev => prev.filter(month => month !== monthValue));
-        
-      } else {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'שגיאה במחיקת התשלום');
+        window.dispatchEvent(new Event('buildingAlertsChanged'));
       }
-      
-    } catch (error) {
-      console.error('Error deleting payment:', error);
-      toast.error(`שגיאה במחיקת התשלום עבור ${monthLabel}`, error.message);
     } finally {
-      setDeletingMonth(null);
+      setIsDeletingPaid(false);
+    }
+
+    if (failure) {
+      toast.error(deleted.length > 0 ? `נמחקו ${deleted.length} מתוך ${rows.length} תשלומים` : 'שגיאה במחיקת התשלום',
+        `${failure.row.monthLabel}: ${failure.error.message}`);
+    } else {
+      toast.success(deleted.length === 1 ? 'התשלום נמחק' : `${deleted.length} תשלומים נמחקו`, names);
     }
   };
 
-  // Alternative deletion method if payment ID is not found
-  const deletePaymentByApartmentMonthYear = async (monthValue, monthLabel) => {
-    try {
-      // Try to find payment ID from the raw payments array
-      let foundPaymentId = null;
-      
-      // Search through all payments to find one matching apartment, month, year
-      const monthNumber = parseInt(monthValue);
-      const targetYear = parseInt(paymentYear);
-      
-      for (const payment of payments) {
-        const paymentDate = new Date(payment.date || payment.Date);
-        const paymentMonth = paymentDate.getMonth() + 1;
-        const paymentYear = paymentDate.getFullYear();
-        const paymentApartment = payment.apartmentNumber || payment.ApartmentNumber;
-        
-        if (paymentApartment?.toString() === apartmentNumber?.toString() &&
-            paymentMonth === monthNumber &&
-            paymentYear === targetYear) {
-          foundPaymentId = payment.paymentID || payment.PaymentID || payment.id;
-          break;
-        }
-      }
-      
-      if (foundPaymentId) {
-        // Use the same authenticated fetch method as other API calls
-        const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
-        
-        const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Payment/DeleteVaadPayment`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ PaymentId: foundPaymentId })
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          toast.success('התשלום נמחק', `התשלום עבור ${monthLabel} נמחק בהצלחה`);
-          
-          // Refresh payments data
-          await fetchPayments();
-          
-          // Update UI state
-          setAlreadyPaidMonths(prev => prev.filter(month => month !== monthValue));
-          setSelectedMonths(prev => prev.filter(month => month !== monthValue));
-          
-          return;
-        } else {
-          const errorData = await response.json();
-          throw new Error(errorData.message || 'שגיאה במחיקת התשלום');
-        }
-      }
-      
-      // If still no payment found, show error
-      toast.error(`לא ניתן למצוא את נתוני התשלום עבור ${monthLabel}`,
-            `אנא נסה לרענן את הדף ולנסות שוב, או פנה למנהל המערכת.`);
-
-    } catch (error) {
-      toast.error(`שגיאה במחיקת התשלום עבור ${monthLabel}`, error.message);
-    }
-  };
-
-  // Handle editing a specific month's payment
-  const handleEditMonthPayment = async (monthValue) => {
-    try {
-      // Find the payment for this specific month
-      const payment = getPaymentForMonth(monthValue);
-      
-      if (!payment) {
-        toast.error('לא נמצא תשלום עבור חודש זה');
-        return;
-      }
-
-      // Set the form with this payment's data
-      setEditingPaymentId(payment.id || payment.paymentId || payment.PaymentId);
-      setOriginalPaymentData(payment);
-      
-      // Set form fields
-      setSelectedMonths([monthValue]); // Set the specific month being edited
-      setPaymentYear(payment.paymentYear || paymentYear);
-      setAmount(payment.amount || payment.Amount || 0);
-      
-      // Switch to edit view
-      setCurrentView("edit");
-      
-    } catch (error) {
-      console.error('Error editing payment:', error);
-      toast.error('שגיאה בעריכת התשלום', error?.message);
-    }
-  };
-
-  // Handle deleting a specific month's payment
-  const handleDeleteMonthPayment = async (monthValue) => {
-    try {
-      const payment = getPaymentForMonth(monthValue);
-      
-      if (!payment) {
-        toast.error('לא נמצא תשלום למחיקה');
-        return;
-      }
-
-      const paymentId = payment.id || payment.paymentId || payment.PaymentId || payment.paymentID;
-      
-      if (!paymentId) {
-        toast.error('לא נמצא מזהה תשלום למחיקה');
-        return;
-      }
-
-      const { authenticatedFetchWithRefresh } = await import('../../utils/enhancedTokenManager');
-      const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Payment/DeleteVaadPayment`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ PaymentId: paymentId })
+  // Opens one recorded payment in the edit form
+  const handleEditPaidPayment = async (row) => {
+    if (getNewlySelectedMonths().length > 0) {
+      const confirmed = await confirmAction({
+        tone: 'primary',
+        icon: 'edit',
+        title: `עריכת התשלום עבור ${row.monthLabel}`,
+        message: 'החודשים שצבעת עדיין לא נשמרו, והבחירה תאופס.',
+        confirmLabel: 'המשך לעריכה',
       });
-
-      if (response.ok) {
-        const result = await response.json();
-        toast.success('התשלום נמחק בהצלחה');
-
-        await fetchPayments();
-
-        setAlreadyPaidMonths(prev => prev.filter(month => month !== monthValue));
-        setSelectedMonths(prev => prev.filter(month => month !== monthValue));
-
-      } else {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'שגיאה במחיקת התשלום');
-      }
-
-    } catch (error) {
-      toast.error('שגיאה במחיקת התשלום', error.message);
+      if (!confirmed) return;
     }
-  };
-
-  // Helper function to find payment for specific month
-  const getPaymentForMonth = (monthValue) => {
-    const matchingGroup = groupedPayments.find(group => {
-      const apartmentMatch = group.apartmentNumber && apartmentNumber &&
-        group.apartmentNumber.toString() === apartmentNumber.toString();
-      const yearMatch = group.year && paymentYear &&
-        group.year.toString() === paymentYear.toString();
-
-      if (!apartmentMatch || !yearMatch) return false;
-      return group.months && group.months.includes(monthValue);
-    });
-
-    if (!matchingGroup) return null;
-    if (!matchingGroup.paymentDetails || matchingGroup.paymentDetails.length === 0) return null;
-
-    const monthNumber = parseInt(monthValue);
-    const payment = matchingGroup.paymentDetails.find(payment => {
-      const paymentDate = new Date(payment.date || payment.Date);
-      const paymentMonth = paymentDate.getMonth() + 1;
-      return paymentMonth === monthNumber;
-    });
-
-    return payment;
+    handleEditPayment(row.group, row.payment);
   };
 
   // Event listeners
@@ -1578,8 +1401,9 @@ export default function PaymentPage() {
   };
 
   // Updated handleEditPayment to handle new payment methods
-  const handleEditPayment = async (groupedPayment) => {
-    const latestPayment = groupedPayment.paymentDetails
+  // payment: the one to edit; the latest of the group when not given
+  const handleEditPayment = async (groupedPayment, payment) => {
+    const latestPayment = payment || groupedPayment.paymentDetails
       .sort((a, b) => new Date(b.date || b.Date) - new Date(a.date || a.Date))[0];
 
 
@@ -1793,6 +1617,7 @@ export default function PaymentPage() {
     setPaymentYear(new Date().getFullYear().toString());
     setPaymentType("regular"); // Default to תשלום ועד בית
     setPaymentMethod("cash");
+    setIsErasing(false);
     setMonthMethodOverrides({});
     setChecks([]);
     setVaadMonthlyError("");
@@ -1995,6 +1820,8 @@ export default function PaymentPage() {
   const getNewlySelectedMonths = () => {
     // Ensure selectedMonths is always an array to prevent filter errors
     const monthsArray = Array.isArray(selectedMonths) ? selectedMonths : [];
+    // One-time payments may be added to a month that already has one
+    if (paymentType === "one_time" && currentView !== "edit") return monthsArray;
     return monthsArray.filter(month => !alreadyPaidMonths.includes(month));
   };
 
@@ -2048,24 +1875,6 @@ export default function PaymentPage() {
       setApartmentNumber(tenant.apartmentNumber || "");
     }
 
-    const paidMonths = calculateAlreadyPaidMonths(
-      tenant.email,
-      tenant.apartmentNumber || apartmentNumber,
-      paymentYear,
-      paymentType
-    );
-    setAlreadyPaidMonths(paidMonths);
-
-    // Initialize selectedMonths based on payment type
-    // If "one_time" payment is selected, only select current month
-    // Otherwise, initialize with paid months
-    if (paymentType === "one_time") {
-      const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-      setSelectedMonths([currentMonth]);
-    } else {
-      setSelectedMonths(paidMonths);
-    }
-
     let vaadAmount = null;
 
     const possibleUserIds = [
@@ -2104,29 +1913,33 @@ export default function PaymentPage() {
     }
   };
 
+  // The paid months of the chosen apartment, year and payment type. Months painted by the user stay when only the
+  // payments list was refreshed (a paid month was deleted, part of the payment was saved) or when the tenant is chosen
+  // after painting; another apartment, year or type starts over.
+  const monthsScope = useRef({ key: '', paid: [] });
   useEffect(() => {
-    if (apartmentNumber && paymentYear) {
-      const tenantEmail = selectedTenant?.email || null;
-
-      const paidMonths = calculateAlreadyPaidMonths(
-        tenantEmail,
-        apartmentNumber,
-        paymentYear,
-        paymentType
-      );
-
-      setAlreadyPaidMonths(paidMonths);
-
-      if (paymentType === "one_time") {
-        const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-        setSelectedMonths([currentMonth]);
-      } else {
-        setSelectedMonths(paidMonths);
-      }
-    } else {
+    if (!apartmentNumber || !paymentYear) {
       // Clear paid months if we don't have apartment or year
+      monthsScope.current = { key: '', paid: [] };
       setAlreadyPaidMonths([]);
+      return;
     }
+    const paidMonths = calculateAlreadyPaidMonths(selectedTenant?.email || null, apartmentNumber, paymentYear, paymentType);
+    const key = [apartmentNumber, paymentYear, paymentType, selectedTenant?.userId ?? selectedTenant?.userID ?? selectedTenant?.email ?? ''].join('|');
+    const before = monthsScope.current;
+    const keepPainted = currentView === "form" && (before.key === '' || before.key === key);
+    monthsScope.current = { key, paid: paidMonths };
+
+    setAlreadyPaidMonths(paidMonths);
+    if (!keepPainted) setMonthMethodOverrides({});
+    if (paymentType === "one_time") {
+      if (!keepPainted) setSelectedMonths([String(new Date().getMonth() + 1).padStart(2, '0')]);
+    } else {
+      setSelectedMonths((prev) => keepPainted
+        ? [...new Set([...paidMonths, ...prev.filter((month) => !before.paid.includes(month))])].sort()
+        : paidMonths);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apartmentNumber, paymentYear, selectedTenant, groupedPayments, paymentType]);
 
   // Additional useEffect to ensure alreadyPaidMonths are always included in selectedMonths
@@ -2283,21 +2096,28 @@ export default function PaymentPage() {
   const methodMix = !isEditMode && distinctMethodIds.length > 1
     ? {
         label: `משולב (${distinctMethodIds.map((id) => methodShort(getPaymentMethodName(id))).join(' + ')})`,
-        detail: distinctMethodIds
-          .map((id) => `${formMethodIds.filter((x) => x === id).length} ${methodShort(getPaymentMethodName(id))}`)
-          .join(' · '),
       }
     : null;
   const monthlyAmountValue = parseFloat(amount) || 0;
+  const breakdown = methodBreakdown(formMethodIds, monthlyAmountValue, paymentMethods);
   const checksExpectedTotal = isEditMode
     ? (paymentMethod === "check" ? monthlyAmountValue : 0) + (originalPaymentData?.otherBatchCheckAmount || 0)
     : formMethodIds.filter((id) => id === "check").length * monthlyAmountValue;
-  const paidMonthMethods = isFormOpen
-    ? calculatePaidMonthMethods(
+  // The checks section opens with one row whose amount follows the months painted as check, until the user edits it
+  useEffect(() => {
+    if (!showChecks) return;
+    const total = checksExpectedTotal > 0 ? String(Math.round(checksExpectedTotal * 100) / 100) : '';
+    setChecks((prev) => {
+      if (prev.length === 0) return [newCheckRow({ amount: total, auto: true })];
+      return prev.length === 1 && prev[0].auto && prev[0].amount !== total ? [{ ...prev[0], amount: total }] : prev;
+    });
+  }, [showChecks, checksExpectedTotal]);
+  const paidPayments = isFormOpen
+    ? findPaidPayments(
         selectedTenant?.email || originalPaymentData?.tenantEmail || originalPaymentData?.TenantEmail || null,
         apartmentNumber, paymentYear, paymentType)
-    : {};
-  const unpaidMonthsCount = months.filter((m) => !alreadyPaidMonths.includes(m.value)).length;
+    : [];
+  const freeMonths = months.filter((m) => !alreadyPaidMonths.includes(m.value));
   const submitDisabled =
     isProcessing ||
     !apartmentNumber ||
@@ -2414,16 +2234,21 @@ export default function PaymentPage() {
           paymentType={paymentType}
           onPaymentType={handlePaymentTypeChange}
           paymentYear={paymentYear}
-          onPaymentYear={setPaymentYear}
+          onPaymentYear={handlePaymentYearChange}
           yearOptions={generateYearOptions()}
           months={months}
           alreadyPaidMonths={alreadyPaidMonths}
           selectedMonths={selectedMonths}
-          onToggleMonth={handleMonthToggle}
+          onPaintMonth={handlePaintMonth}
+          repeatable={paymentType === "one_time"}
           onSelectAllMonths={handleSelectAllMonths}
-          selectAllLabel={newMonths.length === unpaidMonthsCount ? "בטל בחירת חודשים חדשים" : "בחר כל החודשים הפנויים"}
-          onDeletePaidMonth={handleDeleteMonthPaymentDirect}
-          deletingMonth={deletingMonth}
+          allSelected={freeMonths.length > 0 && freeMonths.every((m) => selectedMonths.includes(m.value))}
+          hasFreeMonths={freeMonths.length > 0}
+          paidPayments={paidPayments}
+          onDeletePaid={handleDeletePaidPayments}
+          onEditPaid={handleEditPaidPayment}
+          isDeletingPaid={isDeletingPaid}
+          editMonth={isEditMode ? String(originalPaymentData?.paymentMonth ?? originalPaymentData?.PaymentMonth ?? '').padStart(2, '0') : null}
           isProcessing={isProcessing}
           amount={amount}
           onAmount={setAmount}
@@ -2433,24 +2258,14 @@ export default function PaymentPage() {
             error: vaadMonthlyError,
             showMissing: !!selectedTenant && !isLoadingVaadMonthly && !(autoAmount > 0),
           }}
-          summary={
-            amount && newMonths.length > 0
-              ? {
-                  monthly: parseFloat(amount) || 0,
-                  count: newMonths.length,
-                  names: getNewlySelectedMonthNames(),
-                  total: calculateTotalAmount(),
-                  records: isEditMode ? 0 : newMonths.length,
-                }
-              : null
-          }
+          breakdown={breakdown}
+          total={isEditMode ? monthlyAmountValue : calculateTotalAmount()}
           paymentMethod={paymentMethod}
           paymentMethods={paymentMethods}
-          onPaymentMethod={handlePaymentMethodChange}
-          monthMethods={monthMethodOverrides}
-          onMonthMethod={handleMonthMethod}
-          paidMonthMethods={paidMonthMethods}
-          methodMix={methodMix}
+          onPaymentMethod={setPaymentMethod}
+          brush={isErasing ? ERASER : paymentMethod}
+          onBrush={handleBrush}
+          methodOfMonth={monthMethodId}
           showChecks={showChecks}
           checks={checks}
           onChecks={setChecks}
@@ -2477,7 +2292,7 @@ export default function PaymentPage() {
             apartment: apartmentNumber,
             building: buildingNumber,
             type: paymentType === "one_time" ? "תשלום חד פעמי" : "תשלום וועד בית",
-            method: methodMix ? methodMix.label : getPaymentMethodName(paymentMethod),
+            method: methodMix ? methodMix.label : getPaymentMethodName(mainMethodId(formMonths)),
             checkNumber: completedPaymentData?.checkNumber || "",
             monthly: parseFloat(amount) || 0,
             monthsCount: newMonths.length,

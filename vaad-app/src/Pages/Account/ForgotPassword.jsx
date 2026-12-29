@@ -2,10 +2,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryButton, AuthPasswordToggle, authInputClass } from '../../components/auth/AuthShell';
-import { forgotPassword, verifyResetCode, resetPassword, resendVerificationCode } from '../../Fetch/fetchUser';
+import { forgotPassword, verifyResetCode, resetPassword, resendVerificationForReset } from '../../Fetch/fetchUser';
 import EmailVerification from './EmailVerification'; // Import the verification component
 import Spinner from '../../components/ui/Spinner';
-import { apiError } from '../../utils/apiError';
+import { verificationResend } from '../../utils/verificationResend';
 import { isValidEmail } from '../../utils/formValidation';
 
 const ForgotPassword = () => {
@@ -174,24 +174,14 @@ const ForgotPassword = () => {
         setLoading(true);
 
         try {
-            
-            // Instead of using resendVerificationCode, we'll call a specific endpoint
-            // for email verification from forgot password
-            const response = await fetch(`${process.env.REACT_APP_API_URL || 'https://localhost:7204'}/api/auth/resend-email-verification-for-reset`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ email: email.trim() }),
-            });
+            const data = await resendVerificationForReset(email.trim());
+            verificationResend.save(email.trim(), data.resendSeconds);
 
-            if (!response.ok) throw await apiError(response, 'שגיאה בשליחת קוד האימות');
-            
             // Store pending verification info and move to verification step
             setPendingEmail(email.trim());
             setVerificationStep('verification');
         } catch (error) {
-            setError(error.name === 'TypeError'
+            setError(error.message === 'NETWORK_ERROR'
                 ? 'שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.'
                 : error.message || 'שגיאה בשליחת קוד האימות. אנא נסה שוב.');
         } finally {

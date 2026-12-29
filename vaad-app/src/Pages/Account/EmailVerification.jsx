@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { verifyEmail, resendVerificationCode, completeRegistration } from '../../Fetch/fetchUser';
-import AuthShell, { AuthIcon, AuthNotice, AuthHero, AuthPrimaryButton } from '../../components/auth/AuthShell';
+import { verifyEmail, resendVerificationCode, resendVerificationForReset, completeRegistration } from '../../Fetch/fetchUser';
+import AuthShell, { AuthIcon, AuthNotice, AuthHero, AuthPrimaryButton, SpamSteps, authInputClass } from '../../components/auth/AuthShell';
 import Spinner from '../../components/ui/Spinner';
+import OtpInput, { formatCountdown, isFullOtp, useSecondsUntil } from '../../components/ui/OtpInput';
 import { apiError } from '../../utils/apiError';
+import { isValidEmail } from '../../utils/formValidation';
+import { verificationResend } from '../../utils/verificationResend';
 
 const errorText = (error, fallback) => error.message === 'NETWORK_ERROR' || error.name === 'TypeError'
     ? 'אין חיבור לשרת. בדוק את החיבור לאינטרנט ונסה שוב.'
@@ -14,90 +17,47 @@ export default function EmailVerification({
     onVerificationComplete, 
     onBack, 
     setCurrentPage,
+    onChangeEmail, // async (newEmail): sends the e-mail to another address. Without it "עדכן" goes back to the form
     fromForgotPassword: propFromForgotPassword = false  // הוספתי prop חדש
 }) {
-    const [code, setCode] = useState(['', '', '', '', '', '']);
+    const [code, setCode] = useState('');
+    const [codeAttempt, setCodeAttempt] = useState(0); // a new attempt starts over at the first box
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isResending, setIsResending] = useState(false);
-    const [timeLeft, setTimeLeft] = useState(0);
     const [isCompleting, setIsCompleting] = useState(false);
     // The code was accepted (it is single-use) but the account was not created yet: a retry only repeats that part
     const [codeAccepted, setCodeAccepted] = useState(false);
     
-    const inputRefs = useRef([]);
     const navigate = useNavigate();
     const location = useLocation();
 
-    // Get email and other data from navigation state or props
-    const email = location.state?.email || propEmail;
+    // The address the parent holds comes first: it changes when the user corrects it here
+    const email = propEmail || location.state?.email;
     const fromForgotPassword = location.state?.fromForgotPassword || propFromForgotPassword;  // שימוש גם ב-prop
     const returnTo = location.state?.returnTo;
 
-    // Timer for resend button
-    useEffect(() => {
-        let timer;
-        if (timeLeft > 0) {
-            timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
-        }
-        return () => clearTimeout(timer);
-    }, [timeLeft]);
+    // The wait starts with the first e-mail, which was sent before this screen opened
+    const [resendAt, setResendAt] = useState(() => verificationResend.read(email));
+    useEffect(() => { setResendAt(verificationResend.read(email)); }, [email]);
+    const resendIn = useSecondsUntil(resendAt);
+    const sending = useRef(false); // a double click arrives before the button is rendered disabled
 
-    // Initialize refs
-    useEffect(() => {
-        inputRefs.current = inputRefs.current.slice(0, 6);
-    }, []);
+    // Correcting the address in place: null when not editing
+    const [newEmail, setNewEmail] = useState(null);
+    const [emailError, setEmailError] = useState('');
 
-    const handleCodeChange = (index, value) => {
-        // Only allow digits
-        if (!/^\d*$/.test(value)) return;
+    const clearCode = () => {
+        setCode('');
+        setCodeAttempt(n => n + 1);
+    };
 
-        const newCode = [...code];
-        newCode[index] = value;
-        setCode(newCode);
+    // Typing or pasting the last digit verifies, without a click
+    const changeCode = (value) => {
+        setCode(value);
         setError('');
-
-        // Auto-focus next input
-        if (value && index < 5) {
-            inputRefs.current[index + 1]?.focus();
-        }
-
-        // Auto-submit when all 6 digits are entered
-        if (newCode.every(digit => digit !== '') && newCode.join('').length === 6) {
-            handleVerification(newCode.join(''));
-        }
-    };
-
-    const handleKeyDown = (index, e) => {
-        if (e.key === 'Backspace' && !code[index] && index > 0) {
-            inputRefs.current[index - 1]?.focus();
-        }
-    };
-
-    const handlePaste = (e) => {
-        e.preventDefault();
-        const pastedData = e.clipboardData.getData('text/plain');
-        const digits = pastedData.replace(/\D/g, '').slice(0, 6);
-        
-        if (digits.length > 0) {
-            const newCode = [...code];
-            for (let i = 0; i < digits.length && i < 6; i++) {
-                newCode[i] = digits[i];
-            }
-            setCode(newCode);
-            
-            // Focus appropriate input
-            const nextEmptyIndex = newCode.findIndex(digit => digit === '');
-            if (nextEmptyIndex !== -1) {
-                inputRefs.current[nextEmptyIndex]?.focus();
-            } else {
-                inputRefs.current[5]?.focus();
-                if (newCode.every(digit => digit !== '')) {
-                    handleVerification(newCode.join(''));
-                }
-            }
-        }
+        if (isFullOtp(value) && value !== code) handleVerification(value);
     };
 
     const finishRegistration = async () => {
@@ -127,9 +87,9 @@ export default function EmailVerification({
             return;
         }
 
-        const codeToVerify = verificationCode || code.join('');
-        
-        if (codeToVerify.length !== 6) {
+        const codeToVerify = verificationCode || code;
+
+        if (!isFullOtp(codeToVerify)) {
             setError('אנא הזן קוד בן 6 ספרות');
             return;
         }
@@ -207,28 +167,70 @@ export default function EmailVerification({
 
         } catch (error) {
             setError(errorText(error, 'אימות נכשל. אנא נסה שוב.'));
-            setCode(['', '', '', '', '', '']);
-            inputRefs.current[0]?.focus();
+            clearCode();
         } finally {
             setIsLoading(false);
         }
     };
 
     const handleResendCode = async () => {
+        if (sending.current || resendIn > 0) return;
+        sending.current = true;
         setIsResending(true);
         setError('');
         setSuccess('');
 
         try {
-            await resendVerificationCode(email);
-            setCodeAccepted(false);
-            setSuccess('קוד חדש נשלח לכתובת המייל שלך');
-            setTimeLeft(60); // 60 seconds cooldown
-            setCode(['', '', '', '', '', '']);
-            inputRefs.current[0]?.focus();
+            const data = await (fromForgotPassword ? resendVerificationForReset : resendVerificationCode)(email);
+            setResendAt(verificationResend.save(email, data.resendSeconds));
+            setSuccess(data.message);
+            if (data.sent !== false) { // false: too early, the last code is still the good one
+                setCodeAccepted(false);
+                clearCode();
+            }
         } catch (error) {
-            setError(errorText(error, 'שגיאה בשליחת קוד חדש'));
+            setError(errorText(error, 'שגיאה בשליחת מייל חדש'));
         } finally {
+            sending.current = false;
+            setIsResending(false);
+        }
+    };
+
+    const startEmailEdit = () => {
+        if (!onChangeEmail) {
+            handleGoBack();
+            return;
+        }
+        setNewEmail(email);
+        setEmailError('');
+    };
+
+    const saveEmail = async (e) => {
+        e.preventDefault();
+        if (sending.current) return;
+        const next = newEmail.trim();
+        if (!isValidEmail(next)) {
+            setEmailError('יש להזין כתובת מייל תקינה');
+            return;
+        }
+        if (next.toLowerCase() === email.toLowerCase()) {
+            setNewEmail(null);
+            return;
+        }
+        sending.current = true;
+        setIsResending(true);
+        setEmailError('');
+        try {
+            await onChangeEmail(next);
+            setNewEmail(null);
+            setCodeAccepted(false);
+            clearCode();
+            setError('');
+            setSuccess('הכתובת עודכנה, ומייל אימות חדש נשלח אליה.');
+        } catch (error) {
+            setEmailError(errorText(error, 'עדכון הכתובת נכשל. אנא נסה שוב.'));
+        } finally {
+            sending.current = false;
             setIsResending(false);
         }
     };
@@ -251,14 +253,8 @@ export default function EmailVerification({
         }
     };
 
-    const formatTime = (seconds) => {
-        const mins = Math.floor(seconds / 60);
-        const secs = seconds % 60;
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    };
-
     const busy = isLoading || isCompleting;
-    const codeIncomplete = code.some(digit => digit === '');
+    const codeIncomplete = !isFullOtp(code);
 
     const goToLogin = () => {
         if (setCurrentPage) setCurrentPage('login');
@@ -313,49 +309,63 @@ export default function EmailVerification({
             <div className="flex flex-col gap-gutter-md">
                 <AuthHero
                     icon="mark_email_read"
-                    title={fromForgotPassword ? 'אימות כתובת מייל לאיפוס סיסמה' : 'אמת את כתובת המייל שלך'}
-                    text="שלחנו קוד אימות בן 6 ספרות לכתובת:"
+                    title={fromForgotPassword ? 'אימות כתובת מייל לאיפוס סיסמה' : 'בדקו את תיבת המייל שלכם'}
+                    text="שלחנו מייל אימות עם קוד בן 6 ספרות לכתובת:"
                 />
-                <div className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
-                    <div className="flex items-center gap-gutter-sm min-w-0">
-                        <AuthIcon name="mail" className="text-light-primary shrink-0" />
-                        <span className="font-mono text-mono-md text-light-on-surface truncate" dir="ltr">{email}</span>
+                {newEmail === null ? (
+                    <div className="flex flex-wrap items-center justify-between gap-x-gutter-md gap-y-gutter-xs px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-low border border-light-outline-variant">
+                        <div className="flex items-center gap-gutter-sm min-w-0">
+                            <AuthIcon name="mail" className="text-light-primary shrink-0" />
+                            <span className="font-mono text-mono-md text-light-on-surface break-all" dir="ltr">{email}</span>
+                        </div>
+                        <button type="button" onClick={startEmailEdit} disabled={busy || isResending} className="min-h-[32px] font-body text-body-md text-light-on-surface-variant shrink-0 disabled:opacity-50">
+                            טעות במייל? <span className="font-label text-label-lg text-light-primary underline underline-offset-2">עדכן</span>
+                        </button>
                     </div>
-                    <button type="button" onClick={handleGoBack} disabled={busy} className="font-label text-label-md text-light-primary hover:underline shrink-0 disabled:opacity-50">
-                        שנה כתובת
-                    </button>
-                </div>
+                ) : (
+                    <form onSubmit={saveEmail} noValidate className="flex flex-col gap-gutter-sm p-gutter-md rounded-md bg-light-surface-container-low border border-light-primary">
+                        <label htmlFor="new-email" className="font-label text-label-lg text-light-on-surface">כתובת המייל הנכונה</label>
+                        <input
+                            type="email"
+                            id="new-email"
+                            dir="ltr"
+                            inputMode="email"
+                            autoComplete="email"
+                            maxLength={255}
+                            autoFocus
+                            value={newEmail}
+                            onChange={(e) => { setNewEmail(e.target.value); setEmailError(''); }}
+                            onKeyDown={(e) => { if (e.key === 'Escape') setNewEmail(null); }}
+                            disabled={isResending}
+                            aria-invalid={!!emailError}
+                            aria-describedby={emailError ? 'new-email-error' : undefined}
+                            className={`${authInputClass(!!emailError, { icon: false })} text-left`}
+                        />
+                        {emailError && <p id="new-email-error" role="alert" className="font-label text-label-md text-light-error">{emailError}</p>}
+                        <div className="flex items-center gap-gutter-sm">
+                            <button type="submit" disabled={isResending} aria-busy={isResending || undefined} className="min-h-[40px] px-gutter-lg rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center gap-gutter-sm hover:bg-light-primary-container disabled:opacity-90 disabled:cursor-wait">
+                                {isResending && <Spinner size="sm" tone="onPrimary" decorative />}
+                                {isResending ? 'שולח...' : 'עדכן ושלח'}
+                            </button>
+                            <button type="button" onClick={() => setNewEmail(null)} disabled={isResending} className="min-h-[40px] px-gutter-md rounded font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-container">
+                                ביטול
+                            </button>
+                        </div>
+                    </form>
+                )}
             </div>
 
             <form
                 className="flex flex-col gap-gutter-lg"
-                onSubmit={(e) => { e.preventDefault(); if (!busy && !codeIncomplete) handleVerification(); }}
+                onSubmit={(e) => { e.preventDefault(); if (!busy && (codeAccepted || !codeIncomplete)) handleVerification(); }}
             >
-                {/* 6-digit code */}
                 <div className="flex flex-col gap-gutter-sm">
-                    <label htmlFor="verification-code-0" className="font-label text-label-lg text-light-on-surface">הזן קוד בן 6 ספרות</label>
-                    <div dir="ltr" className="grid grid-cols-6 gap-gutter-sm" role="group" aria-label="קוד אימות בן 6 ספרות">
-                        {code.map((digit, index) => (
-                            <input
-                                key={index}
-                                id={`verification-code-${index}`}
-                                ref={el => inputRefs.current[index] = el}
-                                type="text"
-                                maxLength={1}
-                                value={digit}
-                                placeholder="•"
-                                onChange={(e) => handleCodeChange(index, e.target.value)}
-                                onKeyDown={(e) => handleKeyDown(index, e)}
-                                onPaste={handlePaste}
-                                disabled={busy}
-                                autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                                inputMode="numeric"
-                                aria-label={`ספרה ${index + 1}`}
-                                aria-invalid={!!error}
-                                className={`min-w-0 w-full h-14 text-center rounded-md border bg-light-surface-container-lowest font-mono text-headline-md text-light-on-surface tabular-nums placeholder:text-light-outline-variant focus:shadow-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 disabled:opacity-60 ${error ? 'border-light-error' : digit ? 'border-light-primary' : 'border-light-outline-variant'}`}
-                            />
-                        ))}
-                    </div>
+                    <label htmlFor="verification-code" className="font-label text-label-lg text-light-on-surface">הזינו את הקוד מהמייל</label>
+                    <OtpInput key={codeAttempt} id="verification-code" value={code} onChange={changeCode} disabled={busy || codeAccepted} invalid={!!error} describedBy="verification-code-help" autoFocus={newEmail === null} />
+                    <p id="verification-code-help" className="font-body text-body-md text-light-on-surface-variant">
+                        הקוד תקף ל-15 דקות, ואפשר להדביק אותו ישירות מהמייל.
+                        {fromForgotPassword && ' לאחר האימות תוכל לאפס את הסיסמה.'}
+                    </p>
                 </div>
 
                 {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
@@ -365,35 +375,25 @@ export default function EmailVerification({
                     icon="check_circle"
                     loading={busy}
                     loadingText={isCompleting && !fromForgotPassword ? 'משלים רישום...' : 'מאמת קוד...'}
-                    disabled={busy || codeIncomplete}
+                    disabled={busy || (codeIncomplete && !codeAccepted)}
                 >
                     {codeAccepted ? 'השלם את ההרשמה' : fromForgotPassword ? 'אמת והמשך' : 'אמת והמשך למערכת'}
                 </AuthPrimaryButton>
-
-                {/* Resend row */}
-                <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
-                    <button
-                        type="button"
-                        onClick={handleResendCode}
-                        disabled={timeLeft > 0 || isResending || busy}
-                        aria-busy={isResending || undefined}
-                        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline disabled:text-light-on-surface-variant disabled:no-underline disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait"
-                    >
-                        {isResending ? <Spinner size="sm" decorative /> : <AuthIcon name="refresh" className="!text-[16px]" />}
-                        <span>{isResending ? 'שולח...' : 'שלח קוד חדש'}</span>
-                    </button>
-                    {timeLeft > 0 && (
-                        <span className="font-mono text-label-md text-light-on-surface-variant tabular-nums" aria-live="polite">
-                            ניתן לשלוח שוב בעוד {formatTime(timeLeft)}
-                        </span>
-                    )}
-                </div>
-
-                <AuthNotice tone="info" icon="info" title={<span className="text-light-on-surface font-label text-label-md">לא קיבלת את ההודעה?</span>}>
-                    בדוק בתיקיית הספאם או קידומי המכירות. הקוד תקף ל-15 דקות, ואפשר להדביק אותו ישירות מהמייל.
-                    {fromForgotPassword && ' לאחר האימות תוכל לאפס את הסיסמה.'}
-                </AuthNotice>
             </form>
+
+            <SpamSteps />
+
+            <button
+                type="button"
+                onClick={handleResendCode}
+                disabled={resendIn > 0 || isResending || busy || newEmail !== null}
+                aria-busy={isResending || undefined}
+                className="w-full min-h-[44px] px-gutter-lg rounded border border-light-primary bg-light-surface-container-lowest text-light-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-sm hover:bg-light-primary-soft disabled:border-light-outline-variant disabled:bg-light-surface-container-low disabled:text-light-on-surface-variant [&[aria-busy=true]:disabled]:cursor-wait"
+            >
+                {isResending ? <Spinner size="sm" decorative /> : <AuthIcon name={resendIn > 0 ? 'schedule' : 'refresh'} />}
+                <span>{isResending ? 'שולח...' : 'שלחו לי מייל אימות חדש'}</span>
+                {resendIn > 0 && !isResending && <span dir="ltr" className="font-mono tabular-nums">{formatCountdown(resendIn)}</span>}
+            </button>
         </AuthShell>
     );
 }
