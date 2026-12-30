@@ -19,6 +19,8 @@ import {
   useIsMdUp,
   ToolbarMenu,
 } from '../../components/ui/TablePage';
+import { CardAction, MobileAddButton, MobileFilters, MobileHeader, bareOnMobile } from '../../components/ui/MobileTable';
+import { yearCard } from './yearCard';
 import { toNumber, isValidDate, MAX_AMOUNT } from '../../utils/formValidation';
 
 /*
@@ -288,6 +290,47 @@ function MonthsBar({ months, year }) {
   );
 }
 
+const SEGMENTS = { paid: 'bg-light-positive', check: 'bg-[#D97706]', missing: 'bg-light-error', future: 'bg-light-surface-container-highest' };
+const YEAR_CARD = {
+  missing: { border: 'border-light-error/40', badge: 'bg-light-error-container text-light-on-error-container', text: 'text-light-error', icon: 'add_card', action: 'הוסף תשלום' },
+  checks: { border: 'border-[#D97706]/40', badge: 'bg-light-tertiary-container text-light-on-tertiary-container', text: 'text-light-on-tertiary-container', icon: 'edit', action: 'עדכן' },
+  ok: { border: 'border-light-outline-variant', badge: 'bg-light-positive-soft text-light-on-positive-soft', text: 'text-light-on-surface-variant', icon: 'visibility', action: 'פירוט' },
+};
+
+/** Phones and tablets: an apartment's year, with a 12-month progress strip (January on the right) */
+function YearCard({ group: g, checksFirst, showYear, onOpen, onAdd }) {
+  const c = yearCard({ year: g.year, payments: g.yearPayments || g.paymentDetails, checksFirst });
+  const look = YEAR_CARD[c.kind];
+  const range = <bdi dir="ltr">{c.ranges}</bdi>;
+  const pendingCount = c.months.filter((m) => m === 'check').length;
+  const summary = [`${c.paidCount} מתוך 12 חודשים שולמו`, pendingCount > 0 && `מהם ${pendingCount} בצ׳ק שלא נפרע`, c.missingCount > 0 && `חסרים ${c.missingCount}`].filter(Boolean).join(', ');
+  return (
+    <article {...clickableRow(() => onOpen(g), groupLabel(g))} className={`min-w-0 px-gutter-md py-gutter-sm rounded-md border bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest flex flex-col gap-gutter-sm cursor-pointer ${look.border} ${focusRing}`}>
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <span className="min-w-0 flex items-baseline gap-gutter-xs">
+          <span className={`truncate font-title text-title-md ${strong}`}>{g.tenantName || g.tenantEmail || 'ללא דייר'}</span>
+          <span className={`shrink-0 font-label text-label-sm tabular-nums ${muted}`}>• דירה {g.apartmentNumber}{g.buildingNumber ? ` (בניין ${g.buildingNumber})` : ''}{showYear && ` • ${g.year}`}</span>
+        </span>
+        <span className="shrink-0 flex items-center gap-gutter-xs">
+          <span className={`font-label text-label-lg tabular-nums ${strong}`} dir="ltr">{ils(c.total)}</span>
+          <span className={`px-gutter-sm py-[2px] rounded-full font-label text-label-sm tabular-nums whitespace-nowrap ${look.badge}`}><bdi>{c.badge}</bdi></span>
+        </span>
+      </div>
+      <div role="img" aria-label={summary} className="grid grid-cols-12 gap-[3px]">
+        {c.months.map((state, i) => <span key={MONTH_NAMES[i]} className={`h-[6px] rounded-full ${SEGMENTS[state]}`} />)}
+      </div>
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <span className={`min-w-0 truncate font-label text-label-sm tabular-nums ${look.text}`}>
+          {c.kind === 'missing' && <>{c.missingCount === 1 ? 'חסר חודש' : 'חסרים חודשים'} {range}</>}
+          {c.kind === 'checks' && <>צ׳ק דחוי ({range}){c.dueDate && <> • פירעון <bdi dir="ltr">{c.dueDate}</bdi></>}</>}
+          {c.kind === 'ok' && [c.paidCount === 12 ? 'שולם מלא' : c.paidCount > 0 ? 'שולם עד כה' : 'אין חודשים לתשלום', c.methods].filter(Boolean).join(' • ')}
+        </span>
+        <CardAction icon={look.icon} onClick={() => (c.kind === 'missing' ? onAdd : onOpen)(g)} label={`${look.action} – ${g.tenantName || ''}, דירה ${g.apartmentNumber}, ${g.year}`}>{look.action}</CardAction>
+      </div>
+    </article>
+  );
+}
+
 /** Shown only when the mail service accepted a confirmation e-mail for the group's payments. */
 function EmailSentBadge({ group }) {
   const total = group.paymentDetails.length;
@@ -341,6 +384,8 @@ export function PaymentsListView({
   allGroups,
   pagination,
   onOpenGroup,
+  onAddToGroup,
+  phone, // { years, onYear, count, unpaidCount } below md, else null
   pageActions,
   pendingChecksCount = 0,
 }) {
@@ -356,21 +401,25 @@ export function PaymentsListView({
   const emptyText = hasActiveFilters ? 'לא נמצאו תוצאות' : 'לא נמצאו תשלומים';
   const columns = ['שנה', 'דייר', 'דירה', 'חודשים ששולמו', 'סה״כ סכום', 'אמצעי תשלום', 'אישור במייל'];
 
+  const menu = (compact) => (
+    <ToolbarMenu
+      compact={compact}
+      busy={pageActions.isExporting}
+      groups={[
+        [
+          { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${pagination.total})`, onSelect: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
+          { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${groups.length})`, onSelect: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
+          { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: pageActions.onOpenExcelUpload },
+        ],
+        [
+          { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onSelect: pageActions.onOpenYearly },
+        ],
+      ]}
+    />
+  );
   const actions = (
     <>
-      <ToolbarMenu
-        busy={pageActions.isExporting}
-        groups={[
-          [
-            { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${pagination.total})`, onSelect: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
-            { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${groups.length})`, onSelect: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
-            { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: pageActions.onOpenExcelUpload },
-          ],
-          [
-            { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onSelect: pageActions.onOpenYearly },
-          ],
-        ]}
-      />
+      {menu(false)}
       <Button icon="add" onClick={pageActions.onNewPayment}>
         הוסף תשלום
       </Button>
@@ -383,36 +432,62 @@ export function PaymentsListView({
 
   return (
     <TablePage>
-      <TableToolbar
-        title="ניהול תשלומי וועד"
-        count={isLoading ? undefined : totalCount}
-        search={{ value: search, onChange: onSearch, placeholder: 'חיפוש לפי שם דייר או דירה...' }}
-        columnSearch={columnSearch}
-        filters={<SegmentedPills ariaLabel="סינון תשלומים" options={modeOptions} value={mode} onChange={onMode} />}
-        actions={actions}
-      >
-        {years.length > 0 && (
-          <SegmentedPills ariaLabel="סינון לפי שנה" options={yearOptions} value={yearFilter} onChange={onYearFilter} />
-        )}
-        {apartments.length > 0 && (
-          <SearchableSelect
-            value={apartmentFilter}
-            onValueChange={onApartmentFilter}
-            options={apartmentOptions}
-            aria-label="סינון לפי דירה"
-            searchPlaceholder="חיפוש דירה..."
-            className="w-36"
-            triggerClassName="!rounded-full"
+      {phone ? (
+        <>
+          <MobileHeader
+            title="ניהול תשלומי וועד"
+            count={isLoading ? undefined : phone.count}
+            sub={(
+              <div role="group" aria-label="סינון לפי שנה" className="max-w-full flex items-center gap-gutter-xs overflow-x-auto [scrollbar-width:none]">
+                {[...phone.years.map((y) => ({ value: String(y), label: y })), { value: 'all', label: 'כל השנים' }].map((o) => (
+                  <button key={o.value} type="button" aria-pressed={yearFilter === o.value} onClick={() => phone.onYear(o.value)}
+                    className={`shrink-0 h-7 px-gutter-sm rounded-full border-0 font-label text-label-sm tabular-nums ${focusRing} ${yearFilter === o.value ? 'bg-light-primary-soft text-light-on-primary-soft' : 'bg-transparent text-light-on-surface-variant'}`}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            actions={<>{menu(true)}<MobileAddButton onClick={pageActions.onNewPayment} aria-label="הוסף תשלום">תשלום</MobileAddButton></>}
           />
-        )}
-        {hasActiveFilters && (
-          <button type="button" className={`font-label text-label-md text-light-primary hover:underline whitespace-nowrap px-gutter-xs ${focusRing}`} onClick={onClearFilters}>
-            נקה הכל
-          </button>
-        )}
-      </TableToolbar>
+          <MobileFilters search={{ value: search, onChange: onSearch, placeholder: 'חיפוש לפי שם דייר או דירה...' }} columnSearch={columnSearch} ariaLabel="סינון תשלומים" value={mode} onChange={onMode}
+            tabs={[
+              { value: 'all', label: 'הכל', count: isLoading ? undefined : phone.count },
+              { value: 'unpaid', label: 'לא שילמו', ariaLabel: 'לא שילמו החודש', count: isLoading ? undefined : phone.unpaidCount },
+              { value: 'pendingChecks', label: 'צ׳קים', ariaLabel: 'צ׳קים שלא נפרעו', count: isLoading ? undefined : pendingChecksCount },
+            ]} />
+        </>
+      ) : (
+        <TableToolbar
+          title="ניהול תשלומי וועד"
+          count={isLoading ? undefined : totalCount}
+          search={{ value: search, onChange: onSearch, placeholder: 'חיפוש לפי שם דייר או דירה...' }}
+          columnSearch={columnSearch}
+          filters={<SegmentedPills ariaLabel="סינון תשלומים" options={modeOptions} value={mode} onChange={onMode} />}
+          actions={actions}
+        >
+          {years.length > 0 && (
+            <SegmentedPills ariaLabel="סינון לפי שנה" options={yearOptions} value={yearFilter} onChange={onYearFilter} />
+          )}
+          {apartments.length > 0 && (
+            <SearchableSelect
+              value={apartmentFilter}
+              onValueChange={onApartmentFilter}
+              options={apartmentOptions}
+              aria-label="סינון לפי דירה"
+              searchPlaceholder="חיפוש דירה..."
+              className="w-36"
+              triggerClassName="!rounded-full"
+            />
+          )}
+          {hasActiveFilters && (
+            <button type="button" className={`font-label text-label-md text-light-primary hover:underline whitespace-nowrap px-gutter-xs ${focusRing}`} onClick={onClearFilters}>
+              נקה הכל
+            </button>
+          )}
+        </TableToolbar>
+      )}
 
-      <TableCard footer={footer}>
+      <TableCard className={bareOnMobile} footer={footer}>
         {isLoading ? (
           <SkeletonLoader bare label="טוען נתוני תשלומים..." variant="table" columns={7} rows={8} />
         ) : error ? (
@@ -473,37 +548,12 @@ export function PaymentsListView({
             </ScrollTable>
 
             {/* Mobile cards (same row click → details) */}
-            <div className="lg:hidden flex flex-col gap-gutter-sm p-gutter-md">
+            <div className="lg:hidden flex flex-col gap-gutter-sm p-gutter-md max-md:p-0">
               {cardGroups.length === 0 ? (
                 <p className={`py-section text-center font-body text-body-md ${muted}`}>{emptyText}</p>
               ) : (
                 cardGroups.map((g) => (
-                  <article
-                    key={groupKey(g)}
-                    {...clickableRow(() => onOpenGroup(g), groupLabel(g))}
-                    className={`${card} p-gutter-md flex flex-col gap-gutter-sm cursor-pointer hover:bg-light-surface-container-low transition-colors ${focusRing}`}
-                  >
-                    <div className="flex items-start justify-between gap-gutter-sm">
-                      <div className="flex flex-col text-right min-w-0">
-                        <span className={`font-title text-title-md truncate ${strong}`}>{g.tenantName || g.tenantEmail}</span>
-                        <span className={`font-body text-body-md tabular-nums ${muted}`}>
-                          דירה {g.apartmentNumber}
-                          {g.buildingNumber ? ` (בניין ${g.buildingNumber})` : ''} · שנת {g.year}
-                        </span>
-                      </div>
-                      <span className={`shrink-0 font-headline text-title-md tabular-nums ${strong}`} dir="ltr">
-                        {ils(g.totalAmount)}
-                      </span>
-                    </div>
-                    <MonthsBar months={g.months} year={g.year} />
-                    <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t ${divider}`}>
-                      <span className="flex items-center gap-gutter-xs min-w-0">
-                        <span className={`${neutralPill} truncate`}>{g.paymentMethods.filter(Boolean).join(' · ') || '—'}</span>
-                        {g.pendingChecks > 0 && <CheckStatusBadge cleared={false} count={g.pendingChecks} />}
-                      </span>
-                      <EmailSentBadge group={g} />
-                    </div>
-                  </article>
+                  <YearCard key={groupKey(g)} group={g} checksFirst={mode === 'pendingChecks'} showYear={yearFilter === 'all'} onOpen={onOpenGroup} onAdd={onAddToGroup} />
                 ))
               )}
               {!isMdUp && <LazyListFooter {...groupsLazy} className="md:hidden" />}
