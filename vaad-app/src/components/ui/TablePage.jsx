@@ -119,9 +119,10 @@ export function TableToolbar({ title, count, note, actions, ...bar }) {
  *   ]} />
  * Groups are separated by a thin divider; empty groups / falsy items are skipped.
  * Item: { key, icon, label, onSelect, meta?, disabled?, danger?, desktopOnly? }
+ * compact: an icon-only button (phones, MobileHeader).
  * Placed first in `actions`: the primary button after it stays the leftmost one (RTL). The menu opens aligned to its left edge.
  */
-export function ToolbarMenu({ groups, label = 'פעולות נוספות', busy = false }) {
+export function ToolbarMenu({ groups, label = 'פעולות נוספות', busy = false, compact = false }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
@@ -153,13 +154,16 @@ export function ToolbarMenu({ groups, label = 'פעולות נוספות', busy 
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`${btnOutline} whitespace-nowrap`}
+        className={compact
+          ? 'w-9 h-9 inline-flex items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40'
+          : `${btnOutline} whitespace-nowrap`}
+        aria-label={compact ? label : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-busy={busy || undefined}
       >
-        <span>{label}</span>
-        {busy ? <Spinner size="sm" decorative /> : <Icon name="expand_more" className={`transition-transform ${open ? 'rotate-180' : ''}`} />}
+        {!compact && <span>{label}</span>}
+        {busy ? <Spinner size="sm" decorative /> : compact ? <Icon name="more_vert" /> : <Icon name="expand_more" className={`transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && (
         <div

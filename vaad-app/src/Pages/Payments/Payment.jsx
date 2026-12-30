@@ -29,8 +29,8 @@ import {
   checksOf, checkIdOf, newCheckRow, checksError, methodShort, CHECK_METHOD, isCheckPayment, checkStatusOf
 } from "./PaymentsView";
 import { toast, confirmAction } from '../../components/ui/feedback';
-import { useColumnSearch } from '../../components/ui/TablePage';
-import { unpaidThisMonth } from './unpaidThisMonth';
+import { useColumnSearch, useIsMdUp } from '../../components/ui/TablePage';
+import { byApartment, unpaidThisMonth, withoutPayments } from './unpaidThisMonth';
 import { validateFields, toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
 
 // Payment Method Badge Component
@@ -57,9 +57,14 @@ export default function PaymentPage() {
     if (location.state?.pendingChecks) {
       setShowPendingChecksOnly(true);
       setShowUnpaidOnly(false);
+      setYearFilter("all"); // a check of another year may be open too
     }
   }, [location.key, location.state]);
-  const [yearFilter, setYearFilter] = useState("all"); // "all" or a year string
+  // Phones start with the current year: one card per apartment
+  const isPhone = !useIsMdUp();
+  const thisYear = new Date().getFullYear();
+  const defaultYear = isPhone ? String(thisYear) : "all";
+  const [yearFilter, setYearFilter] = useState(() => (location.state?.pendingChecks ? "all" : defaultYear)); // "all" or a year string
   // Residents of the building, for "לא שילמו החודש" (apartments without any payment are not in the payments list). null = not loaded
   const [residents, setResidents] = useState(null);
   const [residentsError, setResidentsError] = useState("");
@@ -74,7 +79,7 @@ export default function PaymentPage() {
       setResidentsError("שגיאה בטעינת רשימת הדיירים");
     }
   }, []);
-  useEffect(() => { if (showUnpaidOnly && residents === null) loadResidents(); }, [showUnpaidOnly, residents, loadResidents]);
+  useEffect(() => { if ((showUnpaidOnly || isPhone) && residents === null) loadResidents(); }, [showUnpaidOnly, isPhone, residents, loadResidents]);
   // The apartment to select in the payment form once its tenants are loaded (opened from a row without payments)
   const [formApartment, setFormApartment] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -1423,6 +1428,12 @@ export default function PaymentPage() {
     setFormApartment(String(group.apartmentNumber));
     handleNewPayment();
   };
+  // Phone card: "הוסף תשלום" for the apartment and the year of the card
+  const handleAddToGroup = async (group) => {
+    setFormApartment(String(group.apartmentNumber).trim());
+    await handleNewPayment();
+    setPaymentYear(String(group.year));
+  };
   useEffect(() => {
     if (!formApartment || currentView !== "form" || users.length === 0 || isLoadingUsers || isLoadingVaadMonthly) return;
     const tenant = users.find((u) => String(u.apartmentNumber ?? '').trim() === formApartment);
@@ -1432,14 +1443,19 @@ export default function PaymentPage() {
   }, [formApartment, currentView, users, isLoadingUsers, isLoadingVaadMonthly]);
 
   // Filter grouped payments based on search term and apartment filter
-  const listedGroups = showUnpaidOnly ? unpaidThisMonth(groupedPayments, residents) : groupedPayments;
+  const unpaidGroups = showUnpaidOnly || isPhone ? unpaidThisMonth(groupedPayments, residents) : [];
+  // Phones: also the apartments that paid nothing this year, so the list of the year is all the apartments (also in January)
+  const allGroups = isPhone
+    ? [...groupedPayments, ...withoutPayments(groupedPayments, residents, thisYear)].sort((a, b) => byApartment(a, b) || b.year - a.year)
+    : groupedPayments;
+  const listedGroups = showUnpaidOnly ? unpaidGroups : showPendingChecksOnly ? groupedPayments : allGroups;
   const searchedGroupedPayments = listedGroups
     .map(group => {
       // "צ׳קים שלא נפרעו": only the payments made by a check that was not cleared yet
       const filteredPayments = (group.paymentDetails || []).filter((payment) => !showPendingChecksOnly || isPendingCheck(payment));
 
-      // If no payments match the filter, return null to filter it out later ("לא שילמו החודש" also lists apartments without any)
-      if (filteredPayments.length === 0 && !showUnpaidOnly) {
+      // If no payments match the filter, return null to filter it out later (the other lists also have apartments without any)
+      if (filteredPayments.length === 0 && showPendingChecksOnly) {
         return null;
       }
 
@@ -1451,6 +1467,7 @@ export default function PaymentPage() {
       return {
         ...group,
         paymentDetails: filteredPayments,
+        yearPayments: group.paymentDetails || [], // not filtered: the 12 months of the phone card
         pendingChecks: filteredPayments.filter(isPendingCheck).length,
         totalAmount,
         months: Array.from(months).sort((a, b) => a - b),
@@ -1885,10 +1902,11 @@ export default function PaymentPage() {
   const setListMode = (mode) => {
     setShowPendingChecksOnly(mode === "pendingChecks");
     setShowUnpaidOnly(mode === "unpaid");
-    if (mode === "unpaid") setYearFilter("all"); // the list is about this month: an older year would leave it empty
+    if (mode === "unpaid") setYearFilter(defaultYear); // the list is about this month: an older year would leave it empty
+    else if (isPhone && mode !== listMode) setYearFilter(mode === "pendingChecks" ? "all" : defaultYear); // the open checks of every year
     setCurrentPage(1);
   };
-  const hasActiveFilters = columnSearch.active || !!searchTerm || !!selectedApartmentFilter || yearFilter !== "all" || listMode !== "all";
+  const hasActiveFilters = columnSearch.active || !!searchTerm || !!selectedApartmentFilter || yearFilter !== defaultYear || listMode !== "all";
   const filteredTotalAmount = filteredGroupedPayments.reduce((sum, g) => sum + (Number(g.totalAmount) || 0), 0);
   const filteredPaymentsCount = filteredGroupedPayments.reduce((sum, g) => sum + (g.paymentDetails?.length || 0), 0);
 
@@ -1923,7 +1941,7 @@ export default function PaymentPage() {
           setSelectedApartmentFilter("");
           setShowUnpaidOnly(false);
           setShowPendingChecksOnly(false);
-          setYearFilter("all");
+          setYearFilter(defaultYear);
           setCurrentPage(1);
         }}
         isLoading={isLoadingPayments || (showUnpaidOnly && residents === null && !residentsError)}
@@ -1943,6 +1961,14 @@ export default function PaymentPage() {
           total: filteredGroupedPayments.length,
         }}
         onOpenGroup={handleOpenGroup}
+        phone={isPhone ? {
+          years: [...new Set([thisYear, ...availableYears])].sort((a, b) => b - a).slice(0, 3),
+          // "לא שילמו" is only about the current year
+          onYear: (year) => { if (showUnpaidOnly && year !== defaultYear) setShowUnpaidOnly(false); resetToFirstPage(setYearFilter)(year); },
+          count: allGroups.filter((g) => yearFilter === "all" || String(g.year) === yearFilter).length,
+          unpaidCount: residents === null ? undefined : unpaidGroups.length,
+        } : null}
+        onAddToGroup={handleAddToGroup}
         pageActions={{
           onNewPayment: handleNewPayment,
           onExportAll: () => exportToExcel(true),

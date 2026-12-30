@@ -83,8 +83,9 @@ function PillMenu({ icon, iconClassName = '', ariaLabel, heading, items, value, 
  * Above the summary: which collection the whole screen shows (the numbers and the table), and the edit of a collection.
  *   scope - ALL_COLLECTIONS, NO_COLLECTION or a collection id; totals - collectionTotals(rows)
  *   untargetedRows - the payments recorded without a collection
+ *   compact - phones: only the choice, as a text button under the title (the edit is in the "more actions" menu)
  */
-export default function CollectionBar({ collections, totals, scope, untargetedRows, onScope, onEdit }) {
+export default function CollectionBar({ collections, totals, scope, untargetedRows, onScope, onEdit, compact = false }) {
   const current = collections.find((c) => c.id === scope);
   const totalOf = (id) => totals.get(id) || { target: 0, apartments: 0 };
   const edit = (id) => onEdit(collections.find((c) => c.id === id));
@@ -101,6 +102,15 @@ export default function CollectionBar({ collections, totals, scope, untargetedRo
   items.push({ value: ALL_COLLECTIONS, label: 'כל הגביות יחד', sub: 'סיכום מצטבר של כל הפרויקטים', summary: true });
 
   const name = items.find((item) => item.value === scope).label;
+  if (compact) {
+    return (
+      <PillMenu icon="layers" iconClassName="!text-[16px]" ariaLabel={`מציג נתונים עבור: ${name}`} value={scope} items={items} onSelect={onScope} menuClassName="right-0 w-72"
+        className="max-w-full min-h-[28px] p-0 inline-flex items-center gap-gutter-xs rounded border-0 bg-transparent font-label text-label-md text-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40">
+        <span className="min-w-0 truncate">{name}</span>
+      </PillMenu>
+    );
+  }
+
   const meta = current ? <>(יעד <bdi>{ils(totalOf(current.id).target)}</bdi>)</> : scope === NO_COLLECTION ? '(ללא יעד)' : '(סיכום כולל)';
 
   return (

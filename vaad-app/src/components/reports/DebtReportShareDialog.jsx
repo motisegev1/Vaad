@@ -11,7 +11,6 @@ import DebtReportImageCard, { formatReportDate } from './DebtReportImageCard';
  *  - desktop: copy the image to the clipboard (then paste it in WhatsApp Web) or download the PNG.
  */
 
-const TITLE = 'דוח חובות ועד בית';
 const WHATSAPP_WEB = 'https://web.whatsapp.com/';
 
 // Phones/tablets vs desktop: on Windows/macOS the share button opens the OS share sheet, where WhatsApp
@@ -46,7 +45,6 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
   useEffect(() => { if (notice) noticeRef.current?.scrollIntoView({ block: 'nearest' }); }, [notice]);
 
   const today = formatReportDate(date);
-  const caption = `${TITLE} — ${today}`;
   const fileName = `debt-report-${today.replace(/\./g, '-')}.png`;
 
   const file = useMemo(() => (blob ? new File([blob], fileName, { type: 'image/png' }) : null), [blob, fileName]);
@@ -82,7 +80,8 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
   const share = useCallback(async () => {
     setBusy('share');
     try {
-      await navigator.share({ files: [file], title: TITLE, text: caption });
+      // Only the file: with text next to it, some share targets take the text and drop the image (the title and date are in the image)
+      await navigator.share({ files: [file] });
       onDone?.('shared');
       onClose();
     } catch (e) {
@@ -90,7 +89,7 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
     } finally {
       setBusy('');
     }
-  }, [file, caption, onClose, onDone]);
+  }, [file, onClose, onDone]);
 
   const copy = useCallback(async () => {
     setBusy('copy');

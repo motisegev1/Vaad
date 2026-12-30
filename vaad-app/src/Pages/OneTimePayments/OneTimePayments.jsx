@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom';
 import { Button, EmptyState, Icon, SkeletonLoader } from '../../components/ui/kit';
 import {
-  LazyListFooter, PaginationFooter, SegmentedPills, TableCard, TableEmptyRow, TablePage, TableFilterBar, TableHeader, ToolbarMenu, clickableRow, ScrollTable, table, useColumnSearch, useLazyList, useMediaQuery, usePagination,
+  LazyListFooter, PaginationFooter, SegmentedPills, TableCard, TableEmptyRow, TablePage, TableFilterBar, TableHeader, ToolbarMenu, clickableRow, ScrollTable, table, useColumnSearch, useIsMdUp, useLazyList, useMediaQuery, usePagination,
 } from '../../components/ui/TablePage';
+import { CardAction, MobileAddButton, MobileFilters, MobileHeader, bareOnMobile } from '../../components/ui/MobileTable';
 import { confirmAction, toast } from '../../components/ui/feedback';
 import { addPaymentVaad, deletePaymentVaad, updatePaymentCheck } from '../../Fetch/fetchPayment';
 import { oneTimeApi } from '../../Fetch/fetchOneTimePayments';
@@ -58,6 +59,38 @@ function Summary({ rows, scope }) {
       <Kpi icon="pending_actions" label="יתרה פתוחה לגבייה" value={ils(s.balance)} tone={owing ? 'error' : 'primary'} valueTone={owing ? 'text-light-error' : ''} subTone={owing ? 'text-light-error' : undefined}
         sub={!owing ? 'אין יתרה פתוחה' : s.owingApartments === 1 ? 'דייר אחד טרם הסדיר' : `${count(s.owingApartments)} דיירים טרם הסדירו`} />
     </section>
+  );
+}
+
+/** Phones: the same three numbers in one row */
+function KpiStrip({ rows }) {
+  const s = summaryOf(rows);
+  const onlyUntargeted = !s.target && s.untargeted > 0;
+  const [paid, of] = onlyUntargeted ? [s.untargetedApartments, s.untargetedApartments] : [s.paidApartments, s.apartments];
+  return (
+    <dl aria-label="סיכום הגבייה" className="shrink-0 m-0 py-gutter-sm grid grid-cols-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+      {[['סה״כ נגבה', ils(s.collected + s.untargeted), 'text-light-on-positive-soft'], ['שילמו', `${count(paid)} / ${count(of)}`, ''], ['יתרה פתוחה', ils(s.balance), s.balance > 0 ? 'text-light-error' : '']].map(([label, value, tone], i) => (
+        <div key={label} className={`min-w-0 px-gutter-xs text-center ${i > 0 ? 'border-0 border-r border-solid border-light-outline-variant' : ''}`}>
+          <dt className="font-label text-label-sm text-light-on-surface-variant">{label}</dt>
+          <dd className={`m-0 truncate font-headline text-title-md tabular-nums ${tone}`}><bdi>{value}</bdi></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The second line of a card: what is open, or how and when it was paid */
+function CardNote({ row, withPurpose }) {
+  const lastDate = row.payments.map((p) => (p.date || '').slice(0, 10)).sort().pop();
+  const parts = balanceOf(row) > 0
+    ? [statusOf(row) === 'partial' && <>שולם <bdi>{ils(row.paid)}</bdi></>, row.dueDate ? `${isOverdue(row) ? 'באיחור' : 'יעד'}: ${displayDate(row.dueDate)}` : 'ללא תאריך יעד']
+    : [methodsOf(row).join(', '), displayDate(lastDate)];
+  if (pendingChecksOf(row) > 0) parts.unshift('צ׳ק לא נפרע');
+  if (withPurpose) parts.push(purposeOf(row));
+  return (
+    <span className={`min-w-0 truncate font-label text-label-sm tabular-nums ${isOverdue(row) ? 'text-light-error' : 'text-light-on-surface-variant'}`}>
+      {parts.filter(Boolean).map((part, i) => <React.Fragment key={i}>{i > 0 && ' • '}{part}</React.Fragment>)}
+    </span>
   );
 }
 
@@ -146,6 +179,7 @@ export default function OneTimePayments() {
   const resetKeys = [scope, search, status, columnSearch.key];
   const pager = usePagination(shown, { resetKeys });
   const isWide = useMediaQuery('(min-width: 1024px)'); // the table with its buttons needs the width; cards below it
+  const isPhone = !useIsMdUp();
   const lazy = useLazyList(shown, { resetKeys });
 
   const statusOptions = [
@@ -243,6 +277,26 @@ export default function OneTimePayments() {
   const clearFilters = () => { setSearch(''); setStatus('all'); columnSearch.clear(); };
   const emptyText = hasFilters ? <>לא נמצאו תוצאות. <button type="button" className="font-label text-light-primary underline" onClick={clearFilters}>ניקוי הסינון</button></> : 'עוד אין תשלומים חד־פעמיים. לחיצה על "הוסף גבייה חד־פעמית" תפתח את הגבייה הראשונה';
   const rowLabel = (r) => `פרטים – ${[r.tenantName, `דירה ${r.apartmentNumber}`, purposeOf(r)].filter(Boolean).join(', ')}`;
+  const editable = collections.find((c) => c.id === scope); // phones: the edit of the shown collection is in the menu
+  const menuGroups = [
+  [
+    { key: 'wa', icon: 'chat', label: 'תזכורת לחייבים', onSelect: () => sendDebtors(false), disabled: debtors.length === 0 },
+    { key: 'wa-phones', icon: 'contact_phone', label: 'רשימת חייבים עם טלפונים', onSelect: () => sendDebtors(true), disabled: debtors.length === 0 },
+    { key: 'print', icon: 'print', label: 'הדפסת רשימת החייבים', onSelect: print, disabled: debtors.length === 0 },
+  ],
+  [{ key: 'export', icon: 'download', label: 'ייצוא לאקסל', onSelect: exportExcel, disabled: exporting || shown.length === 0 }],
+];
+  const searchBox = { value: search, onChange: setSearch, placeholder: 'חיפוש מהיר' };
+  const checksChip = status === 'pendingChecks' && ( // only from the bell
+    <button type="button" onClick={() => setStatus('all')} aria-label="הסרת הסינון: צ׳קים שלא נפרעו"
+      className="self-start h-8 px-gutter-md inline-flex items-center gap-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md whitespace-nowrap">
+      צ׳קים שלא נפרעו<Icon name="close" className="!text-[16px]" />
+    </button>
+  );
+  const collectionBar = (compact) => (collections.length > 0 || rows.length > 0) && (
+    <CollectionBar collections={collections} totals={totals} scope={scope} untargetedRows={rows.filter((r) => inScope(r, NO_COLLECTION))} compact={compact}
+      onScope={setChosenScope} onEdit={(collection) => setDialog({ type: 'collection', collection })} />
+  );
   const actionsOf = (r, className = '') => (
     <>
       {balanceOf(r) > 0 && <Button variant="outline" icon="payments" iconClassName="text-light-primary" className={`whitespace-nowrap ${className}`} onClick={() => open('record', r)}>תעד תשלום</Button>}
@@ -252,49 +306,47 @@ export default function OneTimePayments() {
 
   return (
     <TablePage>
-      <TableHeader
-        title="תשלומים חד־פעמיים"
-        count={data ? scopeRows.length : undefined}
-        actions={(
-          <>
-            <ToolbarMenu
-              busy={exporting}
-              groups={[
-                [
-                  { key: 'wa', icon: 'chat', label: 'תזכורת לחייבים', onSelect: () => sendDebtors(false), disabled: debtors.length === 0 },
-                  { key: 'wa-phones', icon: 'contact_phone', label: 'רשימת חייבים עם טלפונים', onSelect: () => sendDebtors(true), disabled: debtors.length === 0 },
-                  { key: 'print', icon: 'print', label: 'הדפסת רשימת החייבים', onSelect: print, disabled: debtors.length === 0 },
-                ],
-                [{ key: 'export', icon: 'download', label: 'ייצוא לאקסל', onSelect: exportExcel, disabled: exporting || shown.length === 0 }],
-              ]}
-            />
-            <Button icon="add" onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">הוסף גבייה<span className="hidden sm:inline"> חד־פעמית</span></Button>
-          </>
-        )}
-      />
-      {data && (
+      {isPhone ? (
         <>
-          {(collections.length > 0 || rows.length > 0) && (
-            <CollectionBar collections={collections} totals={totals} scope={scope} untargetedRows={rows.filter((r) => inScope(r, NO_COLLECTION))}
-              onScope={setChosenScope} onEdit={(collection) => setDialog({ type: 'collection', collection })} />
-          )}
-          <Summary rows={scopeRows} scope={scope} />
+          <MobileHeader
+            title="תשלומים חד־פעמיים"
+            count={data ? scopeRows.length : undefined}
+            sub={data && collectionBar(true)}
+            actions={(
+              <>
+                <ToolbarMenu compact busy={exporting}
+                  groups={[editable && [{ key: 'edit', icon: 'edit', label: 'עריכת הגבייה', onSelect: () => setDialog({ type: 'collection', collection: editable }) }], ...menuGroups]} />
+                <MobileAddButton onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">גבייה</MobileAddButton>
+              </>
+            )}
+          />
+          {data && <KpiStrip rows={scopeRows} />}
+          <MobileFilters search={{ ...searchBox, placeholder: 'חיפוש לפי שם דייר או מספר דירה...' }} columnSearch={columnSearch} ariaLabel="סינון לפי סטטוס" value={status} onChange={setStatus}
+            tabs={statusOptions.map((o) => ({ ...o, count: data ? scopeRows.filter((r) => matchesStatus(r, o.value)).length : undefined }))}>
+            {checksChip}
+          </MobileFilters>
+        </>
+      ) : (
+        <>
+          <TableHeader
+            title="תשלומים חד־פעמיים"
+            count={data ? scopeRows.length : undefined}
+            actions={(
+              <>
+                <ToolbarMenu busy={exporting} groups={menuGroups} />
+                <Button icon="add" onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">הוסף גבייה חד־פעמית</Button>
+              </>
+            )}
+          />
+          {data && <>{collectionBar(false)}<Summary rows={scopeRows} scope={scope} /></>}
+          <TableFilterBar search={searchBox} columnSearch={columnSearch}
+            filters={<SegmentedPills ariaLabel="סינון לפי סטטוס" options={statusOptions} value={status} onChange={setStatus} />}>
+            {checksChip}
+          </TableFilterBar>
         </>
       )}
-      <TableFilterBar
-        search={{ value: search, onChange: setSearch, placeholder: 'חיפוש מהיר' }}
-        columnSearch={columnSearch}
-        filters={<SegmentedPills ariaLabel="סינון לפי סטטוס" options={statusOptions} value={status} onChange={setStatus} />}
-      >
-        {status === 'pendingChecks' && ( // only from the bell
-          <button type="button" onClick={() => setStatus('all')} aria-label="הסרת הסינון: צ׳קים שלא נפרעו"
-            className="h-8 px-gutter-md inline-flex items-center gap-gutter-xs rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md whitespace-nowrap">
-            צ׳קים שלא נפרעו<Icon name="close" className="!text-[16px]" />
-          </button>
-        )}
-      </TableFilterBar>
 
-      <TableCard footer={isWide && <PaginationFooter {...pager} unit="חיובים" />}>
+      <TableCard className={bareOnMobile} footer={isWide && <PaginationFooter {...pager} unit="חיובים" />}>
         {loading ? (
           <SkeletonLoader bare label="טוען תשלומים חד־פעמיים..." variant="table" columns={8} rows={8} />
         ) : error && !data ? (
@@ -325,23 +377,27 @@ export default function OneTimePayments() {
               </tbody>
             </ScrollTable>
 
-            <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-gutter-sm p-gutter-md">
+            <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-gutter-sm p-gutter-md max-md:p-0">
               {shown.length === 0 && <p className="md:col-span-2 py-section text-center text-body-md text-light-on-surface-variant">{emptyText}</p>}
               {lazy.visibleItems.map((r) => (
-                <article key={r.key} {...clickableRow(() => open('details', r), rowLabel(r))} className="p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest flex flex-col gap-gutter-sm cursor-pointer">
-                  <div className="flex items-start justify-between gap-gutter-sm">
-                    <div className="min-w-0">
-                      <div className="font-title text-title-md truncate">{r.tenantName || 'ללא דייר'}</div>
-                      <div className="text-body-md text-light-on-surface-variant break-words">דירה {r.apartmentNumber} • {purposeOf(r)}</div>
-                    </div>
-                    <StatusTag status={statusOf(r)} />
+                <article key={r.key} {...clickableRow(() => open('details', r), rowLabel(r))}
+                  className={`min-w-0 px-gutter-md py-gutter-sm rounded-md border bg-light-surface-container-lowest flex flex-col gap-gutter-xs cursor-pointer ${balanceOf(r) > 0 ? 'border-light-error/40' : 'border-light-outline-variant'}`}>
+                  <div className="flex items-center justify-between gap-gutter-sm">
+                    <span className="min-w-0 flex items-baseline gap-gutter-xs">
+                      <span className="truncate font-title text-title-md">{r.tenantName || 'ללא דייר'}</span>
+                      <span className="shrink-0 font-label text-label-sm text-light-on-surface-variant">• דירה {r.apartmentNumber}</span>
+                    </span>
+                    <span className="shrink-0 flex items-center gap-gutter-xs">
+                      <bdi className="font-label text-label-lg tabular-nums">{ils(r.amount)}</bdi>
+                      <StatusTag status={statusOf(r)} label={statusOf(r) === 'unpaid' ? 'טרם שילם' : undefined} />
+                    </span>
                   </div>
-                  <dl className="m-0 grid grid-cols-3 gap-gutter-sm text-body-md">
-                    {[['סכום', <Amount row={r} />], ['תאריך יעד', <DueDate row={r} />], ['אמצעי תשלום', <Method row={r} />]].map(([label, value]) => (
-                      <div key={label} className="min-w-0"><dt className="font-label text-label-sm text-light-on-surface-variant">{label}</dt><dd className="m-0">{value}</dd></div>
-                    ))}
-                  </dl>
-                  <div className="pt-gutter-sm mt-auto border-t border-light-outline-variant flex gap-gutter-sm">{actionsOf(r, 'flex-1')}</div>
+                  <div className="min-h-[24px] flex items-center justify-between gap-gutter-sm">
+                    <CardNote row={r} withPurpose={scope === ALL_COLLECTIONS && !!r.purpose} />
+                    {balanceOf(r) > 0
+                      ? <CardAction icon="payments" onClick={() => open('record', r)} label={`סמן כשולם – ${rowLabel(r)}`}>סמן כשולם</CardAction>
+                      : r.payments.length > 0 && <CardAction icon="receipt_long" onClick={() => open('receipt', r)} label={`קבלה – ${rowLabel(r)}`}>קבלה</CardAction>}
+                  </div>
                 </article>
               ))}
               <LazyListFooter {...lazy} className="md:col-span-2" />
