@@ -41,6 +41,10 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(null);
 
+  // The notice is at the top of the dialog, which may be scrolled down to the end of the report
+  const noticeRef = useRef(null);
+  useEffect(() => { if (notice) noticeRef.current?.scrollIntoView({ block: 'nearest' }); }, [notice]);
+
   const today = formatReportDate(date);
   const caption = `${TITLE} — ${today}`;
   const fileName = `debt-report-${today.replace(/\./g, '-')}.png`;
@@ -92,18 +96,14 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
     setBusy('copy');
     try {
       await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
-      // WhatsApp Web can't receive a file from a link. /send?text= without a phone number opens WhatsApp Web's
-      // "choose a chat" list with the caption ready; the image is in the clipboard and is pasted into that chat.
-      // No 'noopener' feature here: with it window.open always returns null and we couldn't tell if a popup blocker stopped it.
-      const tab = window.open(`${WHATSAPP_WEB}send?text=${encodeURIComponent(caption)}`, '_blank');
-      if (tab) tab.opener = null;
-      // The link only carries text, so the image must be pasted before pressing send (otherwise only the text goes out).
+      // WhatsApp Web can't receive an image from a link (only text), and a page can't paste into another site. So the
+      // steps are shown first and the user opens WhatsApp from them: a tab opened here would hide the instructions.
       setNotice({
         tone: 'success',
-        text: 'התמונה הועתקה. כדי שהתמונה תישלח:',
+        text: 'התמונה הועתקה. נשאר להדביק אותה ב־WhatsApp:',
         steps: [
-          tab === null ? 'פתחו את WhatsApp Web ובחרו את הקבוצה או איש הקשר' : 'בטאב של WhatsApp בחרו את הקבוצה או איש הקשר',
-          'לפני השליחה הדביקו את התמונה בתיבת ההודעה (Ctrl+V)',
+          'לחצו על "פתיחת WhatsApp Web" ובחרו את הקבוצה או איש הקשר',
+          'לחצו על תיבת ההודעה והדביקו את התמונה (Ctrl+V, במק ⌘+V)',
           'בחלון התמונה שנפתח לחצו שליחה',
         ],
         whatsapp: true,
@@ -114,7 +114,7 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
     } finally {
       setBusy('');
     }
-  }, [blob, caption, onDone]);
+  }, [blob, onDone]);
 
   const download = useCallback(() => {
     const a = document.createElement('a');
@@ -140,7 +140,7 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
           </button>
           {canCopy && (
             <Button variant={canShareFiles ? 'outline' : 'primary'} className="w-full sm:w-auto" icon="content_copy" loading={busy === 'copy'} loadingText="מעתיק..." disabled={!!busy} onClick={copy}>
-              העתקה ופתיחת WhatsApp Web
+              העתקת התמונה ל־WhatsApp Web
             </Button>
           )}
           {canShareFiles && (
@@ -174,7 +174,7 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
         footer={footer}
       >
         {notice && (
-          <div role="status" className={`flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-body-md ${notice.tone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-positive-soft text-light-on-positive-soft'}`}>
+          <div ref={noticeRef} role="status" className={`flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-body-md ${notice.tone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-positive-soft text-light-on-positive-soft'}`}>
             <div className="flex flex-col gap-1">
               <span className={notice.steps ? 'font-semibold' : ''}>{notice.text}</span>
               {notice.steps && (
@@ -184,7 +184,7 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
               )}
             </div>
             {notice.whatsapp && (
-              <a href={WHATSAPP_WEB} target="_blank" rel="noopener noreferrer" className="font-label text-label-lg underline underline-offset-2">
+              <a href={WHATSAPP_WEB} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
                 פתיחת WhatsApp Web
               </a>
             )}
@@ -200,8 +200,8 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
               {canShareFiles
                 ? (isMobile
                   ? 'הדוח מוכן כתמונה. לחצו על "שיתוף ל־WhatsApp" ובחרו את הקבוצה או איש הקשר.'
-                  : 'הדוח מוכן כתמונה. לחצו על "שיתוף ל־WhatsApp" ובחלון השיתוף בחרו WhatsApp — התמונה תצורף אוטומטית. אם WhatsApp לא מופיע שם, צריך להתקין את אפליקציית WhatsApp למחשב (Microsoft Store), או להשתמש ב"העתקה ופתיחת WhatsApp Web".')
-                : 'הדוח מוכן כתמונה. לחצו על "העתקה ופתיחת WhatsApp Web", בחרו צ׳אט, ולפני השליחה הדביקו את התמונה (Ctrl+V). אפשר גם להוריד את הקובץ.'}
+                  : 'הדוח מוכן כתמונה. לחצו על "שיתוף ל־WhatsApp" ובחלון השיתוף בחרו WhatsApp — התמונה תצורף אוטומטית. אם WhatsApp לא מופיע שם, צריך להתקין את אפליקציית WhatsApp למחשב (Microsoft Store), או להשתמש ב"העתקת התמונה ל־WhatsApp Web".')
+                : 'הדוח מוכן כתמונה. לחצו על "העתקת התמונה ל־WhatsApp Web", ואז הדביקו אותה בצ׳אט (Ctrl+V). אפשר גם להוריד את הקובץ.'}
             </p>
             <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-gutter-sm flex justify-center">
               <img src={previewUrl} alt="תצוגה מקדימה של דוח החובות" className="w-full max-w-[440px] h-auto rounded-md shadow-sm" />
