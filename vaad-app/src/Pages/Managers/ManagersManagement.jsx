@@ -4,7 +4,7 @@ import { getListUsers } from '../../Fetch/fetchUser';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import SimpleUserForm from './SimpleUserForm';
 import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnPrimary, btnOutline } from '../../components/ui/kit';
-import { TablePage, TableToolbar, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, TableCard, ScrollTable, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { apiError, messageFromBody } from '../../utils/apiError';
 
@@ -15,6 +15,15 @@ const getRoleList = (user) => {
   if (user.IsTenant === 'כן') roles.push('דייר');
   return roles;
 };
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'name', label: 'שם מלא', value: (u) => u.FullName },
+  { key: 'email', label: 'דוא"ל', value: (u) => u.Email },
+  { key: 'phone', label: 'טלפון', value: (u) => u.Phone },
+  { key: 'apartment', label: 'דירה', value: (u) => (u.ApartmentNumber === 'לא צוין' ? '' : u.ApartmentNumber), exact: true },
+  { key: 'roles', label: 'תפקיד והרשאה', value: getRoleList, type: 'chips' },
+];
 
 const RolePills = ({ user, small = false }) => {
   const roles = getRoleList(user);
@@ -95,7 +104,7 @@ const UserDetailsModal = ({ isOpen, onClose, user, onRemove, removing = false })
 
 const Managers = () => {
   const [managers, setManagers] = useState([]);
-  const [filteredManagers, setFilteredManagers] = useState([]);
+  const [searchedManagers, setFilteredManagers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -229,10 +238,13 @@ const Managers = () => {
     setSearchTerm('');
   };
 
+  const columnSearch = useColumnSearch(searchedManagers, SEARCH_COLUMNS);
+  const filteredManagers = columnSearch.rows;
+
   // Pagination
-  const pager = usePagination(filteredManagers, { resetKeys: [searchTerm, managers] });
+  const pager = usePagination(filteredManagers, { resetKeys: [searchTerm, managers, columnSearch.key] });
   const currentManagers = pager.pageItems;
-  const lazy = useLazyList(filteredManagers, { resetKeys: [searchTerm, managers] });
+  const lazy = useLazyList(filteredManagers, { resetKeys: [searchTerm, managers, columnSearch.key] });
 
   const handleAddManager = () => {
     setShowForm(true);
@@ -308,7 +320,7 @@ const Managers = () => {
     }
   };
 
-  const emptyText = searchTerm ? 'לא נמצאו מנהלים התואמים לחיפוש' : 'אין מנהלים בבניין זה';
+  const emptyText = searchTerm || columnSearch.active ? 'לא נמצאו מנהלים התואמים לחיפוש' : 'אין מנהלים בבניין זה';
 
   return (
     <>
@@ -317,6 +329,7 @@ const Managers = () => {
           title="משתמשים והרשאות"
           count={loading ? undefined : totalManagers}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, דוא״ל, טלפון או דירה...' }}
+          columnSearch={columnSearch}
           actions={<Button icon="person_add" onClick={handleAddManager} aria-label="הוסף מנהל חדש">הוסף מנהל חדש</Button>}
         >
           {searchTerm && (
@@ -338,7 +351,7 @@ const Managers = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <table className={`${table.table} hidden md:table`}>
+              <ScrollTable className="hidden md:flex">
                 <thead className={table.thead}>
                   <tr>
                     {['שם מלא', 'דוא"ל', 'טלפון', 'דירה', 'תפקיד והרשאה'].map(h => (
@@ -363,10 +376,10 @@ const Managers = () => {
                       <td className={table.td}><RolePills user={user} /></td>
                     </tr>
                   )) : (
-                    <tr><td colSpan="5"><EmptyState icon={searchTerm ? 'search_off' : 'admin_panel_settings'} text={emptyText} /></td></tr>
+                    <tr><td colSpan="5"><EmptyState icon={searchTerm || columnSearch.active ? 'search_off' : 'admin_panel_settings'} text={emptyText} /></td></tr>
                   )}
                 </tbody>
-              </table>
+              </ScrollTable>
 
               {/* Mobile cards */}
               <div className="md:hidden w-full overflow-x-hidden flex flex-col gap-gutter-sm p-gutter-sm">
@@ -387,7 +400,7 @@ const Managers = () => {
                     </div>
                   </article>
                 )) : (
-                  <EmptyState icon={searchTerm ? 'search_off' : 'admin_panel_settings'} text={emptyText} />
+                  <EmptyState icon={searchTerm || columnSearch.active ? 'search_off' : 'admin_panel_settings'} text={emptyText} />
                 )}
                 <LazyListFooter {...lazy} />
               </div>

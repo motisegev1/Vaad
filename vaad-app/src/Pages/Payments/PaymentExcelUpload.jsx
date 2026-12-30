@@ -1,19 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPaymentsFromExcel, getUsersForExcelUpload } from '../../Fetch/fetchPayment';
 import ImportDialog, { Ltr } from '../../components/ui/ImportDialog';
 import { useSpreadsheetImport, downloadCsv } from '../../components/ui/useSpreadsheetImport';
 import { toast } from '../../components/ui/feedback';
-import { toInt, toNumber, isBlank, MAX_AMOUNT } from '../../utils/formValidation';
-
-const FIELDS = [
-  { key: 'tenantName', label: 'שם דייר', hint: 'כפי שהוא רשום במערכת' },
-  { key: 'apartmentNumber', label: 'מספר דירה', hint: 'שם ודירה יחד נותנים את ההתאמה המדויקת ביותר' },
-  { key: 'paymentType', label: 'סוג תשלום', required: true, hint: 'ועד בית, תיקונים או אחר' },
-  { key: 'amount', label: 'סכום', required: true },
-  { key: 'paymentDate', label: 'תאריך תשלום', emptyText: 'היום', hint: 'לדוגמה 31/01/2026. ריק = היום' },
-  { key: 'paymentMethod', label: 'אמצעי תשלום', emptyText: 'מזומן', hint: 'מזומן, צ\'ק, העברה בנקאית או אשראי. ריק = מזומן' },
-  { key: 'description', label: 'תיאור' },
-];
+import { toInt, toNumber, MAX_AMOUNT } from '../../utils/formValidation';
 
 /** Amount cell -> number ('1,500', '₪350.50', '350 ש"ח'); null when it is not a clear number (never a partial one). */
 export const parseExcelAmount = (value) => {
@@ -53,6 +43,53 @@ const todayNoon = () => {
   return parseExcelDate(`${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`);
 };
 
+// Import fields' read(): what is saved for the text of a cell (see ImportDialog)
+export const readAmount = (text) => {
+  const value = parseExcelAmount(text);
+  if (!(value > 0 && value <= MAX_AMOUNT)) return { error: `סכום לא תקין: "${text}"` };
+  return { value, shown: `₪${value.toLocaleString('he-IL')}` };
+};
+export const readDate = (text) => {
+  const value = parseExcelDate(text);
+  return value ? { value, shown: value.slice(0, 10).split('-').reverse().join('/') } : { error: `תאריך לא תקין: "${text}"` };
+};
+
+const readPaymentMethod = (text) => {
+  const method = text.toLowerCase().replace(/[׳’`]/g, "'"); // צ׳ק = צ'ק
+  const has = (...words) => words.some((word) => method.includes(word));
+  if (has('cash', 'מזומן')) return { value: 'מזומן' };
+  if (has('check', "צ'ק", 'צק')) return { value: "צ'ק" };
+  if (has('bank', 'העברה', 'בנקאית')) return { value: 'העברה בנקאית' };
+  if (has('credit', 'אשראי')) return { value: 'Credit Card', shown: 'אשראי' };
+  return { value: 'מזומן' };
+};
+
+const FIELDS = [
+  { key: 'tenantName', label: 'שם דייר', hint: 'כפי שהוא רשום במערכת', aliases: ['שם מלא', '=שם', 'דייר', 'משלם', 'שם המשלם', 'full name', 'tenant name', 'tenant', '=name'] },
+  { key: 'apartmentNumber', label: 'מספר דירה', hint: 'די בשם או בדירה. שניהם יחד מדויקים יותר', aliases: ['דירה', "מס' דירה", 'apartment', 'apartment number', 'apt', 'unit'] },
+  { key: 'paymentType', label: 'סוג תשלום', required: true, hint: 'ועד בית, תיקונים או אחר', aliases: ['סוג', 'עבור', 'payment type', '=type'] },
+  { key: 'amount', label: 'סכום', required: true, hint: 'בשקלים, גדול מאפס', read: readAmount, aliases: ['סכום ששולם', 'שולם', 'amount', 'sum', 'total'] },
+  { key: 'paymentDate', label: 'תאריך תשלום', emptyText: 'היום', hint: 'לדוגמה 31/01/2026', read: readDate, aliases: ['תאריך', 'payment date', 'date'] },
+  { key: 'paymentMethod', label: 'אמצעי תשלום', emptyText: 'מזומן', emptyValue: 'מזומן', hint: "מזומן, צ'ק, העברה בנקאית או אשראי", read: readPaymentMethod, aliases: ['אופן תשלום', 'צורת תשלום', 'שיטת תשלום', 'payment method', 'method'] },
+  { key: 'description', label: 'תיאור', aliases: ['הערות', 'הערה', 'פירוט', 'description', 'notes', 'details'] },
+];
+const ONE_OF = ['tenantName', 'apartmentNumber'];
+
+const tenantLabel = ({ tenantName, apartmentNumber }) => {
+  if (tenantName) return apartmentNumber ? `${tenantName} (דירה ${apartmentNumber})` : tenantName;
+  return apartmentNumber ? `דירה ${apartmentNumber}` : 'לא צוין';
+};
+
+// By name and apartment together first, then the name alone, then the apartment alone
+const findUserId = (users, { tenantName, apartmentNumber }) => {
+  const nameMatch = (u) => u.fullName === tenantName;
+  const apartmentMatch = (u) => [u.apartmentNumber, u.number].some((n) => String(n) === String(apartmentNumber));
+  const user = (tenantName && apartmentNumber && users.find((u) => nameMatch(u) && apartmentMatch(u))) ||
+    (tenantName && users.find(nameMatch)) ||
+    (apartmentNumber && users.find(apartmentMatch));
+  return user ? user.userId : null;
+};
+
 // The server's per-row errors are in English
 const rowErrorText = (error) => {
   const text = String(error || '');
@@ -63,9 +100,13 @@ const rowErrorText = (error) => {
 };
 
 const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
-  const imp = useSpreadsheetImport(FIELDS);
-  const { excelData, rowNumbers, columnMapping, columnOf, setStep: setCurrentStep, setProgress, setResults } = imp;
-  const [users, setUsers] = useState([]); // Store users data for ID lookup
+  const [users, setUsers] = useState(null); // The building's residents, null until loaded
+  const checkRow = useCallback(
+    (values) => (users && !findUserId(users, values) ? { error: `משתמש לא נמצא: ${tenantLabel(values)}` } : null),
+    [users]
+  );
+  const imp = useSpreadsheetImport(FIELDS, { oneOf: ONE_OF, checkRow });
+  const { records, setStep, setProgress, setResults } = imp;
   const [hasCreated, setHasCreated] = useState(false); // Payments were saved, the list must be refreshed on close
   // onPaymentsCreated also closes this dialog, so with row errors it waits until the user has seen them
   const handleClose = () => (hasCreated ? onPaymentsCreated() : onClose());
@@ -87,163 +128,48 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
     }
   }, [buildingId]);
 
-  // Helper function to get user ID by name and/or apartment number
-  const getUserId = (tenantName, apartmentNumber) => {
-    const nameMatch = (u) => u.fullName === tenantName;
-    const apartmentMatch = (u) => [u.apartmentNumber, u.number].some((n) => String(n) === String(apartmentNumber));
-    // Both first, then the name alone, then the apartment alone
-    const user = (tenantName && apartmentNumber && users.find((u) => nameMatch(u) && apartmentMatch(u))) ||
-      (tenantName && users.find(nameMatch)) ||
-      (apartmentNumber && users.find(apartmentMatch));
-    return user ? user.userId : null;
-  };
-
-  // Map payment method
-  const mapPaymentMethod = (method) => {
-    if (!method) return 'מזומן';
-    
-    const methodLower = method.toLowerCase().replace(/[׳’`]/g, "'"); // צ׳ק = צ'ק
-    if (methodLower.includes('cash') || methodLower.includes('מזומן')) return 'מזומן';
-    if (methodLower.includes('check') || methodLower.includes('צ\'ק') || methodLower.includes('צק')) return 'צ\'ק';
-    if (methodLower.includes('bank') || methodLower.includes('העברה') || methodLower.includes('בנקאית')) return 'העברה בנקאית';
-    if (methodLower.includes('credit') || methodLower.includes('אשראי')) return 'Credit Card';
-    
-    return 'מזומן'; // Default
-  };
-
-  // Process payments
   const processPayments = async () => {
-    // Required fields validation
-    if (!columnMapping.amount || !columnMapping.paymentType) {
-      toast.info('חסרות עמודות חובה', 'יש לבחור עמודות עבור: סכום וסוג תשלום');
-      return;
-    }
-    
-    if (!columnMapping.tenantName && !columnMapping.apartmentNumber) {
-      toast.info('חסרה עמודת זיהוי', 'יש לבחור עמודה עבור שם דייר או מספר דירה (או שניהם)');
-      return;
-    }
-
-    setCurrentStep(4); // Processing step
-    const totalRows = excelData.length;
-    setProgress({ current: 0, total: totalRows });
-
-    try {
-      // Prepare data for bulk creation
-      const paymentsToCreate = [];
-
-      // Map Excel data to payment objects
-      const tenantNameIndex = columnOf('tenantName');
-      const apartmentIndex = columnOf('apartmentNumber');
-      const typeIndex = columnOf('paymentType');
-      const amountIndex = columnOf('amount');
-      const dateIndex = columnOf('paymentDate');
-      const methodIndex = columnOf('paymentMethod');
-      const descriptionIndex = columnOf('description');
-
-      // Process each row to create payment data objects
-      for (let i = 0; i < excelData.length; i++) {
-        const row = excelData[i];
-        
-        // Update progress for every 5 rows to make it smoother
-        if (i % 5 === 0 || i === excelData.length - 1) {
-          setProgress({ current: i + 1, total: totalRows });
-          // Allow UI to update
-          await new Promise(resolve => setTimeout(resolve, 0));
-        }
-
-        const tenantName = tenantNameIndex >= 0 ? row[tenantNameIndex]?.toString().trim() : '';
-        const apartmentNumber = apartmentIndex >= 0 ? row[apartmentIndex]?.toString().trim() : '';
-        const paymentType = row[typeIndex]?.toString().trim();
-        const amountStr = row[amountIndex]?.toString().trim();
-        const paymentDate = dateIndex >= 0 ? row[dateIndex]?.toString().trim() : '';
-        const paymentMethod = methodIndex >= 0 ? row[methodIndex]?.toString().trim() : '';
-        const description = descriptionIndex >= 0 ? row[descriptionIndex]?.toString().trim() : '';
-
-        // A bad cell fails only its own row
-        const amount = parseExcelAmount(amountStr);
-        const userId = getUserId(tenantName, apartmentNumber);
-        let parsedPaymentDate = isBlank(paymentDate) ? todayNoon() : parseExcelDate(paymentDate);
-        const userDisplay = tenantName && apartmentNumber ? `${tenantName} (דירה ${apartmentNumber})` :
-                            tenantName ? tenantName :
-                            apartmentNumber ? `דירה ${apartmentNumber}` : 'לא צוין';
-
-        const rowError =
-          !userId ? `משתמש לא נמצא: ${userDisplay}` :
-          !paymentType ? 'סוג תשלום חסר' :
-          isBlank(amountStr) ? 'סכום חסר' :
-          !(amount > 0 && amount <= MAX_AMOUNT) ? `סכום לא תקין: "${amountStr}"` :
-          !parsedPaymentDate ? `תאריך תשלום לא תקין: "${paymentDate}"` : null;
-        if (rowError) {
-          paymentsToCreate.push({
-            _error: true,
-            _rowIndex: i,
-            _originalRowNumber: rowNumbers[i],
-            userValue: userDisplay,
-            error: rowError
-          });
-          continue;
-        }
-
-        // Auto-fix: If description says January but date is December 2024, adjust to January 2025
-        if (description && description.includes('ינואר') && parsedPaymentDate.includes('2024-12')) {
-          parsedPaymentDate = '2025-01-01T12:00:00';
-        }
-        
-        const paymentData = {
-          UserId: userId,
-          PaymentType: paymentType,
-          Amount: amount,
-          PaymentDate: parsedPaymentDate,
-          PaymentMethod: mapPaymentMethod(paymentMethod),
-          Description: description || '',
-          BuildingId: toInt(buildingId),
-          Status: 'שולם',
-          // Add row index for error tracking
-          _rowIndex: i,
-          _originalRowNumber: rowNumbers[i],
-          _userValue: userDisplay
-        };
-
-        paymentsToCreate.push(paymentData);
-      }
-
-      // Separate errors from valid payments
-      const errors = paymentsToCreate.filter(p => p._error);
-      const validPayments = paymentsToCreate.filter(p => !p._error);
-
-      if (validPayments.length === 0) {
-        setResults({
-          success: [],
-          errors: errors.map(e => ({
-            row: e._originalRowNumber,
-            user: e.userValue,
-            error: e.error
-          }))
-        });
-        setCurrentStep(5);
+    const validPayments = [];
+    const errorResults = [];
+    records.forEach(({ row, values, error }) => {
+      const user = tenantLabel(values);
+      const userId = error ? null : findUserId(users || [], values);
+      if (!userId) {
+        errorResults.push({ row, user, error: error || `משתמש לא נמצא: ${user}` });
         return;
       }
+      let paymentDate = values.paymentDate || todayNoon();
+      // Auto-fix: If description says January but date is December 2024, adjust to January 2025
+      if (values.description.includes('ינואר') && paymentDate.includes('2024-12')) paymentDate = '2025-01-01T12:00:00';
 
-      // Show that we're processing the data
-      setProgress({ current: totalRows, total: totalRows + 1 }); // Show almost complete
-      
-      // Add small delay to show progress before API call
-      await new Promise(resolve => setTimeout(resolve, 100));
+      validPayments.push({
+        UserId: userId,
+        PaymentType: values.paymentType,
+        Amount: values.amount,
+        PaymentDate: paymentDate,
+        PaymentMethod: values.paymentMethod,
+        Description: values.description,
+        BuildingId: toInt(buildingId),
+        Status: 'שולם',
+        // For the results screen
+        _originalRowNumber: row,
+        _userValue: user
+      });
+    });
 
-      // Call the bulk API (temporarily use old format until backend supports new structure)
+    if (validPayments.length === 0) {
+      setResults({ success: [], errors: errorResults });
+      setStep('results');
+      return;
+    }
+
+    setProgress({ current: 0, total: validPayments.length });
+    setStep('importing');
+
+    try {
       const result = await createPaymentsFromExcel(validPayments);
 
-      // Update progress to show completion
-      setProgress({ current: totalRows + 1, total: totalRows + 1 });
-
-      // Process the results from the bulk API
       const successResults = [];
-      const errorResults = [...errors.map(e => ({
-        row: e._originalRowNumber,
-        user: e.userValue,
-        error: e.error
-      }))];
 
       // Handle success results
       if (Array.isArray(result?.successes)) {
@@ -275,8 +201,9 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
         });
       }
 
+      errorResults.sort((a, b) => a.row - b.row);
       setResults({ success: successResults, errors: errorResults });
-      setCurrentStep(5); // Results step
+      setStep('results');
 
       // Notify parent component to refresh payments list (it closes this dialog: with row errors, only on close)
       if (successResults.length > 0) {
@@ -299,7 +226,7 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
         }]
       });
 
-      setCurrentStep(5); // Results step
+      setStep('results');
 
       toast.error('שגיאה ביצירת התשלומים', errorMessage);
     }
@@ -315,21 +242,13 @@ const PaymentExcelUpload = ({ onClose, onPaymentsCreated, buildingId }) => {
     ]);
   };
 
-  const canImport = !!((columnMapping.tenantName || columnMapping.apartmentNumber) && columnMapping.paymentType && columnMapping.amount);
-
   return (
     <ImportDialog
       imp={imp}
-      title="העלאת תשלומים מקובץ Excel או CSV"
+      title="ייבוא תשלומים מקובץ Excel או CSV"
       fields={FIELDS}
-      guide={{
-        required: ['שורת כותרות בקובץ', 'שם דייר או מספר דירה (לפחות אחד מהם)', 'סוג תשלום וסכום'],
-        optional: ['תאריך תשלום', 'אמצעי תשלום', 'תיאור'],
-      }}
-      mappingNote="חובה לבחור סוג תשלום, סכום, ולפחות שם דייר או מספר דירה."
-      canImport={canImport}
       importIcon="payments"
-      importLabel={excelData.length === 1 ? 'ייבוא תשלום אחד' : `ייבוא ${excelData.length} תשלומים`}
+      importLabel={(count) => (count === 1 ? 'ייבא תשלום אחד למערכת' : `ייבא ${count} תשלומים למערכת`)}
       importingLabel="יוצר תשלומים..."
       onImport={processPayments}
       onTemplate={downloadTemplate}

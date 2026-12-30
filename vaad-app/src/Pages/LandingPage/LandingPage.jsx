@@ -189,7 +189,9 @@ const LandingPage = ({
   }, []);
 
   const showLogin = () => setCurrentView('login');
-  const showRegistry = () => setCurrentView('registry');
+  const [registryPlan, setRegistryPlan] = useState(null);
+  const openRegistry = (planId) => { setRegistryPlan(planId); setCurrentView('registry'); };
+  const showRegistry = () => openRegistry(null);
   const showIssue = () => setCurrentView('issue');
   const showMain = () => {
     setCurrentView('main');
@@ -259,7 +261,7 @@ const LandingPage = ({
 
     return (
       <div className="tw fixed top-4 inset-x-4 z-[1000] flex justify-center pointer-events-none" dir="rtl">
-        <div role="alert" className="pointer-events-auto w-full max-w-lg rounded-lg border border-[#F5C26B] bg-[#FFF4E5] text-[#7A4B00] p-4 flex items-start gap-3 shadow-[0_8px_24px_rgba(11,28,48,0.12)]">
+        <div role="alert" className="pointer-events-auto w-full max-w-lg rounded-lg border border-[#FCD34D] bg-[#FEF3C7] text-[#92400E] p-4 flex items-start gap-3 shadow-[0_8px_24px_rgba(11,28,48,0.12)]">
           <Icon name="warning" className="!text-[22px] mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1">
             <h3 className="font-headline text-title-md">תקופת הניסיון הסתיימה</h3>
@@ -269,7 +271,7 @@ const LandingPage = ({
                 <Icon name="credit_card" />
                 בחר תוכנית תשלום
               </button>
-              <button onClick={dismissAlert} className="inline-flex items-center px-3 py-2 rounded border border-[#F5C26B] bg-white font-label text-label-lg">
+              <button onClick={dismissAlert} className="inline-flex items-center px-3 py-2 rounded border border-[#FCD34D] bg-white font-label text-label-lg">
                 סגור
               </button>
             </div>
@@ -317,6 +319,7 @@ const LandingPage = ({
           setUserData={setUserData}
           setCurrentPage={setCurrentView}
           onBack={showMain}
+          initialPlan={registryPlan}
         />
       </>
     );
@@ -353,7 +356,7 @@ const LandingPage = ({
   if (currentView !== 'main') {
     const titles = { issue: 'השארת פרטים' };
     return (
-      <div className="min-h-screen bg-[#F6F8FA]" dir="rtl">
+      <div className="min-h-screen bg-[#F3F4F6]" dir="rtl">
         <SubscriptionExpiredAlert />
         <header className="tw sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
           <div className="max-w-6xl mx-auto h-16 px-4 lg:px-6 flex items-center justify-between gap-3">
@@ -590,7 +593,7 @@ const LandingPage = ({
                       </li>
                     ))}
                   </ul>
-                  <button type="button" onClick={showRegistry} className={`mt-auto w-full py-gutter-sm min-h-[44px] ${p.featured ? primaryBtn : outlineBtn}`}>
+                  <button type="button" onClick={() => openRegistry(p.id)} className={`mt-auto w-full py-gutter-sm min-h-[44px] ${p.featured ? primaryBtn : outlineBtn}`}>
                     התחל 14 יום ניסיון חינם
                   </button>
                 </article>

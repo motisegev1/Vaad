@@ -57,6 +57,9 @@ namespace VaadReact.Server.Models
         // תאריך יצירת התשלום במערכת
         public DateTime? CreatedAt { get; set; }
 
+        /// <summary>The one-time collection charge this payment pays (OneTimeCharge). Null: monthly payments, and one-time payments recorded without a collection.</summary>
+        public int? OneTimeChargeID { get; set; }
+
         // Navigation property
         public Apartment Apartment { get; set; }
     }

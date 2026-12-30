@@ -50,6 +50,9 @@ namespace Vaad_Api.Models
         /// <summary>The checks given for the batch's צ'ק months (required when any month is paid by check).
         /// When null, the legacy single CheckNumber / CheckStatus make one check per check month.</summary>
         public List<PaymentCheckInput>? Checks { get; set; }
+
+        /// <summary>Pays (all or part of) a charge of a one-time collection: one month, up to the open balance.</summary>
+        public int? OneTimeChargeId { get; set; }
     }
 
     public class PaymentCheckInput

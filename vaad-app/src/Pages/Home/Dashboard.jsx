@@ -19,6 +19,7 @@ import { getListPaymentsByBuildingId, getVaadMonthlySimple } from '../../Fetch/f
 import { getExpenses } from '../../Fetch/fetchExpenses';
 import { sendPaymentReminderEmail } from '../../Fetch/fetchSendEmailNotification';
 import { getLatestBank } from '../../Fetch/fetchBank';
+import { startLoad } from '../../utils/perfDebug';
 
 
 
@@ -330,7 +331,7 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
                     </div>
 
                     <div className={styles.debtSummary}>
-                        <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '0.5rem' }}>
+                        <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#4B5563', marginBottom: '0.5rem' }}>
                             <span>דמי ועד חודשיים:</span>
                             <span>{apartmentData.vaadMonthly ? `₪${apartmentData.vaadMonthly.toLocaleString()}` : 'לא הוגדרו'}</span>
                         </div>
@@ -338,14 +339,14 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
                             <span className={styles.debtLabel}>סכום חוב משוער:</span>
                             <span className={styles.debtAmount}>₪{(apartmentData.monthsUnpaidCount * (apartmentData.vaadMonthly || 0)).toLocaleString()}</span>
                         </div>
-                        <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#64748b', marginTop: '0.5rem' }}>
+                        <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#4B5563', marginTop: '0.5rem' }}>
                             <span>אחוז חוב:</span>
                             <span>{Math.round((apartmentData.monthsUnpaidCount / buildingAgeMonths) * 100)}% מתקופת קיום הבניין</span>
                         </div>
                     </div>
 
                     <div className={styles.contactSummary} style={{
-                        background: 'linear-gradient(135deg, #f1f5f9, #e2e8f0)',
+                        background: 'linear-gradient(135deg, #F3F4F6, #E5E7EB)',
                         padding: '1rem',
                         borderRadius: '12px',
                         marginTop: '1rem'
@@ -699,6 +700,7 @@ export default function Dashboard({ userData }) {
     // Refresh dashboard data - ENHANCED ERROR HANDLING
     const refreshDashboardData = async () => {
         setIsDashboardLoading(true);
+        let load = null; // performance debug (utils/perfDebug.js)
         try {
             const storedUser = authStorage.getItem('user');
             if (!storedUser) {
@@ -715,6 +717,8 @@ export default function Dashboard({ userData }) {
                 return;
             }
 
+            load = startLoad('הדשבורד');
+
             // Use Promise.allSettled to handle partial failures
             const results = await Promise.allSettled([
                 getUsersByUserId(userId),
@@ -722,11 +726,14 @@ export default function Dashboard({ userData }) {
                 getListUsers(buildingId),
                 getListPaymentsByBuildingId(buildingId),
                 getExpenses(buildingId),
-                getBuildingInfo(buildingId)
+                getBuildingInfo(buildingId),
+                getVaadMonthlySimple(buildingId),
+                getLatestBank(buildingId)
             ]);
+            load.step('8 קריאות במקביל');
 
             // Process results and handle failures gracefully
-            const [usersResult, tasksResult, usersListResult, paymentsResult, expensesResult, buildingResult] = results;
+            const [usersResult, tasksResult, usersListResult, paymentsResult, expensesResult, buildingResult, vaadMonthlyResult, bankResult] = results;
 
             if (usersResult.status === 'fulfilled') setUsersData(usersResult.value || []);
             if (tasksResult.status === 'fulfilled') setTasksData(tasksResult.value || {});
@@ -747,14 +754,8 @@ export default function Dashboard({ userData }) {
             if (paymentsResult.status === 'fulfilled') setPaymentsData(paymentsResult.value || []);
             if (buildingResult.status === 'fulfilled') setBuildingData(buildingResult.value);
 
-            // Handle VaadMonthly data separately with fallback
-            let vaadMonthlyData = {};
-            try {
-                vaadMonthlyData = await getVaadMonthlySimple(buildingId);
-            } catch (vaadError) {
-                vaadMonthlyData = {};
-            }
-            setVaadMonthlyData(vaadMonthlyData || {});
+            const vaadMonthlyData = (vaadMonthlyResult.status === 'fulfilled' && vaadMonthlyResult.value) || {};
+            setVaadMonthlyData(vaadMonthlyData);
 
             // Handle expenses data
             const expensesArray = expensesResult.status === 'fulfilled' ? 
@@ -778,26 +779,18 @@ export default function Dashboard({ userData }) {
                 const usersList = usersListResult.value || [];
                 const building = buildingResult.status === 'fulfilled' ? buildingResult.value : null;
                 const buildingCreateDate = building?.data?.createDate || building?.createDate || building?.CreatedDate || null;
-                const unpaid = calculateUnpaidApartments(usersList, payments, buildingCreateDate, vaadMonthlyData || {});
+                const unpaid = calculateUnpaidApartments(usersList, payments, buildingCreateDate, vaadMonthlyData);
                 setUnpaidApartments(unpaid);
             }
 
-            // Fetch latest bank balance
-            try {
-                const latestBank = await getLatestBank(buildingId);
-                if (latestBank && latestBank.moneyLeft !== undefined) {
-                    setCurrentBankBalance(latestBank.moneyLeft);
-                } else {
-                    setCurrentBankBalance(null);
-                }
-            } catch (bankError) {
-                setCurrentBankBalance(null);
-            }
+            setCurrentBankBalance(bankResult.value?.moneyLeft ?? null); // a failed call has no value
+            load.step('חישובים בדפדפן');
 
         } catch (error) {
         } finally {
             setIsDashboardLoading(false);
             setHasDashboardLoaded(true);
+            load?.end();
         }
     };
 

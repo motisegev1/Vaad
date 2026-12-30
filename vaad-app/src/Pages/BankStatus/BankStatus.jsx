@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { getBanksByBuilding, createBank, updateBank, deleteBank } from '../../Fetch/fetchBank';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, EmptyState, SkeletonLoader, Button, btnOutline, inputBase } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { validateFields, toInt, toNumber } from '../../utils/formValidation';
 
@@ -226,7 +226,7 @@ const BankStatus = () => {
   const latestPerBank = bankNames.map(name => banks.find(b => b.bankName === name));
   const totalAcrossBanks = latestPerBank.reduce((sum, b) => sum + (b?.moneyLeft || 0), 0);
 
-  const visibleRows = banks
+  const searchedRows = banks
     .map((bank, index) => ({ bank, index }))
     .filter(({ bank }) => bankFilter === 'all' || bank.bankName === bankFilter)
     .filter(({ bank }) => {
@@ -240,7 +240,7 @@ const BankStatus = () => {
     const prev = previousOf(index);
     if (!prev) return <span className="font-label text-label-md text-light-on-surface-variant">—</span>;
     const diff = banks[index].moneyLeft - prev.moneyLeft;
-    const tone = diff > 0 ? 'text-light-primary' : diff < 0 ? 'text-light-error' : 'text-light-on-surface-variant';
+    const tone = diff > 0 ? 'text-light-positive' : diff < 0 ? 'text-light-error' : 'text-light-on-surface-variant';
     return (
       <span className={`inline-flex items-center gap-[2px] font-mono text-mono-md tabular-nums ${tone}`} dir="ltr">
         {diff !== 0 && <Icon name={diff > 0 ? 'arrow_upward' : 'arrow_downward'} className="text-[14px]" />}
@@ -249,8 +249,20 @@ const BankStatus = () => {
     );
   };
 
-  const pager = usePagination(visibleRows, { resetKeys: [searchTerm, bankFilter] });
-  const lazy = useLazyList(visibleRows, { resetKeys: [searchTerm, bankFilter] });
+  const columnSearch = useColumnSearch(searchedRows, [
+    { key: 'id', label: 'מזהה', value: ({ bank }) => bank.id, exact: true },
+    { key: 'bank', label: 'בנק', value: ({ bank }) => bank.bankName, type: 'chips' },
+    { key: 'month', label: 'חודש', value: ({ bank }) => `${getMonthName(bank.month)} ${bank.year}` },
+    { key: 'balance', label: 'יתרה', value: ({ bank }) => [formatMoney(bank.moneyLeft), bank.moneyLeft] },
+    {
+      key: 'change', label: 'שינוי',
+      value: ({ bank, index }) => { const prev = previousOf(index); return prev ? [formatMoney(bank.moneyLeft - prev.moneyLeft), bank.moneyLeft - prev.moneyLeft] : ''; },
+    },
+  ]);
+  const visibleRows = columnSearch.rows;
+
+  const pager = usePagination(visibleRows, { resetKeys: [searchTerm, bankFilter, columnSearch.key] });
+  const lazy = useLazyList(visibleRows, { resetKeys: [searchTerm, bankFilter, columnSearch.key] });
 
   const fieldLabel = 'flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface';
 
@@ -264,10 +276,10 @@ const BankStatus = () => {
     <span className="inline-flex flex-wrap items-center gap-x-gutter-sm gap-y-1">
       <span>
         יתרה אחרונה ({latest.bankName} • {getMonthName(latest.month)} {latest.year}):{' '}
-        <span className={`font-mono tabular-nums ${latest.moneyLeft >= 0 ? 'text-light-primary' : 'text-light-error'}`} dir="ltr">{formatMoney(latest.moneyLeft)}</span>
+        <span className={`font-mono tabular-nums ${latest.moneyLeft >= 0 ? 'text-light-positive' : 'text-light-error'}`} dir="ltr">{formatMoney(latest.moneyLeft)}</span>
       </span>
       {latestDelta !== null && (
-        <span className={`font-mono tabular-nums ${latestDelta < 0 ? 'text-light-error' : 'text-light-primary'}`} dir="ltr" title={`לעומת ${getMonthName(latestPrev.month)} ${latestPrev.year}`}>
+        <span className={`font-mono tabular-nums ${latestDelta < 0 ? 'text-light-error' : 'text-light-positive'}`} dir="ltr" title={`לעומת ${getMonthName(latestPrev.month)} ${latestPrev.year}`}>
           {latestDelta > 0 ? '+' : ''}{formatMoney(latestDelta)}
         </span>
       )}
@@ -284,6 +296,7 @@ const BankStatus = () => {
           title="סטטוס בנק"
           count={loading ? undefined : banks.length}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי בנק, חודש, שנה או סכום...' }}
+          columnSearch={columnSearch}
           filters={bankNames.length > 1 ? (
             <SegmentedPills ariaLabel="סינון לפי בנק" options={filterOptions} value={bankFilter} onChange={setBankFilter} />
           ) : null}
@@ -307,7 +320,7 @@ const BankStatus = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <table className={`${table.table} hidden md:table`}>
+              <ScrollTable className="hidden md:flex">
                 <thead className={table.thead}>
                   <tr>
                     {['מזהה', 'בנק', 'חודש', 'יתרה', 'שינוי'].map(h => (
@@ -337,7 +350,7 @@ const BankStatus = () => {
                     <TableEmptyRow colSpan={5}>לא נמצאו רשומות התואמות לחיפוש</TableEmptyRow>
                   )}
                 </tbody>
-              </table>
+              </ScrollTable>
 
               {/* Mobile cards */}
               <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
@@ -391,7 +404,7 @@ const BankStatus = () => {
             </>
           )}
         >
-          <form id="bank-form" onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
+          <form id="bank-form" onSubmit={handleSubmit} noValidate data-native-checks className="flex flex-col gap-gutter-lg">
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="bankName" className={fieldLabel}>שם בנק <span className="text-light-error">*</span></label>
               <input

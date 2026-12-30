@@ -26,5 +26,18 @@ namespace Vaad_Api.ModelDTO
 
         // עמדת טעינה
         public bool? ChargingStation { get; set; }
+
+        // The one monthly fee of the apartment; 0 = no fee was set
+        public int? VaadMonthly { get; set; }
+
+        // Everyone who is linked to the apartment now
+        public List<ApartmentResidentDTO> Residents { get; set; } = new();
+    }
+
+    public class ApartmentResidentDTO
+    {
+        public int UserID { get; set; }
+        public string? FullName { get; set; }
+        public string? RelationshipType { get; set; }
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Vaad_Api.ModelDTO;
+using VaadReact.Server.Models;
 
 namespace Vaad_Api.Validation
 {
@@ -44,14 +45,18 @@ namespace Vaad_Api.Validation
         /// A building with more apartments cannot be created (sign-up, "add building", admin create). Existing larger
         /// buildings keep working, but no building can grow past the limit (ApartmentsChange). Mirrored in vaad-app config/subscriptionPlans.js (MAX_NEW_BUILDING_APARTMENTS).
         /// </summary>
-        public const int MaxNewBuildingApartments = 100;
+        public const int MaxNewBuildingApartments = SubscriptionPricing.MaxApartments;
 
-        /// <summary>Address and size of a new building. Trims the values in place.</summary>
+        // Trimmed, without invisible direction marks, and with every run of spaces as one
+        private static string? OneSpace(string? text) =>
+            text == null ? null : Regex.Replace(Regex.Replace(text, @"\p{Cf}", ""), @"\s+", " ").Trim();
+
+        /// <summary>Address and size of a new building. Cleans the values in place: "דרך  הים" and "דרך הים" are the same building.</summary>
         public static string? NewBuilding(ref string? city, ref string? address, ref string? addressNumber, int? numApartments, int? numFloors)
         {
-            city = city?.Trim();
-            address = address?.Trim();
-            addressNumber = addressNumber?.Trim();
+            city = OneSpace(city);
+            address = OneSpace(address);
+            addressNumber = OneSpace(addressNumber);
             if (string.IsNullOrEmpty(city)) return "עיר הוא שדה חובה";
             if (city.Length > 100) return "שם העיר ארוך מדי (עד 100 תווים)";
             if (string.IsNullOrEmpty(address)) return "רחוב הוא שדה חובה";
@@ -66,7 +71,7 @@ namespace Vaad_Api.Validation
 
         /// <summary>
         /// Apartment count of an existing building: cannot be raised above the limit. A building that is already larger
-        /// can keep its count (its other details stay editable) or lower it.
+        /// can keep its count (its other details stay editable). Lowering is for an admin only (BuildingController).
         /// </summary>
         public static string? ApartmentsChange(int current, int next) =>
             next > MaxNewBuildingApartments && next > current

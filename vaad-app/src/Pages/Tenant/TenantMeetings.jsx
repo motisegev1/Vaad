@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Button, Dialog, EmptyState, Icon, SkeletonLoader } from '../../components/ui/kit';
-import { table, TableEmptyRow } from '../../components/ui/TablePage';
+import { ColumnSearchButton, table, TableEmptyRow, useColumnSearch } from '../../components/ui/TablePage';
 import { confirmAction, toast } from '../../components/ui/feedback';
 import { tenantMeetingsApi } from '../../Fetch/fetchTenant';
 import VoteButtons from '../Meetings/VoteButtons';
@@ -122,7 +122,7 @@ function ProxyCard({ meeting, holders, busy, onSign, onRevoke }) {
               options={[{ value: '', label: 'בחירת שכן/ה או חבר/ת ועד' }, ...holders.map((h) => ({ value: String(h.userId), label: [h.name, h.apartmentNumber && `דירה ${h.apartmentNumber}`, h.isVaad && 'ועד הבית'].filter(Boolean).join(' • ') }))]} />
           </div>
           <label className="flex items-start gap-2.5 p-3 rounded-md bg-light-surface-container-low cursor-pointer">
-            <input type="checkbox" className="mt-1 w-4 h-4 shrink-0 accent-[#059669]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <input type="checkbox" className="mt-1 w-4 h-4 shrink-0 accent-[#4F46E5]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span className="text-body-md">אני מסמיך/ה את {chosen?.name || 'מיופה הכוח שנבחר'} להשתתף ולהצביע בשם הדירה שלי באסיפה "{meeting.title}" בתאריך {meetingDate(meeting.startsAt)}.</span>
           </label>
           <Button icon="draw" className="w-full mt-auto min-h-[44px]" disabled={busy || !chosen || !consent} onClick={() => onSign(chosen.userId)}>חתימה ושליחת ייפוי כוח דיגיטלי</Button>
@@ -132,19 +132,32 @@ function ProxyCard({ meeting, holders, busy, onSign, onRevoke }) {
   );
 }
 
-function History({ history }) {
+const HISTORY_COLUMNS = [
+  { key: 'date', label: 'תאריך', value: (m) => meetingDate(m.startsAt) },
+  { key: 'title', label: 'נושא האסיפה', value: (m) => m.title },
+  { key: 'participation', label: 'אופן ההשתתפות', value: participation, type: 'chips' },
+  { key: 'decision', label: 'החלטה מרכזית', value: (m) => m.mainDecision },
+];
+
+function History({ history: allMeetings }) {
+  const columnSearch = useColumnSearch(allMeetings, HISTORY_COLUMNS);
+  const history = columnSearch.rows;
+  const emptyText = columnSearch.active ? 'לא נמצאו אסיפות התואמות לחיפוש' : 'עוד אין אסיפות קודמות';
   const [open, setOpen] = useState(null);
   const view = (m) => (m.summary
     ? <button type="button" onClick={() => setOpen(m)} className="min-h-[36px] inline-flex items-center gap-1 whitespace-nowrap font-label text-label-lg text-light-primary hover:underline"><Icon name="description" />צפייה בסיכום</button>
     : <span className="text-body-md text-light-on-surface-variant whitespace-nowrap">הסיכום טרם הופץ</span>);
   return (
     <section className={card}>
-      <h2 className="font-headline text-title-lg">היסטוריית אסיפות וסיכומים</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-headline text-title-lg">היסטוריית אסיפות וסיכומים</h2>
+        {allMeetings.length > 0 && <ColumnSearchButton search={columnSearch} />}
+      </div>
       <div className="hidden lg:block overflow-x-auto">
         <table className={table.table}>
           <thead className={table.thead}><tr>{['תאריך', 'נושא האסיפה', 'אופן ההשתתפות', 'החלטה מרכזית', ''].map((t, i) => <th key={i} className={table.th}>{t}</th>)}</tr></thead>
           <tbody className={table.tbody}>
-            {history.length === 0 && <TableEmptyRow colSpan={5}>עוד אין אסיפות קודמות</TableEmptyRow>}
+            {history.length === 0 && <TableEmptyRow colSpan={5}>{emptyText}</TableEmptyRow>}
             {history.map((m) => (
               <tr key={m.id}><td className={`${table.td} tabular-nums whitespace-nowrap`}>{meetingDate(m.startsAt)}</td><td className={`${table.td} font-label`}>{m.title}</td><td className={table.td}>{participation(m)}</td><td className={table.td}>{m.mainDecision || '—'}</td><td className={table.td}>{view(m)}</td></tr>
             ))}
@@ -152,7 +165,7 @@ function History({ history }) {
         </table>
       </div>
       <div className="lg:hidden flex flex-col gap-3">
-        {history.length === 0 && <EmptyState icon="history" text="עוד אין אסיפות קודמות" />}
+        {history.length === 0 && <EmptyState icon="history" text={emptyText} />}
         {history.map((m) => (
           <article key={m.id} className="p-3 rounded-md border border-light-outline-variant flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2"><span className="font-label text-label-md text-light-on-surface-variant tabular-nums">{meetingDate(m.startsAt)}</span><span className={`${chip} bg-light-surface-container text-light-on-surface-variant`}>{participation(m)}</span></div>

@@ -1,98 +1,91 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Icon, Spinner } from './kit';
-import SearchableSelect from './SearchableSelect';
-import { isEmptyCell, rowHasData } from './useSpreadsheetImport';
+import { Button, Icon, Spinner, inputBase } from './kit';
+import { columnLetter } from './columnMatching';
 
 /*
- * The one dialog for importing an Excel / CSV file: file -> header row + preview -> column mapping -> results.
- *   const imp = useSpreadsheetImport(FIELDS);
- *   <ImportDialog imp={imp} title="..." fields={FIELDS} guide={{ required: [...], optional: [...] }}
- *     mappingNote="..." canImport={...} importLabel="ייבוא 3 הוצאות" onImport={...} onTemplate={...} onClose={...}
+ * The one dialog for importing an Excel / CSV file: file -> column mapping with a live preview -> results.
+ *   const imp = useSpreadsheetImport(FIELDS, { oneOf, checkRow });
+ *   <ImportDialog imp={imp} title="..." fields={FIELDS} importLabel={(count) => `ייבא ${count} הוצאות למערכת`}
+ *     onImport={...} onTemplate={...} onClose={...}
  *     createdTitle="הוצאות שנוצרו" renderSuccess={(r) => ({ title, lines: [] })} renderError={(e) => ({ title, lines: [] })} />
- * Field: { key, label, required?, hint?, emptyText?, format?(text), hiddenInPreview? }.
- *   emptyText / format - what the step 3 preview shows for an empty cell / instead of the cell's text.
- * The caller runs the import: imp.setStep(4), imp.setProgress, then imp.setResults({ success, errors }) and imp.setStep(5).
- * Every item of errors has `error` (the reason shown to the user).
+ * Field: { key, label, hint?, required?, extra?, sensitive?, aliases?, read?(text), emptyText?, emptyValue? }.
+ *   extra - shown only on request, or when a column was matched to it. sensitive - its values are never displayed.
+ *   aliases - header names for the automatic matching (see columnMatching).
+ *   read(text) -> { value, shown?, error? } - what is saved, how the preview writes it, why the row cannot be imported.
+ *   emptyValue / emptyText - what is saved for an empty cell, and how the preview writes it.
+ * The caller runs the import on the imp.records that have no error: imp.setStep('importing'), imp.setProgress,
+ * then imp.setResults({ success, errors }) and imp.setStep('results'). Every item of errors has `error` (the reason shown).
  */
 
-const PREVIEW_ROWS = 10;
-const PREVIEW_COLUMNS = 8;
+const PREVIEW_ROWS = 5;
+const HEADER_ROW_CHOICES = 50;
 
-const STEPS = ['בחירת קובץ', 'שורת כותרות ותצוגה מקדימה', 'התאמת עמודות וייבוא'];
-
-// Phones, dates, amounts and e-mails keep their left-to-right order on one line; long texts are cut
+// Phones, dates, amounts and e-mails keep their left-to-right order
 const isLtrText = (text) => /^[+\-₪$]?\d[\d\s()+\-./:,%₪$]*$/.test(text) || /^\S+@\S+$/.test(text);
 
 /** Text that is read left to right (phone, date, amount) inside a Hebrew line. */
 export const Ltr = ({ children }) => <bdi dir="ltr" className="whitespace-nowrap tabular-nums">{children}</bdi>;
 
-const CellText = ({ value }) => {
-  if (isEmptyCell(value)) return <span className="text-light-outline">ריק</span>;
-  const text = String(value);
+const Value = ({ text, className = '' }) => (
+  <span dir={isLtrText(text) ? 'ltr' : undefined} title={text} className={`inline-block align-middle max-w-full truncate whitespace-nowrap text-right tabular-nums ${className}`}>
+    {text}
+  </span>
+);
+
+// <option> holds plain text only: the isolate characters keep a phone or a date in its own direction
+const isolate = (text) => `\u2068${text}\u2069`;
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const columnText = ({ index, header, sample }, hideSample) => {
+  const example = hideSample ? 'מוסתר' : sample ? isolate(cut(sample, 24)) : 'ריק';
+  return `עמודה ${columnLetter(index)} · ${header ? `"${isolate(cut(header, 40))}"` : 'ללא כותרת'} (לדוגמה: ${example})`;
+};
+
+const Select = ({ className = '', children, ...rest }) => (
+  <span className={`relative block min-w-0 ${className}`}>
+    <select {...rest} className={`${inputBase} appearance-none pl-9 truncate cursor-pointer`}>{children}</select>
+    <Icon name="expand_more" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant pointer-events-none" />
+  </span>
+);
+
+const Chip = ({ icon, className, children }) => (
+  <span className={`max-w-full min-h-[28px] px-gutter-sm rounded inline-flex items-center gap-gutter-xs font-label text-label-lg ${className}`}>
+    {icon && <Icon name={icon} className="text-[16px] shrink-0" />}
+    {children}
+  </span>
+);
+
+// What the first row gives to the field
+const LiveValue = ({ field, cell, mapped, missing }) => {
+  if (missing) return <Chip icon="error" className="bg-light-error-container text-light-on-error-container">נדרש שיוך</Chip>;
+  if (!mapped) return <span className="text-body-md text-light-on-surface-variant">{field.emptyText ? `יישמר: ${field.emptyText}` : 'לא ייובא'}</span>;
+  if (!cell) return null;
+  if (cell.error) {
+    return <Chip icon="warning" className="bg-light-error-container text-light-on-error-container"><span className="truncate" title={cell.error}>{cell.error}</span></Chip>;
+  }
+  if (cell.isDefault) return <span className="text-body-md text-light-on-surface-variant">ריק{field.emptyText && ` · יישמר: ${field.emptyText}`}</span>;
   return (
-    <span dir={isLtrText(text) ? 'ltr' : undefined} title={text} className="inline-block align-middle max-w-full md:max-w-[13rem] truncate whitespace-nowrap text-right tabular-nums">
-      {text}
-    </span>
+    <Chip className="bg-light-primary-soft text-light-on-primary-soft">
+      {field.sensitive ? <span aria-label="ערך מוסתר">••••••</span> : <Value text={cell.shown} />}
+    </Chip>
   );
 };
 
-const Stepper = ({ active, finished, enabled, locked, onSelect }) => (
-  <nav aria-label="שלבי הייבוא" className="shrink-0 px-gutter-sm sm:px-gutter-xl py-gutter-md border-b border-light-outline-variant bg-light-surface-container-low/50">
-    <ol className="grid grid-cols-3 gap-gutter-xs">
-      {STEPS.map((label, i) => {
-        const step = i + 1;
-        const done = step < active || finished;
-        const current = step === active && !finished;
-        return (
-          <li key={label} className="min-w-0">
-            <button
-              type="button"
-              onClick={() => onSelect(step)}
-              disabled={locked || !enabled[step]}
-              aria-current={step === active ? 'step' : undefined}
-              className={`w-full h-full flex flex-col sm:flex-row items-center sm:justify-center gap-gutter-xs sm:gap-gutter-sm p-gutter-xs rounded font-label text-label-sm sm:text-label-lg text-center sm:text-start enabled:hover:bg-light-surface-container-high focus-visible:ring-2 focus-visible:ring-light-primary/40 ${
-                current ? 'text-light-on-surface' : done ? 'text-light-on-primary-soft' : 'text-light-on-surface-variant'
-              }`}
-            >
-              <span className={`w-6 h-6 shrink-0 rounded-full inline-flex items-center justify-center text-label-md tabular-nums ${
-                current ? 'bg-light-primary text-light-on-primary' : done ? 'bg-light-primary-soft text-light-on-primary-soft' : 'bg-light-surface-container-high text-light-on-surface-variant'
-              }`}>
-                {done ? <Icon name="check" className="text-[16px]" /> : step}
-              </span>
-              <span>{label}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
-  </nav>
-);
+const PreviewCell = ({ cell, missing }) => {
+  if (missing) return <span className="text-light-error">נדרש שיוך</span>;
+  if (cell.error) return <span className="text-light-error">{cell.shown ? <Value text={cell.shown} className="md:max-w-[13rem]" /> : 'חסר'}</span>;
+  if (cell.isDefault) return <span className="text-light-on-surface-variant">{cell.shown || '—'}</span>;
+  return <Value text={cell.shown} className="md:max-w-[13rem]" />;
+};
 
-const GuideColumn = ({ icon, title, items, className = '' }) => (
-  <div className={`min-w-0 p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-xs ${className}`}>
-    <h3 className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
-      <Icon name={icon} className="text-light-primary" />
-      {title}
-    </h3>
-    <ul className="flex flex-col gap-gutter-xs text-body-md text-light-on-surface-variant">
-      {items.map((item) => <li key={item}>{item}</li>)}
-    </ul>
-  </div>
-);
-
-const FileBar = ({ file, stats, children }) => (
-  <div className="shrink-0 p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-low/50 flex flex-col sm:flex-row sm:items-center gap-gutter-md">
-    <div className="min-w-0 flex-1 flex items-center gap-gutter-sm">
-      <Icon name="description" className="text-[24px] text-light-primary shrink-0" />
-      <div className="min-w-0">
-        <div className="truncate font-label text-label-lg" title={file?.name}><bdi>{file?.name}</bdi></div>
-        <div className="text-body-md text-light-on-surface-variant tabular-nums">{stats.map(([label, value]) => `${label}: ${value}`).join(' · ')}</div>
-      </div>
-    </div>
-    {children}
-  </div>
-);
+const RowStatus = ({ record }) => {
+  const [icon, tone, text] = record.error
+    ? ['error', 'text-light-error', record.error]
+    : record.warning
+      ? ['warning', 'text-light-tertiary', record.warning]
+      : ['check_circle', 'text-light-positive', 'תקין'];
+  return <span className={`inline-flex items-center gap-gutter-xs whitespace-nowrap ${tone}`}><Icon name={icon} className="text-[16px]" />{text}</span>;
+};
 
 const ResultCount = ({ icon, label, value, className }) => (
   <div className={`p-gutter-md rounded-md flex items-center gap-gutter-sm ${className}`}>
@@ -118,21 +111,24 @@ const ResultItem = ({ title, lines = [], error }) => (
 );
 
 export default function ImportDialog({
-  imp, title, fields, guide, mappingNote, canImport, importLabel, importIcon = 'upload', importingLabel = 'מייבא נתונים...',
+  imp, title, fields, importLabel, importIcon = 'upload', importingLabel = 'מייבא נתונים...',
   onImport, onTemplate, onClose, createdTitle, renderSuccess, renderError,
 }) {
   const {
-    step: currentStep, setStep: setCurrentStep, file, isReading, loadFile, reset,
-    rawData, headerRowIndex, selectHeaderRow, headers, excelData, columnMapping, setColumnMapping, columnOf, progress, results,
+    step, file, isReading, loadFile, reset, rawData, headerRowIndex, selectHeaderRow, columns, records,
+    columnMapping, setColumnMapping, autoDetect, missing, oneOf, progress, results,
   } = imp;
   const [isDragging, setIsDragging] = useState(false);
+  const [showExtra, setShowExtra] = useState(false);
+  const fileInput = useRef(null);
   const id = useId();
-  const busy = currentStep === 4;
+  const busy = step === 'importing';
+  const canDrop = step === 'file' || step === 'map';
 
-  // ESC closes the dialog (not in the middle of an import, and not while a dropdown is open); the page behind is locked
+  // ESC closes the dialog (not in the middle of an import, and not when it closes a dropdown); the page behind is locked
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape' || busy || e.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
+      if (e.key !== 'Escape' || busy || e.defaultPrevented || e.target.tagName === 'SELECT') return;
       onClose();
     };
     document.addEventListener('keydown', onKey);
@@ -144,31 +140,31 @@ export default function ImportDialog({
     };
   }, [onClose, busy]);
 
-  const canPreview = rawData.length > 0;
-  const canMap = headers.some(Boolean) && excelData.length > 0;
-  const activeStep = Math.min(currentStep, 3); // the progress and results screens belong to step 3
-  const stepEnabled = { 1: true, 2: canPreview, 3: canPreview && canMap };
+  const isMapped = (field) => columnMapping[field.key] !== '';
+  const isMissing = (field) => !isMapped(field) && (field.required || (oneOf.includes(field.key) && oneOf.every((key) => columnMapping[key] === '')));
+  const shownFields = fields.filter((f) => !f.extra || showExtra || isMapped(f));
+  const hiddenCount = fields.length - shownFields.length;
+  const mappedCount = shownFields.filter(isMapped).length;
+  const previewFields = shownFields.filter((f) => !f.sensitive && (!f.extra || isMapped(f)));
+  const sensitiveColumns = fields.filter((f) => f.sensitive && isMapped(f)).map((f) => columnMapping[f.key]);
 
-  const previewRows = rawData.slice(0, PREVIEW_ROWS);
-  const columnCount = Math.max(0, ...previewRows.map((row) => row.length));
-  const shownColumns = Array.from({ length: Math.min(columnCount, PREVIEW_COLUMNS) }, (_, i) => i);
-  const mappedFields = fields
-    .filter((f) => !f.hiddenInPreview && columnMapping[f.key])
-    .map((f) => ({ ...f, index: columnOf(f.key) }));
-  const mappedValue = (row, field) => {
-    const value = row[field.index] || '';
-    return (value && field.format ? field.format(value) : value) || field.emptyText || 'לא צוין';
-  };
+  const validCount = records.filter((r) => !r.error).length;
+  const invalidCount = records.length - validCount;
+  const canImport = missing.length === 0 && validCount > 0;
 
   const onChoose = (e) => {
     const chosen = e.target.files[0];
     e.target.value = ''; // the same file can be chosen again after it was corrected
     loadFile(chosen);
   };
-  const onDrop = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    loadFile(e.dataTransfer.files[0]);
+  const dropHandlers = canDrop && {
+    onDragOver: (e) => { e.preventDefault(); setIsDragging(true); },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setIsDragging(false); },
+    onDrop: (e) => {
+      e.preventDefault();
+      setIsDragging(false);
+      loadFile(e.dataTransfer.files[0]);
+    },
   };
 
   return createPortal(
@@ -177,13 +173,11 @@ export default function ImportDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}title`}
-        className="w-full min-w-0 sm:max-w-5xl h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface"
+        {...dropHandlers}
+        className={`w-full min-w-0 ${step === 'file' ? 'sm:max-w-2xl' : 'sm:max-w-5xl'} h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface`}
       >
         <header className="shrink-0 px-gutter-lg sm:px-gutter-xl py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
-          <div className="flex items-center gap-gutter-sm min-w-0">
-            <Icon name="upload_file" className="text-[26px] text-light-primary shrink-0" />
-            <h2 id={`${id}title`} className="font-headline text-title-md sm:text-title-lg text-light-on-surface">{title}</h2>
-          </div>
+          <h2 id={`${id}title`} className="min-w-0 font-headline text-title-lg text-light-on-surface">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -195,240 +189,165 @@ export default function ImportDialog({
           </button>
         </header>
 
-        <Stepper active={activeStep} finished={currentStep === 5} enabled={stepEnabled} locked={currentStep > 3} onSelect={setCurrentStep} />
+        <input ref={fileInput} type="file" accept=".csv,.xlsx,.xls" onChange={onChoose} className="hidden" aria-label="בחירת קובץ" />
 
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-gutter-lg sm:p-gutter-xl flex flex-col gap-gutter-lg">
-          {/* Step 1: file */}
-          {currentStep === 1 && (
-            <>
-              <section className="grid grid-cols-2 rounded-md border border-light-outline-variant bg-light-surface-container-low/50">
-                <GuideColumn icon="check_circle" title="שדות חובה" items={guide.required} />
-                <GuideColumn
-                  icon="add_circle"
-                  title="שדות אופציונליים"
-                  className="border-s border-light-outline-variant"
-                  items={guide.optional}
-                />
-              </section>
+        {/* The file */}
+        {step === 'map' && (
+          <div className={`shrink-0 px-gutter-lg sm:px-gutter-xl py-gutter-sm border-b border-light-outline-variant flex flex-wrap items-center gap-x-gutter-lg gap-y-gutter-sm transition-colors duration-state-change ${isDragging ? 'bg-light-primary-soft' : 'bg-light-surface-container-low'}`}>
+            <div className="min-w-0 basis-full md:basis-0 md:flex-1 flex items-center gap-gutter-sm">
+              <Icon name="description" className="text-[22px] text-light-primary shrink-0" />
+              <bdi className="truncate font-label text-label-lg" title={file?.name}>{file?.name}</bdi>
+              <span className="shrink-0 text-body-md text-light-on-surface-variant tabular-nums">
+                {records.length === 1 ? 'שורה אחת' : `${records.length.toLocaleString('he-IL')} שורות`}
+              </span>
+            </div>
+            <label className="flex items-center gap-gutter-sm">
+              <span className="font-label text-label-lg whitespace-nowrap">שורת כותרות</span>
+              <Select value={headerRowIndex} onChange={(e) => selectHeaderRow(Number(e.target.value))} className="w-28">
+                {rawData.slice(0, Math.max(HEADER_ROW_CHOICES, headerRowIndex + 1)).map((_, index) => <option key={index} value={index}>שורה {index + 1}</option>)}
+              </Select>
+            </label>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <Button variant="outline" icon="download" onClick={onTemplate}>הורד תבנית לדוגמה</Button>
+              <Button variant="outline" icon="sync" loading={isReading} loadingText="קורא..." onClick={() => fileInput.current.click()}>החלף קובץ</Button>
+            </div>
+          </div>
+        )}
 
-              <div
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setIsDragging(false); }}
-                onDrop={onDrop}
+        {/* Mapping: only the fields scroll and the preview stays in view (on a very low screen everything scrolls) */}
+        <div className={`scroll-thin flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col ${step === 'map' ? '' : 'p-gutter-lg sm:p-gutter-xl gap-gutter-xl'}`}>
+          {step === 'file' && (
+            <div className="flex-1 flex flex-col items-center justify-center gap-gutter-md">
+              <button
+                type="button"
+                onClick={() => fileInput.current.click()}
+                disabled={isReading}
+                aria-busy={isReading || undefined}
+                className={`w-full min-h-[240px] flex flex-col items-center justify-center gap-gutter-sm px-gutter-lg py-section rounded-md border-2 border-dashed text-center transition-colors duration-state-change hover:border-light-primary hover:bg-light-primary-soft focus-visible:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary/30 ${
+                  isDragging ? 'border-light-primary bg-light-primary-soft' : 'border-light-surface-container-highest bg-light-surface-container-lowest'
+                }`}
               >
-                <input type="file" accept=".csv,.xlsx,.xls" onChange={onChoose} disabled={isReading} className="sr-only peer" id={`${id}file`} />
-                <label
-                  htmlFor={`${id}file`}
-                  aria-busy={isReading || undefined}
-                  className={`flex flex-col items-center justify-center gap-gutter-xs px-gutter-lg py-section rounded-md border-2 border-dashed text-center cursor-pointer transition-colors duration-state-change hover:border-light-primary hover:bg-light-primary-soft peer-focus-visible:border-light-primary peer-focus-visible:ring-2 peer-focus-visible:ring-light-primary/30 ${
-                    isDragging ? 'border-light-primary bg-light-primary-soft' : 'border-light-surface-container-highest bg-light-surface-container-lowest'
-                  }`}
-                >
-                  {isReading ? <Spinner size="lg" decorative /> : <Icon name="cloud_upload" className="text-[40px] text-light-primary" />}
-                  <span className="font-title text-title-md">{isReading ? 'קורא את הקובץ...' : 'גררו לכאן קובץ או לחצו לבחירה'}</span>
-                  <span className="text-body-md text-light-on-surface-variant">
-                    קבצים נתמכים: <bdi dir="ltr">.csv, .xlsx, .xls</bdi>
-                  </span>
-                </label>
-              </div>
-
-              {file && (
-                <div className="flex items-center gap-gutter-sm min-w-0 text-body-md text-light-on-surface-variant">
-                  <Icon name="description" className="text-light-primary" />
-                  <span className="shrink-0">הקובץ שנטען:</span>
-                  <bdi className="truncate font-semibold text-light-on-surface">{file.name}</bdi>
-                </div>
-              )}
-            </>
+                {isReading ? <Spinner size="lg" decorative /> : <Icon name="cloud_upload" className="text-[40px] text-light-primary" />}
+                <span className="font-title text-title-md">{isReading ? 'קורא את הקובץ...' : 'גררו לכאן קובץ או לחצו לבחירה'}</span>
+                <span className="text-body-md text-light-on-surface-variant">Excel או CSV</span>
+              </button>
+              <Button variant="outline" icon="download" onClick={onTemplate}>הורד תבנית לדוגמה</Button>
+            </div>
           )}
 
-          {/* Step 2: header row + preview */}
-          {currentStep === 2 && (
+          {step === 'map' && (
             <>
-              <FileBar file={file} stats={[['שורות בקובץ', rawData.length], ['שורות נתונים', excelData.length]]}>
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="font-label text-label-lg whitespace-nowrap">שורת כותרות</span>
-                  <SearchableSelect
-                    value={headerRowIndex + 1}
-                    onChange={(e) => selectHeaderRow(parseInt(e.target.value) - 1)}
-                    aria-label="שורת כותרות"
-                    searchPlaceholder="חיפוש שורה..."
-                    className="flex-1 sm:flex-none sm:w-36"
-                  >
-                    {rawData.map((_, index) => (
-                      <option key={index} value={index + 1}>
-                        שורה {index + 1}
-                      </option>
-                    ))}
-                  </SearchableSelect>
-                </div>
-              </FileBar>
-
-              <section className="flex flex-col gap-gutter-sm min-w-0">
-                <h3 className="font-title text-title-md">תצוגה מקדימה</h3>
-
-                <div className="hidden md:block rounded-md border border-light-outline-variant overflow-x-auto">
-                  <table className="w-full text-right border-collapse text-body-md">
-                    <tbody className="divide-y divide-light-outline-variant">
-                      {previewRows.map((row, rowIndex) => {
-                        const isHeader = rowIndex === headerRowIndex;
-                        const Cell = isHeader ? 'th' : 'td';
-                        return (
-                          <tr key={rowIndex} className={isHeader ? 'bg-light-primary-soft text-light-on-primary-soft' : rowIndex < headerRowIndex ? 'opacity-50' : ''}>
-                            <td className="w-px px-gutter-md py-gutter-sm text-label-md font-label tabular-nums whitespace-nowrap text-light-on-surface-variant border-e border-light-outline-variant">
-                              {rowIndex + 1}
-                              {isHeader && <span className="text-light-on-primary-soft"> · כותרות</span>}
-                            </td>
-                            {shownColumns.map((i) => (
-                              <Cell key={i} className={`px-gutter-md py-gutter-sm whitespace-nowrap text-right ${isHeader ? 'font-semibold' : ''}`}>
-                                <CellText value={row[i]} />
-                              </Cell>
-                            ))}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+              <section className="scroll-thin flex-1 min-h-[180px] overflow-y-auto overflow-x-hidden px-gutter-lg sm:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-md min-w-0">
+                <div className="flex flex-wrap items-center gap-x-gutter-lg gap-y-gutter-sm">
+                  <h3 className="font-title text-title-md">שיוך עמודות</h3>
+                  <div className="flex-1 min-w-[12rem] flex items-center gap-gutter-sm">
+                    <span
+                      role="progressbar"
+                      aria-label="שדות משויכים"
+                      aria-valuemin={0}
+                      aria-valuemax={shownFields.length}
+                      aria-valuenow={mappedCount}
+                      className="w-24 sm:w-32 h-1.5 rounded-full bg-light-surface-container-high overflow-hidden"
+                    >
+                      <span className="block h-full rounded-full bg-light-primary transition-all" style={{ width: `${(mappedCount / shownFields.length) * 100}%` }} />
+                    </span>
+                    <span className="text-body-md text-light-on-surface-variant whitespace-nowrap">{mappedCount} מתוך {shownFields.length} שדות משויכים</span>
+                  </div>
+                  <Button variant="outline" icon="auto_fix_high" onClick={autoDetect}>זהה אוטומטית</Button>
                 </div>
 
-                {/* Mobile: every row is a wrapping line, so nothing scrolls sideways */}
-                <ol className="md:hidden rounded-md border border-light-outline-variant divide-y divide-light-outline-variant overflow-hidden">
-                  {previewRows.map((row, rowIndex) => {
-                    const isHeader = rowIndex === headerRowIndex;
-                    return (
-                      <li key={rowIndex} className={`flex gap-gutter-sm p-gutter-sm text-body-md ${isHeader ? 'bg-light-primary-soft text-light-on-primary-soft font-semibold' : rowIndex < headerRowIndex ? 'opacity-50' : ''}`}>
-                        <span className="shrink-0 w-7 text-center font-label text-label-md leading-5 tabular-nums text-light-on-surface-variant">{rowIndex + 1}</span>
-                        <span className="min-w-0 flex-1 flex flex-wrap gap-x-gutter-md gap-y-gutter-xs">
-                          {isHeader && <span className="w-full font-label text-label-sm">שורת הכותרות</span>}
-                          {shownColumns.filter((i) => !isEmptyCell(row[i])).map((i) => <CellText key={i} value={row[i]} />)}
-                          {!rowHasData(row) && <CellText />}
+                <ul className="shrink-0 rounded-md border border-light-outline-variant divide-y divide-light-outline-variant">
+                  {shownFields.map((field) => (
+                    <li key={field.key} className="p-gutter-md grid grid-cols-1 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_minmax(0,4fr)] md:items-center gap-x-gutter-lg gap-y-gutter-sm">
+                      <div className="min-w-0 flex flex-col">
+                        <span className="flex flex-wrap items-center gap-gutter-sm">
+                          <label htmlFor={`${id}${field.key}`} className="font-label text-label-lg">{field.label}</label>
+                          {field.required && <span className="px-gutter-sm rounded bg-light-primary-soft text-light-on-primary-soft font-label text-label-md leading-5">שדה חובה</span>}
                         </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-
-                {(rawData.length > PREVIEW_ROWS || columnCount > PREVIEW_COLUMNS) && (
-                  <p className="text-body-md text-light-on-surface-variant">
-                    {[
-                      rawData.length > PREVIEW_ROWS && `${PREVIEW_ROWS} השורות הראשונות מתוך ${rawData.length}`,
-                      columnCount > PREVIEW_COLUMNS && `${PREVIEW_COLUMNS} העמודות הראשונות מתוך ${columnCount}`,
-                    ].filter(Boolean).join(' · ')}. הייבוא כולל את כל הקובץ.
-                  </p>
-                )}
-              </section>
-
-              <section className="flex flex-col gap-gutter-sm min-w-0">
-                <h3 className="font-title text-title-md">עמודות שזוהו ({headers.filter(Boolean).length})</h3>
-                {canMap ? (
-                  <ul className="flex flex-wrap gap-gutter-sm">
-                    {Array.from(headers, (header, index) => header && (
-                      <li key={index} className="max-w-full truncate px-gutter-md h-7 leading-7 rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-md">
-                        {header}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p role="alert" className="text-body-md text-light-error">
-                    {excelData.length === 0 ? 'אין שורות נתונים מתחת לשורה שנבחרה. בחרו שורת כותרות אחרת.' : 'השורה שנבחרה ריקה. בחרו את השורה שבה מופיעים שמות העמודות.'}
-                  </p>
-                )}
-              </section>
-            </>
-          )}
-
-          {/* Step 3: column mapping */}
-          {currentStep === 3 && (
-            <>
-              <FileBar file={file} stats={[['שורת כותרות', headerRowIndex + 1], ['שורות נתונים', excelData.length]]} />
-
-              <section className="flex flex-col gap-gutter-md">
-                <p className="text-body-md text-light-on-surface-variant">
-                  לכל שדה בחרו את העמודה המתאימה בקובץ. {mappingNote}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-lg">
-                  {fields.map((field) => (
-                    <div key={field.key} className="min-w-0 flex flex-col gap-gutter-xs">
-                      <span className="font-label text-label-lg">
-                        {field.label}
-                        {field.required && <span className="text-light-error"> (חובה)</span>}
-                      </span>
-                      <SearchableSelect
+                        {field.hint && <span className="text-body-md text-light-on-surface-variant">{field.hint}</span>}
+                      </div>
+                      <Select
+                        id={`${id}${field.key}`}
                         value={columnMapping[field.key]}
+                        aria-invalid={isMissing(field) || undefined}
                         onChange={(e) => setColumnMapping((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                        aria-label={field.label}
-                        placeholder="בחר עמודה"
-                        searchPlaceholder="חיפוש עמודה..."
                       >
-                        <option value="">בחר עמודה</option>
-                        {Array.from(headers, (header, index) => header && <option key={index} value={header}>{header}</option>)}
-                      </SearchableSelect>
-                      {field.hint && <span className="font-label text-label-sm text-light-on-surface-variant">{field.hint}</span>}
-                    </div>
+                        <option value="">— אל תייבא שדה זה (דלג) —</option>
+                        {columns.map((column) => (
+                          <option key={column.index} value={String(column.index)}>{columnText(column, sensitiveColumns.includes(String(column.index)))}</option>
+                        ))}
+                      </Select>
+                      <div className="min-w-0 flex md:justify-end">
+                        <LiveValue field={field} cell={records[0]?.cells[field.key]} mapped={isMapped(field)} missing={isMissing(field)} />
+                      </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
+                {(hiddenCount > 0 || showExtra) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowExtra((shown) => !shown)}
+                    className="self-start inline-flex items-center gap-gutter-xs min-h-[32px] rounded font-label text-label-lg text-light-primary hover:underline focus-visible:ring-2 focus-visible:ring-light-primary/40"
+                  >
+                    <Icon name={showExtra ? 'expand_less' : 'expand_more'} />
+                    {showExtra ? 'הסתר שדות נוספים שלא שויכו' : hiddenCount === 1 ? 'הצג שדה נוסף' : `הצג ${hiddenCount} שדות נוספים`}
+                  </button>
+                )}
               </section>
 
-              {mappedFields.length > 0 && (
-                <section className="flex flex-col gap-gutter-sm min-w-0">
-                  <h3 className="font-title text-title-md">כך ייקלטו השורות הראשונות</h3>
-                  <div className="hidden md:block rounded-md border border-light-outline-variant overflow-x-auto">
+              <section className="shrink-0 px-gutter-lg sm:px-gutter-xl py-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm min-w-0">
+                <h3 className="font-title text-title-md">כך זה יישמר במערכת</h3>
+                {records.length === 0 ? (
+                  <p role="alert" className="text-body-md text-light-error">אין שורות נתונים מתחת לשורת הכותרות. בחרו שורת כותרות אחרת.</p>
+                ) : (
+                  <div className="scroll-thin rounded-md border border-light-outline-variant overflow-auto max-h-[24vh] sm:max-h-[max(120px,calc(50vh-190px))]" tabIndex={0} role="region" aria-label="תצוגה מקדימה">
                     <table className="w-full text-right border-collapse text-body-md">
-                      <thead className="bg-light-surface-container-low">
+                      <thead className="sticky top-0 z-10 bg-light-surface-container-low">
                         <tr>
-                          {mappedFields.map((f) => (
-                            <th key={f.key} className="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant whitespace-nowrap text-right">{f.label}</th>
+                          {['שורה', ...previewFields.map((f) => f.label), 'מצב'].map((label) => (
+                            <th key={label} scope="col" className="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant whitespace-nowrap text-right">{label}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-light-outline-variant">
-                        {excelData.slice(0, 3).map((row, index) => (
-                          <tr key={index}>
-                            {mappedFields.map((f) => (
-                              <td key={f.key} className="px-gutter-md py-gutter-sm whitespace-nowrap"><CellText value={mappedValue(row, f)} /></td>
+                        {records.slice(0, PREVIEW_ROWS).map((record) => (
+                          <tr key={record.row}>
+                            <td className="px-gutter-md py-gutter-sm text-light-on-surface-variant tabular-nums">{record.row}</td>
+                            {previewFields.map((f) => (
+                              <td key={f.key} className="px-gutter-md py-gutter-sm whitespace-nowrap"><PreviewCell cell={record.cells[f.key]} missing={isMissing(f)} /></td>
                             ))}
+                            <td className="px-gutter-md py-gutter-sm">
+                              {missing.length > 0 ? <span className="text-light-on-surface-variant whitespace-nowrap">ממתין לשיוך</span> : <RowStatus record={record} />}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <ul className="md:hidden flex flex-col gap-gutter-sm">
-                    {excelData.slice(0, 3).map((row, index) => (
-                      <li key={index} className="p-gutter-md rounded-md border border-light-outline-variant grid grid-cols-[auto_minmax(0,1fr)] gap-x-gutter-md gap-y-gutter-xs text-body-md">
-                        {mappedFields.map((f) => (
-                          <React.Fragment key={f.key}>
-                            <span className="text-light-on-surface-variant">{f.label}</span>
-                            <CellText value={mappedValue(row, f)} />
-                          </React.Fragment>
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+                )}
+                {records.length > PREVIEW_ROWS && (
+                  <p className="text-body-md text-light-on-surface-variant">{PREVIEW_ROWS} השורות הראשונות מתוך {records.length.toLocaleString('he-IL')}</p>
+                )}
+              </section>
             </>
           )}
 
-          {/* Importing */}
-          {currentStep === 4 && (
+          {busy && (
             <div className="py-section flex flex-col items-center gap-gutter-lg text-center">
               <Spinner label={importingLabel} />
               <div className="w-full max-w-md h-2 rounded-full bg-light-surface-container-high overflow-hidden">
                 <div className="h-full rounded-full bg-light-primary transition-all" style={{ width: `${progress.total ? (progress.current / progress.total) * 100 : 0}%` }} />
               </div>
-              <p className="text-body-md text-light-on-surface-variant tabular-nums">
-                {progress.current >= excelData.length && progress.total > 0
-                  ? 'שולח לשרת...'
-                  : `מעבד ${progress.current} מתוך ${progress.total} שורות`}
+              <p className="text-body-md text-light-on-surface-variant">
+                {progress.current > 0 ? `נשמרו ${progress.current} מתוך ${progress.total} שורות` : `שולח ${progress.total} שורות לשרת...`}
               </p>
             </div>
           )}
 
-          {/* Results */}
-          {currentStep === 5 && (
+          {step === 'results' && (
             <>
               <div className="grid grid-cols-2 gap-gutter-md">
-                <ResultCount icon="check_circle" label="נוצרו בהצלחה" value={results.success.length} className="bg-light-primary-soft text-light-on-primary-soft" />
+                <ResultCount icon="check_circle" label="נוצרו בהצלחה" value={results.success.length} className="bg-light-positive-soft text-light-on-positive-soft" />
                 <ResultCount
                   icon="error"
                   label="שגיאות"
@@ -452,32 +371,24 @@ export default function ImportDialog({
           )}
         </div>
 
-        {currentStep !== 4 && (
+        {step === 'map' && (
+          <footer className="shrink-0 px-gutter-lg sm:px-gutter-xl py-gutter-md border-t border-light-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+            <p role="status" className="min-w-0 text-body-md">
+              {missing.length > 0 ? (
+                <span className="text-light-error">כדי לייבא יש לשייך עמודה לשדות החובה: {missing.join(', ')}</span>
+              ) : invalidCount > 0 && (
+                <span className="text-light-error">
+                  {validCount === 0 ? 'אין שורות תקינות לייבוא. בדקו את השיוך ואת הנתונים בקובץ.' : invalidCount === 1 ? 'שורה אחת לא תקינה ולא תיובא' : `${invalidCount} שורות לא תקינות ולא ייובאו`}
+                </span>
+              )}
+            </p>
+            <Button icon={importIcon} onClick={onImport} disabled={!canImport || isReading} className="shrink-0">{importLabel(canImport ? validCount : records.length)}</Button>
+          </footer>
+        )}
+        {step === 'results' && (
           <footer className="shrink-0 px-gutter-lg sm:px-gutter-xl py-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
-            {currentStep === 1 && (
-              <>
-                <Button variant="outline" icon="download" onClick={onTemplate}>הורד תבנית CSV לדוגמה</Button>
-                {canPreview && <Button onClick={() => setCurrentStep(2)}>המשך</Button>}
-              </>
-            )}
-            {currentStep === 2 && (
-              <>
-                <Button variant="outline" onClick={() => setCurrentStep(1)}>חזור</Button>
-                <Button onClick={() => setCurrentStep(3)} disabled={!canMap}>המשך להתאמת עמודות</Button>
-              </>
-            )}
-            {currentStep === 3 && (
-              <>
-                <Button variant="outline" onClick={() => setCurrentStep(2)}>חזור</Button>
-                <Button icon={importIcon} onClick={onImport} disabled={!canImport}>{importLabel}</Button>
-              </>
-            )}
-            {currentStep === 5 && (
-              <>
-                <Button variant="outline" icon="upload_file" onClick={reset}>העלאה חדשה</Button>
-                <Button onClick={onClose}>סגור</Button>
-              </>
-            )}
+            <Button variant="outline" icon="upload_file" onClick={reset}>ייבוא קובץ נוסף</Button>
+            <Button onClick={onClose}>סגור</Button>
           </footer>
         )}
       </div>

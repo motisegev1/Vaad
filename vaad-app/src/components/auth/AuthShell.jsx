@@ -151,8 +151,8 @@ export function AuthFieldIcon({ name }) {
 export function AuthNotice({ tone, icon, title, children }) {
     const tones = {
         error: 'bg-light-error-container text-light-on-error-container border-light-error/30',
-        success: 'bg-light-primary-soft text-light-on-primary-soft border-light-primary/30',
-        warning: 'bg-[#FFF4E5] text-[#7A4B00] border-[#F5C26B]',
+        success: 'bg-light-positive-soft text-light-on-positive-soft border-light-positive/30',
+        warning: 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]',
         info: 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant',
     };
     return (

@@ -8,6 +8,9 @@ import { registerServiceWorker } from './pwa/registerServiceWorker';
 import reportWebVitals from './reportWebVitals';
 import { debugStorage } from './utils/debugStorage';
 import { testLoginStorage } from './utils/testLoginStorage';
+import { setupPerfDebug } from './utils/perfDebug';
+
+setupPerfDebug(); // before the first API call; prints only after vaadDebug.on() or ?debug=1
 
 // Enable storage monitoring in development
 if (process.env.NODE_ENV === 'development') {

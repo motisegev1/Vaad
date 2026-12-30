@@ -7,17 +7,44 @@ namespace Vaad_Api.Services
 {
     public class LoggerService : ILoggerService
     {
-        private readonly string _baseLogPath = @"D:\Logger\";
+        private const string DefaultLogPath = "Logs";
+
+        private readonly string _baseLogPath;
         private static readonly object _lockObject = new object();
+        private static int _unavailableReported;
+
+        /// <summary>
+        /// The Logs folder of the API, where IIS also writes its stdout log (web.config), in a folder for each month.
+        /// "FileLog:Path" in appsettings may name another folder: a full path, or one inside the API's folder.
+        /// </summary>
+        public LoggerService(IConfiguration configuration, IWebHostEnvironment environment)
+        {
+            var path = configuration["FileLog:Path"];
+            _baseLogPath = Path.GetFullPath(string.IsNullOrWhiteSpace(path) ? DefaultLogPath : path, environment.ContentRootPath);
+        }
+
+        /// <summary>
+        /// False when the drive of the log folder does not exist (a wrong FileLog:Path). Checked before
+        /// writing: a failed write throws, and under a debugger that adds hundreds of milliseconds to every API call.
+        /// </summary>
+        private bool IsAvailable()
+        {
+            if (Directory.Exists(Path.GetPathRoot(_baseLogPath))) return true;
+            if (Interlocked.Exchange(ref _unavailableReported, 1) == 0)
+                Console.WriteLine($"File log is off: the drive of {_baseLogPath} does not exist. Set FileLog:Path in appsettings to another folder.");
+            return false;
+        }
 
         public async Task LogErrorAsync(string controllerName, string methodName, Exception exception, string additionalInfo = null)
         {
             var logMessage = BuildLogMessage("ERROR", controllerName, methodName, exception.ToString(), additionalInfo);
+            if (!IsAvailable()) { Console.WriteLine(logMessage); return; } // an error is never lost
             await WriteLogAsync(controllerName, logMessage);
         }
 
         public async Task LogInfoAsync(string controllerName, string methodName, string message, string additionalInfo = null)
         {
+            if (!IsAvailable()) return;
             var logMessage = BuildLogMessage("INFO", controllerName, methodName, message, additionalInfo);
             await WriteLogAsync(controllerName, logMessage);
         }
@@ -25,6 +52,7 @@ namespace Vaad_Api.Services
         public async Task LogWarningAsync(string controllerName, string methodName, string message, string additionalInfo = null)
         {
             var logMessage = BuildLogMessage("WARNING", controllerName, methodName, message, additionalInfo);
+            if (!IsAvailable()) { Console.WriteLine(logMessage); return; }
             await WriteLogAsync(controllerName, logMessage);
         }
 

@@ -50,6 +50,9 @@ namespace Vaad_Api.ModelDTO
         // true = remove the stored national ID hash
         public bool? ClearNationalId { get; set; }
 
+        // AddUser, after it answered "person_exists": "same" = link the existing person, "new" = a separate resident who shares the phone
+        public string? ExistingPerson { get; set; }
+
         public override string ToString() => $"UserAddUpdateDTO(UserID={UserID}, BuildingId={BuildingId})";
 
     }

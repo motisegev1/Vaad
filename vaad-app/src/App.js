@@ -61,6 +61,7 @@ import PersonalInformation from './Pages/PersonalInformation/PersonalInformation
 import AddBuilding from './Pages/Building/AddBuilding';
 import Spinner, { SpinnerBlock } from './components/ui/Spinner';
 import { FeedbackHost } from './components/ui/feedback';
+import { RequiredFieldsGuard } from './components/ui/fieldErrors';
 import useIdleLogout, { broadcastLogout } from './hooks/useIdleLogout';
 import IdleLogoutDialog from './components/IdleLogoutDialog';
 import { NETWORK_MESSAGE } from './utils/apiError';
@@ -86,12 +87,15 @@ const FullScreenLoader = () => (
 // Development-only preview of the shared UI components (dropped from production builds).
 const TenantPortal = React.lazy(() => import('./Pages/Tenant/TenantPortal'));
 const ServiceCalls = React.lazy(() => import('./Pages/ServiceCalls/ServiceCalls'));
+const OneTimePayments = React.lazy(() => import('./Pages/OneTimePayments/OneTimePayments'));
 const Meetings = React.lazy(() => import('./Pages/Meetings/Meetings'));
 const ChangeHistory = React.lazy(() => import('./Pages/History/ChangeHistory'));
 const UiPreview =
   process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/UiPreview')) : null;
 const DashboardPreview =
   process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/DashboardPreview')) : null;
+const NoAccessPreview =
+  process.env.NODE_ENV === 'development' ? React.lazy(() => import('./Pages/Dev/NoAccessPreview')) : null;
 
 // Hard paywall: the API answers 402 (code "subscription_locked") on the data of a building whose subscription is
 // locked (Vaad_Api Middleware/BuildingAccessMiddleware.cs). Any such answer re-checks the subscription, which then
@@ -828,6 +832,16 @@ function AppContent() {
               }
             />
           )}
+          {NoAccessPreview && (
+            <Route
+              path="/dev/no-access"
+              element={
+                <React.Suspense fallback={null}>
+                  <NoAccessPreview />
+                </React.Suspense>
+              }
+            />
+          )}
           {DashboardPreview && (
             <Route
               path="/dev/dashboard"
@@ -897,6 +911,14 @@ function AppContent() {
               }
             />
             <Route path="payments" element={<Payment />} />
+            <Route
+              path="one-time-payments"
+              element={
+                <React.Suspense fallback={<SpinnerBlock label="טוען תשלומים חד־פעמיים..." />}>
+                  <OneTimePayments />
+                </React.Suspense>
+              }
+            />
             <Route path="expenses" element={<Expenses />} />
             <Route path="electric-vehicle/*" element={<ElectricVehicle />} />
             <Route path="bank-status" element={<BankStatus />} />
@@ -940,6 +962,7 @@ function App() {
             <AppContent />
           </Router>
           <FeedbackHost />
+          <RequiredFieldsGuard />
         </ErrorProvider>
       </DarkModeProvider>
     </LanguageProvider>

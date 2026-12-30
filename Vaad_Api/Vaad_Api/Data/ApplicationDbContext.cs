@@ -52,6 +52,8 @@ namespace VaadReact.Server.Data
         public DbSet<SubscriptionMonthRequest> SubscriptionMonthRequests { get; set; }
         public DbSet<BuildingInsurance> BuildingInsurances { get; set; }
         public DbSet<PaymentCheck> PaymentChecks { get; set; }
+        public DbSet<OneTimeCollection> OneTimeCollections { get; set; }
+        public DbSet<OneTimeCharge> OneTimeCharges { get; set; }
         public DbSet<SiteVisitor> SiteVisitors { get; set; }
         public DbSet<SiteVisitEvent> SiteVisitEvents { get; set; }
 
@@ -330,6 +332,16 @@ namespace VaadReact.Server.Data
                 e.HasOne(d => d.Meeting).WithMany(m => m.Decisions).HasForeignKey(d => d.MeetingID).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne(d => d.Task).WithMany().HasForeignKey(d => d.TaskID).OnDelete(DeleteBehavior.SetNull);
             });
+
+            modelBuilder.Entity<OneTimeCollection>(e =>
+                e.HasOne(c => c.Building).WithMany().HasForeignKey(c => c.BuildingID).OnDelete(DeleteBehavior.Restrict));
+            modelBuilder.Entity<OneTimeCharge>(e =>
+            {
+                e.HasOne(c => c.Collection).WithMany(c => c.Charges).HasForeignKey(c => c.OneTimeCollectionID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(c => c.Apartment).WithMany().HasForeignKey(c => c.ApartmentID).OnDelete(DeleteBehavior.Restrict);
+            });
+            modelBuilder.Entity<Payment>()
+                .HasOne<OneTimeCharge>().WithMany().HasForeignKey(p => p.OneTimeChargeID).OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<SubscriptionMonthRequest>(e =>
             {

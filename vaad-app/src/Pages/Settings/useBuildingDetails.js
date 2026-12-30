@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBuildingById, updateBuilding } from '../../Fetch/fetchBuilding';
 import { getUserBuildings } from '../../Fetch/fetchUser';
 import { toInt, validateFields } from '../../utils/formValidation';
-import { MAX_NEW_BUILDING_APARTMENTS } from '../../config/subscriptionPlans';
+import { MAX_APARTMENTS, getPlanByApartmentCount } from '../../config/subscriptionPlans';
 
 // Building details for the settings screen (building card + bank card).
 // Loading logic is the one EditBuilding used: the user's current building from getUserBuildings
@@ -116,16 +116,27 @@ async function loadBuilding() {
   return { info, buildingId };
 }
 
-// saved: the stored details. The apartment count cannot be raised above the limit; a building that is already larger can
-// keep its count or lower it (the server enforces it: InputRules.ApartmentsChange).
-export function validateBuildingDetails(values, saved) {
-  const maxApartments = Math.max(MAX_NEW_BUILDING_APARTMENTS, toInt(saved?.numApartments) ?? 0);
+// `current` = the stored details. The price follows the apartment count, so it can only be raised here (as on the server);
+// a building registered above the cap before it existed keeps its size.
+export function validateBuildingDetails(values, current) {
+  const stored = toInt(current?.numApartments) ?? 0;
   return validateFields(values, {
     numFloors: { label: 'מספר קומות', type: 'int', required: true, min: 0, max: 200 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: maxApartments,
-      maxMessage: `לא ניתן להגדיל את מספר הדירות מעל ${maxApartments}. וועד AI תומכת בבניינים של עד ${MAX_NEW_BUILDING_APARTMENTS} דירות.` },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: Math.max(MAX_APARTMENTS, stored),
+      maxMessage: `לא ניתן להגדיל את מספר הדירות מעל ${Math.max(MAX_APARTMENTS, stored)}. וועד AI תומכת בבניינים של עד ${MAX_APARTMENTS} דירות.`,
+      validate: (v) => (toInt(v) < stored ? `אי אפשר להקטין (רשומות ${stored} דירות). לשינוי יש לפנות לתמיכה.` : null) },
     zipCode: { label: 'מיקוד', maxLength: 10 },
   }).errors;
+}
+
+// The plans before and after, when the new apartment count changes the subscription price; otherwise null
+export function planChange(values, current) {
+  const stored = toInt(current?.numApartments);
+  const next = toInt(values.numApartments);
+  if (!stored || !next) return null;
+  const from = getPlanByApartmentCount(stored);
+  const to = getPlanByApartmentCount(next);
+  return from.price === to.price ? null : { from, to };
 }
 
 export function validateBankDetails(values) {
@@ -185,7 +196,9 @@ export default function useBuildingDetails() {
       // Text, not a number: a house number can be "12א"
       AddressNumber: String(current?.AddressNumber || current?.addressNumber || data.addressNumber || '').trim(),
       NumFloors: toInt(next.numFloors) ?? toInt(current?.NumFloors ?? current?.numFloors),
-      NumApartments: toInt(next.numApartments) ?? toInt(current?.NumApartments ?? current?.numApartments),
+      // Only when edited here: a stale number from the bank card must not undo a change made elsewhere
+      NumApartments: (toInt(next.numApartments) !== toInt(data.numApartments) ? toInt(next.numApartments) : null)
+        ?? toInt(current?.NumApartments ?? current?.numApartments) ?? toInt(data.numApartments),
       ZipCode: trim(next.zipCode) || current?.ZipCode || current?.zipCode || '',
       AccountNumber: trim(next.accountNumber) || null,
       BankNumber: trim(next.bankNumber) || null,

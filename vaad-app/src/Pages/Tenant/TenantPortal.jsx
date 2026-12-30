@@ -61,11 +61,11 @@ function MonthCell({ m }) {
       <div className={`${base} bg-light-surface-container-low/60 border-light-outline-variant`}>
         <div className="flex items-center justify-between">
           <span className="font-label text-label-lg">{monthName(m.month)}</span>
-          <Icon name="check_circle" filled className="text-light-primary" />
+          <Icon name="check_circle" filled className="text-light-positive" />
         </div>
         <Money value={m.amount} className="font-headline text-title-md" />
         <div className="flex items-center justify-between gap-1">
-          <span className="font-label text-label-sm text-light-primary">שולם</span>
+          <span className="font-label text-label-sm text-light-positive">שולם</span>
           <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums" dir="ltr">{formatDate(m.paidDate, false)}</span>
         </div>
       </div>
@@ -227,6 +227,7 @@ function NewCallForm({ tenantLabel, onCreated }) {
       <div className="flex flex-col gap-1.5">
         <label htmlFor="call-subject" className="font-label text-label-lg">נושא הקריאה</label>
         <input id="call-subject" type="text" maxLength={150} value={form.subject} onChange={e => set('subject', e.target.value)}
+          required data-required-message="שדה חובה — יש למלא נושא לקריאה"
           placeholder="לדוגמה: נזילה בחניון" className={inputCls(!!errors.subject)} aria-invalid={!!errors.subject}
           aria-describedby={errors.subject ? 'call-subject-error' : undefined} />
         {errors.subject && <p id="call-subject-error" className="text-label-md text-light-error">{errors.subject}</p>}
@@ -235,6 +236,7 @@ function NewCallForm({ tenantLabel, onCreated }) {
       <div className="flex flex-col gap-1.5">
         <label htmlFor="call-description" className="font-label text-label-lg">פירוט התקלה או הבקשה</label>
         <textarea id="call-description" rows={4} maxLength={2000} value={form.description} onChange={e => set('description', e.target.value)}
+          required data-required-message="שדה חובה — יש לפרט את התקלה או הבקשה"
           placeholder="תארו את המיקום המדויק ופרטים שיעזרו לוועד לטפל בפנייה..." className={`${inputCls(!!errors.description)} resize-y`}
           aria-invalid={!!errors.description} aria-describedby={errors.description ? 'call-description-error' : undefined} />
         <div className="flex items-center justify-between">
@@ -507,17 +509,17 @@ export default function TenantPortal() {
 
         {/* KPIs */}
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-4" aria-busy={loadingSummary || loadingCalls || undefined}>
-          <KpiCard title="יתרה לתשלום" icon="pending_actions" iconClass={balance?.amount > 0 ? 'bg-light-error-container text-light-error' : 'bg-light-primary-soft text-light-on-primary-soft'}
+          <KpiCard title="יתרה לתשלום" icon="pending_actions" iconClass={balance?.amount > 0 ? 'bg-light-error-container text-light-error' : 'bg-light-positive-soft text-light-on-positive-soft'}
             footer={loadingSummary ? '' : missingList.length ? (missingList.length > 4 ? `${missingList.slice(0, 3).join(', ')} ועוד ${missingList.length - 3}` : missingList.join(', ')) : 'אין חודשים פתוחים'}>
             {loadingSummary ? kpiSkeleton : (
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <Money value={balance?.amount} className={`font-display text-headline-lg ${balance?.amount > 0 ? 'text-light-error' : 'text-light-primary'}`} />
+                <Money value={balance?.amount} className={`font-display text-headline-lg ${balance?.amount > 0 ? 'text-light-error' : 'text-light-positive'}`} />
                 {balance?.months?.length > 0 && <span className="px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">{balance.months.length} חודשים חסרים</span>}
               </div>
             )}
           </KpiCard>
 
-          <KpiCard title={`שולם השנה (${summary?.paidThisYear?.year ?? new Date().getFullYear()})`} icon="task_alt" iconClass="bg-light-primary-soft text-light-on-primary-soft"
+          <KpiCard title={`שולם השנה (${summary?.paidThisYear?.year ?? new Date().getFullYear()})`} icon="task_alt" iconClass="bg-light-positive-soft text-light-on-positive-soft"
             footer={loadingSummary ? '' : summary?.paidThisYear?.lastPaymentDate ? `תשלום אחרון התקבל ב-${formatDate(summary.paidThisYear.lastPaymentDate, false)}` : 'טרם התקבלו תשלומים'}>
             {loadingSummary ? kpiSkeleton : (
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -534,7 +536,7 @@ export default function TenantPortal() {
             {loadingCalls ? kpiSkeleton : (
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display text-headline-lg tabular-nums">{counts.open}</span>
-                {counts.open > 0 && <span className="px-2.5 py-0.5 rounded-full bg-[#FFF4E5] text-[#7A4B00] font-label text-label-sm">בטיפול הוועד</span>}
+                {counts.open > 0 && <span className="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] font-label text-label-sm">בטיפול הוועד</span>}
               </div>
             )}
           </KpiCard>
@@ -624,7 +626,7 @@ export default function TenantPortal() {
             </div>
 
             {toast && (
-              <div role="status" className="flex items-center gap-2 px-3 py-2 rounded border border-light-primary/20 bg-light-primary-soft text-light-on-primary-soft text-body-md">
+              <div role="status" className="flex items-center gap-2 px-3 py-2 rounded border border-light-positive/20 bg-light-positive-soft text-light-on-positive-soft text-body-md">
                 <Icon name="check_circle" />{toast}
               </div>
             )}

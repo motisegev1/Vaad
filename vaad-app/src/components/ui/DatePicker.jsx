@@ -102,6 +102,7 @@ export default function DatePicker({
   min,
   max,
   required = false,
+  requiredMessage, // shown under the field when it is missing (see fieldErrors.js)
   disabled = false,
   readOnly = false,
   invalid = false,
@@ -124,6 +125,7 @@ export default function DatePicker({
   const inputRef = useRef(null);
   const popoverRef = useRef(null);
   const gridRef = useRef(null);
+  const calendarButtonRef = useRef(null);
   const pendingFocusIso = useRef(null);
 
   useEffect(() => {
@@ -136,6 +138,17 @@ export default function DatePicker({
   }, []);
 
   const { popoverStyle, reposition } = useAnchoredPopover(wrapperRef, popoverRef, open, close);
+
+  // Moving to any other field, by keyboard, click or code, closes the calendar
+  useEffect(() => {
+    if (!open) return undefined;
+    const onFocusIn = (e) => {
+      if (wrapperRef.current?.contains(e.target) || popoverRef.current?.contains(e.target)) return;
+      close();
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [open, close]);
 
   useLayoutEffect(() => {
     if (open) reposition();
@@ -199,6 +212,32 @@ export default function DatePicker({
       openCalendar();
     } else if (e.key === 'Escape' && open) {
       e.preventDefault();
+      e.stopPropagation(); // the surrounding dialog stays open
+      close();
+    } else if (e.key === 'Enter' && open) {
+      // Confirms the typed date (handleTextChange already sent a full valid one) without submitting the form
+      e.preventDefault();
+      const iso = displayToIso(text);
+      if (iso && !isOutOfRange(iso)) emit(iso);
+      else if (text !== '') setText(isoToDisplay(isoValue));
+      close();
+    } else if (e.key === 'Tab' && open) {
+      close();
+    }
+  };
+
+  // Keys anywhere in the open calendar. Enter / Space keep their normal meaning on the focused button:
+  // a day, "היום" and "נקה" also close the calendar; the month and year buttons only browse.
+  const handlePopoverKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      inputRef.current?.focus();
+    } else if (e.key === 'Tab') {
+      // The calendar sits at the end of the page: step back into the field first, so the browser goes on from there
+      // to the next field (Tab) or to the previous one (Shift+Tab)
+      (e.shiftKey ? inputRef : calendarButtonRef).current?.focus();
       close();
     }
   };
@@ -220,10 +259,6 @@ export default function DatePicker({
       const target = addDays(current, deltas[e.key]);
       pendingFocusIso.current = target;
       setView({ year: Number(target.slice(0, 4)), month: Number(target.slice(5, 7)) - 1 });
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-      inputRef.current?.focus();
     }
   };
 
@@ -249,7 +284,7 @@ export default function DatePicker({
     : 'border-light-outline-variant focus:border-light-primary dark:border-dark-outline-variant dark:focus:border-dark-primary';
 
   return (
-    <div ref={wrapperRef} className={`tw relative flex items-center ${className}`}>
+    <div ref={wrapperRef} data-field-box="date" className={`tw relative flex items-center ${className}`}>
       <input
         ref={inputRef}
         id={id}
@@ -263,6 +298,7 @@ export default function DatePicker({
         onBlur={handleTextBlur}
         onKeyDown={handleInputKeyDown}
         required={required}
+        data-required-message={requiredMessage}
         disabled={disabled}
         readOnly={readOnly}
         aria-label={ariaLabel}
@@ -273,7 +309,9 @@ export default function DatePicker({
       {/* Carries the ISO value for forms that read FormData. */}
       {name && <input type="hidden" name={name} value={isoValue} />}
       <button
+        ref={calendarButtonRef}
         type="button"
+        onKeyDown={(e) => { if (open && (e.key === 'Escape' || e.key === 'Tab')) handleInputKeyDown(e); }}
         onClick={() => (open ? close() : openCalendar())}
         disabled={disabled || readOnly}
         aria-label="פתח לוח שנה"
@@ -292,6 +330,7 @@ export default function DatePicker({
             role="dialog"
             aria-label="בחירת תאריך"
             dir="rtl"
+            onKeyDown={handlePopoverKeyDown}
             style={popoverStyle}
             className="tw w-72 rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg overflow-hidden flex flex-col font-body dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
           >
@@ -373,6 +412,7 @@ export default function DatePicker({
                       key={label}
                       type="button"
                       onClick={() => {
+                        pendingFocusIso.current = toIso(view.year, month, 1); // this button disappears
                         setView((v) => ({ ...v, month }));
                         setMode('days');
                       }}

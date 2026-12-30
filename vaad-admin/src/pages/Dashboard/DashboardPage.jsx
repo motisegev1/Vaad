@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EmptyState, Icon, SkeletonLoader } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableSearch, SegmentedPills, TableCard, ToolbarMenu, table, clickableRow, TableEmptyRow,
-  usePagination, PaginationFooter, useLazyList, LazyListFooter,
+  usePagination, PaginationFooter, useLazyList, LazyListFooter, useColumnSearch, ColumnSearchButton,
 } from '../../components/ui/TablePage';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { FormError } from '../../components/Field';
@@ -11,7 +11,9 @@ import StatusPill from '../../components/StatusPill';
 import { BillingStatusPill, MonthCell, MonthLegend, MonthStrip } from '../../components/BillingMonths';
 import { getBillingOverview } from '../../api';
 import { HEBREW_MONTHS, fmtNumber, formatDate, ils, matches } from '../../lib/format';
-import { STATUS_FILTERS, buildingName, subscriptionMeta, summarizeBilling } from '../../lib/billingStatus';
+import {
+  STATUS_FILTERS, buildingName, currentStatusMeta, currentStatusOf, monthStatusMeta, monthStatuses, subscriptionMeta, summarizeBilling,
+} from '../../lib/billingStatus';
 
 const THIS_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => {
@@ -25,6 +27,26 @@ const VIEW_OPTIONS = [
 ];
 
 const MONTH_COLUMNS = ['בניין', 'עיר', 'סטטוס החודש', 'מצב מנוי', 'תוקף עד', 'התקבל החודש', 'תשלום אחרון'];
+
+// "חיפוש בכל העמודות" drawer: the columns of each view
+const BUILDING_SEARCH = [
+  { key: 'building', label: 'בניין', value: buildingName },
+  { key: 'city', label: 'עיר', value: (b) => b.city },
+];
+const SEARCH_COLUMNS = {
+  month: [
+    ...BUILDING_SEARCH,
+    { key: 'status', label: 'סטטוס החודש', value: (b) => currentStatusMeta(currentStatusOf(b)).label, type: 'chips' },
+    { key: 'subscription', label: 'מצב מנוי', value: (b) => (b.subscription ? subscriptionMeta(b.subscription.status).label : 'אין מנוי'), type: 'chips' },
+    { key: 'due', label: 'תוקף עד', value: (b) => formatDate(b.subscription?.nextPaymentDue) },
+    { key: 'paid', label: 'התקבל החודש', value: (b) => (b.billing?.paidThisMonth ? [ils(b.billing.paidThisMonth), b.billing.paidThisMonth] : '') },
+    { key: 'last', label: 'תשלום אחרון', value: (b) => formatDate(b.billing?.lastPaymentDate) },
+  ],
+  matrix: [
+    ...BUILDING_SEARCH,
+    ...HEBREW_MONTHS.map((label, i) => ({ key: `month${i}`, label, value: (b) => monthStatusMeta(monthStatuses(b)[i]).label, type: 'chips' })),
+  ],
+};
 
 const currentMonthLabel = () => new Date().toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
 
@@ -88,17 +110,19 @@ export default function DashboardPage() {
 
   const buildings = useMemo(() => data?.buildings || [], [data]);
   const kpi = useMemo(() => summarizeBilling(buildings), [buildings]);
-  const filtered = useMemo(
+  const searched = useMemo(
     () => buildings.filter((b) => matches(search, b.address, b.city, b.addressNumber) && (STATUS_FILTERS[filter] || STATUS_FILTERS.all)(b)),
     [buildings, search, filter]
   );
-  const resetKeys = [search, filter, view, year];
+  const columnSearch = useColumnSearch(searched, SEARCH_COLUMNS[view]);
+  const filtered = columnSearch.rows;
+  const resetKeys = [search, filter, view, year, columnSearch.key];
   const pager = usePagination(filtered, { resetKeys });
   const lazy = useLazyList(filtered, { resetKeys });
 
   const open = (b, tab) => navigate(`/buildings/${b.buildingId}${tab ? `?tab=${tab}` : ''}`);
   const shownYear = data?.year ?? Number(year);
-  const emptyText = search || filter !== 'all' ? 'לא נמצאו בניינים התואמים את הסינון' : 'אין בניינים במערכת';
+  const emptyText = search || columnSearch.active || filter !== 'all' ? 'לא נמצאו בניינים התואמים את הסינון' : 'אין בניינים במערכת';
   const showSkeleton = loading && !data;
   const reloading = loading && !!data;
 
@@ -156,7 +180,10 @@ export default function DashboardPage() {
                 ]}
               />
             </div>
-            <TableSearch value={search} onChange={setSearch} placeholder="חיפוש בניין או עיר..." className="md:ms-auto" />
+            <div className="flex items-center gap-gutter-sm md:ms-auto">
+              <TableSearch value={search} onChange={setSearch} placeholder="חיפוש בניין או עיר..." className="flex-1 min-w-0 md:flex-none" />
+              <ColumnSearchButton search={columnSearch} />
+            </div>
           </div>
 
           <TableCard

@@ -47,7 +47,7 @@
 .header {
   position: relative;
   padding: 20px;
-  background: linear-gradient(135deg, #ff6b6b 0%, #ff5252 100%);
+  background: linear-gradient(135deg, #BE123C 0%, #9F1239 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -115,7 +115,7 @@
 }
 
 .confirmButton {
-  background: linear-gradient(#059669, #059669);
+  background: linear-gradient(#4F46E5, #4F46E5);
   color: white;
   border: none;
   padding: 12px 40px;
@@ -129,7 +129,7 @@
 
 .confirmButton:hover {
   transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(5, 150, 105, 0.4);
+  box-shadow: 0 5px 15px rgba(79, 70, 229, 0.4);
 }
 
 .confirmButton:active {

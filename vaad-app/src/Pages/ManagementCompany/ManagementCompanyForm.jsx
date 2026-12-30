@@ -207,7 +207,7 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
             form="management-company-form"
             className="flex-1 sm:flex-none"
             icon="check"
-            disabled={!formData.Name.trim() || deleting}
+            disabled={deleting}
             loading={isSubmitting}
             loadingText={company ? 'שומר שינויים...' : 'יוצר חברת ניהול...'}
           >
@@ -216,7 +216,7 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
         </>
       )}
     >
-      <form id="management-company-form" onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
+      <form id="management-company-form" onSubmit={handleSubmit} noValidate data-native-checks className="flex flex-col gap-gutter-lg">
         {generalError && (
           <div role="alert" className="p-gutter-md rounded-md bg-light-error-container text-light-on-error-container font-label text-label-lg flex items-start gap-gutter-sm">
             <Icon name="error" />

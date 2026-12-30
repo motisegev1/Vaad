@@ -11,6 +11,10 @@ export const btnPrimary =
   'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
 export const btnOutline =
   'inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-[40px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
+// A destructive action that is not the main one
+export const btnDangerOutline = btnOutline
+  .replace('text-light-on-surface ', 'text-light-error ')
+  .replace('hover:bg-light-surface-container-low ', 'hover:bg-light-error-container ');
 export const btnDanger =
   'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-error text-light-on-error font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
 export const iconButton =
@@ -29,9 +33,9 @@ export { default as SkeletonLoader, SkeletonBar, skeletonBar } from './SkeletonL
  *   <Button loading={saving} loadingText="שומר שינויים..." icon="check" type="submit">שמירה</Button>
  * While loading: disabled (no double submit), cursor-wait, aria-busy, a small ring spinner
  * instead of the icon and `loadingText` instead of the label. Height stays the same (min-h-[40px]).
- * variant: 'primary' | 'outline' | 'danger'
+ * variant: 'primary' | 'outline' | 'danger' | 'dangerOutline'
  */
-const BUTTON_VARIANTS = { primary: [btnPrimary, 'onPrimary'], outline: [btnOutline, 'primary'], danger: [btnDanger, 'onError'] };
+const BUTTON_VARIANTS = { primary: [btnPrimary, 'onPrimary'], outline: [btnOutline, 'primary'], danger: [btnDanger, 'onError'], dangerOutline: [btnDangerOutline, 'primary'] };
 
 export const Button = React.forwardRef(function Button(
   { variant = 'primary', loading = false, loadingText, icon, iconClassName = '', children, className = '', disabled, type = 'button', ...rest },
@@ -57,7 +61,8 @@ const SpinnerRing = ({ tone }) => <SpinnerComponent size="sm" tone={tone} decora
 
 // Generic dialog shell: bottom sheet on mobile, centered card on larger screens.
 // zClass: stacking level of the overlay (confirmations opened from another dialog use a higher one).
-export const Dialog = ({ title, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]' }) =>
+// badge: a tag beside the title
+export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]' }) =>
   createPortal(
     <div
       className={`tw fixed inset-0 ${zClass} flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg`}
@@ -80,7 +85,10 @@ export const Dialog = ({ title, subtitle, icon, iconTone = 'primary', onClose, c
               </div>
             )}
             <div className="flex flex-col min-w-0">
-              <h3 className="font-title text-title-lg text-light-on-surface truncate">{title}</h3>
+              <div className="min-w-0 flex items-center gap-gutter-sm">
+                <h3 className="min-w-0 font-title text-title-lg text-light-on-surface truncate">{title}</h3>
+                {badge && <span className="shrink-0">{badge}</span>}
+              </div>
               {subtitle && <p className="font-body text-body-md text-light-on-surface-variant">{subtitle}</p>}
             </div>
           </div>

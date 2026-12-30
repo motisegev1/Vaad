@@ -60,11 +60,11 @@ const finishConfirm = (result) => {
 
 /* ---------- host ---------- */
 
-// Status colors from the brand palette: success #005C55, error #BA1A1A, info #7F4025
+// Status colors from the brand palette: success #047857, error #BE123C, info #92400E
 const TOAST_STYLE = {
-  success: { icon: 'check', border: 'border-[#005C55]/40', dot: 'bg-[#005C55]', role: 'status' },
-  error: { icon: 'priority_high', border: 'border-[#BA1A1A]/40', dot: 'bg-[#BA1A1A]', role: 'alert' },
-  info: { icon: 'info_i', border: 'border-[#7F4025]/40', dot: 'bg-[#7F4025]', role: 'status' },
+  success: { icon: 'check', border: 'border-[#047857]/40', dot: 'bg-[#047857]', role: 'status' },
+  error: { icon: 'priority_high', border: 'border-[#BE123C]/40', dot: 'bg-[#BE123C]', role: 'alert' },
+  info: { icon: 'info_i', border: 'border-[#92400E]/40', dot: 'bg-[#92400E]', role: 'status' },
 };
 
 function ToastCard({ t }) {

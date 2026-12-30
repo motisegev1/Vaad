@@ -41,7 +41,7 @@ namespace Vaad_Api.Controllers
         }
 
         public const string CheckMethod = "צ'ק";
-        private const string OneTimeType = "חד פעמי";
+        internal const string OneTimeType = "חד פעמי";
         public const string CheckPending = "pending";
         public const string CheckCleared = "cleared";
 
@@ -160,7 +160,7 @@ namespace Vaad_Api.Controllers
         private Task<List<Payment>> BatchRowsAsync(int apartmentId, string reference) =>
             _context.Payments.Where(p => p.ApartmentID == apartmentId && p.ReferenceNumber == reference).ToListAsync();
 
-        private static object CheckDto(PaymentCheck c) => new
+        internal static object CheckDto(PaymentCheck c) => new
         {
             paymentCheckId = c.PaymentCheckID,
             checkNumber = c.CheckNumber,
@@ -320,6 +320,23 @@ namespace Vaad_Api.Controllers
 
                 apartmentId = apartment.ApartmentID;
 
+                // A payment of a one-time collection charge
+                if (request.OneTimeChargeId is int chargeId)
+                {
+                    var charge = await _context.OneTimeCharges.Include(c => c.Collection)
+                        .FirstOrDefaultAsync(c => c.OneTimeChargeID == chargeId && c.ApartmentID == apartmentId);
+                    if (charge == null) return BadRequest(new { success = false, message = "החיוב החד־פעמי לא נמצא. יש לרענן את העמוד ולנסות שוב" });
+                    if (request.SelectedMonths.Length != 1) return BadRequest(new { success = false, message = "תשלום חד־פעמי נרשם בתאריך אחד" });
+                    var balance = await OneTimeCollectionsController.BalanceAsync(_context, charge);
+                    if (balance <= 0) return BadRequest(new { success = false, message = "החיוב כבר שולם במלואו" });
+                    if (request.Amount > balance) return BadRequest(new { success = false, message = $"הסכום גבוה מהיתרה לתשלום (₪{balance:#,0.##})" });
+                    request.PaymentType = OneTimeType;
+                    // What was paid for: shown on the receipt and in the e-mail
+                    request.AdditionalDetails = string.IsNullOrWhiteSpace(request.AdditionalDetails)
+                        ? charge.Collection.Title
+                        : $"{charge.Collection.Title} — {request.AdditionalDetails.Trim()}";
+                }
+
                 // Get user information if email is provided
                 Users user = null;
                 if (request.TenantId.HasValue && request.TenantId.Value > 0)
@@ -331,7 +348,8 @@ namespace Vaad_Api.Controllers
                     {
                         tenantName = user.FullName;
                         // Use the user's email from database if request email is empty
-                        if (string.IsNullOrEmpty(tenantEmail))
+                        // (a one-time charge's form shows the address: empty means don't send)
+                        if (string.IsNullOrEmpty(tenantEmail) && request.OneTimeChargeId == null)
                         {
                             tenantEmail = user.Email;
                         }
@@ -371,6 +389,9 @@ namespace Vaad_Api.Controllers
 
                     // Create payment date for the specific month/year
                     var paymentDate = new DateTime(request.PaymentYear, month, 1);
+                    // A one-time charge keeps the day it was paid on
+                    if (request.OneTimeChargeId != null && request.Date.Year == request.PaymentYear && request.Date.Month == month)
+                        paymentDate = request.Date.Date;
 
                     // Check if payment already exists for this apartment/month/year
                     // BUT: Allow duplicate payments for one-time payments (חד פעמי)
@@ -407,6 +428,7 @@ namespace Vaad_Api.Controllers
                         PaymentYear = request.PaymentYear, // New field
                         PaymentMonth = month, // New field
                         CheckNumber = request.CheckNumber ?? "",
+                        OneTimeChargeID = request.OneTimeChargeId,
                         CreatedAt = DateTime.UtcNow
                     };
                     ApplyCheckStatus(payment, request.CheckStatus);
@@ -620,6 +642,17 @@ namespace Vaad_Api.Controllers
                 // Fields that were not sent keep their stored value
                 if (string.IsNullOrWhiteSpace(request.PaymentMethod)) request.PaymentMethod = existingPayment.PaymentMethod;
                 if (string.IsNullOrWhiteSpace(request.PaymentType)) request.PaymentType = existingPayment.PaymentType;
+
+                // A payment of a one-time collection stays on its apartment and within the charge
+                if (existingPayment.OneTimeChargeID is int chargeId)
+                {
+                    if (existingPayment.ApartmentID != apartment.ApartmentID)
+                        return BadRequest(new { success = false, message = "אי אפשר להעביר לדירה אחרת תשלום של גבייה חד־פעמית" });
+                    request.PaymentType = existingPayment.PaymentType;
+                    var charge = await _context.OneTimeCharges.FirstOrDefaultAsync(c => c.OneTimeChargeID == chargeId);
+                    if (charge != null && request.Amount > await OneTimeCollectionsController.BalanceAsync(_context, charge, existingPayment.PaymentID))
+                        return BadRequest(new { success = false, message = "הסכום גבוה מהיתרה לתשלום בגבייה זו" });
+                }
 
                 // Get updated tenant name from email (a resident without e-mail keeps the stored name)
                 string tenantName = existingPayment.ApartmentID == apartment.ApartmentID ? existingPayment.TenantName ?? "" : "";
@@ -930,12 +963,14 @@ namespace Vaad_Api.Controllers
                                             select c).ToListAsync())
                     .GroupBy(c => (c.ApartmentID, c.PaymentReference))
                     .ToDictionary(g => g.Key, g => g.Select(CheckDto).ToList());
+                var receiptUpdates = await ReceiptUpdates.ForBuildingAsync(_context, BuildingId);
                 var result = paymentsWithDetails.Select(p => new
                 {
                     p.PaymentID, p.Date, p.Amount, p.PaymentMethod, p.CheckNumber, p.CheckStatus, p.CheckClearedDate,
                     p.PaymentType, p.AdditionalDetails, p.ReferenceNumber, p.TenantName, p.TenantEmail, p.ApartmentNumber,
                     p.Floor, p.ApartmentID, p.BuildingNumber, p.ReceiptFilePath, p.ReceiptFileName, p.ReceiptGeneratedAt,
                     p.EmailFilePath, p.EmailFileName, p.EmailGeneratedAt, p.EmailSentAt, p.CreatedAt, p.PaymentYear, p.PaymentMonth,
+                    ReceiptUpdatedAt = receiptUpdates.TryGetValue(p.PaymentID, out var updatedAt) ? updatedAt : (DateTime?)null,
                     Checks = p.PaymentMethod == CheckMethod && checksByBatch.TryGetValue((p.ApartmentID, p.ReferenceNumber), out var list)
                         ? list : new List<object>()
                 });

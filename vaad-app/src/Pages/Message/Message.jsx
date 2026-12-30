@@ -36,11 +36,11 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
     const newErrors = {};
 
     if (!formData.title.trim()) {
-      newErrors.title = 'כותרת היא שדה חובה';
+      newErrors.title = 'שדה חובה — יש למלא כותרת';
     }
 
     if (!formData.body.trim()) {
-      newErrors.body = 'תוכן ההודעה הוא שדה חובה';
+      newErrors.body = 'שדה חובה — יש למלא תוכן להודעה';
     }
 
     setErrors(newErrors);
@@ -112,6 +112,7 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
           value={formData.title}
           onChange={handleChange}
           placeholder="לדוגמה: שטיפת חניון תת-קרקעי"
+          required
           aria-invalid={!!errors.title}
           aria-describedby={errors.title ? `${idPrefix}title-error` : undefined}
           className={`${fieldClass('title')} min-h-[44px]`}
@@ -127,6 +128,7 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
           value={formData.body}
           onChange={handleChange}
           placeholder="כתבו כאן את ההודעה לדיירים..."
+          required
           rows={inline ? 5 : 7}
           aria-invalid={!!errors.body}
           aria-describedby={errors.body ? `${idPrefix}body-error` : undefined}

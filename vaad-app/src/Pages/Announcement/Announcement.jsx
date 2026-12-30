@@ -220,7 +220,7 @@ const Announcement = () => {
                     <h3 className={styles.formTitle}>
                         {editingAnnouncement ? 'עריכה' : 'הוסף הודעה'}
                     </h3>
-                    <form onSubmit={handleSubmit} className={styles.form}>
+                    <form onSubmit={handleSubmit} noValidate className={styles.form}>
                         <div className={styles.formGroup}>
                             <label htmlFor="title" className={styles.label}>Title:</label>
                             <input
@@ -230,6 +230,7 @@ const Announcement = () => {
                                 value={formData.title}
                                 onChange={handleInputChange}
                                 required
+                                data-required-message="שדה חובה — יש למלא כותרת"
                                 className={styles.input}
                                 placeholder="Enter announcement title"
                             />
@@ -243,6 +244,7 @@ const Announcement = () => {
                                 value={formData.content}
                                 onChange={handleInputChange}
                                 required
+                                data-required-message="שדה חובה — יש למלא תוכן"
                                 rows="4"
                                 className={styles.textarea}
                                 placeholder="Enter announcement content"

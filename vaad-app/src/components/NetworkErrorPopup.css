@@ -30,7 +30,7 @@
   align-items: center;
   gap: 12px;
   padding: 24px 24px 16px 24px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #F3F4F6;
 }
 
 .network-error-icon {
@@ -39,7 +39,7 @@
   justify-content: center;
   width: 40px;
   height: 40px;
-  background: #fef2f2;
+  background: #FFF1F2;
   border-radius: 50%;
 }
 
@@ -47,7 +47,7 @@
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  color: #1e293b;
+  color: #1F2937;
 }
 
 .network-error-body {
@@ -58,7 +58,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
-  color: #64748b;
+  color: #4B5563;
 }
 
 .network-error-actions {
@@ -79,12 +79,12 @@
 }
 
 .network-error-btn.primary {
-  background: #3b82f6;
+  background: #4F46E5;
   color: white;
 }
 
 .network-error-btn.primary:hover {
-  background: #2563eb;
+  background: #4338CA;
   transform: translateY(-1px);
 }
 
@@ -111,16 +111,16 @@
 /* Dark mode support */
 @media (prefers-color-scheme: dark) {
   .network-error-popup {
-    background: #1e293b;
-    color: #e2e8f0;
+    background: #1F2937;
+    color: #E5E7EB;
   }
   
   .network-error-header {
-    border-bottom-color: #334155;
+    border-bottom-color: #374151;
   }
   
   .network-error-header h3 {
-    color: #e2e8f0;
+    color: #E5E7EB;
   }
   
   .network-error-body p {

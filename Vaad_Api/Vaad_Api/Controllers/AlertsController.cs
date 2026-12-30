@@ -14,7 +14,7 @@ namespace Vaad_Api.Controllers
     /// Alerts are computed live, so one disappears by itself once its cause is gone:
     ///   insurance     - only while the policy is "expiring" (within reminder_days_before days) or "expired"
     ///   checks        - expense checks not yet cleared (לא נפרעו) whose maturity date has arrived
-    ///   payment-checks - checks of vaad payments (PaymentChecks), not yet cleared, whose maturity date has arrived
+    ///   payment-checks, one-time-checks - checks of vaad payments (PaymentChecks), not yet cleared, whose maturity date has arrived
     ///   service-calls - new service calls (status Open) opened by tenants
     /// Read / unread state is kept by the client per user (alert Key changes when the alert's content changes).
     /// </summary>
@@ -94,10 +94,33 @@ namespace Vaad_Api.Controllers
             }
 
             // ---- checks of vaad payments (PaymentChecks), not cleared, whose maturity date has arrived
-            var duePaymentChecks = await (from c in PaymentController.ActiveChecks(_context)
+            var dueTenantChecks = await (from c in PaymentController.ActiveChecks(_context)
                                           join a in _context.Apartments on c.ApartmentID equals a.ApartmentID
                                           where a.BuildingID == buildingId && c.Status == PaymentController.CheckPending && c.DueDate <= today
-                                          select new { PaymentID = c.PaymentCheckID, Date = c.DueDate, c.Amount }).ToListAsync();
+                                          select new
+                                          {
+                                              PaymentID = c.PaymentCheckID, Date = c.DueDate, c.Amount,
+                                              OneTime = _context.Payments.Any(p => p.ApartmentID == c.ApartmentID && p.ReferenceNumber == c.PaymentReference &&
+                                                                                   p.PaymentType.Contains(PaymentController.OneTimeType))
+                                          }).ToListAsync();
+            var oneTimeChecks = dueTenantChecks.Where(c => c.OneTime).ToList();
+            if (oneTimeChecks.Count > 0)
+            {
+                alerts.Add(new BuildingAlertDto
+                {
+                    Key = $"one-time-checks-{buildingId}-{oneTimeChecks.Count}-{oneTimeChecks.Max(c => c.PaymentID)}",
+                    Type = "one-time-checks",
+                    Severity = "warning",
+                    Title = oneTimeChecks.Count == 1 ? "צ׳ק אחד של תשלום חד־פעמי שלא נפרע" : $"{oneTimeChecks.Count} צ׳קים של תשלומים חד־פעמיים שלא נפרעו",
+                    Message = $"צ׳קים שמועד פירעונם הגיע ועדיין לא סומנו כנפרעו, בסך ₪{oneTimeChecks.Sum(c => c.Amount):N0}.",
+                    Link = "/app/one-time-payments",
+                    LinkLabel = "לצ׳קים",
+                    Count = oneTimeChecks.Count,
+                    Date = oneTimeChecks.Min(c => c.Date)
+                });
+            }
+
+            var duePaymentChecks = dueTenantChecks.Where(c => !c.OneTime).ToList();
             if (duePaymentChecks.Count > 0)
             {
                 var total = duePaymentChecks.Sum(c => c.Amount);

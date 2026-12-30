@@ -5,6 +5,7 @@ import { ForbiddenPage, LoginPage } from './auth/LoginPage';
 import AdminShell from './layout/AdminShell';
 import { LEGACY_BILLING_ROUTES, LEGACY_TAB_PATHS } from './layout/nav';
 import { FeedbackHost } from './components/ui/feedback';
+import { RequiredFieldsGuard } from './components/ui/fieldErrors';
 import DashboardPage from './pages/Dashboard/DashboardPage';
 import BuildingsPage from './pages/Buildings/BuildingsPage';
 import BuildingCardPage from './pages/Buildings/BuildingCardPage';
@@ -69,6 +70,7 @@ export default function App() {
         <Gate />
       </HashRouter>
       <FeedbackHost />
+      <RequiredFieldsGuard />
     </AuthProvider>
   );
 }

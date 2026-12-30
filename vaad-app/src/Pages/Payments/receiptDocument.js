@@ -40,6 +40,7 @@ export const receiptOf = (payment) => {
     charge: `${oneTime ? 'תשלום חד פעמי' : 'דמי ועד בית'} — ${period}`,
     amount: Number(payment.amount) || 0,
     recordedOn: recordedDate(payment.createdAt),
+    updatedOn: recordedDate(payment.receiptUpdatedAt), // the payment's details were changed after it was recorded
     tenantName: payment.tenantName || '',
     apartment: String(payment.apartmentNumber ?? ''),
     method: METHOD_NAMES[payment.paymentMethod] || payment.paymentMethod || '',
@@ -58,6 +59,7 @@ export const receiptLines = (receipt) => [
   { label: 'התקבל מאת', value: receipt.tenantName },
   { label: 'דירה', value: receipt.apartment, ltr: true },
   { label: 'תאריך הפקה', value: receipt.recordedOn, ltr: true },
+  { label: 'עודכנה בתאריך', value: receipt.updatedOn, ltr: true },
   { label: 'אמצעי תשלום', value: receipt.method },
   { label: "מספר צ'ק", value: receipt.checkNumber, ltr: true },
   { label: 'מספר אסמכתא', value: receipt.reference, ltr: true },

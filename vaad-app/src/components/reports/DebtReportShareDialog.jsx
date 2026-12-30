@@ -174,7 +174,7 @@ export default function DebtReportShareDialog({ apartments, buildingName, bank, 
         footer={footer}
       >
         {notice && (
-          <div role="status" className={`flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-body-md ${notice.tone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-primary-soft text-light-on-primary-soft'}`}>
+          <div role="status" className={`flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-body-md ${notice.tone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-positive-soft text-light-on-positive-soft'}`}>
             <div className="flex flex-col gap-1">
               <span className={notice.steps ? 'font-semibold' : ''}>{notice.text}</span>
               {notice.steps && (

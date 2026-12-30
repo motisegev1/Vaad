@@ -137,6 +137,7 @@ export default function AdminPaymentDialog({ building, onClose, onSaved }) {
                 id={p.id}
                 aria-describedby={p['aria-describedby']}
                 aria-label="תוקף מנוי עד"
+                required={p.required}
                 value={form.paidThrough}
                 onChange={(e) => set('paidThrough', e.target.value)}
                 invalid={!!errors.paidThrough}

@@ -27,13 +27,13 @@ export default function InsuranceAlertBanner({ alert, onUpdate }) {
 
   const tone = expired
     ? 'bg-light-error-container border-light-error/40 text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container dark:border-dark-error/40'
-    : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-100';
+    : 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-100';
   const iconTone = expired
     ? 'bg-light-error text-light-on-error dark:bg-dark-error dark:text-dark-on-error'
-    : 'bg-amber-500 text-white';
+    : 'bg-amber-800 text-white';
   const buttonTone = expired
     ? 'bg-light-error text-light-on-error hover:opacity-90 dark:bg-dark-error dark:text-dark-on-error'
-    : 'bg-amber-600 text-white hover:bg-amber-700';
+    : 'bg-amber-800 text-white hover:bg-amber-900';
 
   return (
     <section

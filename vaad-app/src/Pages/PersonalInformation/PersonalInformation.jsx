@@ -20,7 +20,7 @@ import {
 } from '../../Fetch/fetchPersonalInformation';
 
 export const VAULT_CATEGORIES = [
-  { id: 'access', label: 'מפתחות וגישה', icon: 'key', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { id: 'access', label: 'מפתחות וגישה', icon: 'key', tone: 'bg-amber-50 text-amber-800 border-amber-300' },
   { id: 'security', label: 'מצלמות ואבטחה', icon: 'videocam', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
   { id: 'network', label: 'אינטרנט ותקשורת', icon: 'wifi', tone: 'bg-violet-50 text-violet-800 border-violet-200' },
   { id: 'procedures', label: 'נהלים וקודים', icon: 'menu_book', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
@@ -230,7 +230,7 @@ function VaultDialog({ initial, saving, onClose, onSave, onDelete }) {
             נושא / שם הפריט<span className="text-light-error" aria-hidden="true"> *</span>
           </label>
           <input
-            id="vault-subject" type="text" maxLength={50} value={form.Subject} onChange={set('Subject')} disabled={saving}
+            id="vault-subject" type="text" maxLength={50} value={form.Subject} onChange={set('Subject')} disabled={saving} required data-required-message="שדה חובה — יש למלא נושא"
             placeholder="לדוגמה: ארון תקשורת בלובי"
             aria-invalid={!!errors.Subject} aria-describedby={errors.Subject ? 'vault-subject-error' : undefined}
             className={`${inputBase} ${errors.Subject ? 'border-light-error' : ''}`}
@@ -243,7 +243,7 @@ function VaultDialog({ initial, saving, onClose, onSave, onDelete }) {
             פירוט, מיקום או הוראות הפעלה<span className="text-light-error" aria-hidden="true"> *</span>
           </label>
           <textarea
-            id="vault-detail" rows={5} value={form.LongDetail} onChange={set('LongDetail')} disabled={saving}
+            id="vault-detail" rows={5} value={form.LongDetail} onChange={set('LongDetail')} disabled={saving} required data-required-message="שדה חובה — יש למלא פירוט, מיקום או הוראות הפעלה"
             placeholder={'לדוגמה:\nהמפתח לארון התקשורת נמצא בתיבת המפתחות בחדר האשפה, קוד 1234.\nכל שורה תוצג כפריט נפרד ברשימה.'}
             aria-invalid={!!errors.LongDetail} aria-describedby={errors.LongDetail ? 'vault-detail-error' : 'vault-detail-hint'}
             className={`${inputBase} h-auto py-gutter-sm leading-relaxed resize-y ${errors.LongDetail ? 'border-light-error' : ''}`}
@@ -256,7 +256,7 @@ function VaultDialog({ initial, saving, onClose, onSave, onDelete }) {
         <label className="flex items-start gap-gutter-sm cursor-pointer p-gutter-sm rounded-md border border-light-outline-variant">
           <input
             type="checkbox" checked={form.withCredentials} onChange={set('withCredentials')} disabled={saving}
-            className="mt-0.5 w-5 h-5 shrink-0 accent-[#005C55] cursor-pointer"
+            className="mt-0.5 w-5 h-5 shrink-0 accent-[#4F46E5] cursor-pointer"
           />
           <span className="flex flex-col">
             <span className="font-label text-label-lg">הוסף שם משתמש וסיסמה</span>

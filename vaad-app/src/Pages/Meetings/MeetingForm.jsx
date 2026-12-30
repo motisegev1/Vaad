@@ -24,7 +24,7 @@ const Field = ({ label, htmlFor, children, className = '' }) => (
 
 const Check = ({ checked, onChange, children, hint }) => (
   <label className="flex items-start gap-gutter-sm cursor-pointer">
-    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#059669]" />
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 w-4 h-4 shrink-0 accent-[#4F46E5]" />
     <span className="flex flex-col">
       <span className="font-label text-label-lg text-light-on-surface">{children}</span>
       {hint && <span className="text-body-md text-light-on-surface-variant">{hint}</span>}
@@ -90,13 +90,13 @@ export default function MeetingForm({ meeting, onSave, onCancel }) {
     <form onSubmit={submit} noValidate className="flex flex-col gap-gutter-lg">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
         <Field label="נושא הישיבה" htmlFor="meeting-title" className="md:col-span-2">
-          <input id="meeting-title" className={inputBase} maxLength={200} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="לדוגמה: אסיפה שנתית ושיפוץ הלובי" />
+          <input id="meeting-title" required data-required-message="שדה חובה — יש למלא נושא לישיבה" className={inputBase} maxLength={200} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="לדוגמה: אסיפה שנתית ושיפוץ הלובי" />
         </Field>
         <Field label="תאריך" htmlFor="meeting-date">
-          <DatePicker id="meeting-date" value={form.date} min={meeting ? undefined : today()} onValueChange={(v) => set('date', v)} />
+          <DatePicker id="meeting-date" required requiredMessage="שדה חובה — יש לבחור תאריך" value={form.date} min={meeting ? undefined : today()} onValueChange={(v) => set('date', v)} />
         </Field>
         <Field label="שעה" htmlFor="meeting-time">
-          <TimeInput id="meeting-time" ref={timeRef} value={form.time} error={timeError}
+          <TimeInput id="meeting-time" required data-required-message="שדה חובה — יש להזין שעה" ref={timeRef} value={form.time} error={timeError}
             onValueChange={(v) => { set('time', v); setTimeError(''); }}
             onBlur={() => setTimeError(form.time ? timeProblem(form.time) : '')} />
         </Field>
