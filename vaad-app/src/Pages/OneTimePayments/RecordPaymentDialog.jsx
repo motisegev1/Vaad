@@ -8,7 +8,7 @@ import { CHECK_METHOD, ChecksEditor, checksError, checksTotal, ils, newCheckRow 
 import { Field, FormError } from './CollectionDialog';
 import { balanceOf, purposeOf, todayIso } from './oneTimeData';
 
-const METHODS = ['מזומן', CHECK_METHOD, 'העברה בנקאית', 'אשראי'].map((name) => ({ value: name, label: name }));
+const METHODS = ['מזומן', CHECK_METHOD, 'העברה בנקאית'].map((name) => ({ value: name, label: name }));
 
 /** Records a payment of the row's charge, all of the balance or part of it. onSave throws to keep the form open. */
 export default function RecordPaymentDialog({ row, onSave, onClose }) {
