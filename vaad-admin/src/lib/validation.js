@@ -30,8 +30,8 @@ export const validateBuilding = (buildingData) => {
     }
 
     const numApartments = Number(buildingData.numApartments);
-    if (!Number.isInteger(numApartments) || numApartments < 1 || numApartments > 1000) {
-        errors.numApartments = 'מספר דירות חייב להיות מספר שלם בין 1 ל-1000';
+    if (!Number.isInteger(numApartments) || numApartments < 1 || numApartments > MAX_APARTMENTS) {
+        errors.numApartments = `מספר דירות חייב להיות מספר שלם בין 1 ל-${MAX_APARTMENTS}`;
     }
     
     if (buildingData.zipCode && buildingData.zipCode.length > 10) {
@@ -174,6 +174,9 @@ export const commonServiceTypes = [
     'אחר'
 ];
 
+
+// Largest building the service accepts (SubscriptionPricing.MaxApartments on the server)
+export const MAX_APARTMENTS = 100;
 
 // Subscription price by building size (same table as the old admin screen and PaymentAppForm).
 export const getSubscriptionPrice = (numApartments) => {

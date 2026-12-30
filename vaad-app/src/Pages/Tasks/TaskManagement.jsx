@@ -5,9 +5,10 @@ import { addTask, updateTask, deleteTask, getTasks } from '../../Fetch/fetchTask
 import { getAllSuppliers, commonServiceTypes } from '../../Fetch/fetchSupplier';
 import { uploadImage, deleteImage, getImage, validateFile, formatFileSize } from '../../Fetch/fetchUploadImage';
 import { Icon, Dialog, Spinner, SpinnerBlock, SkeletonLoader, Button, btnOutline, iconButton, inputBase } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import DatePicker from '../../components/ui/DatePicker';
+import { checkRequired } from '../../components/ui/fieldErrors';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import { apiError } from '../../utils/apiError';
 import { validateFields } from '../../utils/formValidation';
@@ -115,7 +116,7 @@ ${externalUrl}
 const STATUS_META = {
   'פתוח': { column: 'ממתינות לטיפול', icon: 'radio_button_unchecked', iconColor: 'text-light-on-surface-variant', badge: 'bg-light-surface-container text-light-on-surface-variant' },
   'בטיפול': { column: 'בטיפול', icon: 'pending', iconColor: 'text-light-tertiary', badge: 'bg-light-tertiary-container text-light-on-tertiary-container' },
-  'הושלם': { column: 'הושלמו', icon: 'task_alt', iconColor: 'text-light-primary', badge: 'bg-light-primary-soft text-light-on-primary-soft' }
+  'הושלם': { column: 'הושלמו', icon: 'task_alt', iconColor: 'text-light-positive', badge: 'bg-light-positive-soft text-light-on-positive-soft' }
 };
 
 // yyyy-mm-dd in local time (toISOString would shift the date back a day in Israel)
@@ -135,7 +136,7 @@ export default function BuildingCommitteeTaskManagement({ buildingId = 1 }) {
 
   const [tasks, setTasks] = useState([]);
   const [building, setBuilding] = useState([]);
-  const [filteredTasks, setFilteredTasks] = useState([]);
+  const [searchedTasks, setFilteredTasks] = useState([]); // after the search box and the filters
   const [searchTerm, setSearchTerm] = useState("");
   const [showNewTaskForm, setShowNewTaskForm] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -632,6 +633,7 @@ ${externalUrl}
 
   // Add new task
   const handleAddTask = async () => {
+    if (!checkRequired(document.querySelector('[data-task-form]'))) return;
     const validationError = validateTaskData(newTask);
     if (validationError) {
       toast.info('חסרים פרטים', validationError);
@@ -681,6 +683,7 @@ ${externalUrl}
 
   // Update existing task
   const handleUpdateTask = async () => {
+    if (!checkRequired(document.querySelector('[data-task-form]'))) return;
     const validationError = validateTaskData(editingTask);
     if (validationError) {
       toast.info('חסרים פרטים', validationError);
@@ -805,11 +808,6 @@ ${externalUrl}
       });
     });
   };
-
-  // Pagination (resets to page 1 when search / filters / sort change)
-  const pager = usePagination(filteredTasks, { resetKeys: [searchTerm, statusFilter, priorityFilter, sortConfig.key, sortConfig.direction] });
-  // Mobile (below md): cards load 50 at a time on scroll instead of paging
-  const lazy = useLazyList(filteredTasks, { resetKeys: [searchTerm, statusFilter, priorityFilter, sortConfig.key, sortConfig.direction] });
 
   // File upload handlers
   const handleFileUpload = async (event) => {
@@ -1060,7 +1058,6 @@ ${externalUrl}
   const urgentTasks = tasks.filter(task => taskStatus(task) !== 'הושלם' && (taskPriority(task) === 'גבוה' || isOverdue(task))).length;
 
   const hasFilters = !!(searchTerm || statusFilter || priorityFilter);
-  const emptyText = hasFilters ? 'לא נמצאו משימות התואמות לחיפוש' : 'אין משימות עדיין';
   const busyLabel = taskAction && editingTask && taskAction.id === editingTask.TasksID ? taskAction.label : '';
 
   const PriorityBadge = ({ task }) => {
@@ -1103,6 +1100,24 @@ ${externalUrl}
     return best?.matchedServices?.[0] || '';
   };
 
+  // "חיפוש בכל העמודות" drawer, on top of the search box and the filters
+  const columnSearch = useColumnSearch(searchedTasks, [
+    { key: 'description', label: 'תיאור', value: t => t.Description || t.description },
+    { key: 'status', label: 'סטטוס', value: t => t.Status || t.status, type: 'chips', options: ['פתוח', 'בטיפול', 'הושלם'] },
+    { key: 'priority', label: 'עדיפות', value: t => t.Priority || t.priority, type: 'chips', options: ['גבוה', 'בינוני', 'נמוך'] },
+    { key: 'category', label: 'קטגוריה', value: t => categoryOf(t) || 'כללי', type: 'chips' },
+    { key: 'user', label: 'אחראי / ספק', value: t => t.TaskUser || t.taskUser },
+    { key: 'date', label: 'תאריך יעד', value: t => formatDate(t.Date || t.date) },
+    { key: 'id', label: 'מספר משימה', value: t => t.TasksID || t.tasksID, exact: true }
+  ]);
+  const filteredTasks = columnSearch.rows;
+  const emptyText = hasFilters || columnSearch.active ? 'לא נמצאו משימות התואמות לחיפוש' : 'אין משימות עדיין';
+
+  // Pagination (resets to page 1 when search / filters / sort change)
+  const pager = usePagination(filteredTasks, { resetKeys: [searchTerm, statusFilter, priorityFilter, sortConfig.key, sortConfig.direction, columnSearch.key] });
+  // Mobile (below md): cards load 50 at a time on scroll instead of paging
+  const lazy = useLazyList(filteredTasks, { resetKeys: [searchTerm, statusFilter, priorityFilter, sortConfig.key, sortConfig.direction, columnSearch.key] });
+
   const sortHeader = (key, label, extra = '') => {
     const active = sortConfig.key === key;
     return (
@@ -1125,7 +1140,7 @@ ${externalUrl}
 
   // Full table: row click opens the edit dialog (edit, share and delete live there)
   const renderTable = () => (
-    <table className={`${table.table} min-w-[760px] hidden md:table`}>
+    <ScrollTable className="hidden md:flex">
       <thead className={table.thead}>
         <tr>
           {sortHeader('Date', 'תאריך יעד', 'w-32')}
@@ -1176,7 +1191,7 @@ ${externalUrl}
           <TableEmptyRow colSpan={5}>{emptyText}</TableEmptyRow>
         )}
       </tbody>
-    </table>
+    </ScrollTable>
   );
 
   // Mobile cards (below md): same fields as a table row, the whole card opens the edit dialog.
@@ -1296,6 +1311,7 @@ ${externalUrl}
                 onChange={handleTaskInputChange}
                 placeholder="מה צריך לעשות?"
                 required
+                data-required-message="שדה חובה — יש למלא תיאור למשימה"
                 className={`${inputBase} min-h-[44px]`}
               />
             </div>
@@ -1354,6 +1370,7 @@ ${externalUrl}
                 onChange={handleTaskInputChange}
                 placeholder="שם האחראי"
                 required
+                data-required-message="שדה חובה — יש למלא שם אחראי"
                 className={`${inputBase} min-h-[44px]`}
               />
             </div>
@@ -1611,6 +1628,7 @@ ${externalUrl}
           title="משימות ותחזוקה"
           count={isListLoading ? undefined : totalTasks}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי תיאור, אחראי או מספר...' }}
+          columnSearch={columnSearch}
           filters={
             <SegmentedPills
               ariaLabel="סינון לפי סטטוס"
@@ -1621,6 +1639,12 @@ ${externalUrl}
           }
           actions={
             <>
+              <ToolbarMenu
+                busy={isExporting}
+                groups={[[
+                  { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredTasks.length})`, onSelect: exportToExcel, disabled: isExporting || isListLoading || filteredTasks.length === 0 }
+                ]]}
+              />
               <Button
                 icon="add_task"
                 onClick={() => {
@@ -1631,12 +1655,6 @@ ${externalUrl}
               >
                 משימה חדשה
               </Button>
-              <ToolbarMenu
-                busy={isExporting}
-                groups={[[
-                  { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredTasks.length})`, onSelect: exportToExcel, disabled: isExporting || isListLoading || filteredTasks.length === 0 }
-                ]]}
-              />
             </>
           }
         >

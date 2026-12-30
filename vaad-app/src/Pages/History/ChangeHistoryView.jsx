@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon, Dialog, Button, EmptyState, SkeletonLoader, btnOutline } from '../../components/ui/kit';
 import {
-  TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow,
-  PaginationFooter, LazyListFooter, useConfirm, useIsMdUp
+  TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, TableEmptyRow,
+  PaginationFooter, LazyListFooter, useConfirm, useIsMdUp, usePagination, useLazyList, useColumnSearch, loadAllPages
 } from '../../components/ui/TablePage';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { AUDIT_ACTIONS, ACTION_FILTERS, ENTITY_TYPES, fieldLabel, formatValue, formatWhen, changeSummary } from './auditLabels';
@@ -28,6 +28,18 @@ const ActionPill = ({ action }) => {
 };
 
 const itemTitle = (item) => item.entityTitle || `#${item.entityId}`;
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'when', label: 'מתי', value: (i) => formatWhen(i.createdAt) },
+  { key: 'who', label: 'מי', value: (i) => i.userName || 'מערכת' },
+  { key: 'action', label: 'פעולה', value: (i) => (AUDIT_ACTIONS[i.action] || { label: i.action }).label, type: 'chips', options: Object.values(AUDIT_ACTIONS).map((a) => a.label) },
+  { key: 'type', label: 'סוג', value: (i) => i.entityLabel },
+  { key: 'item', label: 'פריט', value: itemTitle },
+  { key: 'details', label: 'פרטים', value: changeSummary },
+];
+const BUILDING_COLUMN = { key: 'building', label: 'בניין', value: (i) => i.buildingName };
+const SEARCH_PAGE = 200; // the most rows the server returns in one page
 
 function ChangeDetailsDialog({ item, onClose, onRestore, showBuilding }) {
   const changes = item.changes || [];
@@ -113,8 +125,8 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [serverItems, setItems] = useState([]);
+  const [serverTotal, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -171,11 +183,26 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
     }
   }, [confirm, restore]);
 
-  const hasFilters = !!(action || entityType || debouncedSearch);
-  const clearFilters = () => { setAction(''); setEntityType(''); setSearch(''); };
+  // The drawer searches all the rows that match the filters above, so with an active field they are loaded and paged here
+  const columnSearch = useColumnSearch(serverItems, showBuilding ? [...SEARCH_COLUMNS, BUILDING_COLUMN] : SEARCH_COLUMNS, {
+    total: serverTotal,
+    loadKey: JSON.stringify([action, entityType, debouncedSearch, reloadKey, refreshTick]),
+    loadAll: () => loadAllPages(async (n) => {
+      const data = await loadPage({ page: n, pageSize: SEARCH_PAGE, action, entityType, search: debouncedSearch });
+      return { items: data?.items || [], total: data?.total || 0 };
+    }, { pageSize: SEARCH_PAGE })
+  });
+  const found = usePagination(columnSearch.rows, { resetKeys: [columnSearch.key, columnSearch.loading] });
+  const foundLazy = useLazyList(columnSearch.rows, { resetKeys: [columnSearch.key, columnSearch.loading] });
+  const searching = columnSearch.active;
+  const items = !searching ? serverItems : isMdUp ? found.pageItems : foundLazy.visibleItems;
+  const total = searching ? found.total : serverTotal;
+
+  const hasFilters = !!(action || entityType || debouncedSearch || searching);
+  const clearFilters = () => { columnSearch.clear(); setAction(''); setEntityType(''); setSearch(''); };
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const firstLoad = loading && items.length === 0;
-  const emptyText = hasFilters ? 'לא נמצאו שינויים התואמים לסינון' : 'עדיין לא נרשמו שינויים';
+  const firstLoad = searching ? columnSearch.loading : loading && items.length === 0;
+  const emptyText = columnSearch.error ? 'טעינת ההיסטוריה נכשלה' : hasFilters ? 'לא נמצאו שינויים התואמים לסינון' : 'עדיין לא נרשמו שינויים';
   const colCount = showBuilding ? 7 : 6;
 
   return (
@@ -184,6 +211,7 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
         title={title}
         count={firstLoad ? undefined : total}
         search={{ value: search, onChange: setSearch, placeholder: 'חיפוש לפי שם הפריט או מזהה...' }}
+        columnSearch={columnSearch}
         filters={<SegmentedPills ariaLabel="סינון לפי פעולה" options={ACTION_FILTERS} value={action} onChange={setAction} />}
       >
         <SearchableSelect
@@ -228,6 +256,7 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
             totalPages={totalPages}
             setPage={setPage}
             setPageSize={setPageSize}
+            {...(searching ? found : {})}
             unit="שינויים"
             desktopOnly
           />
@@ -241,7 +270,7 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
         ) : (
           <>
             {/* Desktop table */}
-            <table className={`${table.table} hidden md:table`}>
+            <ScrollTable className="hidden md:flex">
               <thead className={table.thead}>
                 <tr>
                   <th className={table.th}>מתי</th>
@@ -253,7 +282,7 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
                   {showBuilding && <th className={table.th}>בניין</th>}
                 </tr>
               </thead>
-              <tbody className={`${table.tbody} ${loading ? 'opacity-60' : ''}`}>
+              <tbody className={`${table.tbody} ${loading && !searching ? 'opacity-60' : ''}`}>
                 {items.length === 0 ? (
                   <TableEmptyRow colSpan={colCount}>{emptyText}</TableEmptyRow>
                 ) : items.map((item) => (
@@ -268,7 +297,7 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ScrollTable>
 
             {/* Mobile cards */}
             <div className="md:hidden flex flex-col divide-y divide-light-outline-variant">
@@ -292,6 +321,7 @@ export default function ChangeHistoryView({ loadPage, restore, reloadKey, showBu
                 hasMore={items.length < total}
                 onLoadMore={() => setPage((p) => p + 1)}
                 loading={loading}
+                {...(searching ? { visible: foundLazy.visible, hasMore: foundLazy.hasMore, onLoadMore: foundLazy.loadMore, loading: false } : {})}
               />
             </div>
           </>

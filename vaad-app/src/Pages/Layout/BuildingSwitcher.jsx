@@ -18,7 +18,7 @@ const matches = (b, words) => {
 };
 
 const STATUS = {
-  ok: { dot: 'bg-light-primary', label: 'מנוי תקין' },
+  ok: { dot: 'bg-light-positive', label: 'מנוי תקין' },
   late: { dot: 'bg-light-error', label: 'דורש תשלום' },
 };
 const UNKNOWN = { dot: 'bg-light-outline-variant', label: 'מצב המנוי לא ידוע' };
@@ -133,16 +133,17 @@ export default function BuildingSwitcher({ buildings, currentId, statusOf, open,
   const current = buildings[index];
   if (!current) return null;
 
+  const faint = isMobile ? 'text-chrome-muted' : muted; // on mobile the bar is dark
   const text = (
     <>
-      <Icon name="apartment" className="shrink-0 text-[20px] text-light-primary dark:text-dark-primary" />
+      <Icon name="apartment" className={`shrink-0 text-[20px] ${isMobile ? 'text-on-chrome' : 'text-light-primary dark:text-dark-primary'}`} />
       <span className="min-w-0 truncate">
-        {streetOf(current)}{current.city && <span className={muted}> • {current.city}</span>}
+        {streetOf(current)}{current.city && <span className={faint}> • {current.city}</span>}
       </span>
     </>
   );
   const title = [streetOf(current), current.city].filter(Boolean).join(' • ');
-  const base = 'min-w-0 max-w-full flex items-center gap-gutter-sm font-label text-label-lg text-light-on-surface dark:text-dark-on-surface';
+  const base = 'min-w-0 max-w-full flex items-center gap-gutter-sm font-label text-label-lg ' + (isMobile ? 'text-white' : 'text-light-on-surface dark:text-dark-on-surface');
   if (buildings.length < 2) return <div className={base} title={title}>{text}</div>;
 
   const list = (
@@ -160,11 +161,13 @@ export default function BuildingSwitcher({ buildings, currentId, statusOf, open,
         aria-expanded={open}
         aria-label={`החלפת בניין. הבניין הנוכחי: ${title}`}
         title={title}
-        className={`${base} ${isMobile ? 'w-full' : ''} h-9 px-gutter-md rounded-full border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:hover:bg-dark-surface-container-low`}
+        className={`${base} h-9 px-gutter-md rounded-full focus-visible:ring-2 transition-colors duration-state-change ${isMobile
+          ? 'w-full bg-chrome-hover focus-visible:ring-white/70'
+          : 'border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:hover:bg-dark-surface-container-low'}`}
       >
         {text}
-        <span dir="ltr" className={`shrink-0 mr-auto px-gutter-sm rounded-full bg-light-surface-container font-mono text-label-sm tabular-nums dark:bg-dark-surface-container ${muted}`}>{index + 1}/{buildings.length}</span>
-        <Icon name="expand_more" className={`shrink-0 text-[20px] ${muted} transition-transform duration-state-change ${open ? 'rotate-180' : ''}`} />
+        {!isMobile && <span dir="ltr" className={`shrink-0 mr-auto px-gutter-sm rounded-full bg-light-surface-container font-mono text-label-sm tabular-nums dark:bg-dark-surface-container ${muted}`}>{index + 1}/{buildings.length}</span>}
+        <Icon name="expand_more" className={`shrink-0 text-[20px] ${isMobile ? 'mr-auto' : ''} ${faint} transition-transform duration-state-change ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && createPortal(

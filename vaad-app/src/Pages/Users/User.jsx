@@ -235,7 +235,7 @@ const User = ({ onBack, userData, setUserData }) => {
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className={styles.profileForm}>
+      <form onSubmit={handleSubmit} noValidate className={styles.profileForm}>
         {/* Personal Information Tab */}
         {activeTab === 'personal' && (
           <div className={styles.formSection}>

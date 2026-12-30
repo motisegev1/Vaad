@@ -4,22 +4,25 @@
 //     <TableToolbar title="ניהול הוצאות" count={258} search={{ value, onChange, placeholder }}
 //                   filters={<SegmentedPills ... />} actions={<>...export... <Button icon="add">הוספה</Button></>} />
 //     <TableCard footer={<PaginationFooter {...pager} unit="הוצאות" summary="סה״כ ₪12,400" />}>
-//       <table className={table.table}>
+//       <ScrollTable className="hidden md:flex">
 //         <thead className={table.thead}><tr><th className={table.th}>...</th></tr></thead>
 //         <tbody className={table.tbody}>
 //           {pager.pageItems.map((row) => <tr key={row.id} {...clickableRow(() => openEdit(row))} className={table.tr}>...</tr>)}
 //         </tbody>
-//       </table>
+//       </ScrollTable>
 //     </TableCard>
 //   </TablePage>
 //
 // - TablePage fills the height of the app's <main> (Layout.module.css: .contentWrapper:has(> [data-table-page])),
 //   so the page itself does not scroll: only the table body scrolls, the pagination footer stays at the bottom.
 // - No action column in rows: a row click opens the edit dialog, which holds edit + delete (useConfirm for delete).
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon, btnOutline } from './kit';
 import Spinner from './Spinner';
 import { confirmAction } from './feedback';
+import { ColumnSearchButton } from './TableColumnSearch';
+
+export { useColumnSearch, loadAllPages, ColumnSearchButton } from './TableColumnSearch';
 
 /* ---------- page shell ---------- */
 
@@ -52,7 +55,8 @@ export function TableSearch({ value, onChange, placeholder = 'חיפוש...', cl
 // Desktop: one wrapping row (title · search · filters · actions on the left).
 // Mobile: row 1 = title + actions (the actions move to their own line when both do not fit); row 2 = search; row 3 = filters in one
 // horizontally scrolling line (no wrapping). Dropdown menus belong in `actions` (the filter row clips overflow).
-export function TableToolbar({ title, count, search, filters, actions, children }) {
+// `columnSearch` (from useColumnSearch) adds the "חיפוש בכל העמודות" button and its drawer next to the search.
+export function TableToolbar({ title, count, search, columnSearch, filters, actions, children }) {
   const countText = count !== undefined && count !== null ? ` (${Number(count).toLocaleString('he-IL')})` : '';
   const hasFilters = !!(filters || children);
   return (
@@ -64,7 +68,13 @@ export function TableToolbar({ title, count, search, filters, actions, children 
         </h1>
         {actions && <div className="flex flex-wrap items-center justify-end gap-gutter-sm ms-auto md:order-last">{actions}</div>}
       </div>
-      {search && <TableSearch {...search} />}
+      {search && !columnSearch && <TableSearch {...search} />}
+      {columnSearch && (
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          {search && <TableSearch {...search} className={`flex-1 min-w-0 md:flex-none ${search.className || ''}`} />}
+          <ColumnSearchButton search={columnSearch} />
+        </div>
+      )}
       {hasFilters && (
         <div className="-mx-gutter-md px-gutter-md md:mx-0 md:px-0 flex items-center gap-gutter-sm flex-nowrap overflow-x-auto md:flex-wrap md:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {filters}
@@ -191,6 +201,104 @@ export function TableCard({ children, footer, className = '' }) {
       <div data-scroll-root className="flex-1 min-h-0 overflow-auto">{children}</div>
       {footer}
     </section>
+  );
+}
+
+/* ---------- table with a fixed header ---------- */
+
+const allCells = (row) => [...row.cells].filter((cell) => cell.getClientRects().length > 0); // without columns hidden by CSS
+
+// Natural column widths of a table: 'min-content' (as narrow as the text allows) or 'max-content' (nothing wraps)
+function naturalWidths(tableEl, size) {
+  const row = [...tableEl.rows].find((r) => [...r.cells].every((cell) => cell.colSpan === 1));
+  if (!row) return [];
+  tableEl.style.setProperty('width', size, 'important'); // the w-full class is !important as well
+  return allCells(row).map((cell) => cell.getBoundingClientRect().width);
+}
+
+const widest = (a, b) => a.map((width, i) => Math.ceil(Math.max(width, b[i] || 0)));
+const sum = (list) => list.reduce((total, n) => total + n, 0);
+
+// Shares the available width between the columns the way the browser does for a regular table
+function shareWidth(min, max, available) {
+  const [minTotal, maxTotal] = [sum(min), sum(max)];
+  if (available >= maxTotal) return max.map((w) => (w * available) / maxTotal);
+  if (available <= minTotal) return min;
+  return min.map((w, i) => w + ((max[i] - w) * (available - minTotal)) / (maxTotal - minTotal));
+}
+
+/*
+ * A table whose header stays above the scrolled rows, so the scrollbar starts under the header and not beside it.
+ * Children: one <thead> and one <tbody>. They are rendered as two table-fixed tables with the same <colgroup>; its widths
+ * come from the content of both. When the columns do not fit, header and rows scroll sideways together.
+ * className: when to show it, e.g. "hidden md:flex" (it is a flex column). Needs a parent with a height (TableCard).
+ */
+export function ScrollTable({ children, className = 'flex' }) {
+  const [head, ...body] = React.Children.toArray(children);
+  const outerRef = useRef(null);
+  const innerRef = useRef(null);
+  const headRef = useRef(null);
+  const bodyRef = useRef(null);
+
+  const layout = useCallback(() => {
+    const [outer, inner, headBox, bodyBox] = [outerRef.current, innerRef.current, headRef.current, bodyRef.current];
+    if (!outer?.offsetWidth) return; // hidden (mobile)
+    const tables = [headBox.firstElementChild, bodyBox.firstElementChild];
+    const { scrollTop } = bodyBox;
+    const { scrollLeft } = outer;
+
+    tables.forEach((t) => { t.style.tableLayout = 'auto'; t.firstElementChild.replaceChildren(); });
+    const max = widest(...tables.map((t) => naturalWidths(t, 'max-content')));
+    const min = widest(...tables.map((t) => naturalWidths(t, 'min-content')));
+    tables.forEach((t) => {
+      t.style.tableLayout = 'fixed';
+      t.style.removeProperty('width');
+      t.firstElementChild.replaceChildren(...min.map(() => document.createElement('col')));
+    });
+
+    // Twice: the final widths can change the row heights, and with them whether there is a scrollbar
+    for (let i = 0; i < 2; i += 1) {
+      const gutter = bodyBox.offsetWidth - bodyBox.clientWidth;
+      headBox.style.paddingInlineEnd = `${gutter}px`;
+      inner.style.minWidth = `${sum(min) + gutter}px`;
+      const widths = shareWidth(min, max, bodyBox.clientWidth);
+      tables.forEach((t) => [...t.firstElementChild.children].forEach((col, c) => { col.style.width = `${widths[c]}px`; }));
+    }
+    bodyBox.scrollTop = scrollTop;
+    outer.scrollLeft = scrollLeft;
+  }, []);
+
+  useLayoutEffect(layout); // every render: rows, columns or their content may have changed
+
+  useEffect(() => {
+    let width = outerRef.current.offsetWidth;
+    let height = outerRef.current.offsetHeight;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      const { offsetWidth, offsetHeight } = outerRef.current || {};
+      if (offsetWidth === width && offsetHeight === height) return;
+      width = offsetWidth;
+      height = offsetHeight;
+      // In the next frame: resizing inside the callback raises "ResizeObserver loop completed with undelivered notifications"
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(layout);
+    });
+    observer.observe(outerRef.current);
+    document.fonts?.addEventListener?.('loadingdone', layout);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); document.fonts?.removeEventListener?.('loadingdone', layout); };
+  }, [layout]);
+
+  return (
+    <div ref={outerRef} data-scroll-table className={`w-full h-full min-h-0 flex-col overflow-x-auto overflow-y-hidden ${className}`}>
+      <div ref={innerRef} className="flex-1 min-h-0 w-full flex flex-col">
+        <div ref={headRef} className="shrink-0 bg-light-surface-container-low border-b border-light-outline-variant [&_th]:border-b-0">
+          <table className={table.table}><colgroup />{head}</table>
+        </div>
+        <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+          <table className={table.table}><colgroup />{body}</table>
+        </div>
+      </div>
+    </div>
   );
 }
 

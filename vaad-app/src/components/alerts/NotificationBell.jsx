@@ -13,7 +13,7 @@ const TONES = {
   warning: { icon: 'warning', chip: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
   info: { icon: 'info', chip: 'bg-light-primary-soft text-light-on-primary-soft dark:bg-dark-surface-container dark:text-dark-primary' },
 };
-const TYPE_ICONS = { insurance: 'shield', checks: 'request_quote', 'payment-checks': 'request_quote', 'service-calls': 'handyman', tasks: 'checklist', debts: 'payments', manual: 'notifications', [MESSAGES_KEY]: 'forum' };
+const TYPE_ICONS = { insurance: 'shield', checks: 'request_quote', 'payment-checks': 'request_quote', 'one-time-checks': 'request_quote', 'service-calls': 'handyman', tasks: 'checklist', debts: 'payments', manual: 'notifications', [MESSAGES_KEY]: 'forum' };
 
 const formatWhen = (value) => {
   if (!value) return '';
@@ -53,7 +53,7 @@ export default function NotificationBell({ buildingId, isMobile, iconButtonClass
     setOpen(false);
     if (item.type === MESSAGES_KEY) { onOpenMessages?.(); return; }
     markRead([item.key]);
-    navigate(item.link, { state: item.type === 'insurance' ? { focus: 'insurance' } : item.type === 'checks' || item.type === 'payment-checks' ? { pendingChecks: true } : item.type === 'service-calls' ? { filter: 'open' } : item.state });
+    navigate(item.link, { state: item.type === 'insurance' ? { focus: 'insurance' } : ['checks', 'payment-checks', 'one-time-checks'].includes(item.type) ? { pendingChecks: true } : item.type === 'service-calls' ? { filter: 'open' } : item.state });
   };
 
   const label = unread > 0 ? `התראות, ${unread} שלא נקראו` : 'התראות';
@@ -74,7 +74,7 @@ export default function NotificationBell({ buildingId, isMobile, iconButtonClass
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-light-error text-light-on-error font-label text-[11px] leading-[18px] text-center tabular-nums ring-2 ring-light-surface-container-lowest dark:bg-dark-error dark:text-dark-on-error dark:ring-dark-surface-container-lowest"
+            className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-light-error text-light-on-error font-label text-[12px] leading-[18px] text-center tabular-nums"
           >
             {unread > 9 ? '9+' : unread}
           </span>

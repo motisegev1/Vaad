@@ -47,7 +47,7 @@ export default function IdleLogoutDialog({ secondsLeft, totalSeconds, onStay, on
         className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl p-gutter-lg flex flex-col gap-gutter-md font-body text-light-on-surface dark:text-dark-on-surface"
       >
         <div className="flex items-start gap-gutter-sm">
-          <span className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center bg-amber-50 text-amber-700">
+          <span className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center bg-amber-50 text-amber-800">
             <Icon name="timer" className="text-[22px]" />
           </span>
           <div className="flex flex-col gap-gutter-xs min-w-0">
@@ -58,11 +58,11 @@ export default function IdleLogoutDialog({ secondsLeft, totalSeconds, onStay, on
           </div>
         </div>
 
-        <div className={`flex flex-col gap-gutter-sm p-gutter-md rounded-lg border ${urgent ? 'border-red-200 bg-red-50' : 'border-light-outline-variant bg-light-surface-container-low'}`}>
+        <div className={`flex flex-col gap-gutter-sm p-gutter-md rounded-lg border ${urgent ? 'border-light-error/30 bg-light-error-container' : 'border-light-outline-variant bg-light-surface-container-low'}`}>
           <div className="flex items-center justify-between gap-gutter-sm">
             <span className="font-label text-label-md text-light-on-surface-variant">התנתקות בעוד</span>
             <span
-              className={`font-headline text-[32px] leading-none tabular-nums ${urgent ? 'text-red-700' : 'text-light-on-surface'}`}
+              className={`font-headline text-[32px] leading-none tabular-nums ${urgent ? 'text-light-error' : 'text-light-on-surface'}`}
               dir="ltr"
               aria-hidden="true"
             >
@@ -79,7 +79,7 @@ export default function IdleLogoutDialog({ secondsLeft, totalSeconds, onStay, on
             className="h-2 rounded-full bg-light-outline-variant/50 overflow-hidden"
           >
             <div
-              className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${urgent ? 'bg-red-600' : 'bg-light-primary'}`}
+              className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${urgent ? 'bg-light-error' : 'bg-light-primary'}`}
               style={{ width: `${percent}%` }}
             />
           </div>

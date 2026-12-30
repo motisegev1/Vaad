@@ -1,3 +1,6 @@
+// מספר הדירות המרבי בבניין (כמו SubscriptionPricing.MaxApartments בשרת)
+export const MAX_APARTMENTS = 100;
+
 // תצורת חבילות המנוי והמגבלות שלהן
 export const SUBSCRIPTION_PLANS = {
   SMALL: {
@@ -206,7 +209,7 @@ export const SUBSCRIPTION_PLANS = {
     name: 'בניין גדול',
     price: 149,
     minApartments: 41,
-    maxApartments: null, // ללא הגבלה
+    maxApartments: MAX_APARTMENTS,
     features: {
       tenants: {
         enabled: true,
@@ -368,7 +371,7 @@ export const SUBSCRIPTION_PLANS = {
 
 // A new building can have up to this many apartments. The server enforces it (InputRules.MaxNewBuildingApartments).
 // Existing larger buildings keep the LARGE plan.
-export const MAX_NEW_BUILDING_APARTMENTS = 100;
+export const MAX_NEW_BUILDING_APARTMENTS = MAX_APARTMENTS;
 export const TOO_MANY_APARTMENTS_TEXT = `וועד AI תומכת בבניינים של עד ${MAX_NEW_BUILDING_APARTMENTS} דירות. לא ניתן לרשום בניין גדול יותר.`;
 
 // פונקציה לקבלת חבילה לפי מספר דירות
@@ -380,6 +383,25 @@ export const getPlanByApartmentCount = (apartmentCount) => {
   } else {
     return SUBSCRIPTION_PLANS.LARGE;
   }
+};
+
+// המסלולים לפי גודל, מהקטן לגדול
+export const PLAN_LIST = Object.values(SUBSCRIPTION_PLANS);
+
+// "עד 16 דירות" / "17–40 דירות"
+export const planSize = (plan) => {
+  const index = PLAN_LIST.indexOf(plan);
+  return index === 0 ? `עד ${plan.maxApartments} דירות` : `${PLAN_LIST[index - 1].maxApartments + 1}–${plan.maxApartments} דירות`;
+};
+
+// "אפשר להוסיף בהמשך עוד 2 דירות באותו מחיר (עד 16)", או null כשהמספר לא תקין
+export const roomInPlan = (apartmentCount) => {
+  const count = Number(apartmentCount);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_APARTMENTS) return null;
+  const { maxApartments } = getPlanByApartmentCount(count);
+  const left = maxApartments - count;
+  if (left > 0) return `אפשר להוסיף בהמשך עוד ${left === 1 ? 'דירה אחת' : `${left} דירות`} באותו מחיר (עד ${maxApartments})`;
+  return count === MAX_APARTMENTS ? 'זה מספר הדירות המרבי' : `זה המספר המרבי במסלול. מעל ${maxApartments} דירות המחיר עולה`;
 };
 
 // פונקציה לבדיקת האם פיצ'ר זמין

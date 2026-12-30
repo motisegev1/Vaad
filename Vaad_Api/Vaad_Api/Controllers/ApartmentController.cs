@@ -54,6 +54,17 @@ namespace Vaad_Api.Controllers
 
 
 
+                var links = (await _context.UserApartments.AsNoTracking()
+                        .Where(ua => ua.IsActive && ua.ApartmentID != null && ua.Apartment.BuildingID == buildingId)
+                        .OrderBy(ua => ua.UserApartmentID)
+                        .Select(ua => new { ApartmentID = ua.ApartmentID!.Value, ua.UserID, ua.User.FullName, ua.RelationshipType, ua.VaadMonthly })
+                        .ToListAsync())
+                    .ToLookup(ua => ua.ApartmentID);
+                var defaultMonthly = await _context.Buildings
+                    .Where(x => x.BuildingID == buildingId)
+                    .Select(x => x.DefaultVaadMonthly)
+                    .FirstOrDefaultAsync() ?? 0;
+
                 List<ApartmentDTO> apartmentDTOs = new List<ApartmentDTO>();
 
                 foreach (var apartment in apartments)
@@ -65,7 +76,13 @@ namespace Vaad_Api.Controllers
                         Number = apartment.Number,
                         Floor = apartment.Floor,
                         ParkingNumber = apartment.ParkingNumber,
-                        ChargingStation = apartment.ChargingStation
+                        ChargingStation = apartment.ChargingStation,
+                        // Same order as PaymentController.GetVaadMonthlySimple: residents, apartment, building default
+                        VaadMonthly = links[apartment.ApartmentID].Select(l => l.VaadMonthly ?? 0).Append(apartment.VaadMonthly ?? 0)
+                            .FirstOrDefault(fee => fee > 0, defaultMonthly),
+                        Residents = links[apartment.ApartmentID]
+                            .Select(l => new ApartmentResidentDTO { UserID = l.UserID, FullName = l.FullName, RelationshipType = l.RelationshipType })
+                            .ToList()
                     });
                 }
                 

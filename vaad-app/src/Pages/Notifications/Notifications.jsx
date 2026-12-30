@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, User, AlertTriangle, CheckSquare, DollarSign } from 'lucide-react';
 import styles from './Notifications.module.css';
 import DatePicker from '../../components/ui/DatePicker';
+import { checkRequired } from '../../components/ui/fieldErrors';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
 import { Dialog, Button } from '../../components/ui/kit';
@@ -12,14 +13,15 @@ import {
   TableToolbar,
   SegmentedPills,
   TableCard,
-  table,
+  ScrollTable, table,
   clickableRow,
   TableEmptyRow,
   usePagination,
   PaginationFooter,
   useLazyList,
   LazyListFooter,
-  ToolbarMenu
+  ToolbarMenu,
+  useColumnSearch
 } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 
@@ -30,6 +32,15 @@ import {
 import { isBlank } from '../../utils/formValidation';
 
 // Helper function to parse payment details
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'type', label: 'סוג', value: n => n.type, type: 'chips' },
+  { key: 'title', label: 'כותרת', value: n => n.title },
+  { key: 'details', label: 'פרטים', value: n => n.details },
+  { key: 'date', label: 'תאריך', value: n => n.date },
+  { key: 'priority', label: 'עדיפות', value: n => n.priority, type: 'chips', options: ['גבוהה', 'בינונית', 'נמוכה'] }
+];
+
 const parsePaymentDetails = (details, type) => {
   if (type !== 'תשלום' || !details) return null;
   
@@ -112,7 +123,7 @@ const Notifications = () => {
   
   // State for real data
   const [allNotifications, setAllNotifications] = useState([]);
-  const [filteredNotifications, setFilteredNotifications] = useState([]);
+  const [searchedNotifications, setFilteredNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -218,9 +229,11 @@ const Notifications = () => {
   }, [activeTab, searchTerm, priorityFilter, allNotifications]);
 
   // Pagination (back to page 1 when the tab / search / priority change)
-  const pager = usePagination(filteredNotifications, { initialPageSize: 25, resetKeys: [activeTab, searchTerm, priorityFilter] });
+  const columnSearch = useColumnSearch(searchedNotifications, SEARCH_COLUMNS);
+  const filteredNotifications = columnSearch.rows;
+  const pager = usePagination(filteredNotifications, { initialPageSize: 25, resetKeys: [activeTab, searchTerm, priorityFilter, columnSearch.key] });
   // Mobile (below md): cards load 50 at a time on scroll instead of paging
-  const lazy = useLazyList(filteredNotifications, { resetKeys: [activeTab, searchTerm, priorityFilter] });
+  const lazy = useLazyList(filteredNotifications, { resetKeys: [activeTab, searchTerm, priorityFilter, columnSearch.key] });
 
   // Priority styling
   const getPriorityClass = (priority) => {
@@ -325,6 +338,7 @@ const Notifications = () => {
   };
   
   const handleSaveNotification = () => {
+    if (!checkRequired(document.getElementById('title')?.closest('[role="dialog"]'))) return;
     if (isBlank(formValues.title) || isBlank(formValues.date)) {
       toast.info('חסרים פרטים', 'נא למלא כותרת ותאריך.');
       return;
@@ -395,7 +409,8 @@ const Notifications = () => {
     );
   }
 
-  const emptyText = activeTab === 'all' ? 'לא נמצאו התראות' :
+  const emptyText = columnSearch.active ? 'לא נמצאו התראות התואמות לחיפוש' :
+    activeTab === 'all' ? 'לא נמצאו התראות' :
     activeTab === 'משימה' ? 'אין משימות פתוחות' :
     activeTab === 'תשלום' ? '🎉 כל הדיירים שילמו בזמן!' :
     'אין התראות כלליות';
@@ -407,6 +422,7 @@ const Notifications = () => {
           title="התראות"
           count={isLoading ? undefined : totalNotifications}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש התראות...' }}
+          columnSearch={columnSearch}
           filters={
             <>
               <SegmentedPills
@@ -420,33 +436,34 @@ const Notifications = () => {
                   { value: 'כללי', label: 'כלליות', count: totalGeneral }
                 ]}
               />
-              <SegmentedPills
-                ariaLabel="סינון לפי עדיפות"
-                value={priorityFilter}
-                onChange={setPriorityFilter}
-                options={[
-                  { value: 'הכל', label: 'כל העדיפויות' },
-                  { value: 'גבוהה', label: 'גבוהה' },
-                  { value: 'בינונית', label: 'בינונית' },
-                  { value: 'נמוכה', label: 'נמוכה' }
-                ]}
-              />
             </>
           }
           actions={
             <>
-              <Button icon="add" onClick={handleAddNotification}>
-                הוסף התראה
-              </Button>
               <ToolbarMenu
                 busy={isLoading}
                 groups={[[
                   { key: 'refresh', icon: 'refresh', label: 'רענן נתונים', onSelect: loadNotificationsData, disabled: isLoading }
                 ]]}
               />
+              <Button icon="add" onClick={handleAddNotification}>
+                הוסף התראה
+              </Button>
             </>
           }
-        />
+        >
+          <SegmentedPills
+            ariaLabel="סינון לפי עדיפות"
+            value={priorityFilter}
+            onChange={setPriorityFilter}
+            options={[
+              { value: 'הכל', label: 'כל העדיפויות' },
+              { value: 'גבוהה', label: 'גבוהה' },
+              { value: 'בינונית', label: 'בינונית' },
+              { value: 'נמוכה', label: 'נמוכה' }
+            ]}
+          />
+        </TableToolbar>
 
         <TableCard footer={<PaginationFooter {...pager} unit="התראות" desktopOnly />}>
           {isLoading ? (
@@ -454,8 +471,8 @@ const Notifications = () => {
           ) : (
             <>
               {/* Desktop Table View */}
-              <div className="hidden md:block">
-                <table className={table.table}>
+              <div className="hidden md:block h-full">
+                <ScrollTable>
                   <thead className={table.thead}>
                     <tr>
                       <th className={table.th}>סוג</th>
@@ -495,7 +512,7 @@ const Notifications = () => {
                       <TableEmptyRow colSpan={5}>{emptyText}</TableEmptyRow>
                     )}
                   </tbody>
-                </table>
+                </ScrollTable>
               </div>
 
               {/* Mobile Cards View */}

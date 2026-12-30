@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, Calendar, Building, Filter } from 'lucide-react';
 import { getListPaymentsByBuildingId } from '../../Fetch/fetchPayment';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
@@ -15,6 +15,7 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
   const [apartments, setApartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [paymentMatrix, setPaymentMatrix] = useState({});
+  const headRef = useRef(null); // the header table, moved sideways together with the rows
 
   const months = [
     { num: 1, name: 'ינואר' },
@@ -30,6 +31,14 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
     { num: 11, name: 'נובמבר' },
     { num: 12, name: 'דצמבר' }
   ];
+
+  // Same widths for the header table and the rows table
+  const columns = (
+    <colgroup>
+      <col className={styles.apartmentColumn} />
+      {months.map((month) => <col key={month.num} />)}
+    </colgroup>
+  );
 
   // Generate year options (current year +/- 5 years)
   const currentYear = new Date().getFullYear();
@@ -406,7 +415,9 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
             </div>
           ) : (
             <div className={styles.tableContainer}>
+              <div ref={headRef} className={styles.tableHead}>
               <table className={styles.table}>
+                {columns}
                 <thead>
                   <tr>
                     <th className={styles.apartmentHeader}>
@@ -416,7 +427,7 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
                     {months.map(month => {
                       const isCurrentMonth = selectedYear === currentYear && month.num === currentMonth;
                       return (
-                        <th key={month.num} className={`${styles.monthHeader} ${isCurrentMonth ? styles.currentMonth : ''}`}>
+                        <th key={month.num} className={isCurrentMonth ? styles.currentMonth : undefined}>
                           <div className={styles.monthName}>{month.name}</div>
                           <div className={styles.monthStats}>
                             {stats.byMonth[month.num].paid}/{stats.byMonth[month.num].total}
@@ -426,6 +437,11 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
                     })}
                   </tr>
                 </thead>
+              </table>
+              </div>
+              <div className={styles.tableBody} onScroll={(e) => { headRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+              <table className={styles.table}>
+                {columns}
                 <tbody>
                   {getFilteredApartments().map((apartment, index) => {
                     const aptNum = apartment.number || apartment.apartmentNumber || apartment.ApartmentNumber;
@@ -469,6 +485,7 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </div>

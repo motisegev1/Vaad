@@ -7,7 +7,7 @@ import { getListUsers } from '../../Fetch/fetchUser';
 import { getBuildingInfo } from '../../Fetch/fetchBuilding';
 import { getBillingSettings } from '../../Fetch/fetchBuildingSettings';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { useMediaQuery } from '../../components/ui/TablePage';
+import { SegmentedPills, TableFilterBar, TableHeader, useMediaQuery } from '../../components/ui/TablePage';
 import { Button, EmptyState, SkeletonLoader } from '../../components/ui/kit';
 import { buildReport } from '../../utils/reportData';
 import { DesktopReport, MobileReport } from './ReportSections';
@@ -102,56 +102,29 @@ export default function Reports() {
   const periodLabel = periodName({ year, month: reportMonth });
 
   const toggle = (
-    <div role="group" aria-label="תקופת הדוח" className="grid grid-cols-2 p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant">
-      {(isDesktop ? [...PERIODS].reverse() : PERIODS).map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={period === key}
-          onClick={() => setPeriod(key)}
-          className={`px-gutter-md py-gutter-xs border-0 rounded cursor-pointer font-label text-label-md transition-colors duration-state-change ${period === key ? 'bg-light-primary text-light-on-primary' : 'bg-transparent text-light-on-surface-variant hover:text-light-on-surface'}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <SegmentedPills ariaLabel="תקופת הדוח" options={PERIODS.map(([value, label]) => ({ value, label }))} value={period} onChange={setPeriod} />
   );
   const monthSelect = (
-    <SearchableSelect value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={period === 'year'} aria-label="חודש" className="w-full lg:w-[120px]" searchPlaceholder="חיפוש חודש...">
+    <SearchableSelect value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={period === 'year'} aria-label="חודש" className="w-[120px]" searchPlaceholder="חיפוש חודש...">
       {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>)}
     </SearchableSelect>
   );
   const yearSelect = (
-    <SearchableSelect value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="שנה" className="w-full lg:w-[110px]" mono searchPlaceholder="חיפוש שנה...">
+    <SearchableSelect value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="שנה" className="w-[110px]" mono searchPlaceholder="חיפוש שנה...">
       {yearsOf(data).map((y) => <option key={y} value={y}>{y}</option>)}
     </SearchableSelect>
   );
-  const exportButton = (label, className = '') => (
-    <Button icon="download" className={className} disabled={!ready} onClick={() => printReport(report, buildingName)}>{label}</Button>
+  const exportButton = (label) => (
+    <Button icon="download" disabled={!ready} onClick={() => printReport(report, buildingName)}>{label}</Button>
   );
 
   return (
     <div className="tw flex flex-col gap-gutter-lg lg:gap-gutter-xl text-light-on-surface font-body" dir="rtl">
-      {isDesktop ? (
-        <div className="flex flex-wrap items-center justify-between gap-gutter-lg">
-          <div className="flex flex-col gap-gutter-xs">
-            <h1 className="font-headline text-headline-lg">דוחות מתקדמים</h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">סיכום {periodLabel} • הכנסות, הוצאות, גבייה ויתרות פתוחות</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-gutter-sm">{toggle}{monthSelect}{yearSelect}{exportButton('ייצוא PDF')}</div>
-        </div>
-      ) : (
-        <section aria-label="תקופה" className="p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-md">
-          <div className="flex items-center justify-between gap-gutter-sm">
-            <div className="min-w-0 flex flex-col">
-              <h1 className="font-headline text-title-lg">דוח כספי מסכם</h1>
-              <span className="font-label text-label-md text-light-on-surface-variant">{periodLabel}</span>
-            </div>
-            {toggle}
-          </div>
-          <div className="grid grid-cols-2 gap-gutter-sm">{monthSelect}{yearSelect}</div>
-        </section>
-      )}
+      <TableHeader title="דוחות מתקדמים" note={`סיכום ${periodLabel} • הכנסות, הוצאות, גבייה ויתרות פתוחות`} actions={exportButton('ייצוא PDF')} />
+      <TableFilterBar filters={toggle}>
+        {monthSelect}
+        {yearSelect}
+      </TableFilterBar>
 
       {status === 'loading' && <SkeletonLoader label="טוען דוח..." kpis={4} variant="table" columns={4} rows={6} />}
       {status === 'noBuilding' && <EmptyState icon="apartment" text="לא נבחר בניין." />}
@@ -162,7 +135,7 @@ export default function Reports() {
       )}
       {ready && (isDesktop
         ? <DesktopReport report={report} lastReminder={data.lastReminder} onOpenMonth={openMonth} />
-        : <><MobileReport report={report} onOpenMonth={openMonth} />{exportButton('ייצוא דוח', 'w-full')}</>)}
+        : <MobileReport report={report} onOpenMonth={openMonth} />)}
       {ready && <p className="m-0 font-label text-label-sm text-light-on-surface-variant">ההכנסות, הגבייה והחובות מחושבים לפי החודש שעבורו נרשם התשלום. ההוצאות מחושבות לפי תאריך ההוצאה.</p>}
     </div>
   );

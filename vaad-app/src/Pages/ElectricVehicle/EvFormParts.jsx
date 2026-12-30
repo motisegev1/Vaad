@@ -88,7 +88,7 @@ export const EvBalance = ({ needPay, paid }) => {
   return (
     <div className={`p-gutter-md rounded-md border flex items-center justify-between gap-gutter-sm min-h-[44px] ${owes ? 'border-light-error/40 bg-light-error-container/40' : 'border-light-outline-variant bg-light-surface-container-low'}`}>
       <span className="font-label text-label-lg text-light-on-surface">{owes ? 'יתרה לתשלום' : 'החזר לדייר'}</span>
-      <span className={`font-mono text-mono-md tabular-nums ${owes ? 'text-light-error' : 'text-light-primary'}`} dir="ltr">₪{Math.abs(diff).toFixed(2)}</span>
+      <span className={`font-mono text-mono-md tabular-nums ${owes ? 'text-light-error' : 'text-light-positive'}`} dir="ltr">₪{Math.abs(diff).toFixed(2)}</span>
     </div>
   );
 };

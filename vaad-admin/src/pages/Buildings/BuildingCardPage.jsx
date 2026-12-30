@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, EmptyState, Icon, SkeletonLoader } from '../../components/ui/kit';
 import {
   table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter,
+  useColumnSearch, ColumnSearchButton,
 } from '../../components/ui/TablePage';
 import { confirmAction, toast } from '../../components/ui/feedback';
 import StatusPill from '../../components/StatusPill';
@@ -382,11 +383,26 @@ function historyRows(building) {
 }
 
 const HISTORY_COLUMNS = ['תאריך', 'סכום', 'סוג', 'אמצעי תשלום', 'תקופה', 'סטטוס'];
+const kindLabel = (r) => (r.kind === 'manual' ? 'חודשי ידני' : 'מנוי');
+
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'date', label: 'תאריך', value: (r) => formatDate(r.date) },
+  { key: 'amount', label: 'סכום', value: (r) => [ils(r.amount), r.amount] },
+  { key: 'kind', label: 'סוג', value: kindLabel, type: 'chips' },
+  { key: 'method', label: 'אמצעי תשלום', value: (r) => r.method, type: 'chips' },
+  { key: 'period', label: 'תקופה', value: (r) => r.period },
+  { key: 'status', label: 'סטטוס', value: (r) => r.status.label, type: 'chips' },
+];
 
 function HistoryTab({ building, reload }) {
-  const rows = useMemo(() => historyRows(building), [building]);
-  const pager = usePagination(rows, { resetKeys: [building.buildingId] });
-  const lazy = useLazyList(rows, { resetKeys: [building.buildingId] });
+  const allRows = useMemo(() => historyRows(building), [building]);
+  const columnSearch = useColumnSearch(allRows, SEARCH_COLUMNS);
+  const { rows } = columnSearch;
+  const resetKeys = [building.buildingId, columnSearch.key];
+  const pager = usePagination(rows, { resetKeys });
+  const lazy = useLazyList(rows, { resetKeys });
+  const emptyText = columnSearch.active ? 'לא נמצאו תשלומים התואמים לחיפוש' : 'אין תשלומים עדיין';
   const [editing, setEditing] = useState(null); // manual payment being edited
 
   const total = useMemo(
@@ -395,8 +411,8 @@ function HistoryTab({ building, reload }) {
   );
   const rowProps = (r) => (r.kind === 'manual' ? { ...clickableRow(() => setEditing(r.payment), `עריכת תשלום ${r.period}`), className: table.tr } : { className: 'hover:bg-light-surface-container-low transition-colors' });
   const kindPill = (r) => (r.kind === 'manual'
-    ? <StatusPill tone="info" icon="edit_calendar">חודשי ידני</StatusPill>
-    : <StatusPill tone="neutral" icon="workspace_premium">מנוי</StatusPill>);
+    ? <StatusPill tone="info" icon="edit_calendar">{kindLabel(r)}</StatusPill>
+    : <StatusPill tone="neutral" icon="workspace_premium">{kindLabel(r)}</StatusPill>);
 
   const dialogBuilding = {
     buildingId: building.buildingId, address: building.address, addressNumber: building.addressNumber, city: building.city, numApartments: building.numApartments,
@@ -405,6 +421,11 @@ function HistoryTab({ building, reload }) {
   return (
     <div className="flex-1 md:min-h-0 flex flex-col gap-gutter-md">
       <div className={`${cardClass} flex-1 md:min-h-[18rem] flex flex-col overflow-hidden`}>
+        {allRows.length > 0 && (
+          <div className="shrink-0 flex justify-end p-gutter-sm border-b border-light-outline-variant">
+            <ColumnSearchButton search={columnSearch} />
+          </div>
+        )}
         {/* Desktop table: fills the card, scrolls inside it (sticky header); the footer stays at the bottom */}
         <div data-scroll-root className="hidden md:block flex-1 min-h-0 overflow-auto bg-light-surface-container-lowest">
           <table className={table.table}>
@@ -413,7 +434,7 @@ function HistoryTab({ building, reload }) {
             </thead>
             <tbody className={table.tbody}>
               {pager.pageItems.length === 0 ? (
-                <TableEmptyRow colSpan={HISTORY_COLUMNS.length}>אין תשלומים עדיין</TableEmptyRow>
+                <TableEmptyRow colSpan={HISTORY_COLUMNS.length}>{emptyText}</TableEmptyRow>
               ) : pager.pageItems.map((r) => (
                 <tr key={r.key} {...rowProps(r)}>
                   <td className={`${table.td} tabular-nums`}>{formatDate(r.date)}</td>
@@ -431,7 +452,7 @@ function HistoryTab({ building, reload }) {
         {/* Mobile cards, 50 at a time on scroll */}
         <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
           {lazy.visibleItems.length === 0 ? (
-            <EmptyState icon="credit_card" text="אין תשלומים עדיין" />
+            <EmptyState icon="credit_card" text={emptyText} />
           ) : (
             <>
               {lazy.visibleItems.map((r) => (

@@ -46,6 +46,7 @@ namespace Vaad_Api.Controllers
             ["UserBuilding"] = "שיוך לבניין",
             ["UserApartment"] = "שיוך לדירה",
             ["Payment"] = "תשלום ועד",
+            ["OneTimeCollection"] = "גבייה חד־פעמית",
             ["Expense"] = "הוצאה",
             ["Tasks"] = "משימה",
             ["Supplier"] = "ספק",

@@ -9,7 +9,7 @@ import ExpenseForm from './ExpenseForm'; // Add / edit expense dialog
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { Icon, Dialog, ToggleRow, btnPrimary, btnOutline, Spinner, SkeletonLoader } from '../../components/ui/kit';
 import {
-  TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu
+  TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu, useColumnSearch
 } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { addExpenses, updateExpenses, deleteExpenses, getExpenses, updateCheckStatus } from '../../Fetch/fetchExpenses';
@@ -38,6 +38,25 @@ const formatAmount = (value) =>
   `₪${(parseFloat(value) || 0).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString('he-IL') : '-');
+
+// "חיפוש בכל העמודות": how to read each column
+const COLUMN_SEARCH = {
+  date: { value: (e) => formatDate(e.date) },
+  description: { value: (e) => e.description },
+  category: { value: (e) => e.category, type: 'chips' },
+  expenseType: { value: (e) => e.expenseType, type: 'chips' },
+  paymentMethod: { value: (e) => [e.paymentMethod, isCheckExpense(e) ? (isCheckCleared(e) ? 'נפרע' : 'לא נפרע') : ''], type: 'chips' },
+  vendor: { value: (e) => e.vendor },
+  amount: { label: 'סכום', value: (e) => [formatAmount(e.amount), e.amount] },
+  invoice: { value: (e) => [e.invoiceNumber, hasInvoiceFile(e) ? 'מצורף קובץ' : ''] }
+};
+const PENDING_CHECK_COLUMNS = [
+  { key: 'checkNumber', label: 'מספר צ׳ק', value: (c) => c.checkNumber },
+  { key: 'date', label: 'תאריך פירעון', value: (c) => formatDate(c.date) },
+  { key: 'description', label: 'תיאור ההוצאה', value: (c) => c.description },
+  { key: 'vendor', label: 'ספק', value: (c) => c.vendor || c.paidTo },
+  { key: 'amount', label: 'סכום', value: (c) => [formatAmount(c.amount), c.amount] }
+];
 
 // yyyy-mm-dd in local time (toISOString would shift to UTC and lose a day in Israel)
 const toDateInputValue = (value) => {
@@ -185,7 +204,7 @@ const CheckStatusBadge = ({ expense }) => {
   return (
     <span
       className={`inline-flex items-center gap-[2px] px-gutter-sm py-[1px] rounded-full font-label text-label-sm whitespace-nowrap ${
-        cleared ? 'bg-light-primary-soft text-light-on-primary-soft' : 'bg-light-on-tertiary-container text-light-tertiary'
+        cleared ? 'bg-light-positive-soft text-light-on-positive-soft' : 'bg-light-tertiary-container text-light-on-tertiary-container'
       }`}
     >
       <Icon name={cleared ? 'check_circle' : 'schedule'} className="text-[14px]" />
@@ -203,7 +222,7 @@ const PaymentMethodLabel = ({ expense }) => (
 );
 
 // Focused list of checks not yet cleared, oldest maturity date first, with one-click "סמן כנפרע"
-const PendingChecksPanel = ({ checks, clearingId, onMarkCleared, onOpen }) => {
+const PendingChecksPanel = ({ checks, emptyText, clearingId, onMarkCleared, onOpen }) => {
   const total = checks.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const isDue = (c) => c.date && new Date(c.date) <= today;
@@ -214,15 +233,15 @@ const PendingChecksPanel = ({ checks, clearingId, onMarkCleared, onOpen }) => {
       disabled={clearingId === c.expenseID}
       className={`${btnOutline} ${extra}`}
     >
-      {clearingId === c.expenseID ? <Spinner size="sm" decorative /> : <Icon name="check_circle" className="text-light-primary" />}
+      {clearingId === c.expenseID ? <Spinner size="sm" decorative /> : <Icon name="check_circle" className="text-light-positive" />}
       סמן כנפרע
     </button>
   );
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col md:h-full">
       {/* Summary */}
-      <div className="flex flex-wrap items-center gap-x-gutter-xl gap-y-gutter-xs px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface-container-low/50">
+      <div className="shrink-0 flex flex-wrap items-center gap-x-gutter-xl gap-y-gutter-xs px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface-container-low/50">
         <span className="flex items-center gap-gutter-xs font-label text-label-lg text-light-on-surface">
           <Icon name="schedule" className="text-[18px] text-light-tertiary" />
           {checks.length.toLocaleString('he-IL')} צ׳קים שלא נפרעו
@@ -235,13 +254,13 @@ const PendingChecksPanel = ({ checks, clearingId, onMarkCleared, onOpen }) => {
 
       {checks.length === 0 ? (
         <div className="py-section flex flex-col items-center gap-gutter-sm text-light-on-surface-variant">
-          <Icon name="task_alt" className="text-[32px] text-light-primary" />
-          <span className="font-label text-label-lg">כל הצ׳קים נפרעו</span>
+          <Icon name="task_alt" className="text-[32px] text-light-positive" />
+          <span className="font-label text-label-lg">{emptyText}</span>
         </div>
       ) : (
         <>
           {/* Desktop table */}
-          <table className={`${table.table} hidden md:table`}>
+          <ScrollTable className="hidden md:flex">
             <thead className={table.thead}>
               <tr>
                 <th scope="col" className={table.th}>מספר צ׳ק</th>
@@ -266,7 +285,7 @@ const PendingChecksPanel = ({ checks, clearingId, onMarkCleared, onOpen }) => {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ScrollTable>
 
           {/* Mobile cards */}
           <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
@@ -336,7 +355,7 @@ const MobileExpenseCard = ({ expense, onOpen, deleting = false }) => {
 const Expenses = () => {
   // State variables
   const [expenses, setExpenses] = useState([]);
-  const [filteredExpenses, setFilteredExpenses] = useState([]);
+  const [searchedExpenses, setFilteredExpenses] = useState([]); // after the search box and the filters
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [buildingId, setBuildingId] = useState(null);
@@ -568,6 +587,11 @@ const Expenses = () => {
     setColumnOrder(newOrder);
     localStorage.setItem('expensesTable_columnOrder', JSON.stringify(newOrder));
   };
+
+  // "חיפוש בכל העמודות" drawer: the columns shown in the table, on top of the search box and the filters
+  const visibleColumnKeys = columnOrder.filter(key => visibleColumns[key] && COLUMN_CONFIG[key]);
+  const columnSearch = useColumnSearch(searchedExpenses, visibleColumnKeys.map(key => ({ key, label: COLUMN_CONFIG[key].label, ...COLUMN_SEARCH[key] })));
+  const filteredExpenses = columnSearch.rows;
 
   // Statistics calculations
   const totalExpenses = Array.isArray(filteredExpenses) ? filteredExpenses.length : 0;
@@ -802,13 +826,13 @@ const Expenses = () => {
   // Pagination (client-side): back to page 1 when the search / filters / sort change
   const pager = usePagination(filteredExpenses, {
     initialPageSize: 25,
-    resetKeys: [searchTerm, selectedCategory, selectedMonth, selectedYear, activeTab, sortOrder]
+    resetKeys: [searchTerm, selectedCategory, selectedMonth, selectedYear, activeTab, sortOrder, columnSearch.key]
   });
   const currentExpenses = pager.pageItems;
   const currentPage = pager.page;
   // Mobile (below md): cards load 50 at a time on scroll instead of paging
   const lazy = useLazyList(filteredExpenses, {
-    resetKeys: [searchTerm, selectedCategory, selectedMonth, selectedYear, activeTab, sortOrder]
+    resetKeys: [searchTerm, selectedCategory, selectedMonth, selectedYear, activeTab, sortOrder, columnSearch.key]
   });
 
   // Fetch expenses from database
@@ -1546,6 +1570,7 @@ const Expenses = () => {
   const pendingChecks = React.useMemo(() => (Array.isArray(expenses) ? expenses : [])
     .filter(e => isCheckExpense(e) && !isCheckCleared(e))
     .sort((a, b) => new Date(a.date) - new Date(b.date) || (a.expenseID || 0) - (b.expenseID || 0)), [expenses]);
+  const pendingSearch = useColumnSearch(pendingChecks, PENDING_CHECK_COLUMNS);
 
   // One click: mark as cleared in the DB; the row leaves the list right away (restored if the save fails)
   const handleMarkCheckCleared = async (check) => {
@@ -1571,8 +1596,7 @@ const Expenses = () => {
         : sum;
     }, 0)
     : 0;
-  const visibleColumnKeys = columnOrder.filter(key => visibleColumns[key] && COLUMN_CONFIG[key]);
-  const emptyText = hasActiveSearch ? 'לא נמצאו הוצאות התואמות לחיפוש' : 'אין הוצאות עדיין';
+  const emptyText = hasActiveSearch || columnSearch.active ? 'לא נמצאו הוצאות התואמות לחיפוש' : 'אין הוצאות עדיין';
 
   // Add / edit expense dialog (rendered over the list)
   const expenseForm = isFormOpen && (
@@ -1643,16 +1667,6 @@ const Expenses = () => {
 
   const toolbarActions = (
     <>
-      {isDragEnabled && (
-        <button type="button" onClick={toggleDragEnabled} className={`${btnPrimary} hidden md:inline-flex`} title="אישור שינויים">
-          <Icon name="check" />
-          שמור סדר עמודות
-        </button>
-      )}
-      <button type="button" className={btnPrimary} onClick={handleAddExpenseClick}>
-        <Icon name="add" />
-        <span>הוסף הוצאה</span>
-      </button>
       <ToolbarMenu
         busy={isExporting}
         groups={[
@@ -1669,11 +1683,21 @@ const Expenses = () => {
           ]
         ]}
       />
+      {isDragEnabled && (
+        <button type="button" onClick={toggleDragEnabled} className={`${btnPrimary} hidden md:inline-flex`} title="אישור שינויים">
+          <Icon name="check" />
+          שמור סדר עמודות
+        </button>
+      )}
+      <button type="button" className={btnPrimary} onClick={handleAddExpenseClick}>
+        <Icon name="add" />
+        <span>הוסף הוצאה</span>
+      </button>
     </>
   );
   const emptyState = (
     <div className="flex flex-col items-center gap-gutter-sm text-light-on-surface-variant">
-      <Icon name={hasActiveSearch ? 'search_off' : 'receipt_long'} className="text-[32px]" />
+      <Icon name={hasActiveSearch || columnSearch.active ? 'search_off' : 'receipt_long'} className="text-[32px]" />
       <span className="font-label text-label-lg">{emptyText}</span>
     </div>
   );
@@ -1685,6 +1709,7 @@ const Expenses = () => {
           title="ניהול הוצאות"
           count={totalExpenses}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש תיאור, ספק או חשבונית...' }}
+          columnSearch={showPendingChecks ? pendingSearch : columnSearch}
           filters={uniqueCategories.length > 0 && uniqueCategories.length <= 6 ? (
             <SegmentedPills ariaLabel="סינון לפי קטגוריה" options={categoryOptions} value={selectedCategory} onChange={setSelectedCategory} />
           ) : uniqueCategories.length > 6 ? (
@@ -1756,7 +1781,8 @@ const Expenses = () => {
         {showPendingChecks ? (
           <TableCard>
             <PendingChecksPanel
-              checks={pendingChecks}
+              checks={pendingSearch.rows}
+              emptyText={pendingSearch.active ? 'לא נמצאו צ׳קים התואמים לחיפוש' : 'כל הצ׳קים נפרעו'}
               clearingId={clearingCheckId}
               onMarkCleared={handleMarkCheckCleared}
               onOpen={handleEditMode}
@@ -1769,7 +1795,7 @@ const Expenses = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <table className={`${table.table} hidden md:table`}>
+              <ScrollTable className="hidden md:flex">
                 <thead className={table.thead}>
                   <tr>
                     {visibleColumnKeys.map(columnKey => {
@@ -1862,7 +1888,7 @@ const Expenses = () => {
                     </tr>
                   )}
                 </tbody>
-              </table>
+              </ScrollTable>
 
               {/* Mobile cards */}
               <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">

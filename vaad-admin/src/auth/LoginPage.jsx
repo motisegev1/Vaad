@@ -193,7 +193,7 @@ export function LoginPage() {
             <span>לאחר הזנת האימייל והסיסמה יישלח לאימייל שלך קוד אימות בן 6 ספרות.</span>
           </p>
         )}
-        <Button type="submit" icon="login" loading={busy} loadingText="רק רגע..." disabled={pending ? !isFullOtp(code) : !email || !password} className="w-full">
+        <Button type="submit" icon="login" loading={busy} loadingText="רק רגע..." disabled={!!pending && !isFullOtp(code)} className="w-full">
           {pending ? 'אימות וכניסה' : 'המשך לאימות קוד במייל'}
         </Button>
         {pending && (

@@ -3,8 +3,8 @@ export const SERVICE_CALL_CATEGORIES = ['מעלית', 'חשמל ותאורה', '
 
 export const SERVICE_CALL_STATUS = {
   Open: { label: 'נפתחה', className: 'bg-light-primary-soft text-light-on-primary-soft' },
-  InProgress: { label: 'בטיפול', className: 'bg-[#FFF4E5] text-[#7A4B00]' },
-  Resolved: { label: 'טופלה', className: 'bg-[#E3F4EF] text-[#00513F]' },
+  InProgress: { label: 'בטיפול', className: 'bg-[#FEF3C7] text-[#92400E]' },
+  Resolved: { label: 'טופלה', className: 'bg-[#ECFDF5] text-[#065F46]' },
   Closed: { label: 'נסגרה', className: 'bg-light-surface-container-high text-light-on-surface-variant' },
 };
 

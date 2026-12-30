@@ -152,7 +152,7 @@ const page = ({ title, description, urlPath, ogType = 'website', jsonLd = [], ac
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${url}">
-  <meta name="theme-color" content="#059669">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">

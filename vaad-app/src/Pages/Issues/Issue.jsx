@@ -67,7 +67,7 @@ function RecentIssuesCard({ issues, loading, error, onRetry }) {
                   </span>
                 </div>
                 <span className={`shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full font-label text-label-sm ${
-                  done ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
+                  done ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-300'
                 }`}>
                   <Icon name={done ? 'check_circle' : 'pending'} className="text-[14px]" />
                   {it.statusName || (done ? 'טופל' : 'בטיפול')}
@@ -180,7 +180,7 @@ const Issue = () => {
     const phone = contact.phone.trim();
     if (phone && (phone.replace(/\D/g, '').length < 9 || phone.length > 30)) found.phone = 'מספר טלפון לא תקין';
     if (inApp && !request.category) found.category = 'יש לבחור סוג פנייה';
-    if (!request.subject.trim()) found.subject = 'נושא הפנייה הוא שדה חובה';
+    if (!request.subject.trim()) found.subject = 'שדה חובה — יש למלא נושא הפנייה';
     // Contact details hidden behind the compact line: open them so the error is visible
     if ((found.fullName || found.email || found.phone) && !editingContact) setEditingContact(true);
     setErrors(found);
@@ -275,12 +275,12 @@ const Issue = () => {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
               <Field id="is-name" label="שם מלא" required error={errors.fullName}>
-                <input id="is-name" type="text" autoComplete="name" value={contact.fullName} onChange={setContactField('fullName')} disabled={submitting}
+                <input id="is-name" type="text" autoComplete="name" value={contact.fullName} onChange={setContactField('fullName')} disabled={submitting} required
                   aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'is-name-error' : undefined}
                   className={`${inputBase} ${errors.fullName ? 'border-light-error' : ''}`} />
               </Field>
               <Field id="is-email" label="אימייל" required error={errors.email}>
-                <input id="is-email" type="email" inputMode="email" autoComplete="email" dir="ltr" value={contact.email} onChange={setContactField('email')} disabled={submitting}
+                <input id="is-email" type="email" inputMode="email" autoComplete="email" dir="ltr" value={contact.email} onChange={setContactField('email')} disabled={submitting} required
                   aria-invalid={!!errors.email} aria-describedby={errors.email ? 'is-email-error' : undefined}
                   className={`${inputBase} text-right ${errors.email ? 'border-light-error' : ''}`} placeholder="example@email.com" />
               </Field>
@@ -296,7 +296,7 @@ const Issue = () => {
             <div className="flex flex-col gap-gutter-sm">
               <div className="flex flex-col gap-1">
                 <span id="is-cat-label" className="font-label text-label-lg">סוג הפנייה<span className="text-light-error" aria-hidden="true"> *</span></span>
-                <div role="radiogroup" aria-labelledby="is-cat-label" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-xs">
+                <div role="radiogroup" aria-labelledby="is-cat-label" data-required-group="" data-required-message="שדה חובה — יש לבחור סוג פנייה" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-xs">
                   {CATEGORIES.map((c) => {
                     const active = request.category === c.value;
                     return (
@@ -336,7 +336,7 @@ const Issue = () => {
                         disabled={submitting}
                         className={`inline-flex items-center gap-1 h-8 px-3 rounded-full font-label text-label-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/40 ${
                           active
-                            ? urgent ? 'bg-red-600 text-white' : 'bg-light-surface-container-lowest text-light-on-primary-soft shadow-sm border border-light-outline-variant'
+                            ? urgent ? 'bg-light-error text-white' : 'bg-light-surface-container-lowest text-light-on-primary-soft shadow-sm border border-light-outline-variant'
                             : 'text-light-on-surface-variant hover:text-light-on-surface'
                         }`}
                       >
@@ -351,7 +351,7 @@ const Issue = () => {
           )}
 
           <Field id="is-subject" label="נושא הפנייה" required error={errors.subject}>
-            <input id="is-subject" type="text" maxLength={200} value={request.subject} onChange={setRequestField('subject')} disabled={submitting}
+            <input id="is-subject" type="text" maxLength={200} value={request.subject} onChange={setRequestField('subject')} disabled={submitting} required
               aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'is-subject-error' : undefined}
               className={`${inputBase} ${errors.subject ? 'border-light-error' : ''}`} placeholder="תארו בקצרה את הבעיה או השאלה" />
           </Field>

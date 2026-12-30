@@ -46,10 +46,10 @@ namespace Vaad_Api.Controllers
 
             Response.Headers["X-Content-Type-Options"] = "nosniff";
             Response.Headers["Cache-Control"] = "no-store";
-            return Content(Render(payment), "text/html; charset=utf-8");
+            return Content(Render(payment, await ReceiptUpdates.ForPaymentAsync(_context, paymentId)), "text/html; charset=utf-8");
         }
 
-        private static string Render(Payment p)
+        private static string Render(Payment p, DateTime? updatedAt)
         {
             static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
 
@@ -72,6 +72,7 @@ namespace Vaad_Api.Controllers
             Row("פרטים נוספים", p.AdditionalDetails);
             Row("מספר אסמכתא", p.ReferenceNumber);
             Row("נרשם בתאריך", p.CreatedAt?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+            Row("עודכנה בתאריך", updatedAt is DateTime at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : null);
 
             var pendingCheck = isCheck && p.CheckStatus != PaymentController.CheckCleared
                 ? "<p class=\"note\">התשלום בצ'ק שטרם נפרע. הקבלה בכפוף לפירעון הצ'ק.</p>"

@@ -1,10 +1,10 @@
 import React, { useId, useState } from 'react';
 import { Button, btnOutline, inputBase } from '../../components/ui/kit';
-import { toast } from '../../components/ui/feedback';
+import { toast, confirmAction } from '../../components/ui/feedback';
 import Field, { FormError, invalidInput } from '../../components/Field';
 import DatePicker from '../../components/ui/DatePicker';
 import { updateBuilding } from '../../api';
-import { getSubscriptionPrice } from '../../lib/validation';
+import { MAX_APARTMENTS, getSubscriptionPrice } from '../../lib/validation';
 
 // yyyy-mm-dd in local time (avoids the UTC shift of toISOString).
 function toLocalIso(value) {
@@ -12,6 +12,9 @@ function toLocalIso(value) {
   if (Number.isNaN(d.getTime())) return '';
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+// A building registered above the cap before it existed keeps its size
+const maxApartments = (building) => Math.max(MAX_APARTMENTS, Number(building?.numApartments) || 0);
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 
@@ -28,7 +31,7 @@ function initialForm(building) {
 }
 
 // Same rules and messages as the old admin BuildingModal.
-function validate(form) {
+function validate(form, building) {
   const errors = {};
   if (!form.address.trim()) errors.address = 'כתובת היא שדה חובה';
   else if (form.address.trim().length > 200) errors.address = 'כתובת: עד 200 תווים';
@@ -43,7 +46,7 @@ function validate(form) {
   if (!Number.isInteger(floors) || floors < 0 || floors > 200) errors.numFloors = 'מספר קומות חייב להיות מספר שלם בין 0 ל-200';
 
   const apartments = Number(form.numApartments);
-  if (!Number.isInteger(apartments) || apartments < 1 || apartments > 1000) errors.numApartments = 'מספר דירות חייב להיות מספר שלם בין 1 ל-1000';
+  if (!Number.isInteger(apartments) || apartments < 1 || apartments > maxApartments(building)) errors.numApartments = `מספר דירות חייב להיות מספר שלם בין 1 ל-${maxApartments(building)}`;
 
   if (!form.createDate || !form.createDate.trim()) {
     errors.createDate = 'תאריך יצירה הוא שדה חובה';
@@ -80,10 +83,23 @@ export default function BuildingDetailsForm({ building, onSaved }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const found = validate(form);
+    const found = validate(form, building);
     setErrors(found);
     setSubmitError('');
     if (Object.keys(found).length > 0) return;
+
+    const stored = Number(building?.numApartments) || 0;
+    if (Number(form.numApartments) < stored) {
+      const [from, to] = [getSubscriptionPrice(stored).price, getSubscriptionPrice(form.numApartments).price];
+      const ok = await confirmAction({
+        tone: 'primary',
+        icon: 'apartment',
+        title: 'הקטנת מספר הדירות',
+        message: `המספר ירד מ-${stored} ל-${Number(form.numApartments)}${from !== to ? ` והמנוי ירד מ-${from} ₪ ל-${to} ₪ לחודש` : ''}. הדירות הקיימות לא יימחקו.`,
+        confirmLabel: 'הקטנה ושמירה',
+      });
+      if (!ok) return;
+    }
 
     // PascalCase, as BuildingUpdateDTO expects (same fields as the old screen).
     const payload = {
@@ -150,7 +166,7 @@ export default function BuildingDetailsForm({ building, onSaved }) {
           {(p) => <input {...p} type="number" inputMode="numeric" min="0" max="200" className={inputCls('numFloors')} value={form.numFloors} onChange={set('numFloors')} placeholder="קומות" />}
         </Field>
         <Field label="מספר דירות" required error={errors.numApartments} hint={price ? `מחיר מנוי: ₪${price} · ${plan}` : undefined}>
-          {(p) => <input {...p} type="number" inputMode="numeric" min="1" max="1000" className={inputCls('numApartments')} value={form.numApartments} onChange={set('numApartments')} placeholder="דירות" />}
+          {(p) => <input {...p} type="number" inputMode="numeric" min="1" max={maxApartments(building)} className={inputCls('numApartments')} value={form.numApartments} onChange={set('numApartments')} placeholder="דירות" />}
         </Field>
       </div>
 
@@ -160,6 +176,7 @@ export default function BuildingDetailsForm({ building, onSaved }) {
             id={p.id}
             aria-describedby={p['aria-describedby']}
             aria-label="תאריך יצירה"
+            required={p.required}
             value={form.createDate}
             onChange={set('createDate')}
             invalid={!!errors.createDate}

@@ -82,8 +82,8 @@ const SubscriptionWarning = ({
             className={styles.progressBar}
             style={{ 
               width: `${Math.max(10, (daysRemaining / 7) * 100)}%`,
-              backgroundColor: warningLevel === 'critical' ? '#dc2626' : 
-                             warningLevel === 'warning' ? '#f59e0b' : '#3b82f6'
+              backgroundColor: warningLevel === 'critical' ? '#BE123C' : 
+                             warningLevel === 'warning' ? '#92400E' : '#4F46E5'
             }}
           />
         </div>

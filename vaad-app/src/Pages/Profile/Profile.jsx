@@ -300,7 +300,7 @@ export default function Profile({ userData }) {
 
   const editActions = (
     <>
-      <Button icon="save" onClick={save} loading={saving} loadingText="שומר..." className="flex-1 sm:flex-none">שמור שינויים</Button>
+      <Button icon="save" type="submit" form="profile-form" loading={saving} loadingText="שומר..." className="flex-1 sm:flex-none">שמור שינויים</Button>
       <Button variant="outline" icon="close" onClick={cancel} disabled={saving} className="flex-1 sm:flex-none">ביטול</Button>
     </>
   );
@@ -322,7 +322,7 @@ export default function Profile({ userData }) {
       </header>
 
       {savedBanner && (
-        <div role="status" className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900">
+        <div role="status" className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800">
           <span className="inline-flex items-center gap-gutter-xs font-label text-label-lg">
             <Icon name="check_circle" className="text-[20px]" />
             פרטי הפרופיל עודכנו ונשמרו בהצלחה
@@ -400,18 +400,18 @@ export default function Profile({ userData }) {
           icon="contact_page"
           aside={
             <span className={`shrink-0 inline-flex items-center gap-1 h-6 px-2.5 rounded-full font-label text-label-sm ${
-              editing ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-light-surface-container-low text-light-on-surface-variant'
+              editing ? 'bg-amber-50 text-amber-800 border border-amber-300' : 'bg-light-surface-container-low text-light-on-surface-variant'
             }`}>
               <Icon name={editing ? 'edit' : 'visibility'} className="text-[14px]" />
               {editing ? 'מצב עריכה' : 'מצב צפייה'}
             </span>
           }
         >
-          <form onSubmit={save} noValidate className="flex flex-col gap-gutter-md">
+          <form id="profile-form" onSubmit={save} noValidate className="flex flex-col gap-gutter-md">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
               <Field id="pf-name" label="שם מלא" icon="person" editing={editing} value={profile.fullName} error={errors.fullName}>
                 <input
-                  ref={nameRef} id="pf-name" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} disabled={saving}
+                  ref={nameRef} id="pf-name" type="text" autoComplete="name" value={form.fullName} onChange={set('fullName')} disabled={saving} required
                   aria-invalid={!!errors.fullName} aria-describedby={errors.fullName ? 'pf-name-error' : undefined}
                   className={`${inputBase} ${errors.fullName ? 'border-light-error' : ''}`}
                 />

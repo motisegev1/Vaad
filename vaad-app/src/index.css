@@ -67,6 +67,40 @@
   vertical-align: middle;
 }
 
+/* Numbers, phones, dates and amounts are JetBrains Mono. Titles and KPI figures stay in Heebo, except amounts in table cells. */
+.tw :is(.tabular-nums[dir='ltr'], [class='tabular-nums']):not(:is(h1, h2, h3, h4, .font-headline, .font-display, .font-title), :is(h1, h2, h3, h4, .font-headline, .font-display, .font-title) *),
+.tw td.tabular-nums, .tw td :is(.tabular-nums[dir='ltr'], bdi.tabular-nums) {
+  font-family: theme('fontFamily.mono') !important;
+}
+
+/* Scrollbars: thin, no arrow buttons, everywhere. Do not set scrollbar-width / scrollbar-color outside the @supports
+   below: in Chrome and Edge they turn the ::-webkit-scrollbar rules off and the Windows scrollbar comes back.
+   (scrollbar-width: none, to hide a bar, is fine.) */
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.25); border-radius: 9999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.45); }
+
+/* A finer bar, for tables and lists inside a dialog */
+.scroll-thin::-webkit-scrollbar { width: 4px; height: 4px; }
+
+/* The dark sidebar and drawer */
+/* The side menu's scrollbar is on the right edge: browsers put it on the left in a right-to-left element */
+.sidebar-scroll { direction: ltr; }
+.sidebar-scroll > * { direction: rtl; }
+.sidebar-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+.sidebar-scroll::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.55); }
+.sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+
+/* Firefox */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.28) transparent; }
+  .sidebar-scroll { scrollbar-color: rgba(148, 163, 184, 0.55) transparent; }
+}
+
 /* 2. Base Styles */
 * {
   box-sizing: border-box;

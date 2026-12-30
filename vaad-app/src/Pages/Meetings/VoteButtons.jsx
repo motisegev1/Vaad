@@ -3,7 +3,7 @@ import { Icon } from '../../components/ui/kit';
 import { CHOICES } from './meetingLabels';
 
 const SELECTED = {
-  For: 'bg-light-primary text-light-on-primary border-light-primary',
+  For: 'bg-light-positive text-light-on-positive border-light-positive',
   Against: 'bg-light-error text-light-on-error border-light-error',
   Abstain: 'bg-light-on-surface-variant text-white border-light-on-surface-variant',
 };

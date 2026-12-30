@@ -274,7 +274,7 @@ export default function DashboardView({
                   {ils(bankBalance)}
                 </span>
                 {net >= 0 ? (
-                  <span className={`${pill} bg-light-secondary-container text-light-on-secondary-container`}>מאוזן</span>
+                  <span className={`${pill} bg-light-positive-soft text-light-on-positive-soft`}>מאוזן</span>
                 ) : (
                   <span className={`${pill} bg-light-error-container text-light-on-error-container`}>גירעון החודש</span>
                 )}
@@ -299,10 +299,10 @@ export default function DashboardView({
         <KpiCard
           title="הכנסות החודש"
           icon="trending_up"
-          iconClass="text-light-secondary"
+          iconClass="text-light-positive"
           value={ils(income)}
           note={<><span className="tabular-nums">{paymentsCount}</span> תשלומים החודש</>}
-          noteClass="text-light-secondary dark:text-dark-secondary"
+          noteClass="text-light-positive dark:text-dark-positive"
         />
         <KpiCard
           title="הוצאות החודש"
@@ -314,19 +314,19 @@ export default function DashboardView({
         <KpiCard
           title="מאזן חודשי נטו"
           icon="account_balance_wallet"
-          iconClass={net < 0 ? 'text-light-error' : 'text-light-primary'}
+          iconClass={net < 0 ? 'text-light-error' : 'text-light-positive'}
           value={ils(net)}
           valueClass={net < 0 ? 'text-light-error dark:text-dark-error' : strong}
           note={net < 0 ? 'גירעון זמני' : 'עודף החודש'}
-          noteClass={net < 0 ? 'text-light-error dark:text-dark-error' : 'text-light-primary dark:text-dark-primary'}
+          noteClass={net < 0 ? 'text-light-error dark:text-dark-error' : 'text-light-positive dark:text-dark-positive'}
         />
         <KpiCard
           title="דיירים חייבים"
           icon="warning"
-          iconClass="text-light-primary"
+          iconClass={totalDebt > 0 ? 'text-light-error' : 'text-light-positive'}
           value={unpaidApartments.length}
-          note={<span dir="ltr" className="tabular-nums">סה״כ {ils(totalDebt)} חוב</span>}
-          noteClass="text-light-primary dark:text-dark-primary"
+          note={<>סה״כ <span dir="ltr" className="tabular-nums">{ils(totalDebt)}</span> חוב</>}
+          noteClass={totalDebt > 0 ? 'text-light-error dark:text-dark-error' : 'text-light-positive dark:text-dark-positive'}
         />
       </section>
 
@@ -388,7 +388,7 @@ export default function DashboardView({
                         <td className="px-gutter-lg py-gutter-md font-body text-body-md">
                           דירה <span className="tabular-nums">{apt.apartmentNumber}</span>
                         </td>
-                        <td className={`px-gutter-lg py-gutter-md font-headline text-title-md tabular-nums ${isOverdue(apt) ? 'text-light-error dark:text-dark-error' : ''}`} dir="ltr">
+                        <td className={`px-gutter-lg py-gutter-md font-mono text-title-md font-bold tabular-nums ${isOverdue(apt) ? 'text-light-error dark:text-dark-error' : ''}`} dir="ltr">
                           <span className="block text-right">{ils(debtOf(apt))}</span>
                         </td>
                         <td className="px-gutter-lg py-gutter-md"><DebtStatus apartment={apt} /></td>
@@ -400,18 +400,21 @@ export default function DashboardView({
               </div>
 
               {/* Mobile cards: the top debtors */}
-              <div className="sm:hidden flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <div className="sm:hidden flex flex-col gap-gutter-sm p-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low">
                 {mobileDebtors.map((apt) => (
-                  <article key={apt.id} onClick={() => actions.onApartmentClick(apt)} className="p-gutter-lg flex items-center justify-between gap-gutter-md">
-                    <div className="flex flex-col gap-gutter-xs min-w-0">
-                      <span className="font-label text-label-lg truncate">{names(apt)}</span>
-                      <span className={`font-body text-body-md ${muted}`}>
-                        דירה <span className="tabular-nums">{apt.apartmentNumber}</span> ·{' '}
-                        {isOverdue(apt) ? <>פיגור <span className="tabular-nums">{apt.monthsUnpaidCount}</span> חודשים</> : 'חודש נוכחי'}
-                      </span>
+                  <article key={apt.id} onClick={() => actions.onApartmentClick(apt)} className={`${card} p-gutter-md flex flex-col gap-gutter-sm`}>
+                    <div className="flex items-start justify-between gap-gutter-md">
+                      <div className="flex flex-col gap-[2px] min-w-0">
+                        <span className="font-label text-label-lg truncate">{names(apt)}</span>
+                        <span className={`flex flex-wrap items-center gap-x-gutter-sm font-body text-body-md ${muted}`}>
+                          <span>דירה <span className="tabular-nums">{apt.apartmentNumber}</span></span>
+                          {firstPhone(apt) && <span className="font-mono text-mono-md tabular-nums" dir="ltr">{firstPhone(apt)}</span>}
+                        </span>
+                      </div>
+                      <span className={`shrink-0 font-mono text-title-md font-bold tabular-nums ${isOverdue(apt) ? 'text-light-error dark:text-dark-error' : ''}`} dir="ltr">{ils(debtOf(apt))}</span>
                     </div>
-                    <div className="flex flex-col items-end gap-gutter-xs shrink-0">
-                      <span className={`font-headline text-title-md tabular-nums ${isOverdue(apt) ? 'text-light-error dark:text-dark-error' : ''}`} dir="ltr">{ils(debtOf(apt))}</span>
+                    <div className="flex items-center justify-between gap-gutter-sm">
+                      <DebtStatus apartment={apt} />
                       {debtorAction(apt)}
                     </div>
                   </article>

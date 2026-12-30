@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import { Button, btnOutline, inputBase, Icon } from '../../components/ui/kit';
 import DatePicker from '../../components/ui/DatePicker';
 import { SettingsCard, DetailField, Notice } from './SettingsCard';
-import { validateBankDetails, validateBuildingDetails } from './useBuildingDetails';
+import { confirmAction } from '../../components/ui/feedback';
+import { roomInPlan } from '../../config/subscriptionPlans';
+import { planChange, validateBankDetails, validateBuildingDetails } from './useBuildingDetails';
 import { messageFromBody } from '../../utils/apiError';
 
 const invalid = 'border-light-error focus:border-light-error focus:ring-light-error/20';
 
 // View <-> edit state shared by both cards. `fields` are the keys this card edits.
-function useEditableCard(building, fields, validate) {
+// confirm(form, stored) may ask before saving; false = stay in the form.
+function useEditableCard(building, fields, validate, confirm) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
@@ -29,6 +32,7 @@ function useEditableCard(building, fields, validate) {
     const found = validate(form, building.data);
     setErrors(found);
     if (Object.keys(found).length) return;
+    if (confirm && !(await confirm(form, building.data))) return;
     setSaving(true);
     try {
       await building.save(form);
@@ -66,8 +70,19 @@ const EditButton = ({ onClick, disabled }) => (
 
 /* ---------- פרטי בניין ---------- */
 
+const confirmPrice = (form, stored) => {
+  const change = planChange(form, stored);
+  return !change || confirmAction({
+    tone: 'primary',
+    icon: 'payments',
+    title: 'מחיר המנוי ישתנה',
+    message: `עם ${Number(form.numApartments)} דירות המנוי יעלה מ-${change.from.price} ₪ ל-${change.to.price} ₪ לחודש. אחרי השמירה אי אפשר להקטין את מספר הדירות בלי לפנות לתמיכה.`,
+    confirmLabel: 'אישור ושמירה',
+  });
+};
+
 export function BuildingInfoCard({ building }) {
-  const card = useEditableCard(building, ['zipCode', 'createDate', 'numFloors', 'numApartments'], validateBuildingDetails);
+  const card = useEditableCard(building, ['zipCode', 'createDate', 'numFloors', 'numApartments'], validateBuildingDetails, confirmPrice);
   const d = building.data;
   const v = card.editing ? { ...d, ...card.form } : d;
   const fullAddress = d.address && d.city ? `${d.address} ${d.addressNumber || ''}, ${d.city}`.replace(' ,', ',') : '';
@@ -88,10 +103,10 @@ export function BuildingInfoCard({ building }) {
           <DetailField label="עיר" value={d.city} editing={card.editing} locked />
 
           <DetailField label="מספר קומות" value={v.numFloors} editing={card.editing} error={card.errors.numFloors}>
-            {(p) => <input {...p} type="number" inputMode="numeric" min="0" value={card.form.numFloors} onChange={card.set('numFloors')} className={`${inputBase} tabular-nums ${card.errors.numFloors ? invalid : ''}`} />}
+            {(p) => <input {...p} required type="number" inputMode="numeric" min="0" value={card.form.numFloors} onChange={card.set('numFloors')} className={`${inputBase} tabular-nums ${card.errors.numFloors ? invalid : ''}`} />}
           </DetailField>
-          <DetailField label="מספר דירות" value={v.numApartments} editing={card.editing} error={card.errors.numApartments}>
-            {(p) => <input {...p} type="number" inputMode="numeric" min="1" value={card.form.numApartments} onChange={card.set('numApartments')} className={`${inputBase} tabular-nums ${card.errors.numApartments ? invalid : ''}`} />}
+          <DetailField label="מספר דירות" value={v.numApartments} editing={card.editing} error={card.errors.numApartments} hint={roomInPlan(v.numApartments)}>
+            {(p) => <input {...p} required type="number" inputMode="numeric" min={d.numApartments || 1} value={card.form.numApartments} onChange={card.set('numApartments')} className={`${inputBase} tabular-nums ${card.errors.numApartments ? invalid : ''}`} />}
           </DetailField>
           <DetailField label="מיקוד" value={v.zipCode} editing={card.editing} error={card.errors.zipCode}>
             {(p) => <input {...p} type="text" inputMode="numeric" maxLength={10} value={card.form.zipCode} onChange={card.set('zipCode')} className={`${inputBase} tabular-nums`} dir="ltr" />}

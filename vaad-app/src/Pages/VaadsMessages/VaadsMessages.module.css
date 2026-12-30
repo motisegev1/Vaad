@@ -6,15 +6,15 @@
 }
 
 :root {
-  --primary-color: #059669;
-  --primary-dark: #3a5a8c;
-  --primary-light: #6b8bc7;
-  --secondary-color: #54b689;
-  --secondary-dark: #48a178;
+  --primary-color: #4F46E5;
+  --primary-dark: #4338CA;
+  --primary-light: #818CF8;
+  --secondary-color: #047857;
+  --secondary-dark: #065F46;
   --accent-color: #f39c12;
-  --success-color: #28a745;
+  --success-color: #047857;
   --warning-color: #ffc107;
-  --danger-color: #dc3545;
+  --danger-color: #BE123C;
   --info-color: #17a2b8;
   
   --gray-50: #f9fafb;
@@ -35,11 +35,11 @@
   --text-color: #333;
   --text-light: #666;
   
-  --light-gray: #f4f6f8;
-  --medium-gray: #e1e5eb;
-  --border-color: #e1e5eb;
-  --danger-light: rgba(220, 53, 69, 0.1);
-  --table-header-bg: #f8fafc;
+  --light-gray: #F3F4F6;
+  --medium-gray: #E5E7EB;
+  --border-color: #E5E7EB;
+  --danger-light: rgba(190, 18, 60, 0.1);
+  --table-header-bg: #F9FAFB;
   
   /* WhatsApp Colors */
   --whatsapp-bg: #f0f2f5;
@@ -70,7 +70,6 @@
 /* Body Styles */
 body {
   direction: rtl;
-  font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   background-color: var(--gray-50);
   color: var(--text-primary);
   line-height: 1.6;
@@ -199,7 +198,7 @@ body {
 .searchInput:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 .searchIcon {
@@ -225,7 +224,7 @@ body {
 .filterSelect:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 .clearButton {
@@ -313,7 +312,7 @@ body {
 }
 
 .tasksTable tbody tr:hover {
-  background-color: rgba(74, 109, 167, 0.04);
+  background-color: rgba(79, 70, 229, 0.04);
 }
 
 .tasksTable tbody tr:last-child td {
@@ -382,7 +381,7 @@ body {
   width: 2.25rem;
   height: 2.25rem;
   border: 2px solid transparent;
-  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  background: linear-gradient(135deg, #F9FAFB 0%, #E5E7EB 100%);
   border-radius: 0.5rem;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -407,7 +406,7 @@ body {
 }
 
 .actionMenuTrigger:hover {
-  background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+  background: linear-gradient(135deg, #E5E7EB 0%, #D1D5DB 100%);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   transform: translateY(-2px);
 }
@@ -474,7 +473,7 @@ body {
   justify-content: space-between;
   align-items: center;
   padding: 1.25rem 1.5rem;
-  background: linear-gradient(#059669, #059669);
+  background: linear-gradient(#4F46E5, #4F46E5);
   position: relative;
   overflow: hidden;
 }
@@ -527,23 +526,6 @@ body {
   overflow-y: auto;
 }
 
-.actionMenuContent::-webkit-scrollbar {
-  width: 6px;
-}
-
-.actionMenuContent::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.actionMenuContent::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
-}
-
-.actionMenuContent::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
 .actionMenuItem {
   display: flex;
   align-items: center;
@@ -571,15 +553,15 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(135deg, rgba(5, 150, 105, 0.05) 0%, rgba(4, 120, 87, 0.05) 100%);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.05) 0%, rgba(67, 56, 202, 0.05) 100%);
   opacity: 0;
   transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: none;
 }
 
 .actionMenuItem:hover {
-  background: linear-gradient(135deg, rgba(5, 150, 105, 0.1) 0%, rgba(4, 120, 87, 0.08) 100%);
-  border-color: rgba(5, 150, 105, 0.3);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.1) 0%, rgba(67, 56, 202, 0.08) 100%);
+  border-color: rgba(79, 70, 229, 0.3);
   transform: translateX(-4px);
 }
 
@@ -600,16 +582,16 @@ body {
 }
 
 .actionMenuItem.dangerAction {
-  color: #dc2626;
+  color: #BE123C;
 }
 
 .actionMenuItem.dangerAction::before {
-  background: linear-gradient(135deg, rgba(220, 38, 38, 0.08) 0%, rgba(239, 68, 68, 0.05) 100%);
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.08) 0%, rgba(190, 18, 60, 0.05) 100%);
 }
 
 .actionMenuItem.dangerAction:hover {
-  background: linear-gradient(135deg, rgba(220, 38, 38, 0.15) 0%, rgba(239, 68, 68, 0.1) 100%);
-  border-color: rgba(220, 38, 38, 0.3);
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.15) 0%, rgba(190, 18, 60, 0.1) 100%);
+  border-color: rgba(190, 18, 60, 0.3);
 }
 
 .actionMenuItem.dangerAction:hover::before {
@@ -632,9 +614,9 @@ body {
 
 /* Status Colors */
 .statusActive {
-  background: rgba(40, 167, 69, 0.15);
+  background: rgba(4, 120, 87, 0.15);
   color: var(--success-color);
-  border: 1px solid rgba(40, 167, 69, 0.3);
+  border: 1px solid rgba(4, 120, 87, 0.3);
 }
 
 .statusProcessing {
@@ -645,14 +627,14 @@ body {
 
 .statusClosed {
   background: rgba(108, 117, 125, 0.1);
-  color: #6c757d;
+  color: #4B5563;
   border: 1px solid rgba(108, 117, 125, 0.2);
 }
 
 .statusRejected {
-  background: rgba(220, 53, 69, 0.1);
+  background: rgba(190, 18, 60, 0.1);
   color: var(--danger-color);
-  border: 1px solid rgba(220, 53, 69, 0.2);
+  border: 1px solid rgba(190, 18, 60, 0.2);
 }
 
 /* Enhanced Answers Count with Real-time Updates */
@@ -661,12 +643,12 @@ body {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(99, 102, 241, 0.05));
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.1), rgba(79, 70, 229, 0.05));
   color: #6366f1;
   border-radius: 16px;
   font-size: 12px;
   font-weight: 600;
-  border: 2px solid rgba(99, 102, 241, 0.2);
+  border: 2px solid rgba(79, 70, 229, 0.2);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: var(--transition);
@@ -677,7 +659,7 @@ body {
 }
 
 .answersCount:hover {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(99, 102, 241, 0.08));
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.15), rgba(79, 70, 229, 0.08));
   transform: scale(1.05);
   box-shadow: var(--shadow-md);
 }
@@ -686,7 +668,7 @@ body {
 .answersCount.hasNewAnswers {
   animation: pulseGlow 2s ease-in-out infinite;
   border-color: var(--danger-color);
-  background: linear-gradient(135deg, rgba(220, 53, 69, 0.15), rgba(220, 53, 69, 0.08));
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.15), rgba(190, 18, 60, 0.08));
   color: var(--danger-color);
   position: relative;
   overflow: hidden;
@@ -707,9 +689,9 @@ body {
 .answersCount.newMessage {
   animation: newMessagePulse 3s ease-in-out infinite;
   border-color: var(--secondary-color);
-  background: linear-gradient(135deg, rgba(84, 182, 137, 0.2), rgba(84, 182, 137, 0.1));
+  background: linear-gradient(135deg, rgba(4, 120, 87, 0.2), rgba(4, 120, 87, 0.1));
   color: var(--secondary-color);
-  box-shadow: 0 0 15px rgba(84, 182, 137, 0.4);
+  box-shadow: 0 0 15px rgba(4, 120, 87, 0.4);
 }
 
 .answersCount.newMessage::after {
@@ -756,27 +738,27 @@ body {
 
 /* New Message Row Styling */
 .newMessageRow {
-  background: linear-gradient(90deg, rgba(84, 182, 137, 0.05), rgba(84, 182, 137, 0.02));
+  background: linear-gradient(90deg, rgba(4, 120, 87, 0.05), rgba(4, 120, 87, 0.02));
   border-left: 4px solid var(--secondary-color);
   animation: newRowSlideIn 0.5s ease-out;
 }
 
 .newMessageRow:hover {
-  background: linear-gradient(90deg, rgba(84, 182, 137, 0.08), rgba(84, 182, 137, 0.04));
+  background: linear-gradient(90deg, rgba(4, 120, 87, 0.08), rgba(4, 120, 87, 0.04));
 }
 
 /* New Message Card Styling */
 .newMessageCard {
   border-left: 4px solid var(--secondary-color);
-  background: linear-gradient(135deg, rgba(84, 182, 137, 0.05), rgba(84, 182, 137, 0.02));
+  background: linear-gradient(135deg, rgba(4, 120, 87, 0.05), rgba(4, 120, 87, 0.02));
   animation: newCardSlideIn 0.5s ease-out;
-  box-shadow: 0 4px 12px rgba(84, 182, 137, 0.2);
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.2);
 }
 
 .newMessageCard:hover {
-  background: linear-gradient(135deg, rgba(84, 182, 137, 0.08), rgba(84, 182, 137, 0.04));
+  background: linear-gradient(135deg, rgba(4, 120, 87, 0.08), rgba(4, 120, 87, 0.04));
   transform: translateY(-3px);
-  box-shadow: 0 6px 20px rgba(84, 182, 137, 0.3);
+  box-shadow: 0 6px 20px rgba(4, 120, 87, 0.3);
 }
 
 /* New Badge for Messages */
@@ -787,32 +769,32 @@ body {
   background: linear-gradient(135deg, var(--secondary-color), var(--secondary-dark));
   color: white;
   border-radius: 12px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   margin-right: 8px;
   animation: badgeBounce 2s ease-in-out infinite;
-  box-shadow: 0 2px 4px rgba(84, 182, 137, 0.3);
+  box-shadow: 0 2px 4px rgba(4, 120, 87, 0.3);
 }
 
 /* Enhanced Animations */
 @keyframes pulseGlow {
   0%, 100% {
-    box-shadow: 0 0 5px rgba(220, 53, 69, 0.3);
+    box-shadow: 0 0 5px rgba(190, 18, 60, 0.3);
     transform: scale(1);
   }
   50% {
-    box-shadow: 0 0 20px rgba(220, 53, 69, 0.6), 0 0 30px rgba(220, 53, 69, 0.3);
+    box-shadow: 0 0 20px rgba(190, 18, 60, 0.6), 0 0 30px rgba(190, 18, 60, 0.3);
     transform: scale(1.02);
   }
 }
 
 @keyframes newMessagePulse {
   0%, 100% {
-    box-shadow: 0 0 10px rgba(84, 182, 137, 0.4);
+    box-shadow: 0 0 10px rgba(4, 120, 87, 0.4);
     transform: scale(1);
   }
   50% {
-    box-shadow: 0 0 25px rgba(84, 182, 137, 0.7), 0 0 35px rgba(84, 182, 137, 0.4);
+    box-shadow: 0 0 25px rgba(4, 120, 87, 0.7), 0 0 35px rgba(4, 120, 87, 0.4);
     transform: scale(1.03);
   }
 }
@@ -865,12 +847,12 @@ body {
 
 @keyframes newRowSlideIn {
   0% {
-    background: linear-gradient(90deg, rgba(84, 182, 137, 0.15), rgba(84, 182, 137, 0.08));
+    background: linear-gradient(90deg, rgba(4, 120, 87, 0.15), rgba(4, 120, 87, 0.08));
     transform: translateX(-10px);
     opacity: 0.8;
   }
   100% {
-    background: linear-gradient(90deg, rgba(84, 182, 137, 0.05), rgba(84, 182, 137, 0.02));
+    background: linear-gradient(90deg, rgba(4, 120, 87, 0.05), rgba(4, 120, 87, 0.02));
     transform: translateX(0);
     opacity: 1;
   }
@@ -878,12 +860,12 @@ body {
 
 @keyframes newCardSlideIn {
   0% {
-    background: linear-gradient(135deg, rgba(84, 182, 137, 0.15), rgba(84, 182, 137, 0.08));
+    background: linear-gradient(135deg, rgba(4, 120, 87, 0.15), rgba(4, 120, 87, 0.08));
     transform: translateY(-10px) scale(0.98);
     opacity: 0.8;
   }
   100% {
-    background: linear-gradient(135deg, rgba(84, 182, 137, 0.05), rgba(84, 182, 137, 0.02));
+    background: linear-gradient(135deg, rgba(4, 120, 87, 0.05), rgba(4, 120, 87, 0.02));
     transform: translateY(0) scale(1);
     opacity: 1;
   }
@@ -1219,14 +1201,14 @@ body {
 .formGroup select:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 .formGroup input.error,
 .formGroup textarea.error,
 .formGroup select.error {
   border-color: var(--danger-color);
-  box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.1);
+  box-shadow: 0 0 0 3px rgba(190, 18, 60, 0.1);
 }
 
 .fieldError {
@@ -1549,7 +1531,7 @@ body {
 }
 
 .otherMessage .messageBubble:hover {
-  background: #f8f9fa;
+  background: #F9FAFB;
 }
 
 /* Message Components */
@@ -1576,7 +1558,7 @@ body {
 }
 
 .messageTime {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--whatsapp-time);
   text-align: left;
   direction: ltr;
@@ -1622,7 +1604,7 @@ body {
 
 .chatInputWrapper:focus-within {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 .chatInput {
@@ -1695,36 +1677,11 @@ body {
 }
 
 .chatCharCount {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   text-align: left;
   margin: 0 16px;
   direction: ltr;
-}
-
-/* Custom Scrollbars */
-.whatsappMessages::-webkit-scrollbar,
-.tableContainer::-webkit-scrollbar {
-  width: 6px;
-  height: 8px;
-}
-
-.whatsappMessages::-webkit-scrollbar-track,
-.tableContainer::-webkit-scrollbar-track {
-  background: var(--gray-100);
-  border-radius: 10px;
-}
-
-.whatsappMessages::-webkit-scrollbar-thumb,
-.tableContainer::-webkit-scrollbar-thumb {
-  background: var(--primary-color);
-  border-radius: 10px;
-  opacity: 0.7;
-}
-
-.whatsappMessages::-webkit-scrollbar-thumb:hover,
-.tableContainer::-webkit-scrollbar-thumb:hover {
-  background: var(--primary-dark);
 }
 
 /* Animations */
@@ -1956,7 +1913,7 @@ body {
   }
 
   .messageName {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .messageText {
@@ -1964,7 +1921,7 @@ body {
   }
 
   .messageTime {
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .noAnswers {
@@ -2006,18 +1963,18 @@ body {
   .chatInputError,
   .chatCharCount {
     margin: 0 12px;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   /* Enhanced Responsive for Animations */
   .answersCount {
     padding: 6px 10px;
     min-width: 45px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .newBadge {
-    font-size: 9px;
+    font-size: 12px;
     padding: 1px 6px;
     margin-right: 6px;
   }
@@ -2079,11 +2036,11 @@ body {
   }
 
   .messageName {
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .messageTime {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .originalMessageContent h4 {
@@ -2116,7 +2073,7 @@ body {
   .chatInputError,
   .chatCharCount {
     margin: 0 10px;
-    font-size: 9px;
+    font-size: 12px;
   }
 
   /* Enhanced Responsive for Very Small Screens */
@@ -2125,7 +2082,7 @@ body {
   }
 
   .newBadge {
-    font-size: 8px;
+    font-size: 12px;
     padding: 1px 5px;
     margin-right: 5px;
   }
@@ -2205,7 +2162,7 @@ body {
 .chatSendButton:focus {
   /* Remove default focus outline that might interfere */
   outline: none;
-  box-shadow: 0 0 0 2px rgba(84, 182, 137, 0.3);
+  box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.3);
 }
 
 /* Improve chat input wrapper for mobile */
@@ -2226,7 +2183,7 @@ body {
 
 .chatInputWrapper:focus-within {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(74, 109, 167, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 /* Mobile specific improvements */

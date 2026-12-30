@@ -2,7 +2,7 @@ import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Dialog, Button, ToggleRow, Spinner, SpinnerBlock, SkeletonLoader, EmptyState, btnPrimary, btnOutline, btnDanger, iconButton, inputBase } from '../../components/ui/kit';
-import { TablePage, TableToolbar, SegmentedPills, TableCard, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu } from '../../components/ui/TablePage';
+import { TablePage, TableToolbar, SegmentedPills, TableCard, ScrollTable, table, clickableRow, TableEmptyRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import {
   getListUsers,
@@ -32,6 +32,20 @@ const getRoleList = (user) => {
 
 const formatMoney = (value) => `₪${(parseFloat(value) || 0).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
 
+// "חיפוש בכל העמודות": how to read each column (custom columns read the field with the column's key)
+const COLUMN_SEARCH = {
+  name: { value: u => u.FullName },
+  phone: { value: u => u.Phone },
+  floor: { value: u => u.FloorNumber, exact: true },
+  apartment: { value: u => u.ApartmentNumber, exact: true },
+  relationshipType: { value: u => u.RelationshipType || 'לא צוין', type: 'chips' },
+  monthlyAmount: { value: u => [formatMoney(u.VaadMonthly), u.VaadMonthly] },
+  permissions: {
+    value: u => { const roles = getRoleList(u).filter(r => r !== 'דייר'); return roles.length ? roles : ['דייר']; },
+    type: 'chips'
+  }
+};
+
 const RelationshipPill = ({ type }) => (
   <span className={`inline-flex px-gutter-sm py-[2px] rounded-full font-label text-label-sm whitespace-nowrap ${
     type === 'בעלים'
@@ -60,7 +74,7 @@ const RolePills = ({ user }) => {
 // Portal-login ID status: never shows digits — the server stores only a hash.
 const IdStatus = ({ hasId, compact = false }) => (
   <span
-    className={`inline-flex items-center gap-[2px] font-label text-label-sm whitespace-nowrap ${hasId ? 'text-light-primary' : 'text-light-on-surface-variant'}`}
+    className={`inline-flex items-center gap-[2px] font-label text-label-sm whitespace-nowrap ${hasId ? 'text-light-positive' : 'text-light-on-surface-variant'}`}
     title={hasId ? 'תעודת זהות שמורה מוצפנת — הדייר יכול להיכנס לפורטל' : 'לא הוזנה תעודת זהות — הדייר לא יוכל להיכנס לפורטל'}
   >
     <Icon name={hasId ? 'lock' : 'lock_open'} className="text-[14px]" />
@@ -69,7 +83,7 @@ const IdStatus = ({ hasId, compact = false }) => (
 );
 
 const SEVERITY_STYLE = {
-  low: { icon: 'check_circle', box: 'border-light-outline-variant hover:bg-light-surface-container-low', iconColor: 'text-light-primary' },
+  low: { icon: 'check_circle', box: 'border-light-outline-variant hover:bg-light-surface-container-low', iconColor: 'text-light-positive' },
   medium: { icon: 'info', box: 'border-light-outline-variant hover:bg-light-surface-container-low', iconColor: 'text-light-tertiary' },
   high: { icon: 'warning', box: 'border-light-error/40 hover:bg-light-error-container/40', iconColor: 'text-light-error' },
   critical: { icon: 'delete_forever', box: 'border-light-error hover:bg-light-error-container/60', iconColor: 'text-light-error' }
@@ -607,7 +621,7 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, 
           label: 'הוסף מיון משני עולה',
           onClick: () => onAddSecondarySort('asc'),
           badge: isCurrentColumn && currentDirection === 'asc' && currentSortIndex > 0
-            ? <span className="w-5 h-5 rounded-full bg-light-primary text-light-on-primary font-mono text-[11px] inline-flex items-center justify-center">{currentSortIndex + 1}</span>
+            ? <span className="w-5 h-5 rounded-full bg-light-primary text-light-on-primary font-mono text-[12px] inline-flex items-center justify-center">{currentSortIndex + 1}</span>
             : null
         })}
         {option({
@@ -616,7 +630,7 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, 
           label: 'הוסף מיון משני יורד',
           onClick: () => onAddSecondarySort('desc'),
           badge: isCurrentColumn && currentDirection === 'desc' && currentSortIndex > 0
-            ? <span className="w-5 h-5 rounded-full bg-light-primary text-light-on-primary font-mono text-[11px] inline-flex items-center justify-center">{currentSortIndex + 1}</span>
+            ? <span className="w-5 h-5 rounded-full bg-light-primary text-light-on-primary font-mono text-[12px] inline-flex items-center justify-center">{currentSortIndex + 1}</span>
             : null
         })}
         {sortLevels.length > 0 && (
@@ -646,12 +660,13 @@ const SortMenu = ({ isOpen, columnKey, columnLabel, sortKey, position, onClose, 
 
 const Users = () => {
   const [residents, setResidents] = useState([]);
-  const [filteredResidents, setFilteredResidents] = useState([]);
+  const [searchedResidents, setFilteredResidents] = useState([]); // after the search box and the filters
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedApartment, setSelectedApartment] = useState('');
   const [relationFilter, setRelationFilter] = useState('all'); // all | owners | renters
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [addToApartmentId, setAddToApartmentId] = useState(null); // new resident form opened for this apartment
   const [loading, setLoading] = useState(true);
   const [showFileUpload, setShowFileUpload] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -1310,7 +1325,7 @@ const Users = () => {
       <span className="inline-flex items-center">
         <Icon name={direction === 'asc' ? 'arrow_upward' : 'arrow_downward'} className="text-[16px]" />
         {sortIndex > 0 && (
-          <span className="w-4 h-4 rounded-full bg-light-primary text-light-on-primary font-mono text-[10px] inline-flex items-center justify-center">{sortIndex + 1}</span>
+          <span className="w-4 h-4 rounded-full bg-light-primary text-light-on-primary font-mono text-[12px] inline-flex items-center justify-center">{sortIndex + 1}</span>
         )}
       </span>
     );
@@ -1378,8 +1393,6 @@ const Users = () => {
           RelationshipType: user.relationshipType || user.RelationshipType || 'בעלים',
           OwnerName: user.ownerName || user.OwnerName || '',
           OwnerPhone: user.ownerPhone || user.OwnerPhone || '',
-          TenantName: user.tenantName || user.TenantName || '',
-          TenantPhone: user.tenantPhone || user.TenantPhone || '',
           HasNationalId: Boolean(user.hasNationalId ?? user.HasNationalId),
           ApartmentNumber: user.apartmentNumber || user.ApartmentNumber || 'לא צוין',
           FloorNumber: user.floorNumber || user.FloorNumber || 'לא צוין',
@@ -1497,15 +1510,32 @@ const Users = () => {
     localStorage.setItem('usersTable_sortLevels', JSON.stringify(defaultSort));
   };
 
+  // "חיפוש בכל העמודות" drawer: the columns shown in the table, on top of the search box and the filters
+  const visibleColumnKeys = columnOrder.filter(key => visibleColumns[key] && columnDefinitions[key]);
+  const columnSearch = useColumnSearch(searchedResidents, visibleColumnKeys.map(key => ({
+    key,
+    label: columnDefinitions[key].label,
+    ...(COLUMN_SEARCH[key] || { value: r => r[key] })
+  })));
+  const filteredResidents = columnSearch.rows;
+
   // Pagination (client-side; back to page 1 whenever the list, filters or sort change)
-  const pager = usePagination(filteredResidents, { initialPageSize: 25, resetKeys: [searchTerm, selectedApartment, relationFilter, residents, sortLevels] });
+  const pager = usePagination(filteredResidents, { initialPageSize: 25, resetKeys: [searchTerm, selectedApartment, relationFilter, residents, sortLevels, columnSearch.key] });
   const currentResidents = pager.pageItems;
   const currentPage = pager.page;
   // Mobile (below md): cards load 50 at a time on scroll instead of paging
-  const lazy = useLazyList(filteredResidents, { resetKeys: [searchTerm, selectedApartment, relationFilter, sortLevels] });
+  const lazy = useLazyList(filteredResidents, { resetKeys: [searchTerm, selectedApartment, relationFilter, sortLevels, columnSearch.key] });
 
   const handleAddUser = () => {
     setEditingUser(null);
+    setAddToApartmentId(null);
+    setShowForm(true);
+  };
+
+  // "פעולות נוספות" → הוסף דייר לדירה: another resident in the same apartment
+  const handleAddToApartment = (apartmentId) => {
+    setEditingUser(null);
+    setAddToApartmentId(apartmentId);
     setShowForm(true);
   };
 
@@ -1540,6 +1570,11 @@ const Users = () => {
   // Extra actions shown in the edit form's "פעולות נוספות" menu
   const editingUserActions = editingUser ? [
     ...(editingUser.ApartmentID ? [{
+      key: 'add-to-apartment',
+      label: 'הוסף דייר לדירה',
+      icon: 'person_add',
+      onSelect: () => handleAddToApartment(editingUser.ApartmentID)
+    }, {
       key: 'apartment',
       label: 'הסר מהדירה',
       icon: 'person_remove',
@@ -1766,7 +1801,9 @@ const Users = () => {
   // Show UserForm if form is active
   const userForm = showForm && (
     <UserForm
+      key={editingUser ? `user-${editingUser.UserID}` : `new-${addToApartmentId || ''}`}
       user={editingUser}
+      initialApartmentId={addToApartmentId}
       onSave={handleUserSaved}
       onCancel={closeUserForm}
       moreActions={editingUserActions}
@@ -1780,8 +1817,7 @@ const Users = () => {
   };
   const hasActiveFilters = !!(searchTerm || selectedApartment || relationFilter !== 'all');
   const sortChanged = sortLevels.length > 1 || sortLevels[0]?.column !== 'apartment';
-  const visibleColumnKeys = columnOrder.filter(key => visibleColumns[key] && columnDefinitions[key]);
-  const emptyText = hasActiveFilters ? 'לא נמצאו דיירים התואמים לחיפוש' : 'אין דיירים עדיין';
+  const emptyText = hasActiveFilters || columnSearch.active ? 'לא נמצאו דיירים התואמים לחיפוש' : 'אין דיירים עדיין';
   const closeVaadModal = () => !vaadMonthlyModal.isProcessing && setVaadMonthlyModal({ isOpen: false, amount: '', isProcessing: false });
 
   const FILTERS = [
@@ -1799,35 +1835,10 @@ const Users = () => {
         title="ניהול דיירים"
         count={loading ? undefined : totalResidents}
         search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, טלפון או דוא״ל...' }}
-        filters={(
-          <>
-            <SegmentedPills options={FILTERS} value={relationFilter} onChange={setRelationFilter} ariaLabel="סינון לפי סוג קשר" />
-            <label className="relative flex items-center w-28 shrink-0">
-              <span className="sr-only">חיפוש מספר דירה</span>
-              <Icon name="door_front" className="absolute right-3 text-[18px] text-light-on-surface-variant pointer-events-none" />
-              <input
-                type="text"
-                inputMode="numeric"
-                value={selectedApartment}
-                onChange={(e) => setSelectedApartment(e.target.value)}
-                placeholder="דירה"
-                className="w-full h-10 pr-9 pl-3 rounded-full border border-light-outline-variant bg-light-surface-container-lowest font-mono text-body-md text-light-on-surface placeholder:font-body placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
-              />
-            </label>
-            {(hasActiveFilters || sortChanged) && (
-              <button type="button" onClick={clearFilters} className={`${btnOutline} !min-h-0 h-10 rounded-full text-light-on-surface-variant`} title="נקה מסננים ומיון" aria-label="נקה כל המסננים">
-                <Icon name="filter_alt_off" />
-                <span className="font-label text-label-md">נקה</span>
-              </button>
-            )}
-          </>
-        )}
+        columnSearch={columnSearch}
+        filters={<SegmentedPills options={FILTERS} value={relationFilter} onChange={setRelationFilter} ariaLabel="סינון לפי סוג קשר" />}
         actions={(
           <>
-            {isDragEnabled && (
-              <Button icon="check" onClick={toggleDragEnabled} title="אישור שינויים">שמור סדר עמודות</Button>
-            )}
-            <Button icon="person_add" onClick={handleAddUser} aria-label="הוסף דייר חדש">הוסף דייר</Button>
             <ToolbarMenu
               busy={isExporting}
               groups={[
@@ -1842,9 +1853,32 @@ const Users = () => {
                 ]
               ]}
             />
+            {isDragEnabled && (
+              <Button icon="check" onClick={toggleDragEnabled} title="אישור שינויים">שמור סדר עמודות</Button>
+            )}
+            <Button icon="person_add" onClick={handleAddUser} aria-label="הוסף דייר חדש">הוסף דייר</Button>
           </>
         )}
-      />
+      >
+        <label className="relative flex items-center w-28 shrink-0">
+          <span className="sr-only">חיפוש מספר דירה</span>
+          <Icon name="door_front" className="absolute right-3 text-[18px] text-light-on-surface-variant pointer-events-none" />
+          <input
+            type="text"
+            inputMode="numeric"
+            value={selectedApartment}
+            onChange={(e) => setSelectedApartment(e.target.value)}
+            placeholder="דירה"
+            className="w-full h-10 pr-9 pl-3 rounded-full border border-light-outline-variant bg-light-surface-container-lowest font-mono text-body-md text-light-on-surface placeholder:font-body placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+          />
+        </label>
+        {(hasActiveFilters || sortChanged) && (
+          <button type="button" onClick={clearFilters} className={`${btnOutline} !min-h-0 h-10 rounded-full text-light-on-surface-variant`} title="נקה מסננים ומיון" aria-label="נקה כל המסננים">
+            <Icon name="filter_alt_off" />
+            <span className="font-label text-label-md">נקה</span>
+          </button>
+        )}
+      </TableToolbar>
 
       <TableCard footer={<PaginationFooter {...pager} unit="דיירים" desktopOnly />}>
         {loading ? (
@@ -1857,7 +1891,7 @@ const Users = () => {
         ) : (
           <>
             {/* Desktop table — the whole row opens the record card */}
-            <table className={`${table.table} hidden md:table`}>
+            <ScrollTable className="hidden md:flex">
               <thead className={table.thead}>
                 <tr>
                   {visibleColumnKeys.map(columnKey => {
@@ -1973,11 +2007,11 @@ const Users = () => {
                   })
                 ) : (
                   <TableEmptyRow colSpan={Math.max(visibleColumnKeys.length, 1)}>
-                    <EmptyState icon={hasActiveFilters ? 'search_off' : 'group'} text={emptyText} />
+                    <EmptyState icon={hasActiveFilters || columnSearch.active ? 'search_off' : 'group'} text={emptyText} />
                   </TableEmptyRow>
                 )}
               </tbody>
-            </table>
+            </ScrollTable>
 
             {/* Mobile cards — the whole card opens the record card */}
             <div className="md:hidden flex flex-col gap-gutter-sm p-gutter-sm">
@@ -1993,7 +2027,7 @@ const Users = () => {
                   <LazyListFooter {...lazy} />
                 </>
               ) : (
-                <EmptyState icon={hasActiveFilters ? 'search_off' : 'group'} text={emptyText} />
+                <EmptyState icon={hasActiveFilters || columnSearch.active ? 'search_off' : 'group'} text={emptyText} />
               )}
             </div>
           </>

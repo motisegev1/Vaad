@@ -169,13 +169,13 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
       fontSize: '1.25rem',
       fontWeight: '700',
       margin: 0,
-      color: '#1e40af'
+      color: '#3730A3'
     },
     icon: {
       width: '1.5rem',
       height: '1.5rem',
       marginLeft: '0.5rem',
-      color: '#1e40af'
+      color: '#3730A3'
     },
     form: {
       display: 'flex',
@@ -218,7 +218,7 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
     },
     button: {
       padding: '0.75rem 1.5rem',
-      backgroundColor: '#1e40af',
+      backgroundColor: '#3730A3',
       color: 'white',
       border: 'none',
       borderRadius: '0.375rem',
@@ -243,14 +243,14 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
       gap: '0.5rem'
     },
     successMessage: {
-      backgroundColor: '#dcfce7',
-      color: '#15803d',
+      backgroundColor: '#ECFDF5',
+      color: '#065F46',
       border: '1px solid #86efac'
     },
     errorMessage: {
-      backgroundColor: '#fef2f2',
-      color: '#dc2626',
-      border: '1px solid #fca5a5'
+      backgroundColor: '#FFF1F2',
+      color: '#BE123C',
+      border: '1px solid #FDA4AF'
     },
     buildingInfo: {
       backgroundColor: '#f3f4f6',
@@ -270,12 +270,12 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
       flex: 1
     },
     debugInfo: {
-      backgroundColor: '#f0f9ff',
-      border: '1px solid #0ea5e9',
+      backgroundColor: '#EEF2FF',
+      border: '1px solid #4F46E5',
       borderRadius: '0.375rem',
       padding: '0.75rem',
       fontSize: '0.75rem',
-      color: '#0c4a6e',
+      color: '#3730A3',
       marginBottom: '1rem'
     }
   };
@@ -300,7 +300,7 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
         </div>
       )}
 
-      <form style={styles.form} onSubmit={handleSendUrl}>
+      <form noValidate data-native-checks style={styles.form} onSubmit={handleSendUrl}>
         <div style={styles.row}>
           <div style={{ ...styles.inputGroup, ...styles.column }}>
             <label style={styles.label}>כתובת אימייל *</label>
@@ -311,6 +311,7 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
               placeholder="example@email.com"
               style={styles.input}
               required
+              data-required-message="שדה חובה — יש להזין כתובת אימייל"
               disabled={isLoading}
             />
           </div>

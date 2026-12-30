@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { Dialog, EmptyState, Icon, SkeletonLoader, btnOutline } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow, SegmentedPills,
-  usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu,
+  usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu, useColumnSearch,
 } from '../../components/ui/TablePage';
 import StatusPill from '../../components/StatusPill';
 import { FormError } from '../../components/Field';
@@ -39,6 +39,18 @@ const timeOf = (iso) => {
   const d = iso ? new Date(iso) : null;
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
 };
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'id', label: 'מספר פנייה', value: (i) => i.id, exact: true },
+  { key: 'date', label: 'תאריך', value: (i) => `${formatDate(i.createdAt)} ${timeOf(i.createdAt)}` },
+  { key: 'name', label: 'שם הפונה', value: (i) => i.fullName },
+  { key: 'email', label: 'אימייל', value: (i) => i.email },
+  { key: 'phone', label: 'טלפון', value: (i) => i.phone },
+  { key: 'subject', label: 'נושא', value: (i) => i.subject },
+  { key: 'type', label: 'סוג', value: (i) => [i.categoryName || 'דף נחיתה', i.urgency === 'urgent' ? 'דחופה' : ''], type: 'chips' },
+  { key: 'building', label: 'בניין', value: (i) => i.buildingName },
+  { key: 'status', label: 'סטטוס', value: (i) => (STATUS[i.status] || STATUS[1]).label, type: 'chips' },
+];
 const waNumber = (phone) => {
   const digits = (phone || '').replace(/\D/g, '');
   if (/^05\d{8}$/.test(digits)) return `972${digits.slice(1)}`;
@@ -95,7 +107,7 @@ export default function IssuesPage() {
     all: issues.length,
   }), [issues]);
 
-  const filtered = useMemo(() => issues.filter((i) => {
+  const searched = useMemo(() => issues.filter((i) => {
     if (statusFilter === 'open' && !isOpen(i.status)) return false;
     if (statusFilter === 'urgent' && !(isOpen(i.status) && i.urgency === 'urgent')) return false;
     if (statusFilter === 'done' && isOpen(i.status)) return false;
@@ -104,11 +116,13 @@ export default function IssuesPage() {
     return matches(search, `#${i.id}`, String(i.id), i.fullName, i.email, i.phone, i.subject, i.text, i.buildingName);
   }), [issues, statusFilter, categoryFilter, search]);
 
-  const resetKeys = [search, statusFilter, categoryFilter];
+  const columnSearch = useColumnSearch(searched, SEARCH_COLUMNS);
+  const filtered = columnSearch.rows;
+  const resetKeys = [search, statusFilter, categoryFilter, columnSearch.key];
   const pager = usePagination(filtered, { resetKeys });
   const lazy = useLazyList(filtered, { resetKeys });
   const showSkeleton = loading && !loaded;
-  const emptyText = search || categoryFilter !== 'all'
+  const emptyText = search || columnSearch.active || categoryFilter !== 'all'
     ? 'לא נמצאו פניות התואמות את הסינון'
     : statusFilter === 'open' ? 'אין פניות פתוחות 🎉' : 'אין פניות';
 
@@ -135,6 +149,7 @@ export default function IssuesPage() {
         title="פניות"
         count={loaded ? filtered.length : undefined}
         search={{ value: search, onChange: setSearch, placeholder: 'חפש לפי שם, אימייל, נושא, בניין או #מספר' }}
+        columnSearch={columnSearch}
         actions={
           <ToolbarMenu
             busy={loading && loaded}

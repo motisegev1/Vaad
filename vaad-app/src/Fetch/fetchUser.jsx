@@ -211,8 +211,6 @@ export const createUser = async (userData) => {
       RelationshipType: userData.RelationshipType,
       OwnerName: userData.OwnerName?.trim() || null,
       OwnerPhone: userData.OwnerPhone?.trim() || null,
-      TenantName: userData.TenantName?.trim() || null,
-      TenantPhone: userData.TenantPhone?.trim() || null,
       VaadMonthly: toInt(userData.VaadMonthly) ?? 0,
 
       // Parking and Charging Station
@@ -220,13 +218,16 @@ export const createUser = async (userData) => {
       ChargingStation: userData.ChargingStation || false,
 
       // Add _users field if backend requires it (empty array as default)
-      _users: userData._users || []
+      _users: userData._users || [],
+
+      // The answer to "this phone / e-mail belongs to someone else": 'same' or 'new'
+      ...(userData.ExistingPerson && { ExistingPerson: userData.ExistingPerson })
     };
 
-    // Remove undefined/empty fields (but keep null values for Email, OwnerName, OwnerPhone, TenantName, TenantPhone, and keep ParkingNumber)
+    // Remove undefined/empty fields (but keep null values for Email, OwnerName, OwnerPhone, and keep ParkingNumber)
     Object.keys(cleanedData).forEach(key => {
       if (cleanedData[key] === undefined || cleanedData[key] === '') {
-        if (key !== 'Email' && key !== 'OwnerName' && key !== 'OwnerPhone' && key !== 'TenantName' && key !== 'TenantPhone' && key !== 'ParkingNumber') {
+        if (key !== 'Email' && key !== 'OwnerName' && key !== 'OwnerPhone' && key !== 'ParkingNumber') {
           delete cleanedData[key];
         }
       }
@@ -313,8 +314,6 @@ export const updateUserForManagement = async (userData) => {
       RelationshipType: userData.RelationshipType,
       OwnerName: userData.OwnerName?.trim() || null,
       OwnerPhone: userData.OwnerPhone?.trim() || null,
-      TenantName: userData.TenantName?.trim() || null,
-      TenantPhone: userData.TenantPhone?.trim() || null,
       VaadMonthly: toInt(userData.VaadMonthly) ?? 0,
 
       // Parking and Charging Station
@@ -325,10 +324,10 @@ export const updateUserForManagement = async (userData) => {
       _users: userData._users || []
     };
 
-    // Remove undefined/empty fields (but keep null values for Email, OwnerName, OwnerPhone, TenantName, TenantPhone, and keep ParkingNumber)
+    // Remove undefined/empty fields (but keep null values for Email, OwnerName, OwnerPhone, and keep ParkingNumber)
     Object.keys(cleanedData).forEach(key => {
       if (cleanedData[key] === undefined || cleanedData[key] === '') {
-        if (key !== 'Email' && key !== 'OwnerName' && key !== 'OwnerPhone' && key !== 'TenantName' && key !== 'TenantPhone' && key !== 'ParkingNumber') {
+        if (key !== 'Email' && key !== 'OwnerName' && key !== 'OwnerPhone' && key !== 'ParkingNumber') {
           delete cleanedData[key];
         }
       }
@@ -1464,7 +1463,7 @@ export const createUsersFromExcel = async (usersData) => {
         OwnerName: userData.OwnerName?.trim() || null,
         OwnerPhone: userData.OwnerPhone?.trim() || null,
         ...(userData.NationalId && { NationalId: String(userData.NationalId).replace(/\D/g, '') }),
-        VaadMonthly: toInt(userData.VaadMonthly) ?? 0
+        VaadMonthly: toInt(userData.VaadMonthly) // null keeps the apartment's fee; 0 would erase it
       };
     });
 
@@ -1502,62 +1501,6 @@ export const createUsersFromExcel = async (usersData) => {
     console.error('createUsersFromExcel error:', error);
     throw error;
   }
-};
-
-/**
- * Validate Excel user data before sending to server
- * @param {Array} usersData - Array of user data objects
- * @returns {Object} - Validation result with isValid flag and errors array
- */
-export const validateExcelUsersData = (usersData) => {
-  const errors = [];
-
-  if (!Array.isArray(usersData) || usersData.length === 0) {
-    return {
-      isValid: false,
-      errors: ['לא נמצאו נתוני משתמשים לעיבוד']
-    };
-  }
-
-  usersData.forEach((userData, index) => {
-    const userErrors = [];
-    const rowNumber = index + 1;
-
-    // Check required field - FullName
-    if (!userData.FullName || !userData.FullName.trim()) {
-      userErrors.push(`שורה ${rowNumber}: שם מלא חסר`);
-    }
-
-    // Email validation - only if provided
-    if (userData.Email && userData.Email.trim()) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(userData.Email.trim())) {
-        userErrors.push(`שורה ${rowNumber}: כתובת דוא"ל לא תקינה`);
-      }
-    }
-
-    // Phone validation - only if provided
-    if (userData.Phone && userData.Phone.trim()) {
-      const phoneRegex = /^[\d\-\s\+\(\)]{9,15}$/;
-      if (!phoneRegex.test(userData.Phone.trim())) {
-        userErrors.push(`שורה ${rowNumber}: מספר טלפון לא תקין`);
-      }
-    }
-
-    // At least one contact method should be provided (email or phone)
-    // If neither is provided, the backend will generate temporary values
-    if (!userData.Email?.trim() && !userData.Phone?.trim()) {
-      // This is just a warning, not an error - backend can handle this
-      console.warn(`Row ${rowNumber}: No email or phone provided, temporary values will be generated`);
-    }
-
-    errors.push(...userErrors);
-  });
-
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
 };
 
 // Add user as manager to building (manager only endpoint)

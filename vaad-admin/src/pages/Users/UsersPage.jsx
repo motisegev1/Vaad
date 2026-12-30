@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Dialog, EmptyState, Icon, SkeletonLoader, btnOutline } from '../../components/ui/kit';
 import {
   TablePage, TableToolbar, TableCard, table, clickableRow, TableEmptyRow,
-  usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu,
+  usePagination, PaginationFooter, useLazyList, LazyListFooter, ToolbarMenu, useColumnSearch,
 } from '../../components/ui/TablePage';
 import StatusPill from '../../components/StatusPill';
 import { FormError } from '../../components/Field';
@@ -11,6 +11,16 @@ import { formatDate, fmtNumber, matches } from '../../lib/format';
 import { loadUsers } from './users';
 
 const COLUMNS = ['שם מלא', 'אימייל', 'טלפון', 'מספר דירה', 'בניין', 'עיר', 'תאריך הצטרפות'];
+// "חיפוש בכל העמודות" drawer
+const SEARCH_COLUMNS = [
+  { key: 'name', label: 'שם מלא', value: (u) => u.fullName },
+  { key: 'email', label: 'אימייל', value: (u) => u.email },
+  { key: 'phone', label: 'טלפון', value: (u) => u.phone },
+  { key: 'apartment', label: 'מספר דירה', value: (u) => u.apartmentNumber, exact: true },
+  { key: 'building', label: 'בניין', value: (u) => u.buildingAddress },
+  { key: 'city', label: 'עיר', value: (u) => u.buildingCity, type: 'chips' },
+  { key: 'joined', label: 'תאריך הצטרפות', value: (u) => formatDate(u.createdDate) },
+];
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 const userKey = (u, i) => (u.userID ? `user-${u.userID}` : `user-${i}-building-${u.buildingId || 'unknown'}`);
 
@@ -38,13 +48,15 @@ export default function UsersPage() {
 
   useEffect(() => { reload(); }, [reload]);
 
-  const filtered = useMemo(
+  const searched = useMemo(
     () => users.filter((u) => matches(search, u.fullName, u.email, u.phone, u.buildingAddress)),
     [users, search]
   );
-  const pager = usePagination(filtered, { resetKeys: [search] });
-  const lazy = useLazyList(filtered, { resetKeys: [search] });
-  const emptyText = search ? 'לא נמצאו משתמשים התואמים את החיפוש' : 'אין משתמשים במערכת';
+  const columnSearch = useColumnSearch(searched, SEARCH_COLUMNS);
+  const filtered = columnSearch.rows;
+  const pager = usePagination(filtered, { resetKeys: [search, columnSearch.key] });
+  const lazy = useLazyList(filtered, { resetKeys: [search, columnSearch.key] });
+  const emptyText = search || columnSearch.active ? 'לא נמצאו משתמשים התואמים את החיפוש' : 'אין משתמשים במערכת';
   const showSkeleton = loading && !loaded;
 
   return (
@@ -53,6 +65,7 @@ export default function UsersPage() {
         title="ניהול משתמשים"
         count={loaded ? filtered.length : undefined}
         search={{ value: search, onChange: setSearch, placeholder: 'חפש משתמש' }}
+        columnSearch={columnSearch}
         actions={
           <ToolbarMenu
             busy={loading && loaded}

@@ -38,17 +38,21 @@ namespace Vaad_Api.Filters
             var parameters = skipArguments
                 ? "[redacted]"
                 : string.Join(", ", context.ActionArguments.Select(x => $"{x.Key}={DescribeArgument(x.Value)}"));
+            var logWatch = Stopwatch.StartNew();
             await _loggerService.LogInfoAsync(
                 $"{controllerName}Controller",
                 actionName,
                 $"Action started. Parameters: {parameters}",
                 $"User: {context.HttpContext.User?.Identity?.Name ?? "Anonymous"}"
             );
+            var timings = Vaad_Api.Middleware.RequestTimings.Of(context.HttpContext);
+            timings?.AddLog(logWatch.Elapsed);
 
             // Execute action
             var resultContext = await next();
 
             stopwatch.Stop();
+            logWatch.Restart();
 
             // Log action completion
             if (resultContext.Exception == null)
@@ -70,6 +74,7 @@ namespace Vaad_Api.Filters
                     $"Duration: {stopwatch.ElapsedMilliseconds}ms"
                 );
             }
+            timings?.AddLog(logWatch.Elapsed);
         }
     }
 }

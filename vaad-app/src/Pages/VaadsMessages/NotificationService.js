@@ -210,7 +210,7 @@ export const NotificationDot = ({
     position: 'absolute',
     top: sizeStyle.top,
     right: sizeStyle.right,
-    backgroundColor: '#dc3545',
+    backgroundColor: '#BE123C',
     borderRadius: '50%',
     width: sizeStyle.width,
     height: sizeStyle.height,
@@ -254,7 +254,7 @@ export const NotificationBadge = ({
     <span 
       className={`notification-badge ${className}`}
       style={{
-        backgroundColor: '#dc3545',
+        backgroundColor: '#BE123C',
         color: 'white',
         borderRadius: '12px',
         padding: '2px 8px',

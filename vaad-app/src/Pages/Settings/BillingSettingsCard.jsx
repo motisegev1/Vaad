@@ -28,7 +28,7 @@ function validate(form) {
   const errors = {};
   // Required: new tenants and the first vaad payment start from it
   if (form.defaultVaadMonthly === '' || form.defaultVaadMonthly === null || form.defaultVaadMonthly === undefined) {
-    errors.defaultVaadMonthly = 'שדה חובה: יש להזין סכום חודשי לדירה';
+    errors.defaultVaadMonthly = 'שדה חובה — יש להזין סכום חודשי לדירה';
   } else if (!/^\d+$/.test(String(form.defaultVaadMonthly)) || Number(form.defaultVaadMonthly) < 1 || Number(form.defaultVaadMonthly) > 100000) {
     errors.defaultVaadMonthly = 'סכום שלם בין 1 ל-100,000';
   }
@@ -210,6 +210,7 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
                 placeholder="למשל 250"
                 required
                 aria-required="true"
+                data-required-message="שדה חובה — יש להזין סכום חודשי לדירה"
                 data-field-input="defaultVaadMonthly"
                 value={form.defaultVaadMonthly}
                 onChange={(e) => set('defaultVaadMonthly')(e.target.value.replace(/[^\d]/g, ''))}

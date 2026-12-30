@@ -41,15 +41,15 @@ const hasBankDetails = (bank) => !!(bank && (bank.bankName || bank.bankNumber ||
 
 const BankField = ({ label, value }) => (
   <div className="flex flex-col gap-0.5 min-w-0">
-    <span className="text-[11px] leading-4 text-[#64748B]">{label}</span>
-    <span className="text-[14px] leading-5 font-semibold text-[#0F172A] tabular-nums break-words">{value || '—'}</span>
+    <span className="text-[12px] leading-4 text-[#4B5563]">{label}</span>
+    <span className="text-[14px] leading-5 font-semibold text-[#111827] tabular-nums break-words">{value || '—'}</span>
   </div>
 );
 
 const Kpi = ({ label, value, danger = false }) => (
-  <div className={`rounded-lg border px-3 py-2.5 flex flex-col gap-1 ${danger ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
-    <span className={`text-[11px] leading-4 font-semibold ${danger ? 'text-[#DC2626]' : 'text-[#64748B]'}`}>{label}</span>
-    <span className={`font-headline text-[17px] leading-6 font-bold tabular-nums ${danger ? 'text-[#DC2626]' : 'text-[#0F172A]'}`}>{value}</span>
+  <div className={`rounded-lg border px-3 py-2.5 flex flex-col gap-1 ${danger ? 'bg-[#FFF1F2] border-[#FECDD3]' : 'bg-[#F9FAFB] border-[#E5E7EB]'}`}>
+    <span className={`text-[12px] leading-4 font-semibold ${danger ? 'text-[#BE123C]' : 'text-[#4B5563]'}`}>{label}</span>
+    <span className={`font-headline text-[17px] leading-6 font-bold tabular-nums ${danger ? 'text-[#BE123C]' : 'text-[#111827]'}`}>{value}</span>
   </div>
 );
 
@@ -60,24 +60,24 @@ const DebtReportImageCard = React.forwardRef(function DebtReportImageCard({ apar
   const today = formatReportDate(date);
 
   return (
-    <div ref={ref} dir="rtl" className="tw w-[440px] bg-white font-body text-[#0F172A] tabular-nums overflow-hidden">
-      <div className="h-1.5 w-full bg-[#059669]" />
+    <div ref={ref} dir="rtl" className="tw w-[440px] bg-white font-body text-[#111827] tabular-nums overflow-hidden">
+      <div className="h-1.5 w-full bg-[#4F46E5]" />
 
       {/* Header */}
       <header className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 shrink-0 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] flex items-center justify-center">
+          <div className="w-11 h-11 shrink-0 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[#4F46E5] flex items-center justify-center">
             <BuildingIcon />
           </div>
           <div className="min-w-0">
-            <h1 className="font-headline text-[19px] leading-6 font-bold text-[#0F172A]">דוח חובות ועד בית</h1>
-            <p className="text-[13px] leading-5 text-[#64748B] truncate">
+            <h1 className="font-headline text-[19px] leading-6 font-bold text-[#111827]">דוח חובות ועד בית</h1>
+            <p className="text-[13px] leading-5 text-[#4B5563] truncate">
               {buildingName ? `${buildingName} • ` : ''}
               <span className="tabular-nums">{today}</span>
             </p>
           </div>
         </div>
-        <span className="shrink-0 mt-0.5 px-2.5 py-1 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] leading-4 font-semibold text-[#475569]">דוח תקופתי</span>
+        <span className="shrink-0 mt-0.5 px-2.5 py-1 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] text-[12px] leading-4 font-semibold text-[#4B5563]">דוח תקופתי</span>
       </header>
 
       {/* KPIs */}
@@ -88,31 +88,31 @@ const DebtReportImageCard = React.forwardRef(function DebtReportImageCard({ apar
       </div>
 
       {/* Table */}
-      <div className="border-t border-[#E2E8F0]">
-        <div className="grid grid-cols-[88px_1fr_96px] gap-2 px-5 py-2 bg-[#F8FAFC] text-[11px] leading-4 font-semibold text-[#64748B]">
+      <div className="border-t border-[#E5E7EB]">
+        <div className="grid grid-cols-[88px_1fr_96px] gap-2 px-5 py-2 bg-[#F9FAFB] text-[12px] leading-4 font-semibold text-[#4B5563]">
           <span>דירה</span>
           <span>פיגור בתשלום</span>
           <span className="text-left">סכום לתשלום</span>
         </div>
-        <div className="divide-y divide-[#F1F5F9]">
+        <div className="divide-y divide-[#F3F4F6]">
           {rows.map((apt, i) => {
             const high = apt.monthsUnpaidCount >= HIGH_DEBT_MONTHS;
             return (
-              <div key={`${apt.apartmentNumber}-${i}`} className={`grid grid-cols-[88px_1fr_96px] gap-2 items-center px-5 py-2.5 text-[14px] leading-5 ${high ? 'bg-[#FEF2F2]' : ''}`}>
+              <div key={`${apt.apartmentNumber}-${i}`} className={`grid grid-cols-[88px_1fr_96px] gap-2 items-center px-5 py-2.5 text-[14px] leading-5 ${high ? 'bg-[#FFF1F2]' : ''}`}>
                 <span className="flex items-center gap-1.5 font-semibold">
-                  {high && <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] shrink-0" />}
+                  {high && <span className="w-1.5 h-1.5 rounded-full bg-[#BE123C] shrink-0" />}
                   <span className="tabular-nums">דירה {apt.apartmentNumber}</span>
                 </span>
                 <span>
                   {high ? (
-                    <span className="inline-flex px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] text-[12px] leading-4 font-semibold tabular-nums">
+                    <span className="inline-flex px-2 py-0.5 rounded-full bg-[#FFE4E6] text-[#9F1239] text-[12px] leading-4 font-semibold tabular-nums">
                       {monthsLabel(apt.monthsUnpaidCount)} • חוב גבוה
                     </span>
                   ) : (
-                    <span className="text-[#475569] tabular-nums">{monthsLabel(apt.monthsUnpaidCount)}</span>
+                    <span className="text-[#4B5563] tabular-nums">{monthsLabel(apt.monthsUnpaidCount)}</span>
                   )}
                 </span>
-                <span className={`text-left font-semibold tabular-nums ${high ? 'text-[#B91C1C]' : 'text-[#0F172A]'}`}>{apartmentDebt(apt) > 0 ? ils(apartmentDebt(apt)) : 'לא הוגדר'}</span>
+                <span className={`text-left font-semibold tabular-nums ${high ? 'text-[#9F1239]' : 'text-[#111827]'}`}>{apartmentDebt(apt) > 0 ? ils(apartmentDebt(apt)) : 'לא הוגדר'}</span>
               </div>
             );
           })}
@@ -138,8 +138,8 @@ const DebtReportImageCard = React.forwardRef(function DebtReportImageCard({ apar
       )}
 
       {/* Footer */}
-      <footer className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-5 py-3 flex items-center justify-between gap-3 text-[12px] leading-4 text-[#64748B]">
-        <span className="font-semibold text-[#475569]">נשמח להסדרת התשלום בהקדם</span>
+      <footer className="bg-[#F9FAFB] border-t border-[#E5E7EB] px-5 py-3 flex items-center justify-between gap-3 text-[12px] leading-4 text-[#4B5563]">
+        <span className="font-semibold text-[#4B5563]">נשמח להסדרת התשלום בהקדם</span>
         <span dir="ltr" className="tabular-nums">vaad-ai.co.il • {today}</span>
       </footer>
     </div>

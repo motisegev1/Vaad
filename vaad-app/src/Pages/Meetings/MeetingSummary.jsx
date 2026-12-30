@@ -30,10 +30,10 @@ function TaskDialog({ initial, onClose, onCreate }) {
       footer={<><Button variant="outline" onClick={onClose} disabled={busy}>ביטול</Button><Button type="submit" form="meeting-task" icon="check" loading={busy} loadingText="שומר...">יצירת משימה</Button></>}>
       <form id="meeting-task" onSubmit={submit} noValidate className="flex flex-col gap-gutter-md">
         <label className="flex flex-col gap-gutter-xs font-label text-label-lg">מה הוחלט לבצע
-          <textarea rows={3} maxLength={1000} className={inputBase} value={task.description} onChange={(e) => set('description', e.target.value)} />
+          <textarea rows={3} maxLength={1000} required data-required-message="שדה חובה — יש לכתוב מה צריך לבצע" className={inputBase} value={task.description} onChange={(e) => set('description', e.target.value)} />
         </label>
         <div className="grid grid-cols-2 gap-gutter-md">
-          <div className="flex flex-col gap-gutter-xs"><label htmlFor="task-date" className="font-label text-label-lg">תאריך יעד</label><DatePicker id="task-date" value={task.date} onValueChange={(v) => set('date', v)} /></div>
+          <div className="flex flex-col gap-gutter-xs"><label htmlFor="task-date" className="font-label text-label-lg">תאריך יעד</label><DatePicker id="task-date" required requiredMessage="שדה חובה — יש לבחור תאריך יעד" value={task.date} onValueChange={(v) => set('date', v)} /></div>
           <div className="flex flex-col gap-gutter-xs"><label htmlFor="task-priority" className="font-label text-label-lg">עדיפות</label><SearchableSelect id="task-priority" value={task.priority} onValueChange={(v) => set('priority', v)} options={PRIORITIES} /></div>
         </div>
         <label className="flex flex-col gap-gutter-xs font-label text-label-lg">אחראי/ת לביצוע (לא חובה)
@@ -121,7 +121,7 @@ export default function MeetingSummary({ meeting, buildingName, onResult }) {
         {meeting.decisions.length === 0 && <p className="text-body-md text-light-on-surface-variant">עוד לא נוצרו משימות מהישיבה.</p>}
         {meeting.decisions.map((d) => (
           <div key={d.id} className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant">
-            <Icon name={d.taskStatus === 'הושלם' ? 'check_circle' : 'radio_button_unchecked'} className="text-light-primary" />
+            <Icon name={d.taskStatus === 'הושלם' ? 'check_circle' : 'radio_button_unchecked'} className={d.taskStatus === 'הושלם' ? 'text-light-positive' : 'text-light-outline'} />
             <span className="flex-1 min-w-0 break-words text-body-md">{d.description}</span>
             <span className="shrink-0 px-gutter-sm py-0.5 rounded-full bg-light-surface-container font-label text-label-sm text-light-on-surface-variant">{d.taskStatus || 'המשימה נמחקה'}</span>
           </div>

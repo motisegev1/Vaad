@@ -10,13 +10,14 @@ import {
   TableToolbar,
   SegmentedPills,
   TableCard,
-  table,
+  ScrollTable, table,
   clickableRow,
   TableEmptyRow,
   usePagination,
   PaginationFooter,
   useLazyList,
-  LazyListFooter
+  LazyListFooter,
+  useColumnSearch
 } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import {
@@ -41,6 +42,19 @@ import {
   markMessagesAsRead
 } from '../../Fetch/fetchVaadsMessages';
 import { useVaadsNotifications, NotificationDot } from '../../Pages/VaadsMessages/NotificationService';
+
+// "חיפוש בכל העמודות" drawer
+const dayOf = (value) => (value ? new Date(value).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const SEARCH_COLUMNS = [
+  { key: 'title', label: 'כותרת', value: m => m.headerMessage },
+  { key: 'description', label: 'תיאור', value: m => m.description },
+  { key: 'building', label: 'בניין', value: m => m.building?.address },
+  { key: 'author', label: 'נוצר על ידי', value: m => m.user?.fullName },
+  { key: 'status', label: 'סטטוס', value: m => m.status || 'פעיל', type: 'chips' },
+  { key: 'answers', label: 'תגובות', value: m => (m.answers?.length ? 'יש תגובות' : 'אין תגובות'), type: 'chips', options: ['יש תגובות', 'אין תגובות'] },
+  { key: 'created', label: 'תאריך יצירה', value: m => dayOf(m.createDate) },
+  { key: 'updated', label: 'תאריך עדכון', value: m => dayOf(m.updatedDate) }
+];
 
 // WhatsApp Style Answers Viewer Dialog Component with Integrated Answer Input
 const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser, onSubmitAnswer, loading, onMarkAsRead }) => {
@@ -256,7 +270,7 @@ const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser
 
           {/* Integrated Answer Input */}
           <div className={styles.chatInputContainer}>
-            <form onSubmit={handleAnswerSubmit} className={styles.chatInputForm}>
+            <form onSubmit={handleAnswerSubmit} noValidate className={styles.chatInputForm}>
               <div className={styles.chatInputWrapper}>
                 <textarea
                   ref={textareaRef} // ADD THE REF HERE
@@ -335,19 +349,19 @@ const AnswerCountBadge = ({ count, highlight, compact = false }) => (
       gap: '6px',
       padding: compact ? '6px 10px' : '8px 12px',
       borderRadius: compact ? '6px' : '8px',
-      border: highlight ? '2px solid #dc3545' : '2px solid #e9ecef',
-      backgroundColor: highlight ? '#fff5f5' : '#f8f9fa',
+      border: highlight ? '2px solid #BE123C' : '2px solid #E5E7EB',
+      backgroundColor: highlight ? '#FFF1F2' : '#F9FAFB',
       transition: 'all 0.3s ease',
       minWidth: compact ? '70px' : '80px',
       justifyContent: 'center'
     }}
   >
-    <MessageSquare size={compact ? 14 : 16} color={highlight ? '#dc3545' : '#6c757d'} />
+    <MessageSquare size={compact ? 14 : 16} color={highlight ? '#BE123C' : '#4B5563'} />
     <span
       className={styles.answerCountNumber}
       style={{
         fontWeight: highlight ? 'bold' : 'normal',
-        color: highlight ? '#dc3545' : '#495057',
+        color: highlight ? '#BE123C' : '#495057',
         fontSize: compact ? '13px' : '14px'
       }}
     >
@@ -481,13 +495,13 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
     const newErrors = {};
 
     if (!formData.headerMessage.trim()) {
-      newErrors.headerMessage = 'כותרת היא שדה חובה';
+      newErrors.headerMessage = 'שדה חובה — יש למלא כותרת';
     } else if (formData.headerMessage.trim().length > 200) {
       newErrors.headerMessage = 'כותרת: עד 200 תווים';
     }
 
     if (!formData.description.trim()) {
-      newErrors.description = 'תיאור הוא שדה חובה';
+      newErrors.description = 'שדה חובה — יש למלא תיאור';
     } else if (formData.description.trim().length > 1000) {
       newErrors.description = 'תיאור: עד 1000 תווים';
     }
@@ -550,7 +564,7 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
         <h2>{message ? 'עריכת הודעה משותפת' : 'הוספת הודעה משותפת חדשה'}</h2>
       </div>
 
-      <form className={styles.messageForm} onSubmit={handleSubmit}>
+      <form noValidate className={styles.messageForm} onSubmit={handleSubmit}>
         <div className={styles.formSection}>
           <h3>פרטי ההודעה</h3>
 
@@ -566,6 +580,8 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
               onChange={handleChange}
               className={errors.headerMessage ? styles.error : ''}
               placeholder="הכנס כותרת להודעה"
+              required
+              data-required-message="שדה חובה — יש למלא כותרת"
             />
             {errors.headerMessage && (
               <span className={styles.fieldError}>{errors.headerMessage}</span>
@@ -583,6 +599,8 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
               onChange={handleChange}
               className={errors.description ? styles.error : ''}
               placeholder="הכנס את תיאור ההודעה"
+              required
+              data-required-message="שדה חובה — יש למלא תיאור"
               rows={6}
               maxLength={1000}
             />
@@ -738,7 +756,7 @@ const MessageDialog = ({
 // Main Component
 const VaadsMessages = () => {
   const [messages, setMessages] = useState([]);
-  const [filteredMessages, setFilteredMessages] = useState([]);
+  const [searchedMessages, setFilteredMessages] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -1268,8 +1286,10 @@ const VaadsMessages = () => {
   }, [loading, currentUser?.userID, messages.length, markAsRead]);
 
   // Pagination (back to page 1 when the search / status change)
-  const pager = usePagination(filteredMessages, { initialPageSize: 25, resetKeys: [searchTerm, statusFilter] });
-  const lazy = useLazyList(filteredMessages, { resetKeys: [searchTerm, statusFilter] });
+  const columnSearch = useColumnSearch(searchedMessages, SEARCH_COLUMNS);
+  const filteredMessages = columnSearch.rows;
+  const pager = usePagination(filteredMessages, { initialPageSize: 25, resetKeys: [searchTerm, statusFilter, columnSearch.key] });
+  const lazy = useLazyList(filteredMessages, { resetKeys: [searchTerm, statusFilter, columnSearch.key] });
 
   // Function to mark message as read (remove from new messages/answers sets)
   const markMessageAsRead = useCallback((messageId) => {
@@ -1541,7 +1561,7 @@ const VaadsMessages = () => {
     );
   }
 
-  const emptyText = searchTerm || statusFilter
+  const emptyText = searchTerm || statusFilter || columnSearch.active
     ? 'לא נמצאו הודעות התואמות למסננים שנבחרו'
     : 'עדיין לא נוצרו הודעות משותפות';
   const statusCount = (status) => messages.filter(m => (m.status || 'פעיל') === status).length;
@@ -1554,6 +1574,7 @@ const VaadsMessages = () => {
           title="הודעות משותפות"
           count={listLoading ? undefined : totalMessages}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש הודעות...' }}
+          columnSearch={columnSearch}
           filters={
             <SegmentedPills
               ariaLabel="סינון לפי סטטוס"
@@ -1590,8 +1611,8 @@ const VaadsMessages = () => {
           ) : (
             <>
               {/* Desktop Table */}
-              <div className="hidden md:block">
-                <table className={table.table}>
+              <div className="hidden md:block h-full">
+                <ScrollTable>
                   <thead className={table.thead}>
                     <tr>
                       <th className={table.th}>כותרת</th>
@@ -1670,14 +1691,14 @@ const VaadsMessages = () => {
                         <div className="flex flex-col items-center gap-gutter-xs">
                           <MessageSquare size={40} />
                           <span className="font-label text-label-lg">{emptyText}</span>
-                          {!searchTerm && !statusFilter && (
+                          {!searchTerm && !statusFilter && !columnSearch.active && (
                             <span>לחץ על "הוסף הודעה" כדי ליצור את ההודעה הראשונה</span>
                           )}
                         </div>
                       </TableEmptyRow>
                     )}
                   </tbody>
-                </table>
+                </ScrollTable>
               </div>
 
               {/* Mobile Cards */}

@@ -7,9 +7,10 @@ import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress
 import EmailVerification from './EmailVerification'; // Import the verification component
 import _ from 'lodash'; // Make sure lodash is installed
 import Spinner from '../../components/ui/Spinner';
-import { validateFields, isValidEmail, toInt } from '../../utils/formValidation';
+import { validateFields, isValidEmail } from '../../utils/formValidation';
 import { verificationResend } from '../../utils/verificationResend';
-import { MAX_NEW_BUILDING_APARTMENTS, SUBSCRIPTION_PLANS, TOO_MANY_APARTMENTS_TEXT, getPlanByApartmentCount } from '../../config/subscriptionPlans';
+import { MAX_APARTMENTS, TOO_MANY_APARTMENTS_TEXT, getPlanByApartmentCount } from '../../config/subscriptionPlans';
+import PlanPicker from './PlanPicker';
 
 // Same limits as the server (Vaad_Api/Validation/InputRules.cs)
 const REGISTRATION_RULES = {
@@ -20,7 +21,7 @@ const REGISTRATION_RULES = {
     city: { label: 'עיר', required: true, maxLength: 100 },
     address: { label: 'רחוב', required: true, maxLength: 200 },
     addressNumber: { label: 'מספר רחוב', required: true, maxLength: 10 },
-    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: MAX_NEW_BUILDING_APARTMENTS, maxMessage: TOO_MANY_APARTMENTS_TEXT },
+    numApartments: { label: 'מספר דירות', type: 'int', required: true, min: 1, max: MAX_APARTMENTS, maxMessage: TOO_MANY_APARTMENTS_TEXT },
     numFloors: { label: 'מספר קומות', type: 'int', min: 0, max: 200 },
 };
 
@@ -29,7 +30,8 @@ export default function Registry({
     setUserData, 
     setCurrentPage, 
     showBackButton = false, 
-    onBack 
+    onBack,
+    initialPlan = null // plan id chosen on the home page
 }) {
     const location = useLocation();
     const [formData, setFormData] = useState({
@@ -48,6 +50,7 @@ export default function Registry({
         isVaad: '',
     });
 
+    const [chosenPlan, setChosenPlan] = useState(initialPlan);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     
@@ -278,6 +281,16 @@ export default function Registry({
         }
     };
 
+    // Another plan than the typed number of apartments belongs to: ask for the number again
+    const handlePlanChoice = (plan) => {
+        setChosenPlan(plan.id);
+        const count = Number(formData.numApartments);
+        if (count && getPlanByApartmentCount(count) !== plan) {
+            setFormData(prevState => ({ ...prevState, numApartments: '' }));
+            document.getElementById('numApartments')?.focus();
+        }
+    };
+
     const handleSuggestionClick = (name, value) => {
         setFormData(prevState => ({
             ...prevState,
@@ -441,7 +454,7 @@ export default function Registry({
                 text="אנא מלא את הפרטים הבאים כדי להקים את חשבון הבניין שלך"
             />
 
-            <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-gutter-lg">
+            <form onSubmit={handleSubmit} noValidate data-native-checks autoComplete="off" className="flex flex-col gap-gutter-lg">
                 <p className="font-body text-body-md text-light-on-surface-variant">שדות המסומנים ב-<span className="text-light-error">*</span> הם שדות חובה</p>
                 {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
 
@@ -477,6 +490,7 @@ export default function Registry({
                             value={formData.isVaad}
                             onChange={(e) => setFormData({ ...formData, isVaad: e.target.value })}
                             required
+                            requiredMessage="שדה חובה — יש לבחור תפקיד"
                         >
                             <option value="">בחר אפשרות</option>
                             <option value="כן">חבר וועד / מנהל בניין</option>
@@ -573,7 +587,7 @@ export default function Registry({
                             </Field>
                         </div>
                     </div>
-                    <PlanCards apartments={toInt(formData.numApartments)} />
+                    <PlanPicker chosen={chosenPlan} apartments={formData.numApartments} onChoose={handlePlanChoice} />
                 </fieldset>
 
                 {/* Password & confirm */}
@@ -595,7 +609,7 @@ export default function Registry({
                             <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-error"><AuthIcon name="error" className="!text-[16px]" />הסיסמאות אינן תואמות</p>
                         )}
                         {confirmMatch && (
-                            <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-primary"><AuthIcon name="check_circle" className="!text-[16px]" />הסיסמאות תואמות</p>
+                            <p className="flex items-center gap-gutter-xs font-label text-label-md text-light-positive"><AuthIcon name="check_circle" className="!text-[16px]" />הסיסמאות תואמות</p>
                         )}
                     </Field>
                 </div>
@@ -635,53 +649,6 @@ function Field({ id, label, hint, small, required, children }) {
             </label>
             {children}
             {hint && <span id={`${id}-hint`} className="font-label text-label-sm text-light-on-surface-variant">{hint}</span>}
-        </div>
-    );
-}
-
-// Prices come from the plans config (same as the server's SubscriptionPricing). The plan follows the number of
-// apartments, so the cards only show it and are not buttons.
-const PLAN_CARDS = [
-    { ...SUBSCRIPTION_PLANS.SMALL, size: 'עד 16 דירות' },
-    { ...SUBSCRIPTION_PLANS.MEDIUM, size: '17–40 דירות' },
-    { ...SUBSCRIPTION_PLANS.LARGE, size: '41–100 דירות' },
-];
-
-function PlanCards({ apartments }) {
-    const tooMany = apartments > MAX_NEW_BUILDING_APARTMENTS;
-    const current = apartments > 0 && !tooMany ? getPlanByApartmentCount(apartments) : null;
-    return (
-        <div className="flex flex-col gap-gutter-sm">
-            <ul className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm" aria-label="תוכניות לפי גודל הבניין">
-                {PLAN_CARDS.map(p => {
-                    const active = current?.id === p.id;
-                    return (
-                        <li
-                            key={p.id}
-                            aria-current={active || undefined}
-                            className={`p-gutter-md rounded-md border flex sm:flex-col items-center sm:items-start justify-between gap-gutter-xs transition-colors duration-state-change ${active ? 'border-light-primary ring-1 ring-light-primary bg-light-primary-soft' : 'border-light-outline-variant bg-light-surface-container-lowest'}`}
-                        >
-                            <div className="min-w-0 flex flex-col">
-                                <span className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${active ? 'text-light-on-primary-soft' : 'text-light-on-surface'}`}>
-                                    {p.name}
-                                    {active && <AuthIcon name="check_circle" className="!text-[16px]" />}
-                                </span>
-                                <span className="font-body text-body-md text-light-on-surface-variant">{p.size}</span>
-                            </div>
-                            <span className="font-body text-body-md text-light-on-surface-variant whitespace-nowrap">
-                                <span className="font-headline text-title-md text-light-on-surface tabular-nums" dir="ltr">₪{p.price}</span> לחודש
-                            </span>
-                        </li>
-                    );
-                })}
-            </ul>
-            <p id="plan-status" aria-live="polite" className={`font-body text-body-md ${tooMany ? 'text-light-error' : 'text-light-on-surface-variant'}`}>
-                {tooMany
-                    ? TOO_MANY_APARTMENTS_TEXT
-                    : !current
-                        ? 'הזינו את מספר הדירות והתוכנית המתאימה תסומן אוטומטית.'
-                        : `ל-${apartments} דירות מתאימה תוכנית ${current.name}.`}
-            </p>
         </div>
     );
 }

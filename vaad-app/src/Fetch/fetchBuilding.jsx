@@ -42,7 +42,9 @@ export const getBuildingInfo = async (buildingId) => {
 const handleResponse = async (response) => {
     if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(errorText || `HTTP error! status: ${response.status}`);
+        const error = new Error(errorText || `HTTP error! status: ${response.status}`);
+        error.status = response.status;
+        throw error;
     }
     
     const contentType = response.headers.get('content-type');

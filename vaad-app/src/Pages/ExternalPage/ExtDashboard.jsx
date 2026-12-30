@@ -910,27 +910,27 @@ export default function BuildingCommitteeDashboard() {
   // Loading / error states for the building itself
   if (loadingBuilding || buildingError) {
     return (
-      <div dir="rtl" className="tw min-h-screen bg-[#F6F8FA] flex items-center justify-center p-6 font-body">
+      <div dir="rtl" className="tw min-h-screen bg-[#F3F4F6] flex items-center justify-center p-6 font-body">
         {loadingBuilding ? (
           <SpinnerBlock label="טוען נתוני לוח הבקרה..." />
         ) : (
-          <div className="bg-white rounded-xl border border-[#E2E8F0] p-8 max-w-lg text-center flex flex-col items-center gap-3">
-            <span className="w-14 h-14 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center">
+          <div className="bg-white rounded-xl border border-[#E5E7EB] p-8 max-w-lg text-center flex flex-col items-center gap-3">
+            <span className="w-14 h-14 rounded-xl bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] flex items-center justify-center">
               <AlertTriangle size={28} />
             </span>
-            <h2 className="font-headline text-2xl font-bold text-[#0F172A]">שגיאה בטעינת לוח הבקרה</h2>
-            <p className="text-lg text-[#475569]">{buildingError}</p>
+            <h2 className="font-headline text-2xl font-bold text-[#111827]">שגיאה בטעינת לוח הבקרה</h2>
+            <p className="text-lg text-[#4B5563]">{buildingError}</p>
           </div>
         )}
       </div>
     );
   }
 
-  const cardBase = 'bg-white rounded-xl border border-[#E2E8F0]';
+  const cardBase = 'bg-white rounded-xl border border-[#E5E7EB]';
   const inlineSkeleton = (w) => <span className={`${skeletonBar} inline-block align-middle h-8 ${w} rounded-sm`} role="status" aria-label="טוען נתונים" />;
 
   return (
-    <div dir="rtl" className="tw min-h-screen lg:h-screen lg:overflow-hidden bg-[#F6F8FA] p-4 lg:p-5 flex flex-col gap-3.5 lg:gap-4 font-body text-[#0F172A] tabular-nums">
+    <div dir="rtl" className="tw min-h-screen lg:h-screen lg:overflow-hidden bg-[#F3F4F6] p-4 lg:p-5 flex flex-col gap-3.5 lg:gap-4 font-body text-[#111827] tabular-nums">
       <style>{`
         @keyframes ext-marquee { from { transform: translateY(0); } to { transform: translateY(-50%); } }
         .ext-marquee { animation: ext-marquee var(--marquee-duration, 30s) linear infinite; will-change: transform; }
@@ -941,35 +941,35 @@ export default function BuildingCommitteeDashboard() {
       {/* ===== Header ===== */}
       <header className={`${cardBase} shrink-0 px-4 lg:px-5 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
         <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
-          <span className="w-11 h-11 2xl:w-12 2xl:h-12 shrink-0 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669] flex items-center justify-center">
+          <span className="w-11 h-11 2xl:w-12 2xl:h-12 shrink-0 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[#4F46E5] flex items-center justify-center">
             <Building2 size={24} />
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-bold leading-tight truncate">{buildingTitle}</h1>
               {apartmentsCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] text-sm 2xl:text-base font-semibold text-[#475569]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] text-sm 2xl:text-base font-semibold text-[#4B5563]">
                   {apartmentsCount} דירות
                 </span>
               )}
             </div>
-            {building?.city && <p className="text-sm lg:text-base 2xl:text-lg text-[#64748B] leading-snug">{building.city}</p>}
+            {building?.city && <p className="text-sm lg:text-base 2xl:text-lg text-[#4B5563] leading-snug">{building.city}</p>}
           </div>
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-4 lg:gap-6 w-full sm:w-auto">
-          <div className="flex items-center gap-3 text-[#334155] text-base lg:text-lg 2xl:text-2xl font-semibold">
+          <div className="flex items-center gap-3 text-[#374151] text-base lg:text-lg 2xl:text-2xl font-semibold">
             <span className="flex items-center gap-1.5">
-              <Calendar size={20} className="text-[#64748B]" />
+              <Calendar size={20} className="text-[#4B5563]" />
               <span dir="ltr">{formatDisplayDate(currentTime)}</span>
             </span>
-            <span className="w-px h-5 bg-[#E2E8F0]" aria-hidden="true" />
+            <span className="w-px h-5 bg-[#E5E7EB]" aria-hidden="true" />
             <span className="flex items-center gap-1.5">
-              <Clock size={20} className="text-[#64748B]" />
+              <Clock size={20} className="text-[#4B5563]" />
               <span dir="ltr">{formatDisplayTime(currentTime)}</span>
             </span>
           </div>
-          <span className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-extrabold tracking-tight text-[#059669]" dir="rtl">וועד AI</span>
+          <span className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-extrabold tracking-tight text-[#4F46E5]" dir="rtl">וועד AI</span>
         </div>
       </header>
 
@@ -1000,7 +1000,7 @@ export default function BuildingCommitteeDashboard() {
       </section>
 
       {financesError && (
-        <div role="alert" className="shrink-0 px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-base">{financesError}</div>
+        <div role="alert" className="shrink-0 px-4 py-2.5 rounded-lg bg-[#FFF1F2] border border-[#FECDD3] text-[#9F1239] text-base">{financesError}</div>
       )}
 
       {/* ===== Main grid ===== */}
@@ -1008,7 +1008,7 @@ export default function BuildingCommitteeDashboard() {
         {/* Debtors (right column) */}
         <section className={`${cardBase} lg:col-span-4 lg:h-full flex flex-col overflow-hidden`} aria-label="דיירים חייבים">
           <CardHeader icon={<AlertTriangle size={20} />} iconTone="danger" title={unpaidTitle} />
-          <div className="grid grid-cols-2 px-4 lg:px-5 py-2 bg-[#F8FAFC] border-y border-[#E2E8F0] text-sm 2xl:text-base font-semibold text-[#64748B]">
+          <div className="grid grid-cols-2 px-4 lg:px-5 py-2 bg-[#F9FAFB] border-y border-[#E5E7EB] text-sm 2xl:text-base font-semibold text-[#4B5563]">
             <span>דירה</span>
             <span>פיגור בתשלום</span>
           </div>
@@ -1016,7 +1016,7 @@ export default function BuildingCommitteeDashboard() {
             {loadingUnpaidUsers ? (
               <div className="p-4"><SkeletonLoader bare label="טוען נתוני חייבים..." hint={null} rows={6} /></div>
             ) : unpaidUsersError ? (
-              <p className="p-4 text-[#B91C1C] text-base">{unpaidUsersError}</p>
+              <p className="p-4 text-[#9F1239] text-base">{unpaidUsersError}</p>
             ) : sortedUnpaid.length === 0 ? (
               <div className="h-full min-h-[8rem] flex items-center justify-center p-4 text-lg 2xl:text-xl font-semibold text-[#047857]">כל הדיירים שילמו בזמן</div>
             ) : (
@@ -1034,13 +1034,13 @@ export default function BuildingCommitteeDashboard() {
               <CardHeader
                 icon={<Users size={20} />}
                 title="ישיבת ועד אחרונה"
-                trailing={lastMeeting?.date && lastMeeting.date !== 'לא זמין' ? <span className="text-sm 2xl:text-base font-semibold text-[#64748B]" dir="ltr">{lastMeeting.date}</span> : null}
+                trailing={lastMeeting?.date && lastMeeting.date !== 'לא זמין' ? <span className="text-sm 2xl:text-base font-semibold text-[#4B5563]" dir="ltr">{lastMeeting.date}</span> : null}
               />
               <div className="flex-1 min-h-0 overflow-hidden px-4 lg:px-5 pb-4">
                 {loadingMeeting ? (
                   <SkeletonLoader bare label="טוען נתוני ישיבה..." hint={null} rows={3} />
                 ) : meetingError ? (
-                  <p className="text-[#B91C1C] text-base">{meetingError}</p>
+                  <p className="text-[#9F1239] text-base">{meetingError}</p>
                 ) : lastMeeting ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 h-full">
                     <MeetingList title="נושאים שנדונו" items={lastMeeting.topics} empty="לא נמצאו נושאים" />
@@ -1057,23 +1057,23 @@ export default function BuildingCommitteeDashboard() {
               <CardHeader icon={<ClipboardList size={20} />} title="סטטוס בניין" />
               <div className="flex-1 min-h-0 px-4 lg:px-5 pb-4 flex flex-col gap-3 overflow-hidden">
                 {/* Next meeting */}
-                <div className="flex items-center gap-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2.5">
-                  <span className="w-10 h-10 shrink-0 rounded-lg bg-white border border-[#E2E8F0] text-[#059669] flex items-center justify-center">
+                <div className="flex items-center gap-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] px-3 py-2.5">
+                  <span className="w-10 h-10 shrink-0 rounded-lg bg-white border border-[#E5E7EB] text-[#4F46E5] flex items-center justify-center">
                     <Calendar size={20} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm 2xl:text-base font-semibold text-[#64748B]">ישיבת דיירים הבאה</p>
+                    <p className="text-sm 2xl:text-base font-semibold text-[#4B5563]">ישיבת דיירים הבאה</p>
                     {loadingNextMeeting ? (
                       <span className={`${skeletonBar} block h-5 w-32 mt-1 rounded-sm`} role="status" aria-label="טוען נתונים" />
                     ) : nextMeetingError ? (
-                      <p className="text-[#B91C1C] text-sm">לא ניתן לטעון</p>
+                      <p className="text-[#9F1239] text-sm">לא ניתן לטעון</p>
                     ) : nextMeeting ? (
                       <p className="text-base lg:text-lg 2xl:text-xl font-bold truncate">
                         <span dir="ltr">{nextMeeting.date}</span>
-                        {nextMeeting.time && <span className="text-[#475569] font-semibold"> • <span dir="ltr">{String(nextMeeting.time).slice(0, 5)}</span></span>}
+                        {nextMeeting.time && <span className="text-[#4B5563] font-semibold"> • <span dir="ltr">{String(nextMeeting.time).slice(0, 5)}</span></span>}
                       </p>
                     ) : (
-                      <p className="text-base 2xl:text-lg text-[#475569]">טרם נקבעה</p>
+                      <p className="text-base 2xl:text-lg text-[#4B5563]">טרם נקבעה</p>
                     )}
                   </div>
                 </div>
@@ -1081,15 +1081,15 @@ export default function BuildingCommitteeDashboard() {
                 {/* Open tasks */}
                 <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                   <div className="flex items-center justify-between mb-1.5">
-                    <p className="text-sm 2xl:text-base font-semibold text-[#64748B]">משימות פתוחות</p>
+                    <p className="text-sm 2xl:text-base font-semibold text-[#4B5563]">משימות פתוחות</p>
                     {!loadingTasks && !tasksError && (
-                      <span className={`px-2 py-0.5 rounded-full text-sm font-bold ${tasks.length ? 'bg-[#FEF3C7] text-[#B45309]' : 'bg-[#ECFDF5] text-[#047857]'}`}>{tasks.length}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-sm font-bold ${tasks.length ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#ECFDF5] text-[#047857]'}`}>{tasks.length}</span>
                     )}
                   </div>
                   {loadingTasks ? (
                     <SkeletonLoader bare label="טוען משימות..." hint={null} rows={2} />
                   ) : tasksError ? (
-                    <p className="text-[#B91C1C] text-sm">{tasksError}</p>
+                    <p className="text-[#9F1239] text-sm">{tasksError}</p>
                   ) : tasks.length === 0 ? (
                     <p className="text-base 2xl:text-lg text-[#047857] font-semibold">אין משימות פתוחות</p>
                   ) : (
@@ -1097,8 +1097,8 @@ export default function BuildingCommitteeDashboard() {
                     // instead of being cut in half (the badge above shows the full count).
                     <ul className="flex-1 min-h-[4.5rem] lg:min-h-0 flex flex-col flex-wrap content-start overflow-hidden">
                       {tasks.slice(0, 5).map((task, index) => (
-                        <li key={`${task.TaskID || task.id}-${index}`} className="w-full py-1.5 border-b border-[#F1F5F9] flex items-center gap-2 text-base 2xl:text-lg min-w-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] shrink-0" aria-hidden="true" />
+                        <li key={`${task.TaskID || task.id}-${index}`} className="w-full py-1.5 border-b border-[#F3F4F6] flex items-center gap-2 text-base 2xl:text-lg min-w-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#92400E] shrink-0" aria-hidden="true" />
                           <span className="truncate">{task.description}</span>
                         </li>
                       ))}
@@ -1116,13 +1116,13 @@ export default function BuildingCommitteeDashboard() {
               <CardHeader
                 icon={<Megaphone size={20} />}
                 title="הודעות חשובות"
-                trailing={messages.length > 1 ? <span className="text-sm 2xl:text-base font-semibold text-[#64748B]">{currentMessageIndex + 1} / {messages.length}</span> : null}
+                trailing={messages.length > 1 ? <span className="text-sm 2xl:text-base font-semibold text-[#4B5563]">{currentMessageIndex + 1} / {messages.length}</span> : null}
               />
               <div className="flex-1 min-h-0 px-4 lg:px-5 pb-4 flex flex-col overflow-hidden">
                 {loadingMessages ? (
                   <SkeletonLoader bare label="טוען הודעות..." hint={null} rows={3} />
                 ) : messagesError ? (
-                  <p className="text-[#B91C1C] text-base">{messagesError}</p>
+                  <p className="text-[#9F1239] text-base">{messagesError}</p>
                 ) : messages.length === 0 ? (
                   <EmptyNote>אין הודעות חשובות</EmptyNote>
                 ) : (
@@ -1130,10 +1130,10 @@ export default function BuildingCommitteeDashboard() {
                     {(() => {
                       const message = messages[currentMessageIndex % messages.length];
                       return (
-                        <article key={message.id || currentMessageIndex} className="flex-1 min-h-0 flex flex-col gap-2 lg:gap-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] border-r-4 border-r-[#059669] p-4 lg:p-5 overflow-hidden">
-                          <h3 className="font-headline text-xl lg:text-2xl 2xl:text-4xl font-bold leading-tight text-[#0F172A] line-clamp-2">{message.title}</h3>
-                          <p className="flex-1 min-h-0 overflow-hidden text-lg lg:text-xl 2xl:text-3xl leading-relaxed text-[#334155] whitespace-pre-line break-words line-clamp-6">{message.body}</p>
-                          <p className="text-sm 2xl:text-base text-[#64748B]">
+                        <article key={message.id || currentMessageIndex} className="flex-1 min-h-0 flex flex-col gap-2 lg:gap-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] border-r-4 border-r-[#4F46E5] p-4 lg:p-5 overflow-hidden">
+                          <h3 className="font-headline text-xl lg:text-2xl 2xl:text-4xl font-bold leading-tight text-[#111827] line-clamp-2">{message.title}</h3>
+                          <p className="flex-1 min-h-0 overflow-hidden text-lg lg:text-xl 2xl:text-3xl leading-relaxed text-[#374151] whitespace-pre-line break-words line-clamp-6">{message.body}</p>
+                          <p className="text-sm 2xl:text-base text-[#4B5563]">
                             {safeDateFormat(message.createDate, 'he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}
                           </p>
                         </article>
@@ -1142,7 +1142,7 @@ export default function BuildingCommitteeDashboard() {
                     {messages.length > 1 && (
                       <div className="flex items-center justify-center gap-1.5 pt-3" aria-hidden="true">
                         {messages.map((_, index) => (
-                          <span key={index} className={`h-2 rounded-full transition-all duration-300 ${index === currentMessageIndex ? 'w-6 bg-[#059669]' : 'w-2 bg-[#CBD5E1]'}`} />
+                          <span key={index} className={`h-2 rounded-full transition-all duration-300 ${index === currentMessageIndex ? 'w-6 bg-[#4F46E5]' : 'w-2 bg-[#D1D5DB]'}`} />
                         ))}
                       </div>
                     )}
@@ -1159,12 +1159,12 @@ export default function BuildingCommitteeDashboard() {
                   <img
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=0&color=0F172A&data=${encodeURIComponent(PORTAL_URL)}`}
                     alt="קוד QR לכניסה לפורטל הדיירים"
-                    className="block aspect-square h-full max-h-[15rem] lg:max-h-full w-auto max-w-full object-contain rounded-lg border border-[#E2E8F0] bg-white p-1.5"
+                    className="block aspect-square h-full max-h-[15rem] lg:max-h-full w-auto max-w-full object-contain rounded-lg border border-[#E5E7EB] bg-white p-1.5"
                   />
                 </div>
-                <p className="shrink-0 text-base 2xl:text-lg text-[#475569] text-center leading-snug">
+                <p className="shrink-0 text-base 2xl:text-lg text-[#4B5563] text-center leading-snug">
                   <span className="hidden 2xl:inline">כל מה שצריך על הבניין במקום אחד</span>
-                  <span className="block font-semibold text-[#059669]" dir="ltr">vaad-ai.co.il</span>
+                  <span className="block font-semibold text-[#4F46E5]" dir="ltr">vaad-ai.co.il</span>
                 </p>
               </div>
             </section>
@@ -1191,20 +1191,20 @@ const formatSignedIls = (n) => {
 
 const monthsLabel = (count) => (count === 1 ? 'חודש 1' : `${count} חודשים`);
 const debtTagClass = (count) => {
-  if (count >= 6) return 'bg-[#FEE2E2] text-[#B91C1C] font-bold border border-[#FECACA]';
+  if (count >= 6) return 'bg-[#FFE4E6] text-[#9F1239] font-bold border border-[#FECDD3]';
   if (count >= 3) return 'bg-[#FFEDD5] text-[#C2410C] font-semibold';
   return 'bg-[#FEF9C3] text-[#A16207] font-semibold';
 };
 
 function CardHeader({ icon, title, trailing, iconTone, wrap = false }) {
   const tone = iconTone === 'danger'
-    ? 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
-    : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]';
+    ? 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+    : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]';
   return (
     <div className="shrink-0 flex items-center justify-between gap-3 px-4 lg:px-5 pt-3.5 pb-3">
       <div className="flex items-center gap-2.5 min-w-0">
         <span className={`w-8 h-8 2xl:w-9 2xl:h-9 shrink-0 rounded-lg border flex items-center justify-center ${tone}`}>{icon}</span>
-        <h2 className={`font-headline text-lg lg:text-xl 2xl:text-2xl font-bold text-[#0F172A] ${wrap ? 'leading-snug' : 'truncate'}`}>{title}</h2>
+        <h2 className={`font-headline text-lg lg:text-xl 2xl:text-2xl font-bold text-[#111827] ${wrap ? 'leading-snug' : 'truncate'}`}>{title}</h2>
       </div>
       {trailing}
     </div>
@@ -1212,14 +1212,14 @@ function CardHeader({ icon, title, trailing, iconTone, wrap = false }) {
 }
 
 function KpiCard({ label, value, icon, highlight = false, tone }) {
-  const valueColor = tone === 'positive' ? 'text-[#047857]' : tone === 'negative' ? 'text-[#DC2626]' : 'text-[#0F172A]';
+  const valueColor = tone === 'positive' ? 'text-[#047857]' : tone === 'negative' ? 'text-[#BE123C]' : 'text-[#111827]';
   return (
-    <div className={`rounded-xl border px-4 py-3 lg:px-5 lg:py-3.5 flex items-center justify-between gap-3 min-w-0 ${highlight ? 'bg-[#ECFDF5] border-[#A7F3D0]' : 'bg-white border-[#E2E8F0]'}`}>
+    <div className={`rounded-xl border px-4 py-3 lg:px-5 lg:py-3.5 flex items-center justify-between gap-3 min-w-0 ${highlight ? 'bg-[#ECFDF5] border-[#A7F3D0]' : 'bg-white border-[#E5E7EB]'}`}>
       <div className="min-w-0">
-        <p className={`text-sm lg:text-base 2xl:text-lg font-semibold ${highlight ? 'text-[#047857]' : 'text-[#64748B]'}`}>{label}</p>
+        <p className={`text-sm lg:text-base 2xl:text-lg font-semibold ${highlight ? 'text-[#047857]' : 'text-[#4B5563]'}`}>{label}</p>
         <p className={`font-headline text-xl sm:text-2xl lg:text-3xl 2xl:text-4xl font-bold leading-tight tabular-nums truncate ${valueColor}`}>{value}</p>
       </div>
-      <span className={`hidden sm:flex w-10 h-10 2xl:w-12 2xl:h-12 shrink-0 rounded-lg items-center justify-center ${highlight ? 'bg-white text-[#059669] border border-[#A7F3D0]' : 'bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]'}`}>{icon}</span>
+      <span className={`hidden sm:flex w-10 h-10 2xl:w-12 2xl:h-12 shrink-0 rounded-lg items-center justify-center ${highlight ? 'bg-white text-[#047857] border border-[#A7F3D0]' : 'bg-[#F9FAFB] text-[#4B5563] border border-[#E5E7EB]'}`}>{icon}</span>
     </div>
   );
 }
@@ -1229,18 +1229,18 @@ function MeetingList({ title, items = [], empty, accent = false }) {
   const shown = items.slice(0, MAX);
   return (
     <div className="min-h-0 flex flex-col overflow-hidden">
-      <p className="text-sm 2xl:text-base font-semibold text-[#64748B] mb-1.5">{title}</p>
+      <p className="text-sm 2xl:text-base font-semibold text-[#4B5563] mb-1.5">{title}</p>
       {items.length === 0 ? (
         <p className="text-base text-[#94A3B8]">{empty}</p>
       ) : (
         <ul className="flex flex-col gap-1.5 min-h-0 overflow-hidden">
           {shown.map((item, i) => (
-            <li key={i} className="flex items-start gap-2 text-base 2xl:text-xl leading-snug text-[#334155] min-w-0">
-              <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${accent ? 'bg-[#059669]' : 'bg-[#94A3B8]'}`} aria-hidden="true" />
+            <li key={i} className="flex items-start gap-2 text-base 2xl:text-xl leading-snug text-[#374151] min-w-0">
+              <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${accent ? 'bg-[#4F46E5]' : 'bg-[#94A3B8]'}`} aria-hidden="true" />
               <span className="line-clamp-1 2xl:line-clamp-2 break-words">{item}</span>
             </li>
           ))}
-          {items.length > MAX && <li className="text-sm 2xl:text-base text-[#64748B]">ועוד {items.length - MAX}</li>}
+          {items.length > MAX && <li className="text-sm 2xl:text-base text-[#4B5563]">ועוד {items.length - MAX}</li>}
         </ul>
       )}
     </div>
@@ -1248,16 +1248,16 @@ function MeetingList({ title, items = [], empty, accent = false }) {
 }
 
 function EmptyNote({ children }) {
-  return <div className="h-full min-h-[5rem] flex items-center justify-center text-center text-base 2xl:text-lg text-[#64748B]">{children}</div>;
+  return <div className="h-full min-h-[5rem] flex items-center justify-center text-center text-base 2xl:text-lg text-[#4B5563]">{children}</div>;
 }
 
 function DebtorRow({ user }) {
   const count = user.monthsUnpaidCount || 0;
   const high = count >= 6;
   return (
-    <div className={`grid grid-cols-2 items-center px-4 lg:px-5 py-2.5 2xl:py-3 border-b border-[#F1F5F9] ${high ? 'bg-[#FEF2F2]' : ''}`}>
+    <div className={`grid grid-cols-2 items-center px-4 lg:px-5 py-2.5 2xl:py-3 border-b border-[#F3F4F6] ${high ? 'bg-[#FFF1F2]' : ''}`}>
       <span className="flex items-center gap-2 text-lg 2xl:text-xl font-semibold">
-        {high && <span className="w-2 h-2 rounded-full bg-[#DC2626] shrink-0" aria-hidden="true" />}
+        {high && <span className="w-2 h-2 rounded-full bg-[#BE123C] shrink-0" aria-hidden="true" />}
         דירה {user.apartmentNumber}
       </span>
       <span>

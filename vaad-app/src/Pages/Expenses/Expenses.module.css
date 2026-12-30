@@ -3,7 +3,6 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
 /* Removed global input styles to prevent conflicts */
@@ -3412,24 +3411,6 @@ body {
     justify-content: center;
   }
 
-  /* Custom scrollbar for options */
-  .columnOptionsContainer::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  .columnOptionsContainer::-webkit-scrollbar-track {
-    background: #f1f5f9;
-    border-radius: 2px;
-  }
-
-  .columnOptionsContainer::-webkit-scrollbar-thumb {
-    background: var(--primary-color);
-    border-radius: 2px;
-  }
-
-  .columnOptionsContainer::-webkit-scrollbar-thumb:hover {
-    background: var(--primary-dark);
-  }
 }
 
 /* Success Animation */

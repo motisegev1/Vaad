@@ -15,7 +15,7 @@ export default function InstallMenuItem({ className = '' }) {
         <button
           type="button"
           onClick={promptInstall}
-          className={`w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-primary hover:bg-light-surface-container-low font-label text-label-lg text-right dark:text-dark-primary dark:hover:bg-dark-surface-container-low ${className}`}
+          className={`w-full flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-lg text-on-chrome hover:bg-chrome-hover hover:text-white font-label text-label-lg text-right ${className}`}
         >
           <span className="material-symbols-outlined text-[20px]" aria-hidden="true">install_mobile</span>
           <span>הוסף למסך הבית</span>
