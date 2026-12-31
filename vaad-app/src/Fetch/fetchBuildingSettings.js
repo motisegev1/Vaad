@@ -26,13 +26,6 @@ export const updateBillingSettings = async (buildingId, settings) =>
     'שגיאה בשמירת הגדרות הגבייה'
   );
 
-// Sends payment reminders now: { apartmentsWithDebt, emailsSent, emailsFailed, apartmentsWithoutEmail }
-export const sendPaymentRemindersNow = async (buildingId) =>
-  readJson(
-    await authenticatedFetchWithRefresh(`${API_URL}/api/BuildingSettings/${buildingId}/billing/send-reminders`, { method: 'POST' }),
-    'שגיאה בשליחת התזכורות'
-  );
-
 // Default monthly fee of the building, or null (used to pre-fill new tenants). Never throws.
 export const getDefaultVaadMonthly = async (buildingId) => {
   if (!buildingId) return null;

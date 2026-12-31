@@ -24,7 +24,7 @@ export default function SubscriptionToast({ status, buildingId, onGoToPayment, i
       dir="rtl"
       aria-label="הסדרת מנוי"
       className={`tw fixed z-[890] flex items-start gap-gutter-md p-gutter-lg rounded-lg border border-light-outline-variant bg-white shadow-lg font-body text-right dark:bg-dark-surface-container dark:border-dark-outline-variant ${
-        isMobile ? 'inset-x-gutter-md bottom-[76px]' : 'left-gutter-xl bottom-gutter-xl w-[380px]'
+        isMobile ? 'inset-x-gutter-md bottom-[calc(76px+var(--page-action-bar,0px))]' : 'left-gutter-xl bottom-gutter-xl w-[380px]'
       }`}
     >
       <span className="w-10 h-10 shrink-0 rounded-full inline-flex items-center justify-center bg-light-tertiary-container text-light-on-tertiary-container dark:text-dark-tertiary">

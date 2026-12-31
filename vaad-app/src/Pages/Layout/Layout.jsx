@@ -966,7 +966,7 @@ const Layout = ({ userData, onLogout }) => {
         }
     };
 
-    // Account menu (avatar): profile, building & system settings, logout
+    // Account menu (avatar in the top bar): profile, logout; on mobile also the building & system settings
     const [profileMenuOpen, setProfileMenuOpen] = useState(false);
     const profileMenuRef = useRef(null);
     useEffect(() => {
@@ -1025,7 +1025,7 @@ const Layout = ({ userData, onLogout }) => {
     };
 
     // ---- 2026 shell redesign (Stitch vaad_1 / vaad_2) ----
-    // Settings live in the account (avatar) menu, not in the main navigation
+    // Settings are in the top bar (desktop) or the account menu (mobile), not in the main navigation
     const navItems = menuItems.filter(item => item.id !== 'settings');
     const groupedNav = NAV_GROUPS.map(group => ({
         ...group,
@@ -1157,12 +1157,14 @@ const Layout = ({ userData, onLogout }) => {
         </span>
     );
 
-    // Account menu: opens above the user card (desktop) or under the avatar of the top bar (mobile)
+    const openSettings = () => handleMenuItemClick({ path: '/app/settings' });
+
+    // Account menu: opens under the user in the top bar
     const profileMenu = profileMenuOpen && (
-        <div role="menu" className={`absolute z-50 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant ${isMobile ? 'left-0 top-full mt-gutter-xs w-60' : 'inset-x-0 bottom-full mb-gutter-xs'}`}>
+        <div role="menu" className="absolute z-50 left-0 top-full mt-gutter-xs w-60 p-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg flex flex-col dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant">
             {[
                 { key: 'profile', icon: 'person', label: 'הפרופיל שלי', onSelect: handleUserProfileClick },
-                { key: 'settings', icon: 'settings', label: 'הגדרות בניין ומערכת', onSelect: () => handleMenuItemClick({ path: '/app/settings' }) },
+                ...(isMobile ? [{ key: 'settings', icon: 'settings', label: 'הגדרות בניין ומערכת', onSelect: openSettings }] : []), // desktop: in the top bar
             ].map(item => (
                 <button
                     key={item.key}
@@ -1175,32 +1177,26 @@ const Layout = ({ userData, onLogout }) => {
                     {item.label}
                 </button>
             ))}
-            {isMobile && (
-                <>
-                    <div role="separator" className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
-                    <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => { setProfileMenuOpen(false); handleLogout(); }}
-                        className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-error hover:bg-light-error-container dark:text-dark-error"
-                    >
-                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
-                        {t('logout')}
-                    </button>
-                </>
-            )}
+            <div role="separator" className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
+            <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setProfileMenuOpen(false); handleLogout(); }}
+                className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg text-light-error hover:bg-light-error-container dark:text-dark-error"
+            >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+                {t('logout')}
+            </button>
         </div>
     );
 
-    // Bottom of the sidebar / drawer: the user, with logout in the same row
+    // Bottom of the mobile drawer: the user, with logout in the same row. Desktop: the user is in the top bar
     const userCard = (
-        <div ref={isMobile ? undefined : profileMenuRef} className="relative flex items-center gap-gutter-xs p-gutter-xs rounded-lg bg-chrome-hover">
+        <div className="flex items-center gap-gutter-xs p-gutter-xs rounded-lg bg-chrome-hover">
             <button
                 type="button"
-                onClick={isMobile ? handleUserProfileClick : () => setProfileMenuOpen(o => !o)}
-                title={isMobile ? 'הפרופיל שלי' : 'חשבון והגדרות'}
-                aria-haspopup={isMobile ? undefined : 'menu'}
-                aria-expanded={isMobile ? undefined : profileMenuOpen}
+                onClick={handleUserProfileClick}
+                title="הפרופיל שלי"
                 className="flex-1 min-w-0 flex items-center gap-gutter-sm p-gutter-xs rounded text-right hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-white/70"
             >
                 {avatar}
@@ -1208,9 +1204,7 @@ const Layout = ({ userData, onLogout }) => {
                     <span className="font-label text-label-lg text-white leading-tight truncate">{userData?.name || t('user')}</span>
                     <span className="font-label text-label-md text-chrome-muted leading-tight truncate">{roleLabel}</span>
                 </span>
-                {!isMobile && <span className="material-symbols-outlined text-[18px] text-chrome-muted" aria-hidden="true">unfold_more</span>}
             </button>
-            {!isMobile && profileMenu}
             <button
                 type="button"
                 onClick={handleLogout}
@@ -1266,10 +1260,9 @@ const Layout = ({ userData, onLogout }) => {
                 <aside aria-label="תפריט צידי" className="tw w-64 shrink-0 flex flex-col bg-chrome font-body [color-scheme:dark]">
                     <div className="shrink-0 px-gutter-lg pt-gutter-md pb-gutter-sm">{brand}</div>
                     <div className="sidebar-scroll flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-sm">{navList}</div>
-                    <div className="shrink-0 px-gutter-md py-gutter-sm border-t border-chrome-border flex flex-col gap-gutter-xs">
-                        {subscriptionMenuButton}
-                        {userCard}
-                    </div>
+                    {subscriptionMenuButton && (
+                        <div className="shrink-0 px-gutter-md py-gutter-sm border-t border-chrome-border">{subscriptionMenuButton}</div>
+                    )}
                 </aside>
             )}
 
@@ -1318,6 +1311,19 @@ const Layout = ({ userData, onLogout }) => {
                             {/* Subscription ends within 14 days: reminder + renewal (mobile: a row of its own below; late: SubscriptionToast) */}
                             {!isMobile && <SubscriptionPill status={selectedSubscription} onGoToPayment={goToSubscriptionPayment} />}
 
+                            {!isMobile && (
+                                <button
+                                    type="button"
+                                    onClick={openSettings}
+                                    title="הגדרות בניין ומערכת"
+                                    aria-label="הגדרות בניין ומערכת"
+                                    aria-current={location.pathname === '/app/settings' ? 'page' : undefined}
+                                    className={`${iconButton} ${location.pathname === '/app/settings' ? '!border-light-primary !text-light-primary' : ''}`}
+                                >
+                                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+                                </button>
+                            )}
+
                             {/* Notification bell: building alerts (insurance, checks, service calls) + new vaad messages */}
                             <NotificationBell
                                 buildingId={selectedBuildingId}
@@ -1327,18 +1333,29 @@ const Layout = ({ userData, onLogout }) => {
                                 onOpenMessages={handleNotificationClick}
                             />
 
-                            {/* Desktop: the user is at the bottom of the sidebar */}
-                            {isMobile && userData && (
+                            {/* The user: account menu with the profile and logout. Desktop also shows the name and role */}
+                            {(!isMobile || userData) && (
                                 <div ref={profileMenuRef} className="relative">
                                     <button
                                         type="button"
                                         onClick={() => setProfileMenuOpen(o => !o)}
-                                        aria-label="חשבון"
+                                        aria-label={isMobile ? 'חשבון' : `חשבון: ${userData?.name || t('user')}`}
                                         aria-haspopup="menu"
                                         aria-expanded={profileMenuOpen}
-                                        className="block rounded-full focus-visible:ring-2 focus-visible:ring-white/70"
+                                        className={isMobile
+                                            ? 'block rounded-full focus-visible:ring-2 focus-visible:ring-white/70'
+                                            : 'flex items-center gap-gutter-sm p-gutter-xs rounded-lg text-right hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary dark:hover:bg-dark-surface-container-low'}
                                     >
                                         {avatar}
+                                        {!isMobile && (
+                                            <>
+                                                <span className="min-w-0 max-w-[160px] flex flex-col">
+                                                    <span className="font-label text-label-lg text-light-on-surface leading-tight truncate dark:text-dark-on-surface">{userData?.name || t('user')}</span>
+                                                    <span className="font-label text-label-md text-light-on-surface-variant leading-tight truncate dark:text-dark-on-surface-variant">{roleLabel}</span>
+                                                </span>
+                                                <span className={`material-symbols-outlined text-[18px] text-light-on-surface-variant transition-transform dark:text-dark-on-surface-variant ${profileMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true">expand_more</span>
+                                            </>
+                                        )}
                                     </button>
                                     {profileMenu}
                                 </div>

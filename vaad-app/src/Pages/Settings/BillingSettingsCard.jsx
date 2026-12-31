@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, btnOutline, inputBase, Icon, ToggleRow } from '../../components/ui/kit';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { toast, confirmAction } from '../../components/ui/feedback';
-import { getBillingSettings, updateBillingSettings, sendPaymentRemindersNow } from '../../Fetch/fetchBuildingSettings';
+import { toast } from '../../components/ui/feedback';
+import { getBillingSettings, updateBillingSettings } from '../../Fetch/fetchBuildingSettings';
 import { SettingsCard, DetailField, Notice } from './SettingsCard';
 import { messageFromBody } from '../../utils/apiError';
 
@@ -21,7 +21,6 @@ const BEFORE_OPTIONS = [0, 1, 2, 3, 5, 7].map((n) => ({
   label: n === 0 ? 'כבוי' : n === 1 ? 'יום לפני יום החיוב' : `${n} ימים לפני יום החיוב`,
 }));
 
-const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString('he-IL') : '');
 const formatMoney = (n) => (n > 0 ? `₪${Number(n).toLocaleString('he-IL')}` : '');
 
 function validate(form) {
@@ -47,7 +46,6 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!buildingId) return;
@@ -112,33 +110,6 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
     }
   };
 
-  const sendNow = async () => {
-    const ok = await confirmAction({
-      title: 'שליחת תזכורות תשלום',
-      message: 'תישלח עכשיו תזכורת במייל לכל דירה שיש לה חודשים שלא שולמו השנה. הדיירים יקבלו את המייל מיד.',
-      confirmLabel: 'שלח תזכורות',
-      confirmIcon: 'send',
-      tone: 'primary',
-    });
-    if (!ok) return;
-    setSending(true);
-    try {
-      const r = await sendPaymentRemindersNow(buildingId);
-      if (!r.apartmentsWithDebt) {
-        toast.info('אין למי לשלוח', 'כל הדירות שילמו את החודשים שחלפו השנה');
-      } else {
-        const parts = [`${r.emailsSent} מיילים נשלחו`];
-        if (r.apartmentsWithoutEmail) parts.push(`${r.apartmentsWithoutEmail} דירות ללא כתובת מייל`);
-        if (r.emailsFailed) parts.push(`${r.emailsFailed} נכשלו`);
-        (r.emailsFailed ? toast.info : toast.success)(`תזכורות נשלחו ל-${r.apartmentsWithDebt} דירות`, parts.join(' · '));
-      }
-    } catch (err) {
-      toast.error('שליחת התזכורות נכשלה', messageFromBody(err.message, 0, CONNECTION_ERROR));
-    } finally {
-      setSending(false);
-    }
-  };
-
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e?.target ? e.target.value : e }));
 
   if (!buildingId) return null;
@@ -159,14 +130,6 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
       </SettingsCard>
     );
   }
-
-  const v = editing ? form : {
-    ...settings,
-    billingDay: settings.billingDay ? String(settings.billingDay) : '',
-    reminderDaysAfter: String(settings.reminderDaysAfter ?? 0),
-  };
-  const preOn = Number(settings.preReminderDaysBefore) > 0;
-  const remindersOn = editing ? form.paymentRemindersEnabled : settings.paymentRemindersEnabled;
 
   return (
     <SettingsCard
@@ -240,86 +203,47 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
           </DetailField>
         </div>
 
-        <div className="flex flex-col gap-gutter-md pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
-          {editing ? (
-            <>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
-                <span className="flex items-center gap-gutter-sm min-w-0">
-                  <Icon name="schedule_send" className="text-light-on-surface-variant" />
-                  <span className="flex flex-col min-w-0">
-                    <span className="font-label text-label-lg">תזכורת "תשלום מתקרב"</span>
-                    <span className="font-label text-label-sm text-light-on-surface-variant">מייל לכל דירה שעוד לא שילמה, עם הסכום ופרטי החשבון</span>
-                  </span>
+        {editing && (
+          <div className="flex flex-col gap-gutter-md pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+              <span className="flex items-center gap-gutter-sm min-w-0">
+                <Icon name="schedule_send" className="text-light-on-surface-variant" />
+                <span className="flex flex-col min-w-0">
+                  <span className="font-label text-label-lg">תזכורת "תשלום מתקרב"</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">מייל לכל דירה שעוד לא שילמה, עם הסכום ופרטי החשבון</span>
                 </span>
+              </span>
+              <SearchableSelect
+                value={form.preReminderDaysBefore}
+                onValueChange={set('preReminderDaysBefore')}
+                searchable={false}
+                aria-label="תזכורת תשלום מתקרב"
+                className="sm:w-64"
+                options={BEFORE_OPTIONS}
+              />
+            </div>
+            <ToggleRow
+              checked={form.paymentRemindersEnabled}
+              onChange={(e) => set('paymentRemindersEnabled')(e.target.checked)}
+              icon="notifications_active"
+              label="תזכורת על חוב במייל"
+              hint="פעם בחודש, רק לדירות שיש להן חודשים שלא שולמו"
+            />
+            {form.paymentRemindersEnabled && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+                <span className="font-label text-label-lg">מתי לשלוח</span>
                 <SearchableSelect
-                  value={form.preReminderDaysBefore}
-                  onValueChange={set('preReminderDaysBefore')}
+                  value={form.reminderDaysAfter}
+                  onValueChange={set('reminderDaysAfter')}
                   searchable={false}
-                  aria-label="תזכורת תשלום מתקרב"
+                  aria-label="מתי לשלוח תזכורת"
                   className="sm:w-64"
-                  options={BEFORE_OPTIONS}
+                  options={AFTER_OPTIONS}
                 />
               </div>
-              <ToggleRow
-                checked={form.paymentRemindersEnabled}
-                onChange={(e) => set('paymentRemindersEnabled')(e.target.checked)}
-                icon="notifications_active"
-                label="תזכורת על חוב במייל"
-                hint="פעם בחודש, רק לדירות שיש להן חודשים שלא שולמו"
-              />
-              {form.paymentRemindersEnabled && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
-                  <span className="font-label text-label-lg">מתי לשלוח</span>
-                  <SearchableSelect
-                    value={form.reminderDaysAfter}
-                    onValueChange={set('reminderDaysAfter')}
-                    searchable={false}
-                    aria-label="מתי לשלוח תזכורת"
-                    className="sm:w-64"
-                    options={AFTER_OPTIONS}
-                  />
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-            <span className="flex items-start gap-gutter-sm min-w-0">
-              <Icon name="schedule_send" className={preOn ? 'text-light-primary' : 'text-light-on-surface-variant'} />
-              <span className="flex flex-col min-w-0">
-                <span className="font-label text-label-lg">
-                  {preOn ? `תזכורת "תשלום מתקרב" · ${BEFORE_OPTIONS.find((o) => o.value === String(settings.preReminderDaysBefore))?.label || ''}` : 'תזכורת "תשלום מתקרב" כבויה'}
-                </span>
-                <span className="font-body text-body-md text-light-on-surface-variant">
-                  {preOn && settings.nextPreReminderDate
-                    ? `תישלח ב-${formatDate(settings.nextPreReminderDate)} לקראת החיוב ב-${formatDate(settings.nextPreReminderDueDate)}`
-                    : 'ניתן להפעיל בעריכת ההגדרות'}
-                  {settings.lastPreReminderRunDate ? ` · נשלחה לאחרונה: ${formatDate(settings.lastPreReminderRunDate)}` : ''}
-                </span>
-              </span>
-            </span>
-            <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-              <span className="flex items-start gap-gutter-sm min-w-0">
-                <Icon name={remindersOn ? 'notifications_active' : 'notifications_off'} className={remindersOn ? 'text-light-primary' : 'text-light-on-surface-variant'} />
-                <span className="flex flex-col min-w-0">
-                  <span className="font-label text-label-lg">
-                    {remindersOn ? `תזכורת חוב פעילה · ${AFTER_OPTIONS.find((o) => o.value === v.reminderDaysAfter)?.label || ''}` : 'תזכורת חוב כבויה'}
-                  </span>
-                  <span className="font-body text-body-md text-light-on-surface-variant">
-                    {remindersOn && settings.nextReminderDate ? `התזכורת הבאה: ${formatDate(settings.nextReminderDate)}` : 'ניתן להפעיל בעריכת ההגדרות'}
-                    {settings.lastReminderRunDate ? ` · נשלחה לאחרונה: ${formatDate(settings.lastReminderRunDate)}` : ''}
-                  </span>
-                </span>
-              </span>
-              {settings.canEdit && (
-                <button type="button" className={btnOutline} onClick={sendNow} disabled={sending}>
-                  <Icon name={sending ? 'progress_activity' : 'send'} className={sending ? 'animate-spin' : ''} />
-                  {sending ? 'שולח...' : 'שלח תזכורות חוב עכשיו'}
-                </button>
-              )}
-            </div>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </form>
     </SettingsCard>
   );
