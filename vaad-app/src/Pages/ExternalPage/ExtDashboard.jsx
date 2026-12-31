@@ -9,7 +9,7 @@ import { getExpensesExternalDashboard } from '../../Fetch/fetchExpenses';
 import { getMessages } from '../../Fetch/fetchMessage';
 import { getBuildingDataExternal } from './SendDashboardUrl';
 import { getLatestBankExternal } from '../../Fetch/fetchBank';
-import { setDashboardToken, clearDashboardToken } from '../../utils/dashboardToken';
+import { setDashboardToken, clearDashboardToken, hasDashboardToken } from '../../utils/dashboardToken';
 import { SpinnerBlock } from '../../components/ui/Spinner';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
 
@@ -359,6 +359,18 @@ export default function BuildingCommitteeDashboard() {
   const refreshAllData = async () => {
     if (!buildingId) return;
 
+    // The link may expire or be revoked while the screen is on: say so, instead of showing empty data
+    if (hasDashboardToken()) {
+      try {
+        await getBuildingDataExternal();
+      } catch (error) {
+        if (error.status === 400) {
+          setBuildingError(error.message);
+          return;
+        }
+        // Network / server problem: carry on, each card handles its own error
+      }
+    }
 
     // Track which data sources succeeded/failed
     const dataStatus = {
@@ -662,7 +674,7 @@ export default function BuildingCommitteeDashboard() {
 
         try {
           const [buildingData, buildingsListData] = await Promise.allSettled([
-            getBuildingDataExternal(encryptedBuildingId),
+            getBuildingDataExternal(),
             Promise.resolve(null)
           ]);
 
@@ -686,7 +698,7 @@ export default function BuildingCommitteeDashboard() {
             }
 
           } else {
-            setBuildingError(`שגיאה בטעינת נתוני הבניין: ${buildingData?.value?.message || 'תגובה לא תקינה מהשרת'}`);
+            setBuildingError(`שגיאה בטעינת נתוני הבניין: ${buildingData?.reason?.message || buildingData?.value?.message || 'תגובה לא תקינה מהשרת'}`);
           }
         } catch (apiError) {
           setBuildingError(`שגיאה בקריאה לשרת: ${apiError.message}`);

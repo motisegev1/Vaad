@@ -922,6 +922,25 @@ namespace Vaad_Api.Controllers
                 // Read by the building's staff, or by the public external dashboard with a signed token for this building
                 if (!await _access.CanReadBuildingAsync(HttpContext, BuildingId)) return _access.Forbidden();
 
+                // A dashboard link holder gets only what the income total and the unpaid-months count need:
+                // no tenant names, e-mails, checks, references or receipt files
+                if (!await _access.CanManageAsync(User, BuildingId))
+                {
+                    return Ok(await (from payment in _context.Payments
+                                     join apartment in _context.Apartments on payment.ApartmentID equals apartment.ApartmentID
+                                     where apartment.BuildingID == BuildingId
+                                     orderby payment.Date descending
+                                     select new
+                                     {
+                                         payment.Date,
+                                         payment.Amount,
+                                         payment.PaymentType,
+                                         ApartmentNumber = apartment.Number,
+                                         payment.PaymentYear,
+                                         payment.PaymentMonth
+                                     }).ToListAsync());
+                }
+
                 var paymentsWithDetails = await (from payment in _context.Payments
                                                  join apartment in _context.Apartments on payment.ApartmentID equals apartment.ApartmentID
                                                  where apartment.BuildingID == BuildingId
