@@ -135,7 +135,7 @@ export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onC
         </header>
         <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
         {footer && (
-          <div className="shrink-0 px-gutter-lg py-gutter-md border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-gutter-sm">
+          <div className={`shrink-0 px-gutter-lg py-gutter-md border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-gutter-sm ${sheet ? 'pb-[max(12px,env(safe-area-inset-bottom))] sm:pb-gutter-md' : ''}`}>
             {footer}
           </div>
         )}
