@@ -1,12 +1,12 @@
 import { authStorage } from '../../utils/authStorage';
-import { useState } from 'react';
-import { Mail, Send, AlertCircle, CheckCircle } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import Spinner from '../../components/ui/Spinner';
+import { Button, Dialog, Icon, btnOutline, inputBase } from '../../components/ui/kit';
 import { confirmAction } from '../../components/ui/feedback';
-import { apiError } from '../../utils/apiError';
+import { apiError, NETWORK_MESSAGE } from '../../utils/apiError';
 import { dashboardReadHeaders } from '../../utils/dashboardToken';
 import { isValidEmail } from '../../utils/formValidation';
+import { Notice } from '../Settings/SettingsCard';
 
 // Function to get the API base URL
 const getApiBaseUrl = () => {
@@ -21,8 +21,8 @@ const getApiBaseUrl = () => {
 };
 
 
-// Function to send dashboard URL via email
-const sendDashboardUrl = async (buildingId, email, recipientName, expirationHours = 720) => {
+// Sends the dashboard link by e-mail
+const sendDashboardUrl = async (buildingId, email, recipientName, expirationDays) => {
   try {
     const apiBaseUrl = getApiBaseUrl();
     const response = await fetch(`${apiBaseUrl}/api/ExternalDashboard/send-dashboard-url`, {
@@ -36,7 +36,7 @@ const sendDashboardUrl = async (buildingId, email, recipientName, expirationHour
         buildingId: buildingId,
         email: email,
         recipientName: recipientName,
-        expirationHours: expirationHours
+        expirationHours: expirationDays * 24
       }),
     });
 
@@ -87,347 +87,191 @@ const getBuildingDataExternal = async () => {
   }
 };
 
-const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
+const EXPIRATION_OPTIONS = [
+  { value: '1', label: 'יום אחד' },
+  { value: '7', label: 'שבוע' },
+  { value: '30', label: 'חודש (ברירת מחדל)' },
+  { value: '90', label: '3 חודשים' },
+  { value: '365', label: 'שנה' },
+];
+
+const fieldLabel = 'font-label text-label-md text-light-on-surface-variant';
+
+// Settings -> external dashboard -> "send link". Centered dialog on desktop, bottom sheet with a drag handle on phones.
+export default function SendDashboardUrlDialog({ buildingId, buildingAddress, onClose }) {
+  const id = useId();
   const [email, setEmail] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [expirationDays, setExpirationDays] = useState(30);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isRevoking, setIsRevoking] = useState(false);
-  const [status, setStatus] = useState(null); // 'success', 'error', null
-  const [message, setMessage] = useState('');
+  const [expiration, setExpiration] = useState('30');
+  const [emailError, setEmailError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [notice, setNotice] = useState(null); // { tone: 'success' | 'error', text, email? }
+  const busy = sending || revoking;
 
-  const handleSendUrl = async (e) => {
+  // The message is at the top of the form: bring it into view when the form was scrolled down (phones)
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (notice) formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [notice]);
+
+  const send = async (e) => {
     e.preventDefault();
-    
-    // Validate inputs
-    if (!email.trim()) {
-      setStatus('error');
-      setMessage('כתובת אימייל נדרשת');
+    if (busy) return;
+    const to = email.trim();
+    const error = !to ? 'שדה חובה — יש להזין כתובת אימייל' : !isValidEmail(to) ? 'כתובת האימייל אינה תקינה' : '';
+    setEmailError(error);
+    setNotice(null);
+    if (error) {
+      document.getElementById(`${id}-email`)?.focus();
       return;
     }
 
-    if (!isValidEmail(email)) {
-      setStatus('error');
-      setMessage('כתובת האימייל אינה תקינה');
-      return;
-    }
-
-    if (!buildingId) {
-      setStatus('error');
-      setMessage('לא נמצא מזהה בניין');
-      return;
-    }
-
-    setIsLoading(true);
-    setStatus(null);
-    setMessage('');
-
+    setSending(true);
     try {
-      const result = await sendDashboardUrl(
-        buildingId,
-        email.trim(),
-        recipientName.trim() || 'מנהל הבניין',
-        expirationDays * 24 // Convert days to hours
-      );
-
-      if (result.success) {
-        setStatus('success');
-        setMessage('קישור לוח הבקרה נשלח בהצלחה לאימייל!');
-        
-        // Clear form after success
-        setEmail('');
-        setRecipientName('');
-        
-        // Clear success message after 5 seconds
-        setTimeout(() => {
-          setStatus(null);
-          setMessage('');
-        }, 5000);
-      } else {
-        setStatus('error');
-        setMessage(result.message || 'שגיאה בשליחת האימייל');
-      }
-    } catch (error) {
-      setStatus('error');
-      setMessage(`שגיאה בשליחת האימייל: ${error.message}`);
+      await sendDashboardUrl(buildingId, to, recipientName.trim() || 'מנהל הבניין', Number(expiration));
+      setNotice({ tone: 'success', text: 'הקישור נשלח בהצלחה אל', email: to });
+      setEmail('');
+      setRecipientName('');
+    } catch (err) {
+      setNotice({ tone: 'error', text: err.status ? err.message : NETWORK_MESSAGE });
     } finally {
-      setIsLoading(false);
+      setSending(false);
     }
   };
 
-  const handleRevoke = async () => {
+  const revoke = async () => {
     const confirmed = await confirmAction({
       title: 'ביטול כל הקישורים',
+      icon: 'link_off',
+      confirmIcon: 'link_off',
       message: 'כל הקישורים שנשלחו עד עכשיו לבניין הזה יפסיקו לעבוד, גם במסכים שכבר מותקנים. כדי להפעיל אותם שוב יהיה צורך לשלוח קישור חדש.',
-      confirmLabel: 'בטל את הקישורים'
+      confirmLabel: 'בטל את הקישורים',
+      cancelLabel: 'חזרה'
     });
     if (!confirmed) return;
 
-    setIsRevoking(true);
-    setStatus(null);
+    setRevoking(true);
+    setNotice(null);
     try {
       await revokeDashboardLinks(buildingId);
-      setStatus('success');
-      setMessage('כל הקישורים הקודמים בוטלו. אפשר לשלוח קישור חדש.');
-    } catch (error) {
-      setStatus('error');
-      setMessage(error.message);
+      setNotice({ tone: 'success', text: 'כל הקישורים הקודמים בוטלו. אפשר לשלוח קישור חדש.' });
+    } catch (err) {
+      setNotice({ tone: 'error', text: err.status ? err.message : NETWORK_MESSAGE });
     } finally {
-      setIsRevoking(false);
-    }
-  };
-
-  const styles = {
-    container: {
-      backgroundColor: 'white',
-      borderRadius: '0.5rem',
-      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.24)',
-      padding: '1.5rem',
-      margin: '1rem 0'
-    },
-    header: {
-      display: 'flex',
-      alignItems: 'center',
-      marginBottom: '1rem',
-      paddingBottom: '1rem',
-      borderBottom: '1px solid #e5e7eb'
-    },
-    title: {
-      fontSize: '1.25rem',
-      fontWeight: '700',
-      margin: 0,
-      color: '#3730A3'
-    },
-    icon: {
-      width: '1.5rem',
-      height: '1.5rem',
-      marginLeft: '0.5rem',
-      color: '#3730A3'
-    },
-    form: {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '1rem'
-    },
-    inputGroup: {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '0.5rem'
-    },
-    label: {
-      fontWeight: '600',
-      fontSize: '0.875rem',
-      color: '#374151'
-    },
-    input: {
-      padding: '0.75rem',
-      border: '1px solid #d1d5db',
-      borderRadius: '0.375rem',
-      fontSize: '1rem',
-      direction: 'ltr',
-      textAlign: 'left'
-    },
-    inputRtl: {
-      padding: '0.75rem',
-      border: '1px solid #d1d5db',
-      borderRadius: '0.375rem',
-      fontSize: '1rem',
-      direction: 'rtl',
-      textAlign: 'right'
-    },
-    select: {
-      padding: '0.75rem',
-      border: '1px solid #d1d5db',
-      borderRadius: '0.375rem',
-      fontSize: '1rem',
-      backgroundColor: 'white',
-      cursor: 'pointer'
-    },
-    button: {
-      padding: '0.75rem 1.5rem',
-      backgroundColor: '#3730A3',
-      color: 'white',
-      border: 'none',
-      borderRadius: '0.375rem',
-      fontSize: '1rem',
-      fontWeight: '600',
-      cursor: 'pointer',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '0.5rem',
-      transition: 'background-color 0.2s'
-    },
-    buttonDisabled: {
-      backgroundColor: '#9ca3af',
-      cursor: 'wait'
-    },
-    statusMessage: {
-      padding: '0.75rem',
-      borderRadius: '0.375rem',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '0.5rem'
-    },
-    successMessage: {
-      backgroundColor: '#ECFDF5',
-      color: '#065F46',
-      border: '1px solid #86efac'
-    },
-    errorMessage: {
-      backgroundColor: '#FFF1F2',
-      color: '#BE123C',
-      border: '1px solid #FDA4AF'
-    },
-    buildingInfo: {
-      backgroundColor: '#f3f4f6',
-      padding: '1rem',
-      borderRadius: '0.375rem',
-      marginBottom: '1rem'
-    },
-    buildingInfoText: {
-      margin: 0,
-      color: '#4b5563',
-      fontSize: '0.875rem'
-    },
-    row: {
-      gap: '1rem'
-    },
-    column: {
-      flex: 1
+      setRevoking(false);
     }
   };
 
   return (
-    <div style={styles.container} dir="rtl">
-      <div style={styles.header}>
-        <Mail style={styles.icon} />
-        <h3 style={styles.title}>שליחת קישור לוח בקרה חיצוני</h3>
-      </div>
-
-      {buildingAddress && (
-        <div style={styles.buildingInfo}>
-          <p style={styles.buildingInfoText}>
-            <strong>בניין:</strong> {buildingAddress}
-          </p>
+    <Dialog
+      sheet
+      title="שליחת קישור לוח בקרה חיצוני"
+      subtitle="גישה לקריאה בלבד עבור מסך תצוגה בבניין"
+      icon="tv"
+      size="sm:max-w-lg"
+      onClose={onClose}
+      closeDisabled={busy}
+      footer={
+        <div className="w-full flex flex-col sm:flex-row-reverse sm:justify-start gap-gutter-sm">
+          <Button type="submit" form={`${id}-form`} data-edit icon="send" loading={sending} loadingText="שולח..." disabled={revoking || !buildingId} className="w-full sm:w-auto !min-h-[44px] sm:!min-h-[40px]">
+            שלח קישור לוח בקרה
+          </Button>
+          <button type="button" onClick={onClose} disabled={busy} className={`${btnOutline} w-full sm:w-auto !min-h-[44px] sm:!min-h-[40px]`}>
+            {notice?.email ? 'סגור' : 'ביטול'}
+          </button>
         </div>
-      )}
+      }
+    >
+      <form ref={formRef} id={`${id}-form`} noValidate onSubmit={send} className="flex flex-col gap-gutter-lg">
+        {notice && (notice.tone === 'error' ? <Notice tone="error">{notice.text}</Notice> : (
+          <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] font-label text-label-lg">
+            <Icon name="check_circle" />
+            <span className="flex-1 min-w-0">
+              {notice.text}
+              {notice.email && <> <bdi dir="ltr" className="inline-block max-w-full font-bold break-all">{notice.email}</bdi></>}
+            </span>
+          </div>
+        ))}
 
-      <form noValidate data-native-checks style={styles.form} onSubmit={handleSendUrl}>
-        <div style={styles.row}>
-          <div style={{ ...styles.inputGroup, ...styles.column }}>
-            <label style={styles.label}>כתובת אימייל *</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="example@email.com"
-              style={styles.input}
-              required
-              data-required-message="שדה חובה — יש להזין כתובת אימייל"
-              disabled={isLoading}
-            />
-          </div>
-          <div style={{ ...styles.inputGroup, ...styles.column }}>
-            <label style={styles.label}>שם הנמען (אופציונלי)</label>
-            <input
-              type="text"
-              value={recipientName}
-              onChange={(e) => setRecipientName(e.target.value)}
-              placeholder="מנהל הבניין"
-              style={styles.inputRtl}
-              disabled={isLoading}
-            />
-          </div>
+        <div className="flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-low">
+          <span className="flex items-center gap-gutter-sm min-w-0">
+            <Icon name="apartment" className="shrink-0 text-light-on-surface-variant" />
+            <span className="min-w-0 break-words font-label text-label-lg text-light-on-surface">
+              <span className="text-light-on-surface-variant">בניין: </span>{buildingAddress}
+            </span>
+          </span>
+          <span className="shrink-0 px-gutter-sm py-[2px] rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-sm">צפייה בלבד</span>
         </div>
 
-        <div style={styles.inputGroup}>
-          <label style={styles.label}>תקופת תוקף הקישור</label>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor={`${id}-email`} className={fieldLabel}>
+            כתובת אימייל<span className="text-light-error" aria-hidden="true"> *</span>
+          </label>
+          <input
+            id={`${id}-email`}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            dir="ltr"
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); setEmailError(''); }}
+            placeholder="example@email.com"
+            aria-required="true"
+            aria-invalid={emailError ? true : undefined}
+            aria-describedby={emailError ? `${id}-email-error` : undefined}
+            disabled={busy}
+            className={`${inputBase} text-left ${emailError ? 'border-light-error focus:border-light-error focus:ring-light-error/20' : ''}`}
+          />
+          {emailError && <span id={`${id}-email-error`} role="alert" className="font-label text-label-md text-light-error">{emailError}</span>}
+        </div>
+
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor={`${id}-name`} className={fieldLabel}>שם הנמען (אופציונלי)</label>
+          <input
+            id={`${id}-name`}
+            type="text"
+            value={recipientName}
+            onChange={(e) => setRecipientName(e.target.value)}
+            placeholder="מסך לובי ראשי / מנהל הבניין"
+            disabled={busy}
+            className={inputBase}
+          />
+        </div>
+
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor={`${id}-expiration`} className={fieldLabel}>תקופת תוקף הקישור</label>
           <SearchableSelect
-            value={expirationDays}
-            onChange={(e) => setExpirationDays(parseInt(e.target.value))}
-            disabled={isLoading}
+            id={`${id}-expiration`}
+            value={expiration}
+            onValueChange={setExpiration}
+            searchable={false}
+            disabled={busy}
             aria-label="תקופת תוקף הקישור"
-            triggerClassName="min-h-[50px]"
-          >
-            <option value={1}>יום אחד</option>
-            <option value={7}>שבוע</option>
-            <option value={30}>חודש (ברירת מחדל)</option>
-            <option value={90}>3 חודשים</option>
-            <option value={365}>שנה</option>
-          </SearchableSelect>
+            options={EXPIRATION_OPTIONS}
+          />
         </div>
 
-        {/* Status Messages */}
-        {status === 'success' && (
-          <div style={{ ...styles.statusMessage, ...styles.successMessage }}>
-            <CheckCircle size={20} />
-            <span>{message}</span>
-          </div>
-        )}
-
-        {status === 'error' && (
-          <div style={{ ...styles.statusMessage, ...styles.errorMessage }}>
-            <AlertCircle size={20} />
-            <span>{message}</span>
-          </div>
-        )}
+        <div className="flex items-start gap-gutter-sm p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+          <Icon name="info" className="shrink-0 mt-[2px] text-light-primary" />
+          <p>הקישור מיועד למסכי טלוויזיה חיצוניים, אינו דורש כניסה למערכת, ומאפשר צפייה בנתוני הבניין בלבד למשך התקופה שנבחרה.</p>
+        </div>
 
         <button
-          type="submit"
-          style={{
-            ...styles.button,
-            ...(isLoading ? styles.buttonDisabled : {})
-          }}
-          disabled={isLoading}
-          aria-busy={isLoading || undefined}
+          type="button"
+          data-edit
+          onClick={revoke}
+          disabled={busy || !buildingId}
+          aria-busy={revoking || undefined}
+          className="self-start inline-flex items-center gap-gutter-xs min-h-[32px] font-label text-label-md text-light-error hover:underline disabled:opacity-50"
         >
-          {isLoading ? (
-            <>
-              <Spinner size="sm" tone="onPrimary" decorative />
-              שולח...
-            </>
-          ) : (
-            <>
-              <Send size={20} />
-              שלח קישור לוח בקרה
-            </>
-          )}
+          <Icon name="link_off" />
+          {revoking ? 'מבטל...' : 'ביטול כל הקישורים שנשלחו'}
         </button>
       </form>
-
-      <div style={{
-        marginTop: '1rem',
-        padding: '1rem',
-        backgroundColor: '#fef9c3',
-        borderRadius: '0.375rem',
-        border: '1px solid #fde047'
-      }}>
-        <p style={{
-          margin: 0,
-          fontSize: '0.875rem',
-          color: '#a16207'
-        }}>
-          <strong>הערה:</strong> הקישור מיועד למסכי טלוויזיה חיצוניים ולא דורש כניסה למערכת. 
-          הקישור יהיה תקף למשך הזמן שנבחר ויאפשר צפייה בנתוני הבניין בלבד.
-          למסך קבוע כדאי לבחור תוקף של שנה.
-        </p>
-      </div>
-
-      <button
-        type="button"
-        data-edit
-        onClick={handleRevoke}
-        disabled={isRevoking || !buildingId}
-        aria-busy={isRevoking || undefined}
-        style={{ ...styles.button, width: '100%', marginTop: '1rem', backgroundColor: 'white', color: '#BE123C', border: '1px solid #FDA4AF' }}
-      >
-        {isRevoking ? 'מבטל...' : 'ביטול כל הקישורים שנשלחו'}
-      </button>
-    </div>
+    </Dialog>
   );
-};
+}
 
-// Export both the component and the helper function for use in ExtDashboard
+// Also used by ExtDashboard
 export { getBuildingDataExternal };
-export default SendDashboardUrlComponent;

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Dialog, Icon, ToggleRow } from '../../components/ui/kit';
+import { Button, Icon, ToggleRow } from '../../components/ui/kit';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { useDarkMode } from '../../contexts/DarkModeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -7,7 +7,7 @@ import { useTranslation } from '../../translations/translations';
 import { usePWAInstall } from '../../pwa/usePWAInstall';
 import InstallVideo from '../../pwa/InstallVideo';
 import IOSInstallModal from '../../pwa/IOSInstallModal';
-import SendDashboardUrlComponent from '../ExternalPage/SendDashboardUrl';
+import SendDashboardUrlDialog from '../ExternalPage/SendDashboardUrl';
 import { SettingsCard, Notice } from './SettingsCard';
 
 const isStandalone = () =>
@@ -92,9 +92,7 @@ function ExternalDashboardCard({ buildingId, buildingAddress }) {
         </div>
       </dl>
       {open && (
-        <Dialog title="שליחת קישור לוח בקרה" icon="tv" size="sm:max-w-2xl" onClose={() => setOpen(false)}>
-          <SendDashboardUrlComponent buildingId={buildingId} buildingAddress={buildingAddress} />
-        </Dialog>
+        <SendDashboardUrlDialog buildingId={buildingId} buildingAddress={buildingAddress} onClose={() => setOpen(false)} />
       )}
     </SettingsCard>
   );
@@ -105,7 +103,8 @@ export default function SystemSettingsTab({ userData }) {
   const { language, changeLanguage } = useLanguage();
   const { t } = useTranslation(language);
   const info = userData?.selectedBuildingInfo || {};
-  const buildingAddress = info.buildingAddress || info.address || info.city || 'לא זמין';
+  const street = [info.address, info.addressNumber].filter(Boolean).join(' ');
+  const buildingAddress = [street, info.city].filter(Boolean).join(', ') || 'לא זמין';
 
   return (
     <div className="flex flex-col gap-gutter-lg">
