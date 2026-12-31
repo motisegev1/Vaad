@@ -171,7 +171,7 @@ namespace Vaad_Api.Services
                 var subject = "איפוס סיסמה - מערכת ניהול ועד בית";
 
                 _logger.LogInformation($"[EMAIL-SERVICE] Generating email content...");
-                var htmlContent = GeneratePasswordResetEmailHtml(resetCode, fullName);
+                var htmlContent = GeneratePasswordResetEmailHtml(toEmail, resetCode, fullName);
                 var plainTextContent = GeneratePasswordResetEmailText(resetCode, fullName);
 
                 _logger.LogInformation($"[EMAIL-SERVICE] HTML content length: {htmlContent?.Length ?? 0}");
@@ -468,15 +468,18 @@ namespace Vaad_Api.Services
                 preview: $"הקוד: {H(loginCode)}. בתוקף ל-{validMinutes} דקות. אין להעביר אותו לאף אחד.");
         }
 
-        internal static string GeneratePasswordResetEmailHtml(string resetCode, string fullName)
+        internal static string GeneratePasswordResetEmailHtml(string email, string resetCode, string fullName)
         {
+            // The button goes straight to choosing a password. All of it is after the '#', so the browser does not send the code to the web server
+            var link = $"{EmailLayout.SiteUrl}/#/forgot-password?email={Uri.EscapeDataString(email)}&code={Uri.EscapeDataString(resetCode)}";
+
             // Values come from users: encode them before they go into the HTML
             resetCode = H(resetCode);
             fullName = H(fullName);
 
             var body =
                 EmailLayout.Greeting(fullName) +
-                EmailLayout.Paragraph("קיבלנו בקשה לאיפוס הסיסמה לחשבון שלך. הזן את הקוד הבא בדף איפוס הסיסמה:") +
+                EmailLayout.Paragraph("קיבלנו בקשה לאיפוס הסיסמה לחשבון שלך. לחץ על הכפתור לבחירת סיסמה חדשה, או הזן את הקוד הבא בדף איפוס הסיסמה:") +
                 EmailLayout.CodeBox(resetCode, "קוד האימות לאיפוס הסיסמה") +
                 EmailLayout.Notice(EmailLayout.Tone.Warning, "חשוב לדעת:",
                     EmailLayout.Bullets(new[]
@@ -485,7 +488,7 @@ namespace Vaad_Api.Services
                         "אל תשתף את הקוד עם אף אחד — צוות המערכת לעולם לא יבקש אותו",
                         $"הזן את הקוד רק באתר הרשמי {EmailLayout.Ltr(EmailLayout.SiteHost)}",
                     })) +
-                EmailLayout.Buttons("המשך לאיפוס הסיסמה", $"{EmailLayout.SiteUrl}/#/forgot-password") +
+                EmailLayout.Buttons("המשך לבחירת סיסמה חדשה", link) +
                 EmailLayout.Paragraph("לא ביקשת לאפס סיסמה? אפשר להתעלם מהמייל הזה — הסיסמה שלך לא תשתנה.", muted: true);
 
             return EmailLayout.Page("איפוס סיסמה", "🔒", "איפוס סיסמה", "אבטחת חשבון", body);

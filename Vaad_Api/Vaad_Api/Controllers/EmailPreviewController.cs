@@ -42,7 +42,7 @@ namespace Vaad_Api.Controllers
         private static readonly Dictionary<string, (string Title, Func<string> Html)> Templates = new()
         {
             ["password-reset"] = ("איפוס סיסמה", () =>
-                EmailService.GeneratePasswordResetEmailHtml("482915", DemoName)),
+                EmailService.GeneratePasswordResetEmailHtml(DemoEmail, "482915", DemoName)),
             ["login-code"] = ("כניסה - אימות דו־שלבי", () =>
                 EmailService.GenerateLoginCodeEmailHtml("264831", DemoName, $"{EmailLayout.SiteUrl}/#/login", LoginCodeService.ValidMinutes, true)),
             ["registration-verification"] = ("רישום - קוד אימות מייל", () =>

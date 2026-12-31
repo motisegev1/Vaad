@@ -1,14 +1,21 @@
 // Set a new password with one code sent by e-mail. Also how a user added by a manager sets the first one.
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryButton, AuthPasswordToggle, authInputClass } from '../../components/auth/AuthShell';
 import { forgotPassword, verifyResetCode, resetPassword } from '../../Fetch/fetchUser';
 import Spinner from '../../components/ui/Spinner';
 import { isValidEmail } from '../../utils/formValidation';
+import { parseResetLink } from '../../utils/resetLink';
 
 const ForgotPassword = () => {
-    const [email, setEmail] = useState('');
-    const [resetCode, setResetCode] = useState('');
+    const navigate = useNavigate();
+    const location = useLocation();
+    // Opened from the button in the e-mail: the address and the code are already known
+    const [fromLink] = useState(() => parseResetLink(location.search));
+    const linkChecked = useRef(false);
+
+    const [email, setEmail] = useState(fromLink?.email || '');
+    const [resetCode, setResetCode] = useState(fromLink?.code || '');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showNewPassword, setShowNewPassword] = useState(false);
@@ -16,9 +23,7 @@ const ForgotPassword = () => {
     const [resending, setResending] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
-    const [step, setStep] = useState('email'); // 'email', 'code', 'password'
-    const navigate = useNavigate();
-    const location = useLocation();
+    const [step, setStep] = useState(fromLink ? 'code' : 'email'); // 'email', 'code', 'password'
 
     // Get email from navigation state if it exists
     useEffect(() => {
@@ -36,6 +41,15 @@ const ForgotPassword = () => {
         setMessage('');
         setError('');
     }, [step]);
+
+    // From the e-mail: check the code right away and go on to the new password. The code leaves the address bar and the history
+    useEffect(() => {
+        if (!fromLink || linkChecked.current) return;
+        linkChecked.current = true;
+        navigate('/forgot-password', { replace: true });
+        checkCode(fromLink.email, fromLink.code);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Step 1: Send reset code to email
     const handleForgotPassword = async (e) => {
@@ -67,6 +81,19 @@ const ForgotPassword = () => {
         }
     };
 
+    // A wrong or expired code stays in the code step, where a new one can be sent
+    const checkCode = async (address, code) => {
+        setLoading(true);
+        try {
+            await verifyResetCode(address, code);
+            setStep('password');
+        } catch (error) {
+            setError(error.message || 'קוד אימות שגוי. אנא נסה שוב.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     // Step 2: Verify reset code
     const handleVerifyCode = async (e) => {
         e.preventDefault();
@@ -83,18 +110,7 @@ const ForgotPassword = () => {
             return;
         }
 
-        setLoading(true);
-
-        try {
-            const response = await verifyResetCode(email.trim(), resetCode.trim());
-            
-            setMessage('קוד האימות תקין');
-            setStep('password');
-        } catch (error) {
-            setError(error.message || 'קוד אימות שגוי. אנא נסה שוב.');
-        } finally {
-            setLoading(false);
-        }
+        await checkCode(email.trim(), resetCode.trim());
     };
 
     // Step 3: Reset password
