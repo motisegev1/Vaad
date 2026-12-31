@@ -7,6 +7,10 @@
 
 const HEBREW = /[\u0590-\u05FF]/;
 
+/** The current building is open to this user for viewing only (attribute set by Layout.jsx, rule in index.css). */
+export const isViewOnly = () => document.documentElement.hasAttribute('data-view-only');
+export const VIEW_ONLY_MESSAGE = 'ההרשאה שלך היא לצפייה בלבד. להוספה, עריכה או מחיקה יש לפנות למנהל הבניין.';
+
 export const NETWORK_MESSAGE = 'אין חיבור לשרת. יש לבדוק את החיבור לאינטרנט ולנסות שוב.';
 
 const byStatus = (status) => {
@@ -39,7 +43,7 @@ export const messageFromBody = (text, status, fallback = 'הפעולה נכשל�
 export const apiError = async (response, fallback) => {
   let text = '';
   try { text = await response.text(); } catch { /* body already gone */ }
-  const error = new Error(messageFromBody(text, response.status, fallback));
+  const error = new Error(response.status === 403 && isViewOnly() ? VIEW_ONLY_MESSAGE : messageFromBody(text, response.status, fallback));
   error.status = response.status;
   try {
     const body = JSON.parse(text);

@@ -118,7 +118,7 @@ function VaultCard({ item, onEdit }) {
               {item.updatedDate ? 'עודכן' : 'נוצר'} {date}
             </span>
           )}
-          <button
+          <button data-edit
             type="button"
             onClick={() => onEdit(item)}
             aria-label={`עריכת ${item.subject}`}
@@ -183,12 +183,12 @@ function VaultDialog({ initial, saving, onClose, onSave, onDelete }) {
 
   const footer = (
     <div className="flex flex-wrap items-center gap-gutter-sm w-full">
-      <Button type="submit" form="vault-form" icon="save" loading={saving} loadingText="שומר...">
+      <Button data-edit type="submit" form="vault-form" icon="save" loading={saving} loadingText="שומר...">
         {isEdit ? 'שמירת שינויים' : 'הוספה לכספת'}
       </Button>
       <button type="button" className={btnOutline} onClick={onClose} disabled={saving}>ביטול</button>
       {isEdit && (
-        <Button variant="danger" icon="delete" onClick={() => onDelete(form)} disabled={saving} className="ms-auto">מחיקה</Button>
+        <Button data-edit variant="danger" icon="delete" onClick={() => onDelete(form)} disabled={saving} className="ms-auto">מחיקה</Button>
       )}
     </div>
   );
@@ -466,7 +466,7 @@ export default function PersonalInformation() {
               סיסמאות שמורות, מיקומי מפתחות, קודי כניסה ונהלי תפעול של הבניין — גישה מהירה לחברי הוועד בלבד
             </p>
           </div>
-          <Button icon="add" onClick={openNew} disabled={!buildingId} className="shrink-0">
+          <Button data-edit icon="add" onClick={openNew} disabled={!buildingId} className="shrink-0">
             <span className="hidden sm:inline">הוספת מידע</span>
             <span className="sm:hidden">הוספה</span>
           </Button>
@@ -499,7 +499,7 @@ export default function PersonalInformation() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState icon={items.length ? 'search_off' : 'lock'} text={items.length ? 'לא נמצאו פריטים תואמים' : 'הכספת ריקה. אפשר להוסיף מיקום מפתח, קוד כניסה או פרטי גישה למצלמות.'}>
-          {!items.length && <Button icon="add" onClick={openNew}>הוספת מידע לבניין</Button>}
+          {!items.length && <Button data-edit icon="add" onClick={openNew}>הוספת מידע לבניין</Button>}
         </EmptyState>
       ) : (
         <>

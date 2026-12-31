@@ -300,7 +300,7 @@ const BankStatus = () => {
           filters={bankNames.length > 1 ? (
             <SegmentedPills ariaLabel="סינון לפי בנק" options={filterOptions} value={bankFilter} onChange={setBankFilter} />
           ) : null}
-          actions={<Button icon="add" onClick={() => handleOpenModal()}>הוסף רשומה</Button>}
+          actions={<Button data-edit icon="add" onClick={() => handleOpenModal()}>הוסף רשומה</Button>}
         />
 
         {error && (
@@ -393,12 +393,12 @@ const BankStatus = () => {
           footer={(
             <>
               {editingBank && (
-                <Button variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={requestDelete} loading={deleting} loadingText="מוחק..." disabled={saving}>
+                <Button data-edit variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={requestDelete} loading={deleting} loadingText="מוחק..." disabled={saving}>
                   מחיקה
                 </Button>
               )}
               <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={handleCloseModal} disabled={saving || deleting}>ביטול</button>
-              <Button type="submit" form="bank-form" className="flex-1 sm:flex-none" icon="check" disabled={deleting} loading={saving} loadingText={editingBank ? 'שומר שינויים...' : 'מוסיף רשומה...'}>
+              <Button data-edit type="submit" form="bank-form" className="flex-1 sm:flex-none" icon="check" disabled={deleting} loading={saving} loadingText={editingBank ? 'שומר שינויים...' : 'מוסיף רשומה...'}>
                 {editingBank ? 'עדכן' : 'הוסף'}
               </Button>
             </>

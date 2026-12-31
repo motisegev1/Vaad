@@ -1671,12 +1671,12 @@ const Expenses = () => {
         busy={isExporting}
         groups={[
           [
-            { key: 'scan', icon: 'document_scanner', label: 'סריקת חשבונית', onSelect: handleScannerClick }
+            { key: 'scan', edit: true, icon: 'document_scanner', label: 'סריקת חשבונית', onSelect: handleScannerClick }
           ],
           [
             { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredExpenses.length})`, onSelect: () => exportToExcel(true), disabled: isExporting || filteredExpenses.length === 0 },
             { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${currentExpenses.length})`, onSelect: () => exportToExcel(false), disabled: isExporting || currentExpenses.length === 0 },
-            { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: handleExcelUploadClick }
+            { key: 'import', edit: true, icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: handleExcelUploadClick }
           ],
           [
             { key: 'columns', icon: 'view_column', label: 'עמודות גלויות', onSelect: () => setShowColumnSettings(true), desktopOnly: true }
@@ -1689,7 +1689,7 @@ const Expenses = () => {
           שמור סדר עמודות
         </button>
       )}
-      <button type="button" className={btnPrimary} onClick={handleAddExpenseClick}>
+      <button data-edit type="button" className={btnPrimary} onClick={handleAddExpenseClick}>
         <Icon name="add" />
         <span>הוסף הוצאה</span>
       </button>

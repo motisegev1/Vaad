@@ -1,6 +1,6 @@
 // components/Layout/Layout.jsx - FIXED SUBSCRIPTION LOGIC
 import { authStorage } from '../../utils/authStorage';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
@@ -1223,6 +1223,13 @@ const Layout = ({ userData, onLogout }) => {
         </div>
     );
 
+    // The user may only view this building: hides the controls marked data-edit (index.css); the API refuses changes anyway
+    const viewOnly = availableBuildings.find(b => b.buildingID === selectedBuildingId)?.userRoles?.viewOnly === true;
+    useLayoutEffect(() => {
+        document.documentElement.toggleAttribute('data-view-only', viewOnly);
+        return () => document.documentElement.removeAttribute('data-view-only');
+    }, [viewOnly]);
+
     // Buttons of the top bar: dark on mobile, light on desktop
     const chromeButton = 'relative shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-on-chrome hover:bg-chrome-hover hover:text-white focus-visible:ring-2 focus-visible:ring-white/70';
     const iconButton = isMobile ? chromeButton : 'relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface-variant';
@@ -1345,6 +1352,14 @@ const Layout = ({ userData, onLogout }) => {
                         </div>
                     )}
                 </header>
+
+                {/* Outside <main>, so pages that fill its height still fit the screen */}
+                {viewOnly && (
+                    <div role="status" className="tw shrink-0 flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm bg-light-surface-container border-b border-light-outline-variant font-label text-label-md text-light-on-surface">
+                        <span className="material-symbols-outlined text-[18px] leading-none" aria-hidden="true">visibility</span>
+                        יש לך הרשאת צפייה בלבד בבניין זה
+                    </div>
+                )}
 
                 {/* Page Content (legacy pages are not inside .tw, so the scoped reset does not touch them) */}
                 <main className={`flex-1 overflow-y-auto relative bg-light-surface dark:bg-dark-surface ${isMobile ? 'pb-24' : ''}`}>

@@ -1,10 +1,18 @@
 import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
-import { Icon, Dialog, Button, btnOutline, inputBase } from '../../components/ui/kit';
+import { Dialog, Button, btnOutline } from '../../components/ui/kit';
 import { addUserManager } from '../../Fetch/fetchUser';
 import { toast } from '../../components/ui/feedback';
-import { isValidEmail, isValidPhone } from '../../utils/formValidation';
+import { PermissionPicker, TextField, footerColumns, validateUser } from './UserFields';
+import ExistingPersonDialog from '../Users/ExistingPersonDialog';
 import { messageFromBody } from '../../utils/apiError';
+
+/** What to tell after adding: a new user sets a password; an existing one keeps his login and details. */
+const loginNote = (data) => {
+  if (!data?.isExistingUser) return 'כדי להיכנס, המשתמש יגדיר סיסמה דרך "שכחתי סיסמה" בדף הכניסה';
+  const kept = data.keptDetails?.length ? `נשמרו הפרטים שכבר היו לו, ולא מה שהוקלד: ${data.keptDetails.join(', ')}. ` : '';
+  return `${kept}הכניסה עם ${data.email} והסיסמה הקיימת שלו. אם אין לו סיסמה, יגדיר אותה דרך "שכחתי סיסמה".`;
+};
 
 const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   const [formData, setFormData] = useState({
@@ -13,11 +21,13 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
     Phone: '',
     IsManager: 'כן',  // Default to manager for new users
     IsVaad: 'לא',
-    IsTenant: 'כן'     // Default to tenant for new users
+    IsTenant: 'כן',    // Default to tenant for new users
+    ViewOnly: false    // true = may see the building but not add, edit or delete
   });
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [personConflict, setPersonConflict] = useState(null); // the server's "person_exists" answer: the phone is someone's
 
   // Force clear email field on component mount and after render to prevent autofill
   useEffect(() => {
@@ -50,59 +60,21 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
     return userData?.buildingId;
   };
 
-  // Validate form
-  const validateForm = () => {
-    const newErrors = {};
+  const field = (name) => ({
+    name, value: formData[name], error: errors[name], disabled: loading,
+    onChange: (e) => {
+      const { value } = e.target;
+      setFormData(prev => ({ ...prev, [name]: value }));
+      if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
+    },
+  });
 
-    if (!formData.FullName?.trim()) {
-      newErrors.FullName = 'שדה חובה — יש למלא שם מלא';
-    }
+  // existingPerson: the answer in ExistingPersonDialog ('same' / 'new')
+  const handleSubmit = async (e, existingPerson) => {
+    e?.preventDefault();
+    setPersonConflict(null);
 
-    if (!formData.Email?.trim()) {
-      newErrors.Email = 'שדה חובה — יש להזין אימייל';
-    } else if (!isValidEmail(formData.Email)) {
-      newErrors.Email = 'אימייל לא תקין';
-    }
-
-    if (!formData.Phone?.trim()) {
-      newErrors.Phone = 'שדה חובה — יש להזין טלפון';
-    } else if (!isValidPhone(formData.Phone)) {
-      newErrors.Phone = 'מספר טלפון לא תקין (9-10 ספרות)';
-    }
-
-    return newErrors;
-  };
-
-  // Handle input change
-  const handleInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    
-    if (type === 'checkbox') {
-      setFormData(prev => ({
-        ...prev,
-        [name]: checked ? 'כן' : 'לא'
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        [name]: value
-      }));
-    }
-
-    // Clear error for this field
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-  };
-
-  // Handle form submit
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    const validationErrors = validateForm();
+    const validationErrors = validateUser(formData);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
@@ -124,7 +96,8 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
         FullName: formData.FullName.trim(),
         Email: formData.Email.trim(),
         Phone: formData.Phone.trim(),
-        BuildingId: buildingId
+        BuildingId: buildingId,
+        ...(existingPerson && { ExistingPerson: existingPerson })
       };
 
       const data = await addUserManager(payload);
@@ -132,8 +105,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
       // Show success message
       const successMessage = data?.message || data?.Message || 'המשתמש נוסף בהצלחה';
 
-      // No password: a new manager / vaad member sets one through "שכחתי סיסמה" (explained in the welcome e-mail)
-      toast.success(successMessage, 'כדי להיכנס, המשתמש יגדיר סיסמה דרך "שכחתי סיסמה" בדף הכניסה');
+      toast.success(successMessage, loginNote(data));
 
       // Trigger refresh event
       window.dispatchEvent(new Event('userDataChanged'));
@@ -142,6 +114,10 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
       onSave(data);
 
     } catch (error) {
+      if (error.code === 'person_exists') {
+        setPersonConflict(error.body);
+        return;
+      }
       console.error('Error adding user:', error);
       toast.error('שגיאה בהוספת המשתמש', messageFromBody(error.message, 0, 'בדוק את החיבור לאינטרנט ונסה שוב.'));
     } finally {
@@ -152,68 +128,49 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   // ESC closes the dialog
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape' && !loading) onCancel();
+      if (e.key !== 'Escape' || loading) return;
+      if (personConflict) setPersonConflict(null);
+      else onCancel();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [loading, onCancel]);
-
-  const fieldInput = (name) => `${inputBase} min-h-[44px] ${errors[name] ? '!border-light-error focus:!ring-light-error/20' : ''}`;
-  const labelClass = 'font-label text-label-lg text-light-on-surface';
-  const FieldError = ({ name }) => errors[name]
-    ? <span id={`${name}-error`} className="font-label text-label-sm text-light-error">{errors[name]}</span>
-    : null;
+  }, [loading, onCancel, personConflict]);
 
   return (
+    <>
     <Dialog
+      sheet
       title="הוספת משתמש חדש לבניין"
-      subtitle="משתמש עם הרשאת מנהל במערכת"
+      subtitle="פרטי המשתמש וסוג ההרשאה שלו"
       icon="person_add"
       onClose={onCancel}
       closeDisabled={loading}
       size="sm:max-w-lg"
       footer={(
-        <>
-          <button type="button" onClick={onCancel} className={`${btnOutline} flex-1 sm:flex-none`} disabled={loading}>ביטול</button>
-          <Button type="submit" form="simple-user-form" className="flex-1 sm:flex-none" icon="check" loading={loading} loadingText="מוסיף משתמש...">
-            הוסף משתמש
-          </Button>
-        </>
+        <div className={footerColumns}>
+          <button type="button" onClick={onCancel} className={btnOutline} disabled={loading}>ביטול</button>
+          <Button data-edit type="submit" form="simple-user-form" icon="check" loading={loading} loadingText="מוסיף...">הוסף משתמש</Button>
+        </div>
       )}
     >
       <form id="simple-user-form" onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg" noValidate>
-        <div className="flex flex-col gap-gutter-xs">
-          <label htmlFor="FullName" className={labelClass}>שם מלא <span className="text-light-error">*</span></label>
-          <input type="text" id="FullName" name="FullName" value={formData.FullName} onChange={handleInputChange} placeholder="הכנס שם מלא" disabled={loading} required
-            aria-invalid={!!errors.FullName} aria-describedby={errors.FullName ? 'FullName-error' : undefined} className={fieldInput('FullName')} />
-          <FieldError name="FullName" />
-        </div>
-
-        <div className="flex flex-col gap-gutter-xs">
-          <label htmlFor="userEmailField" className={labelClass}>דואר אלקטרוני <span className="text-light-error">*</span></label>
-          <input type="email" id="userEmailField" name="Email" value={formData.Email} onChange={handleInputChange} placeholder="example@email.com"
-            autoComplete="new-password" data-form-type="other" data-lpignore="true" disabled={loading} dir="ltr" required
-            aria-invalid={!!errors.Email} aria-describedby={errors.Email ? 'Email-error' : undefined} className={`${fieldInput('Email')} text-right`} />
-          <FieldError name="Email" />
-        </div>
-
-        <div className="flex flex-col gap-gutter-xs">
-          <label htmlFor="Phone" className={labelClass}>טלפון <span className="text-light-error">*</span></label>
-          <input type="tel" id="Phone" name="Phone" value={formData.Phone} onChange={handleInputChange} placeholder="050-1234567" disabled={loading} dir="ltr" required
-            aria-invalid={!!errors.Phone} aria-describedby={errors.Phone ? 'Phone-error' : undefined} className={`${fieldInput('Phone')} font-mono tabular-nums text-right`} />
-          <FieldError name="Phone" />
-        </div>
-
-
-        <div className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-start gap-gutter-sm">
-          <Icon name="admin_panel_settings" className="text-light-primary text-[20px]" />
-          <div className="flex flex-col gap-[2px]">
-            <span className="font-label text-label-lg text-light-on-surface">הרשאה: מנהל</span>
-            <span className="font-label text-label-sm text-light-on-surface-variant">גישה מלאה למערכת הניהול של הבניין</span>
-          </div>
-        </div>
+        <TextField id="FullName" label="שם מלא" type="text" placeholder="הכנס שם מלא" {...field('FullName')} />
+        <TextField id="userEmailField" label="דואר אלקטרוני" type="email" placeholder="example@email.com" dir="ltr" className="text-right"
+          autoComplete="new-password" data-form-type="other" data-lpignore="true" {...field('Email')} />
+        <TextField id="Phone" label="טלפון" type="tel" placeholder="050-1234567" dir="ltr" className="font-mono tabular-nums text-right" {...field('Phone')} />
+        <PermissionPicker value={formData.ViewOnly} onChange={(ViewOnly) => setFormData(prev => ({ ...prev, ViewOnly }))} disabled={loading} />
       </form>
     </Dialog>
+    {personConflict && (
+      <ExistingPersonDialog
+        conflict={personConflict}
+        newLabel={`${formData.FullName.trim()} הוא אדם אחר עם טלפון משותף`}
+        sameLabel={personConflict.existingName ? `זה אותו אדם, תן גישה ל${personConflict.existingName}` : 'זה אותו אדם, תן לו גישה לבניין'}
+        onChoose={(answer) => handleSubmit(null, answer)}
+        onCancel={() => setPersonConflict(null)}
+      />
+    )}
+    </>
   );
 };
 

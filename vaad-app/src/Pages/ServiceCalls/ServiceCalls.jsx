@@ -145,7 +145,7 @@ function ReplyForm({ call, onUpdated, compact = false }) {
   const id = `reply-${compact ? 'm' : 'd'}-${call.id}`;
 
   return (
-    <form onSubmit={send} noValidate className={`flex flex-col ${compact ? 'gap-gutter-xs' : 'gap-gutter-md'}`}>
+    <form data-edit onSubmit={send} noValidate className={`flex flex-col ${compact ? 'gap-gutter-xs' : 'gap-gutter-md'}`}>
       {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
           <h3 className="font-headline text-title-md text-light-on-surface">מענה לדייר ועדכון סטטוס</h3>

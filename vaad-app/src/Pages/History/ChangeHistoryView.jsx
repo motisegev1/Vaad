@@ -57,7 +57,7 @@ function ChangeDetailsDialog({ item, onClose, onRestore, showBuilding }) {
       footer={(
         <div className="w-full flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-gutter-sm">
           <button type="button" onClick={onClose} className={btnOutline}>סגור</button>
-          {item.canRestore && <Button icon="restore" onClick={() => onRestore(item)}>שחזר</Button>}
+          {item.canRestore && <Button data-edit icon="restore" onClick={() => onRestore(item)}>שחזר</Button>}
         </div>
       )}
     >

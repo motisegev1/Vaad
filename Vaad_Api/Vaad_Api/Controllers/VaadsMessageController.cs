@@ -1,4 +1,5 @@
-﻿using Vaad_Api.Validation;
+﻿using Vaad_Api.Middleware;
+using Vaad_Api.Validation;
 using Google.Apis.Gmail.v1;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -586,7 +587,7 @@ namespace Vaad_Api.Controllers
         }
 
         // LEGACY: Old building-specific mark as read (kept for backward compatibility)
-        [HttpPost("MarkMessagesAsRead/{userId}/{buildingId}")]
+        [HttpPost("MarkMessagesAsRead/{userId}/{buildingId}"), ReadsOnly]
         public async Task<ActionResult<object>> MarkMessagesAsReadByBuilding(int userId, int buildingId)
         {
             // The route userId is ignored - always the caller
@@ -633,7 +634,7 @@ namespace Vaad_Api.Controllers
         }
 
         // NEW: Cross-building mark as read (UPDATED to handle re-reading)
-        [HttpPost("mark-read/{userId}")]
+        [HttpPost("mark-read/{userId}"), ReadsOnly]
         public async Task<ActionResult<object>> MarkMessagesAsReadCrossBuilding(int userId)
         {
             // The route userId is ignored - always the caller
@@ -691,7 +692,7 @@ namespace Vaad_Api.Controllers
         }
 
         // LEGACY: Old mark as read endpoint (redirect to new implementation)
-        [HttpPost("MarkMessagesAsRead/{userId}")]
+        [HttpPost("MarkMessagesAsRead/{userId}"), ReadsOnly]
         public async Task<ActionResult<object>> MarkMessagesAsRead(int userId)
         {
             // Redirect to the new cross-building implementation

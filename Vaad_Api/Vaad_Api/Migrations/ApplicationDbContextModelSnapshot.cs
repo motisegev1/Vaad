@@ -2185,6 +2185,9 @@ namespace Vaad_Api.Migrations
                     b.Property<int>("UserID")
                         .HasColumnType("int");
 
+                    b.Property<bool>("ViewOnly")
+                        .HasColumnType("bit");
+
                     b.HasKey("UserBuildingID");
 
                     b.HasIndex("BuildingID");

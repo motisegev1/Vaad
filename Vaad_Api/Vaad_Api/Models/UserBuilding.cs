@@ -30,5 +30,8 @@ namespace Vaad_Api.Models
 
         // שוכר
         public string? IsTenant { get; set; }
+
+        // צפייה בלבד: a manager / vaad member who may see the building but not add, edit or delete (ViewOnlyMiddleware)
+        public bool ViewOnly { get; set; }
     }
 }

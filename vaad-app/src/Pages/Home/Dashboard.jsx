@@ -936,7 +936,7 @@ export default function Dashboard({ userData }) {
     };
 
     return (
-        <div>
+        <div data-fill-desktop className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
             {/* Reminder Notification */}
             {reminderNotification && (
                 <div className={`${styles.reminderNotification} ${reminderNotification.type}`}>

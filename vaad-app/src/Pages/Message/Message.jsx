@@ -140,7 +140,7 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
   );
 
   const submitButton = (
-    <Button
+    <Button data-edit
       type="submit"
       form={formId}
       className={inline ? 'w-full' : 'flex-1 sm:flex-none'}
@@ -154,7 +154,7 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
 
   if (inline) {
     return (
-      <div className="p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-md">
+      <div data-edit className="p-gutter-lg lg:p-gutter-xl rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <h2 className="font-headline text-title-lg text-light-on-surface">הודעה חדשה</h2>
           <p className="font-label text-label-md text-light-on-surface-variant">ההודעה תפורסם לדיירי הבניין. אחרי הפרסום אפשר לשלוח אותה במייל או לשתף ב-WhatsApp.</p>
@@ -176,7 +176,7 @@ const MessageForm = ({ message, onSave, onCancel, onDelete, deleting = false, in
       footer={(
         <>
           {message && onDelete && (
-            <Button variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => onDelete(message)} loading={deleting} loadingText="מוחק..." disabled={loading}>
+            <Button data-edit variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => onDelete(message)} loading={deleting} loadingText="מוחק..." disabled={loading}>
               מחיקה
             </Button>
           )}
@@ -439,7 +439,7 @@ const Messages = () => {
           <h1 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface">הודעות לדיירים</h1>
           <p className="font-body text-body-md text-light-on-surface-variant">פרסום הודעות לדיירי הבניין, שליחה במייל ושיתוף ב-WhatsApp</p>
         </div>
-        <button type="button" className={`${btnPrimary} lg:hidden`} onClick={handleAddMessage}>
+        <button data-edit type="button" className={`${btnPrimary} lg:hidden`} onClick={handleAddMessage}>
           <Icon name="add" />
           הודעה חדשה
         </button>
@@ -498,7 +498,7 @@ const Messages = () => {
                       <Icon name="share" className="text-light-primary" />
                       WhatsApp
                     </button>
-                    <button type="button" className={`${actionButton} [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90`} onClick={() => handleSendEmails(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'email') || undefined}>
+                    <button data-edit type="button" className={`${actionButton} [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90`} onClick={() => handleSendEmails(message)} disabled={!!rowAction} aria-busy={isRowBusy(message, 'email') || undefined}>
                       {isRowBusy(message, 'email') ? <Spinner size="sm" decorative /> : <Icon name="forward_to_inbox" className="text-light-primary" />}
                       {isRowBusy(message, 'email') ? 'שולח...' : 'שליחה במייל'}
                     </button>

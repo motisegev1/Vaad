@@ -59,11 +59,35 @@ export const Button = React.forwardRef(function Button(
 
 const SpinnerRing = ({ tone }) => <SpinnerComponent size="sm" tone={tone} decorative />;
 
+// Dragging the handle of a bottom sheet: it follows the finger, and closes after SHEET_CLOSE_AT pixels
+const SHEET_CLOSE_AT = 90;
+const useSheetDrag = (onClose, disabled) => {
+  const start = React.useRef(null);
+  const [offset, setOffset] = React.useState(0);
+  const end = (close) => {
+    if (start.current === null) return;
+    start.current = null;
+    setOffset(0);
+    if (close) onClose();
+  };
+  return {
+    style: offset > 0 ? { transform: `translateY(${offset}px)` } : undefined,
+    handlers: {
+      onPointerDown: (e) => { if (disabled) return; start.current = e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); },
+      onPointerMove: (e) => { if (start.current !== null) setOffset(Math.max(0, e.clientY - start.current)); },
+      onPointerUp: (e) => end(e.clientY - start.current > SHEET_CLOSE_AT),
+      onPointerCancel: () => end(false),
+    },
+  };
+};
+
 // Generic dialog shell: bottom sheet on mobile, centered card on larger screens.
 // zClass: stacking level of the overlay (confirmations opened from another dialog use a higher one).
-// badge: a tag beside the title
-export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]' }) =>
-  createPortal(
+// badge: a tag beside the title; actions: buttons in the header, beside the X
+// sheet: phones get a drag handle above the header - dragging it down closes the dialog
+export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]', actions, sheet = false }) => {
+  const drag = useSheetDrag(onClose, closeDisabled);
+  return createPortal(
     <div
       className={`tw fixed inset-0 ${zClass} flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg`}
       dir="rtl"
@@ -73,10 +97,16 @@ export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onC
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : undefined}
+        style={sheet ? drag.style : undefined}
         className={`w-full ${size} max-h-[90vh] flex flex-col bg-light-surface-container-lowest border border-light-outline-variant rounded-t-lg sm:rounded-lg overflow-hidden font-body text-light-on-surface`}
       >
-        <header className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
-          <div className="flex items-center gap-gutter-sm min-w-0">
+        {sheet && (
+          <div data-sheet-handle aria-hidden="true" {...drag.handlers} className="sm:hidden shrink-0 h-6 flex items-center justify-center touch-none cursor-grab">
+            <span className="w-10 h-1 rounded-full bg-light-outline-variant" />
+          </div>
+        )}
+        <header className={`px-gutter-lg py-gutter-md ${sheet ? 'pt-0 sm:pt-gutter-md' : ''} border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0`}>
+          <div className="flex-1 flex items-center gap-gutter-sm min-w-0">
             {icon && (
               <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
                 iconTone === 'error' ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-primary-soft text-light-on-primary-soft'
@@ -92,6 +122,7 @@ export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onC
               {subtitle && <p className="font-body text-body-md text-light-on-surface-variant">{subtitle}</p>}
             </div>
           </div>
+          {actions}
           <button
             type="button"
             onClick={onClose}
@@ -112,6 +143,7 @@ export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onC
     </div>,
     document.body
   );
+};
 
 // Switch-style row used in settings dialogs
 export const ToggleRow = ({ checked, onChange, icon, label, hint, trailing }) => (

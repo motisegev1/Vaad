@@ -3,13 +3,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { getDefaultVaadMonthly } from '../../Fetch/fetchBuildingSettings';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { Button, Dialog, Icon, Spinner } from '../../components/ui/kit';
+import { Icon, Spinner } from '../../components/ui/kit';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import { isValidIsraeliId } from '../../utils/israeliId';
 import { isValidEmail, isValidPhone, toInt, validateFields } from '../../utils/formValidation';
 import { messageFromBody } from '../../utils/apiError';
+import ExistingPersonDialog from './ExistingPersonDialog';
 
 const PLACEHOLDER_PHONE = '000-0000000';
 
@@ -81,7 +82,7 @@ const MoreActionsMenu = ({ actions, disabled }) => {
   }, [open]);
 
   return (
-    <div ref={wrapRef} className="relative shrink-0">
+    <div data-edit ref={wrapRef} className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -128,25 +129,6 @@ const apartmentFields = (apt) => ({
   ChargingStation: !!apt.ChargingStation,
   VaadMonthly: apt.VaadMonthly || 0
 });
-
-// The phone / e-mail of a new resident already belongs to someone else (the server's "person_exists" answer)
-const ExistingPersonDialog = ({ conflict, newName, onChoose, onCancel }) => {
-  const byPhone = conflict.matchedBy === 'phone';
-  return (
-    <Dialog title={byPhone ? 'מספר הטלפון כבר קיים' : 'כתובת הדוא"ל כבר קיימת'} icon="group" onClose={onCancel} zClass="z-[1100]">
-      <div className="flex flex-col gap-gutter-lg">
-        <p className="text-body-lg">{conflict.message}.</p>
-        <div className="flex flex-col gap-gutter-sm">
-          {byPhone && <Button icon="person_add" onClick={() => onChoose('new')}>{newName} הוא דייר נוסף עם טלפון משותף</Button>}
-          <Button variant={byPhone ? 'outline' : 'primary'} icon="person" onClick={() => onChoose('same')}>
-            {conflict.existingName ? `זה אותו אדם, שייך את ${conflict.existingName} לדירה` : 'זה אותו אדם, שייך אותו לדירה'}
-          </Button>
-          <Button variant="outline" onClick={onCancel}>{byPhone ? 'חזרה לטופס' : 'חזרה לטופס לתיקון הדוא"ל'}</Button>
-        </div>
-      </div>
-    </Dialog>
-  );
-};
 
 /** initialApartmentId: a new resident for this apartment (its shared details are folded). */
 const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActions = [] }) => {
@@ -1164,7 +1146,7 @@ const handleSubmit = async (e, existingPerson) => {
             >
               ביטול
             </button>
-            <button
+            <button data-edit
               type="submit"
               disabled={loading}
               aria-busy={loading || undefined}
@@ -1188,7 +1170,8 @@ const handleSubmit = async (e, existingPerson) => {
       {personConflict && (
         <ExistingPersonDialog
           conflict={personConflict}
-          newName={formData.FullName.trim()}
+          newLabel={`${formData.FullName.trim()} הוא דייר נוסף עם טלפון משותף`}
+          sameLabel={personConflict.existingName ? `זה אותו אדם, שייך את ${personConflict.existingName} לדירה` : 'זה אותו אדם, שייך אותו לדירה'}
           onChoose={(answer) => handleSubmit(null, answer)}
           onCancel={() => setPersonConflict(null)}
         />

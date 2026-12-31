@@ -40,8 +40,8 @@ const smallActionBtn =
 // First load (no data yet): outline of the executive summary, the 4 KPI cards and the debtors table.
 function DashboardSkeleton() {
   return (
-    <>
-      <div className={`${card} p-gutter-lg lg:p-gutter-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg`} aria-hidden="true">
+    <div className="flex flex-col gap-gutter-xl lg:gap-gutter-md lg:flex-1 lg:min-h-0 lg:overflow-hidden">
+      <div className={`${card} shrink-0 p-gutter-lg lg:px-gutter-xl lg:py-gutter-md flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg`} aria-hidden="true">
         <div className="flex flex-col gap-gutter-sm">
           <SkeletonBar className="h-7 w-44 rounded-sm" />
           <SkeletonBar className="h-3.5 w-64 max-w-full rounded-sm" />
@@ -56,7 +56,7 @@ function DashboardSkeleton() {
         </div>
       </div>
       <SkeletonLoader label="טוען נתוני דשבורד..." kpis={4} variant="table" columns={5} rows={5} />
-    </>
+    </div>
   );
 }
 
@@ -98,7 +98,7 @@ function taskBadge(task) {
 
 function KpiCard({ title, icon, iconClass, value, valueClass = strong, note, noteClass = muted, compact }) {
   return (
-    <article className={`${card} h-full ${compact ? 'p-gutter-lg' : 'p-gutter-xl'} flex flex-col justify-between gap-gutter-md`}>
+    <article className={`${card} h-full ${compact ? 'p-gutter-lg' : 'p-gutter-xl'} lg:px-gutter-lg lg:py-gutter-md flex flex-col justify-between gap-gutter-md lg:gap-gutter-xs`}>
       <header className="flex items-center justify-between gap-gutter-sm">
         <h2 className={`font-label text-label-lg ${muted}`}>{title}</h2>
         {icon && <Icon name={icon} className={`hidden sm:inline-block ${iconClass}`} />}
@@ -223,7 +223,7 @@ export default function DashboardView({
         שלח תזכורת
       </button>
     ) : (
-      <button type="button" className={smallActionBtn} onClick={(e) => { e.stopPropagation(); actions.onRecordPayment(apt); }}>
+      <button data-edit type="button" className={smallActionBtn} onClick={(e) => { e.stopPropagation(); actions.onRecordPayment(apt); }}>
         תעד תשלום
       </button>
     );
@@ -231,8 +231,10 @@ export default function DashboardView({
   const names = (apt) => apt.users.slice(0, 2).map((u) => u.name).join(', ') || `דירה ${apt.apartmentNumber}`;
   const firstPhone = (apt) => apt.users.find((u) => u.phone)?.phone;
 
+  // Desktop (lg): the dashboard takes exactly the height of the screen and only the two lower lists scroll inside their
+  // cards. The lower area keeps a minimum height, so on a very short window the page scrolls instead of cutting content.
   return (
-    <div dir="rtl" className={`tw w-full max-w-7xl mx-auto flex flex-col gap-gutter-xl lg:gap-section font-body ${strong} transition-opacity ${isLoading && !isInitialLoading ? 'opacity-60' : ''}`} aria-busy={isLoading}>
+    <div dir="rtl" className={`tw w-full max-w-7xl mx-auto flex flex-col gap-gutter-xl lg:gap-gutter-md lg:flex-1 lg:min-h-0 font-body ${strong} transition-opacity ${isLoading && !isInitialLoading ? 'opacity-60' : ''}`} aria-busy={isLoading}>
       {/* Mobile only: "add Vaad AI to the home screen" */}
       <InstallBanner />
 
@@ -244,12 +246,12 @@ export default function DashboardView({
       <>
 
       {/* Executive summary */}
-      <section aria-label="תקציר מנהלים" className={`${card} p-gutter-lg lg:p-gutter-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg lg:gap-gutter-xl`}>
+      <section aria-label="תקציר מנהלים" className={`${card} shrink-0 p-gutter-lg lg:px-gutter-xl lg:py-gutter-md flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg lg:gap-gutter-xl`}>
         <div className="flex flex-col gap-gutter-xs">
           <div className="flex flex-wrap items-center gap-gutter-md">
             <h1 className="font-headline text-headline-md lg:text-headline-lg">דשבורד הבניין</h1>
             {activeSince && (
-              <button type="button" onClick={actions.onEditBuilding} title="עריכת פרטי הבניין" className={`${pill} gap-gutter-xs bg-light-surface-container-low ${muted} hover:bg-light-surface-container dark:bg-dark-surface-container-low`}>
+              <button data-edit type="button" onClick={actions.onEditBuilding} title="עריכת פרטי הבניין" className={`${pill} gap-gutter-xs bg-light-surface-container-low ${muted} hover:bg-light-surface-container dark:bg-dark-surface-container-low`}>
                 <Icon name="calendar_today" className="text-[16px]" />
                 <span>
                   פעיל מאז <span className="tabular-nums">{dotDate(activeSince)}</span>
@@ -282,11 +284,11 @@ export default function DashboardView({
             </button>
           )}
           <div className="grid grid-cols-2 sm:flex items-center gap-gutter-md">
-            <button type="button" className={secondaryBtn} onClick={actions.onNewTask}>
+            <button data-edit type="button" className={secondaryBtn} onClick={actions.onNewTask}>
               <Icon name="add_task" className="text-[18px]" />
               <span>צור משימה</span>
             </button>
-            <button type="button" className={primaryBtn} onClick={() => actions.onRecordPayment()}>
+            <button data-edit type="button" className={primaryBtn} onClick={() => actions.onRecordPayment()}>
               <Icon name="add" className="text-[18px]" />
               <span>תעד תשלום<span className="hidden sm:inline"> ועד</span></span>
             </button>
@@ -295,7 +297,7 @@ export default function DashboardView({
       </section>
 
       {/* KPI strip: 2x2 on mobile, 4 across on desktop */}
-      <section aria-label="מדדים חודשיים" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md lg:gap-gutter-lg items-stretch">
+      <section aria-label="מדדים חודשיים" className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
         <KpiCard
           title="הכנסות החודש"
           icon="trending_up"
@@ -331,9 +333,9 @@ export default function DashboardView({
       </section>
 
       {/* Debtors (8 cols) + tasks rail (4 cols) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-stretch">
-        <div className={`${card} lg:col-span-8 flex flex-col`}>
-          <div className="p-gutter-lg lg:p-gutter-xl border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-md">
+      <section className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-gutter-xl lg:gap-gutter-md items-stretch lg:flex-1 lg:min-h-[300px]">
+        <div className={`${card} lg:col-span-8 lg:min-h-0 flex flex-col`}>
+          <div className="shrink-0 p-gutter-lg lg:py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-md lg:gap-gutter-sm">
             <div className="flex items-center justify-between gap-gutter-md">
               <div className="flex items-center gap-gutter-md min-w-0">
                 <h2 className="font-title text-title-lg truncate">
@@ -358,9 +360,9 @@ export default function DashboardView({
           ) : (
             <>
               {/* Desktop/tablet table */}
-              <div className="hidden sm:block w-full overflow-x-auto">
+              <div data-scroll="debtors" className="hidden sm:block w-full overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
                 <table className="w-full text-right border-collapse">
-                  <thead className="bg-light-surface-container-low border-b border-light-outline-variant dark:bg-dark-surface-container-low dark:border-dark-outline-variant">
+                  <thead className="sticky top-0 z-10 bg-light-surface-container-low shadow-[inset_0_-1px_0_theme(colors.light-outline-variant)] dark:bg-dark-surface-container-low dark:shadow-[inset_0_-1px_0_theme(colors.dark-outline-variant)]">
                     <tr>
                       {['דייר', 'דירה', 'יתרת חוב', 'סטטוס'].map((h) => (
                         <th key={h} scope="col" className={`px-gutter-lg py-gutter-md font-label text-label-md ${muted}`}>{h}</th>
@@ -423,7 +425,7 @@ export default function DashboardView({
             </>
           )}
 
-          <footer className="mt-auto px-gutter-lg lg:px-gutter-xl py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+          <footer className="shrink-0 mt-auto px-gutter-lg py-gutter-md lg:py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
             <span className={`font-body text-body-md ${muted}`}>
               <span className="hidden sm:inline">
                 מציג <span className="tabular-nums">{visibleDebtors.length}</span> מתוך <span className="tabular-nums">{filteredDebtors.length}</span> דירות חייבות
@@ -435,10 +437,10 @@ export default function DashboardView({
           </footer>
         </div>
 
-        <aside className="lg:col-span-4 flex flex-col gap-gutter-xl h-full">
+        <aside className="lg:col-span-4 lg:min-h-0 flex flex-col gap-gutter-xl h-full">
           {/* Upcoming tasks */}
-          <article className={`${card} flex-1 p-gutter-lg lg:p-gutter-xl flex flex-col justify-between gap-gutter-lg`}>
-            <header className="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
+          <article className={`${card} flex-1 lg:min-h-0 p-gutter-lg lg:py-gutter-md flex flex-col justify-between gap-gutter-lg lg:gap-gutter-md`}>
+            <header className="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
               <div className="flex items-center gap-gutter-sm">
                 <Icon name="checklist" className="text-light-primary dark:text-dark-primary" />
                 <h2 className="font-title text-title-lg">משימות קרובות</h2>
@@ -448,7 +450,7 @@ export default function DashboardView({
             {upcomingTasks.length === 0 ? (
               <EmptyRail icon="task_alt">אין משימות פתוחות</EmptyRail>
             ) : (
-              <ul className="flex-1 flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <ul data-scroll="tasks" className="flex-1 lg:min-h-0 lg:overflow-y-auto flex flex-col divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
                 {upcomingTasks.map((task) => {
                   const badge = taskBadge(task);
                   const due = parseDate(task.date || task.Date);
@@ -469,8 +471,8 @@ export default function DashboardView({
                 })}
               </ul>
             )}
-            <footer className="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-end">
-              <button type="button" onClick={actions.onNewTask} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-light-primary-soft text-light-on-primary-soft rounded font-label text-label-lg hover:bg-light-surface-container dark:bg-dark-surface-container-low dark:text-dark-primary">
+            <footer className="shrink-0 pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-end">
+              <button data-edit type="button" onClick={actions.onNewTask} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-light-primary-soft text-light-on-primary-soft rounded font-label text-label-lg hover:bg-light-surface-container dark:bg-dark-surface-container-low dark:text-dark-primary">
                 <Icon name="add" className="text-[18px]" />
                 <span>הוסף משימה חדשה</span>
               </button>

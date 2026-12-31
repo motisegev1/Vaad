@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Middleware;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -913,7 +914,7 @@ namespace Vaad_Api.Controllers
         }
 
         [AllowAnonymous]
-        [HttpPost("getListPaymentsByBuildingId")]
+        [HttpPost("getListPaymentsByBuildingId"), ReadsOnly]
         public async Task<IActionResult> GetListPaymentsByBuildingId([FromBody] int BuildingId)
         {
             try
@@ -985,7 +986,7 @@ namespace Vaad_Api.Controllers
         }
 
         [Authorize]
-        [HttpPost("getListVaadMonthlyByBuildingId")]
+        [HttpPost("getListVaadMonthlyByBuildingId"), ReadsOnly]
         public async Task<IActionResult> GetListVaadMonthlyByBuildingId([FromBody] int BuildingId)
         {
             try
@@ -1083,7 +1084,7 @@ namespace Vaad_Api.Controllers
         }
 
         [Authorize]
-        [HttpPost("getVaadMonthlySimple")]
+        [HttpPost("getVaadMonthlySimple"), ReadsOnly]
         public async Task<IActionResult> GetVaadMonthlySimple([FromBody] int BuildingId)
         {
             try
@@ -1131,7 +1132,7 @@ namespace Vaad_Api.Controllers
         }
 
         // WhatsApp and Download Link Methods
-        [HttpPost("generate-download-link")]
+        [HttpPost("generate-download-link"), ReadsOnly]
         [Authorize]
         public async Task<IActionResult> GenerateDownloadLink([FromBody] GenerateDownloadLinkRequest request)
         {
@@ -1302,7 +1303,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        [HttpPost("generate-payment-summary")]
+        [HttpPost("generate-payment-summary"), ReadsOnly]
         [Authorize]
         public async Task<IActionResult> GeneratePaymentSummary([FromBody] GeneratePaymentSummaryRequest request)
         {
@@ -1453,7 +1454,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        [HttpPost("generate-whatsapp-message")]
+        [HttpPost("generate-whatsapp-message"), ReadsOnly]
         [Authorize]
         public async Task<IActionResult> GenerateWhatsAppMessage([FromBody] GenerateWhatsAppMessageRequest request)
         {
@@ -2463,7 +2464,7 @@ namespace Vaad_Api.Controllers
         }
 
         [Authorize]
-        [HttpPost("getUsersForExcelUpload")]
+        [HttpPost("getUsersForExcelUpload"), ReadsOnly]
         public async Task<IActionResult> GetUsersForExcelUpload([FromBody] int buildingId)
         {
             try

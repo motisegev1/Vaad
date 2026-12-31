@@ -45,7 +45,7 @@ namespace Vaad_Api.Controllers
             IsAdmin || CurrentUserId is not int userId
                 ? Task.FromResult(IsAdmin)
                 : _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
-                                                        (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+                                                        (ub.IsManager == "כן" || ub.IsVaad == "כן") && !ub.ViewOnly);
 
         private static object ToResponse(VaadReact.Server.Models.Building b, bool canEdit)
         {

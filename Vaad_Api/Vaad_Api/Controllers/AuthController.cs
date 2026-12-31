@@ -1,4 +1,5 @@
 ﻿// Controllers/AuthController.cs
+using Vaad_Api.Middleware;
 using Amazon.Runtime.Internal;
 using Azure.Core;
 using Microsoft.AspNetCore.Authorization;
@@ -25,6 +26,7 @@ using static System.Runtime.InteropServices.JavaScript.JSType;
 [ApiController]
 
 [Route("api/[controller]")]
+[OwnAccount]
 public class AuthController : ControllerBase
 {
     private readonly IConfiguration _config;

@@ -197,12 +197,12 @@ const ManagementCompanyForm = ({ company, onSave, onCancel, buildingId, onDelete
       footer={(
         <>
           {company && onDelete && (
-            <Button variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => onDelete(company)} loading={deleting} loadingText="מוחק..." disabled={isSubmitting}>
+            <Button data-edit variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => onDelete(company)} loading={deleting} loadingText="מוחק..." disabled={isSubmitting}>
               מחיקה
             </Button>
           )}
           <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={handleCancel} disabled={isSubmitting || deleting}>ביטול</button>
-          <Button
+          <Button data-edit
             type="submit"
             form="management-company-form"
             className="flex-1 sm:flex-none"

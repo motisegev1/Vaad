@@ -1266,7 +1266,7 @@ ${externalUrl}
         footer={(
           <>
             {editingTask && (
-              <Button
+              <Button data-edit
                 variant="outline"
                 icon="delete"
                 iconClassName="text-light-error"
@@ -1280,7 +1280,7 @@ ${externalUrl}
               </Button>
             )}
             <button type="button" className={`${btnOutline} flex-1 sm:flex-none`} onClick={closeModal} disabled={loading}>ביטול</button>
-            <Button
+            <Button data-edit
               className="flex-1 sm:flex-none"
               onClick={editingTask ? handleUpdateTask : handleAddTask}
               loading={loading}
@@ -1394,7 +1394,7 @@ ${externalUrl}
                   <Icon name="share" className="text-light-primary" />
                   שיתוף ב-WhatsApp
                 </button>
-                <button
+                <button data-edit
                   type="button"
                   className={btnOutline}
                   onClick={() => handleGenerateExternalLink(savedTask)}
@@ -1473,7 +1473,7 @@ ${externalUrl}
                   </div>
                   <div className="flex items-center gap-gutter-xs">
                     <button type="button" onClick={viewTaskImage} disabled={imageLoading} className={iconButton} title="צפה בתמונה" aria-label="צפה בתמונה"><Icon name="visibility" /></button>
-                    <button type="button" onClick={removeExistingImage} disabled={!!fileAction} aria-busy={fileAction === 'removeExisting' || undefined} className={`${iconButton} hover:!text-light-error`} title={fileAction === 'removeExisting' ? 'מוחק תמונה...' : 'מחק תמונה קיימת'} aria-label={fileAction === 'removeExisting' ? 'מוחק תמונה...' : 'מחק תמונה קיימת'}>
+                    <button data-edit type="button" onClick={removeExistingImage} disabled={!!fileAction} aria-busy={fileAction === 'removeExisting' || undefined} className={`${iconButton} hover:!text-light-error`} title={fileAction === 'removeExisting' ? 'מוחק תמונה...' : 'מחק תמונה קיימת'} aria-label={fileAction === 'removeExisting' ? 'מוחק תמונה...' : 'מחק תמונה קיימת'}>
                       {fileAction === 'removeExisting' ? <Spinner size="sm" tone="error" decorative /> : <Icon name="delete" />}
                     </button>
                   </div>
@@ -1645,7 +1645,7 @@ ${externalUrl}
                   { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredTasks.length})`, onSelect: exportToExcel, disabled: isExporting || isListLoading || filteredTasks.length === 0 }
                 ]]}
               />
-              <Button
+              <Button data-edit
                 icon="add_task"
                 onClick={() => {
                   setShowNewTaskForm(true);

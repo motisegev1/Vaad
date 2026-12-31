@@ -108,15 +108,15 @@ export default function MeetingSummary({ meeting, buildingName, onResult }) {
         <input className={inputBase} maxLength={300} value={mainDecision} onChange={(e) => change({ mainDecision: e.target.value })} placeholder="לדוגמה: אושר שיפוץ הלובי" />
       </label>
       <div className="flex flex-wrap gap-gutter-sm">
-        <Button variant="outline" icon="save" loading={busy === 'save'} loadingText="שומר..." disabled={!!busy || !dirty} onClick={save}>שמירת טיוטה</Button>
-        <Button icon="send" loading={busy === 'send'} loadingText="מפיץ..." disabled={!!busy} onClick={send}>הפצת סיכום לדיירים</Button>
+        <Button data-edit variant="outline" icon="save" loading={busy === 'save'} loadingText="שומר..." disabled={!!busy || !dirty} onClick={save}>שמירת טיוטה</Button>
+        <Button data-edit icon="send" loading={busy === 'send'} loadingText="מפיץ..." disabled={!!busy} onClick={send}>הפצת סיכום לדיירים</Button>
         <Button variant="outline" icon="picture_as_pdf" onClick={() => printProtocol({ ...meeting, summary: summary.trim(), mainDecision: mainDecision.trim() }, buildingName)}>ייצוא פרוטוקול</Button>
       </div>
 
       <div className="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <h3 className="font-title text-title-md">החלטות שהומרו למשימות ({meeting.decisions.length})</h3>
-          <Button variant="outline" icon="add_task" onClick={() => setTaskOpen(true)}>משימה חדשה מהסיכום</Button>
+          <Button data-edit variant="outline" icon="add_task" onClick={() => setTaskOpen(true)}>משימה חדשה מהסיכום</Button>
         </div>
         {meeting.decisions.length === 0 && <p className="text-body-md text-light-on-surface-variant">עוד לא נוצרו משימות מהישיבה.</p>}
         {meeting.decisions.map((d) => (

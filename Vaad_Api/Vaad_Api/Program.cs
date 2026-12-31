@@ -361,6 +361,9 @@ app.Use(async (context, next) =>
 app.UseAuthentication();
 app.UseAuthorization();
 
+// View-only users may not add, edit or delete (Middleware/ViewOnlyMiddleware.cs)
+app.UseMiddleware<Vaad_Api.Middleware.ViewOnlyMiddleware>();
+
 // Hard paywall: locked buildings (subscription not paid) get 402 on their data (Middleware/BuildingAccessMiddleware.cs)
 app.UseBuildingAccessControl();
 

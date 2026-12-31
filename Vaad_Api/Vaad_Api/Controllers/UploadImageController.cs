@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Middleware;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VaadReact.Server.Data;
 using System.Text;
@@ -66,8 +67,10 @@ namespace Vaad_Api.Controllers
         {
             if (IsAdmin) return true;
             if (CurrentUserId is not int userId) return false;
+            var write = ViewOnlyMiddleware.IsWrite(HttpContext); // a view-only user may only read
             return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
-                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
+                                                              (!write || !ub.ViewOnly));
         }
 
         private ObjectResult Forbidden() => StatusCode(403, new { success = false, message = "אין לך הרשאה לקובץ זה" });
@@ -228,7 +231,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        [HttpPost("AddImage")]
+        [HttpPost("AddImage"), OwnAccount]
         [Consumes("multipart/form-data")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -346,7 +349,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        [HttpPost("DeleteImage")]
+        [HttpPost("DeleteImage"), OwnAccount]
         public async Task<IActionResult> DeleteImage([FromBody] DeleteImageRequest request)
         {
             try

@@ -174,7 +174,7 @@ export default function BillingSettingsCard({ buildingId, feePrompt = null }) {
       icon="event_repeat"
       description="סכום ברירת המחדל לדירה, יום החיוב בחודש ותזכורות אוטומטיות במייל לפני יום החיוב ולדירות שלא שילמו"
       action={!editing && settings.canEdit && (
-        <Button icon="edit" onClick={start} className="!min-h-[36px]">ערוך הגדרות</Button>
+        <Button data-edit icon="edit" onClick={start} className="!min-h-[36px]">ערוך הגדרות</Button>
       )}
       footer={editing && (
         <>

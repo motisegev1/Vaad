@@ -74,6 +74,7 @@ const FIELD_LABELS = {
   IsManager: 'מנהל',
   IsVaad: 'חבר ועד',
   IsTenant: 'דייר',
+  ViewOnly: 'צפייה בלבד',
   IsActive: 'פעיל',
   RelationshipType: 'סוג קשר',
   VaadMonthly: 'דמי ועד חודשיים',

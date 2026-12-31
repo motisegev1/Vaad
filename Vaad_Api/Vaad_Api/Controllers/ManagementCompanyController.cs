@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Middleware;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.Services;
@@ -127,7 +128,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        [HttpPost("GetListManagmentByBuildingId")]
+        [HttpPost("GetListManagmentByBuildingId"), ReadsOnly]
         public async Task<IActionResult> GetListManagmentByBuildingId([FromBody] GetManagementCompaniesRequest request)
         {
             try

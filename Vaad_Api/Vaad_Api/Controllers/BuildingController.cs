@@ -1,4 +1,5 @@
-﻿using Vaad_Api.Validation;
+﻿using Vaad_Api.Middleware;
+using Vaad_Api.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -156,7 +157,7 @@ namespace Vaad_Api.Controllers
 
         // NEW: Create building for logged-in user (from Add Building button)
         [Authorize]
-        [HttpPost("add-for-user")]
+        [HttpPost("add-for-user"), OwnAccount]
         public async Task<IActionResult> AddBuildingForUser([FromBody] AddBuildingForUserDTO buildingData)
         {
             try
@@ -560,7 +561,8 @@ namespace Vaad_Api.Controllers
                         {
                             IsVaad = ub.IsVaad,
                             IsManager = ub.IsManager,
-                            IsTenant = ub.IsTenant
+                            IsTenant = ub.IsTenant,
+                            ViewOnly = ub.ViewOnly
                         }
                     })
                     .ToListAsync();

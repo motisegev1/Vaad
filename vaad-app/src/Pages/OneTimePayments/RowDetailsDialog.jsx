@@ -46,10 +46,10 @@ export default function RowDetailsDialog({ row, onEditCollection, onRemoveCollec
       footer={(
         <>
           {onRemoveCollection && (
-            <Button variant="dangerOutline" icon="delete" className="ml-auto" disabled={!!busy} onClick={() => run('collection', onRemoveCollection)}>מחיקת הגבייה</Button>
+            <Button data-edit variant="dangerOutline" icon="delete" className="ml-auto" disabled={!!busy} onClick={() => run('collection', onRemoveCollection)}>מחיקת הגבייה</Button>
           )}
           <Button variant="outline" disabled={!!busy} onClick={onClose}>סגירה</Button>
-          {onEditCollection && <Button icon="edit" disabled={!!busy} onClick={onEditCollection}>עריכת הגבייה</Button>}
+          {onEditCollection && <Button data-edit icon="edit" disabled={!!busy} onClick={onEditCollection}>עריכת הגבייה</Button>}
         </>
       )}
     >
@@ -70,7 +70,7 @@ export default function RowDetailsDialog({ row, onEditCollection, onRemoveCollec
               </h4>
               <p className="m-0 text-body-md text-light-on-surface-variant">התשלומים שנרשמו לדירה בגבייה זו</p>
             </div>
-            {balance > 0 && <Button variant="outline" icon="payments" iconClassName="text-light-primary" className="shrink-0" disabled={!!busy} onClick={onRecord}>תעד תשלום</Button>}
+            {balance > 0 && <Button data-edit variant="outline" icon="payments" iconClassName="text-light-primary" className="shrink-0" disabled={!!busy} onClick={onRecord}>תעד תשלום</Button>}
           </div>
 
           {row.payments.length === 0 && (
@@ -95,14 +95,14 @@ export default function RowDetailsDialog({ row, onEditCollection, onRemoveCollec
                       <span>צ׳ק <Num>{check.checkNumber}</Num> • <Num>{ils(check.amount)}</Num> • פירעון <Num>{displayDate(check.dueDate)}</Num></span>
                       <CheckStatusBadge cleared={cleared} />
                     </span>
-                    <Button variant="outline" loading={busy === key} disabled={!!busy} onClick={() => run(key, () => onCheckStatus(check, cleared ? 'pending' : 'cleared'))}>
+                    <Button data-edit variant="outline" loading={busy === key} disabled={!!busy} onClick={() => run(key, () => onCheckStatus(check, cleared ? 'pending' : 'cleared'))}>
                       {cleared ? 'סמן כלא נפרע' : 'סמן כנפרע'}
                     </Button>
                   </div>
                 );
               })}
               <div className="px-gutter-md py-gutter-sm border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-gutter-sm">
-                <Button variant="dangerOutline" icon="delete" loading={busy === payment.paymentID} loadingText="מבטל..." disabled={!!busy}
+                <Button data-edit variant="dangerOutline" icon="delete" loading={busy === payment.paymentID} loadingText="מבטל..." disabled={!!busy}
                   onClick={() => run(payment.paymentID, () => onCancelPayment(payment))}>ביטול תשלום</Button>
                 <Button variant="outline" icon="receipt_long" iconClassName="text-light-primary" disabled={!!busy} onClick={onReceipt}>צפייה בקבלה</Button>
               </div>

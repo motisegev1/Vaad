@@ -1,3 +1,4 @@
+using Vaad_Api.Middleware;
 using System.Globalization;
 using System.Net;
 using System.Security.Claims;
@@ -135,7 +136,7 @@ namespace Vaad_Api.Controllers
             });
         }
 
-        [HttpPost("bank-transfer-report")]
+        [HttpPost("bank-transfer-report"), OwnAccount]
         public async Task<IActionResult> Report([FromBody] BankTransferReportRequest request)
         {
             var fullName = request?.FullName?.Trim() ?? "";
