@@ -55,7 +55,7 @@ function EditActions({ card, formId }) {
         <Icon name="close" />
         ביטול
       </button>
-      <Button type="submit" form={formId} icon="check" loading={card.saving} loadingText="שומר שינויים...">
+      <Button data-edit type="submit" form={formId} icon="check" loading={card.saving} loadingText="שומר שינויים...">
         שמור שינויים
       </Button>
     </>
@@ -63,7 +63,7 @@ function EditActions({ card, formId }) {
 }
 
 const EditButton = ({ onClick, disabled }) => (
-  <Button icon="edit" onClick={onClick} disabled={disabled} className="!min-h-[36px]">
+  <Button data-edit icon="edit" onClick={onClick} disabled={disabled} className="!min-h-[36px]">
     ערוך פרטים
   </Button>
 );

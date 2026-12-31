@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using Vaad_Api.Middleware;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.ModelDTO;
@@ -26,8 +27,10 @@ namespace Vaad_Api.Controllers
             if (buildingId is not > 0) return false;
             if (User.FindFirst("isAdmin")?.Value == "true") return true;
             if (CurrentUserId is not int userId) return false;
+            var write = ViewOnlyMiddleware.IsWrite(HttpContext); // a view-only user may only read
             return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
-                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
+                                                              (!write || !ub.ViewOnly));
         }
 
         private ObjectResult Forbidden() =>

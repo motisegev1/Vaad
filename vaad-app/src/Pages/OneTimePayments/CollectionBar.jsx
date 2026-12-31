@@ -124,17 +124,19 @@ export default function CollectionBar({ collections, totals, scope, untargetedRo
         </PillMenu>
       </div>
       {current ? (
-        <button type="button" onClick={() => edit(current.id)} aria-label={`עריכת "${current.title}"`} className={editPill}>
+        <button data-edit type="button" onClick={() => edit(current.id)} aria-label={`עריכת "${current.title}"`} className={editPill}>
           <Icon name="edit" className="shrink-0 !text-[16px]" />
           <span className="sm:hidden">עריכה</span>
           <span className="hidden sm:block max-w-[16rem] truncate">עריכת "{current.title}"</span>
         </button>
       ) : collections.length > 0 && (
+        <div data-edit>
         <PillMenu icon="edit" iconClassName="!text-[16px]" ariaLabel="בחר גבייה לעריכה" heading="בחר גבייה לעריכה:" items={collections.map((c) => ({ value: c.id, label: c.title }))}
           onSelect={edit} menuClassName="left-0 w-56" className={editPill}>
           <span className="sm:hidden">עריכה</span>
           <span className="hidden sm:inline">בחר גבייה לעריכה</span>
         </PillMenu>
+        </div>
       )}
     </div>
   );

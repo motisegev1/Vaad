@@ -1,3 +1,4 @@
+using Vaad_Api.Middleware;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -26,7 +27,8 @@ namespace Vaad_Api.Services
         bool IsAdmin(ClaimsPrincipal user);
         int? UserId(ClaimsPrincipal user);
 
-        /// <summary>Admin, or active manager / vaad member of the building.</summary>
+        /// <summary>Admin, or active manager / vaad member of the building. In a request that writes
+        /// (ViewOnlyMiddleware.IsWrite) a view-only member is refused.</summary>
         Task<bool> CanManageAsync(ClaimsPrincipal user, int buildingId);
 
         /// <summary>Same as CanManageAsync, or the request carries a valid dashboard token for this building.</summary>
@@ -49,11 +51,13 @@ namespace Vaad_Api.Services
 
         private readonly ApplicationDbContext _context;
         private readonly IConfiguration _configuration;
+        private readonly IHttpContextAccessor _http;
 
-        public BuildingAccessService(ApplicationDbContext context, IConfiguration configuration)
+        public BuildingAccessService(ApplicationDbContext context, IConfiguration configuration, IHttpContextAccessor http)
         {
             _context = context;
             _configuration = configuration;
+            _http = http;
         }
 
         public bool IsAdmin(ClaimsPrincipal user) => user?.FindFirst("isAdmin")?.Value == "true";
@@ -66,8 +70,10 @@ namespace Vaad_Api.Services
             if (user?.Identity?.IsAuthenticated != true) return false;
             if (IsAdmin(user)) return true;
             if (UserId(user) is not int userId) return false;
+            var write = _http.HttpContext is { } http && ViewOnlyMiddleware.IsWrite(http);
             return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
-                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
+                                                              (!write || !ub.ViewOnly));
         }
 
         public async Task<bool> CanReadBuildingAsync(HttpContext httpContext, int buildingId)

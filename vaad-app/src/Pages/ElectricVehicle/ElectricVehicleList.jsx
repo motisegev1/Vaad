@@ -237,7 +237,7 @@ const ElectricVehicleList = () => {
               onChange={setShowOnlyUnpaid}
             />
           )}
-          actions={<Button icon="add" onClick={() => navigate('/app/electric-vehicle/create')}>הוסף צריכה</Button>}
+          actions={<Button data-edit icon="add" onClick={() => navigate('/app/electric-vehicle/create')}>הוסף צריכה</Button>}
         >
           <div className="flex items-center gap-gutter-sm flex-wrap">
             <SearchableSelect
@@ -360,13 +360,13 @@ const ElectricVehicleList = () => {
           closeDisabled={deleting}
           footer={(
             <>
-              <Button variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => requestDelete(selected)} loading={deleting} loadingText="מוחק..." disabled={loading}>
+              <Button data-edit variant="danger" icon="delete" className="w-full sm:w-auto sm:me-auto" onClick={() => requestDelete(selected)} loading={deleting} loadingText="מוחק..." disabled={loading}>
                 מחיקה
               </Button>
               <Button variant="outline" icon="share" className="flex-1 sm:flex-none" onClick={() => handleWhatsAppShare(selected)} disabled={loading || deleting}>
                 שליחה ב-WhatsApp
               </Button>
-              <Button icon="edit" className="flex-1 sm:flex-none" onClick={() => goEdit(selected)} disabled={loading || deleting}>
+              <Button data-edit icon="edit" className="flex-1 sm:flex-none" onClick={() => goEdit(selected)} disabled={loading || deleting}>
                 עריכה
               </Button>
             </>

@@ -119,3 +119,9 @@ code {
   border-radius: var(--radius-sm);
   font-size: 0.875em;
 }
+
+/* View-only user (Layout.jsx sets the attribute): every control marked data-edit - add, edit, delete, save - is hidden.
+   This is only the look; the API refuses the change itself (Vaad_Api Middleware/ViewOnlyMiddleware.cs). */
+html[data-view-only] [data-edit] {
+  display: none !important;
+}

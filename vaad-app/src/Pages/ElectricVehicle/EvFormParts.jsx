@@ -96,7 +96,7 @@ export const EvBalance = ({ needPay, paid }) => {
 export const EvActions = ({ loading, submitLabel, loadingText = 'שומר...', onCancel }) => (
   <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
     <button type="button" className={btnOutline} onClick={onCancel} disabled={loading}>ביטול</button>
-    <Button type="submit" icon="check" loading={loading} loadingText={loadingText}>
+    <Button data-edit type="submit" icon="check" loading={loading} loadingText={loadingText}>
       {submitLabel}
     </Button>
   </div>

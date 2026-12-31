@@ -65,9 +65,9 @@ export function MobileFilters({ search, columnSearch, tabs, value, onChange, ari
 }
 
 /** The text button at the end of a card's last row. The negative margin gives a larger touch area without a taller card. */
-export function CardAction({ icon, children, onClick, label }) {
+export function CardAction({ icon, children, onClick, label, ...rest }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label}
+    <button type="button" onClick={onClick} aria-label={label} {...rest}
       className={`shrink-0 min-h-[40px] -my-gutter-sm -ml-gutter-sm px-gutter-sm inline-flex items-center gap-gutter-xs rounded border-0 bg-transparent text-light-primary font-label text-label-md whitespace-nowrap ${ring}`}>
       <Icon name={icon} className="!text-[18px]" />{children}
     </button>

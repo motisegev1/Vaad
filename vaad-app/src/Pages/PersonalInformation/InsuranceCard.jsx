@@ -105,10 +105,10 @@ function InsuranceDialog({ policy, saving, onClose, onSave, onDelete }) {
 
   const footer = (
     <div className="flex flex-wrap items-center gap-gutter-sm w-full">
-      <Button type="submit" form="insurance-form" icon="save" loading={saving} loadingText="שומר...">שמירת פוליסה</Button>
+      <Button data-edit type="submit" form="insurance-form" icon="save" loading={saving} loadingText="שומר...">שמירת פוליסה</Button>
       <button type="button" className={btnOutline} onClick={onClose} disabled={saving}>ביטול</button>
       {policy && (
-        <Button variant="danger" icon="delete" onClick={onDelete} disabled={saving} className="ms-auto">מחיקה</Button>
+        <Button data-edit variant="danger" icon="delete" onClick={onDelete} disabled={saving} className="ms-auto">מחיקה</Button>
       )}
     </div>
   );
@@ -292,7 +292,7 @@ const InsuranceCard = forwardRef(function InsuranceCard({ buildingId, highlight 
         </div>
         <div className="flex items-center gap-gutter-sm">
           {policy && <StatusTag status={policy.status} daysLeft={policy.daysLeft} />}
-          <Button variant="outline" icon="edit_document" onClick={() => setDialogOpen(true)} disabled={loading || !!error || !buildingId}>
+          <Button data-edit variant="outline" icon="edit_document" onClick={() => setDialogOpen(true)} disabled={loading || !!error || !buildingId}>
             {policy ? 'עריכת פוליסה' : 'הוספת פוליסה'}
           </Button>
         </div>

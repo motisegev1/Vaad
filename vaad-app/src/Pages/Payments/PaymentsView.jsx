@@ -325,7 +325,7 @@ function YearCard({ group: g, checksFirst, showYear, onOpen, onAdd }) {
           {c.kind === 'checks' && <>צ׳ק דחוי ({range}){c.dueDate && <> • פירעון <bdi dir="ltr">{c.dueDate}</bdi></>}</>}
           {c.kind === 'ok' && [c.paidCount === 12 ? 'שולם מלא' : c.paidCount > 0 ? 'שולם עד כה' : 'אין חודשים לתשלום', c.methods].filter(Boolean).join(' • ')}
         </span>
-        <CardAction icon={look.icon} onClick={() => (c.kind === 'missing' ? onAdd : onOpen)(g)} label={`${look.action} – ${g.tenantName || ''}, דירה ${g.apartmentNumber}, ${g.year}`}>{look.action}</CardAction>
+        <CardAction data-edit={c.kind === 'missing' ? '' : undefined} icon={look.icon} onClick={() => (c.kind === 'missing' ? onAdd : onOpen)(g)} label={`${look.action} – ${g.tenantName || ''}, דירה ${g.apartmentNumber}, ${g.year}`}>{look.action}</CardAction>
       </div>
     </article>
   );
@@ -409,7 +409,7 @@ export function PaymentsListView({
         [
           { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${pagination.total})`, onSelect: pageActions.onExportAll, disabled: pageActions.isExporting || pagination.total === 0 },
           { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${groups.length})`, onSelect: pageActions.onExportPage, disabled: pageActions.isExporting || groups.length === 0 },
-          { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: pageActions.onOpenExcelUpload },
+          { key: 'import', edit: true, icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: pageActions.onOpenExcelUpload },
         ],
         [
           { key: 'yearly', icon: 'calendar_month', label: 'הצגה שנתית', onSelect: pageActions.onOpenYearly },
@@ -420,7 +420,7 @@ export function PaymentsListView({
   const actions = (
     <>
       {menu(false)}
-      <Button icon="add" onClick={pageActions.onNewPayment}>
+      <Button data-edit icon="add" onClick={pageActions.onNewPayment}>
         הוסף תשלום
       </Button>
     </>
@@ -447,7 +447,7 @@ export function PaymentsListView({
                 ))}
               </div>
             )}
-            actions={<>{menu(true)}<MobileAddButton onClick={pageActions.onNewPayment} aria-label="הוסף תשלום">תשלום</MobileAddButton></>}
+            actions={<>{menu(true)}<MobileAddButton data-edit onClick={pageActions.onNewPayment} aria-label="הוסף תשלום">תשלום</MobileAddButton></>}
           />
           <MobileFilters search={{ value: search, onChange: onSearch, placeholder: 'חיפוש לפי שם דייר או דירה...' }} columnSearch={columnSearch} ariaLabel="סינון תשלומים" value={mode} onChange={onMode}
             tabs={[
@@ -770,7 +770,7 @@ export function PaymentFormModal({
             </div>
               <div className="flex flex-wrap items-center gap-gutter-sm">
                 {paidMonths.length > 0 && (
-                  <button type="button" aria-expanded={managing} onClick={() => setManagePaid((v) => !v)} className={`${smallBtn} min-h-[36px]`}>
+                  <button data-edit type="button" aria-expanded={managing} onClick={() => setManagePaid((v) => !v)} className={`${smallBtn} min-h-[36px]`}>
                     <Icon name="edit_calendar" className="!text-[18px]" />
                     עריכת חודשים ששולמו ({paidMonths.length})
                   </button>
@@ -1020,7 +1020,7 @@ export function PaymentFormModal({
           <Icon name="description" className="!text-[16px]" />
           <span className="font-body text-label-md sm:text-body-md">פרטי התשלום מאובטחים ומוצפנים. קבלה תישמר במערכת כקובץ אימייל</span>
         </div>
-        <button
+        <button data-edit
           type="submit"
           form="payment-form"
           className={`${primaryBtn} px-gutter-xl whitespace-nowrap ${isProcessing ? 'disabled:cursor-wait disabled:opacity-90' : ''}`}
@@ -1278,7 +1278,7 @@ export function PaymentSuccessModal({ onBack, onNewPayment, onWhatsApp, total, p
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-gutter-md pt-gutter-xs">
-          <button type="button" className={`${secondaryBtn} px-gutter-xl`} onClick={onNewPayment}>
+          <button data-edit type="button" className={`${secondaryBtn} px-gutter-xl`} onClick={onNewPayment}>
             <Icon name="add" className="!text-[18px]" />
             <span>תשלום חדש</span>
           </button>
@@ -1494,7 +1494,7 @@ export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, on
                   <div className="flex items-center gap-gutter-sm">
                     <CheckStatusBadge cleared={entry.cleared} />
                     {onCheckStatus && (
-                      <button
+                      <button data-edit
                         type="button"
                         className={smallBtn}
                         disabled={busy}
@@ -1515,7 +1515,7 @@ export function PaymentDetailsModal({ group, onClose, onEdit, onViewReceipts, on
       {/* Footer */}
       <div className={`flex flex-col sm:flex-row sm:flex-wrap sm:justify-center gap-gutter-sm sm:gap-gutter-md px-gutter-lg sm:px-gutter-xl py-gutter-md sm:py-gutter-lg border-t ${divider} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest`}>
         {onEdit && (
-          <button
+          <button data-edit
             type="button"
             onClick={onEdit}
             title="עריכת פרטי התשלום ומחיקת חודשים ששולמו"

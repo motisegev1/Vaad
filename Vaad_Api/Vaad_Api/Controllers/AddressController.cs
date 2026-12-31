@@ -1,4 +1,5 @@
-﻿using Amazon.Runtime.Internal.Util;
+﻿using Vaad_Api.Middleware;
+using Amazon.Runtime.Internal.Util;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ namespace Vaad_Api.Controllers
     [ApiController]
     [Route("api/[controller]")]
 
+    [ReadsOnly]
     public class AddressController : Controller
     {
 

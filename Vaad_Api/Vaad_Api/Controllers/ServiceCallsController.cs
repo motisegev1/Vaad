@@ -1,3 +1,4 @@
+using Vaad_Api.Middleware;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,8 @@ namespace Vaad_Api.Controllers
 
         private Task<bool> IsVaadOfBuildingAsync(int userId, int buildingId) =>
             _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
-                                                  (ub.IsVaad == "כן" || ub.IsManager == "כן"));
+                                                  (ub.IsVaad == "כן" || ub.IsManager == "כן") &&
+                                                  (!ViewOnlyMiddleware.IsWrite(HttpContext) || !ub.ViewOnly));
 
         [HttpGet("building/{buildingId:int}")]
         public async Task<IActionResult> GetForBuilding(int buildingId, [FromQuery] string? status)

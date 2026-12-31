@@ -523,7 +523,7 @@ const ExpenseForm = ({
           {/* Footer */}
           <div className="shrink-0 px-gutter-lg lg:px-section py-gutter-md lg:py-gutter-lg border-t border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-end gap-gutter-md">
             {isEditing && onDelete && (
-              <button
+              <button data-edit
                 type="button"
                 onClick={onDelete}
                 disabled={loading || deleting}
@@ -543,7 +543,7 @@ const ExpenseForm = ({
             >
               ביטול
             </button>
-            <button
+            <button data-edit
               type="submit"
               disabled={loading}
               aria-busy={loading || undefined}

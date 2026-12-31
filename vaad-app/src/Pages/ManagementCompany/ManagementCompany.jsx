@@ -404,7 +404,7 @@ const ManagementCompany = () => {
                   ],
                 ]}
               />
-              <Button icon="add" onClick={handleAddCompany}>הוסף חברת ניהול</Button>
+              <Button data-edit icon="add" onClick={handleAddCompany}>הוסף חברת ניהול</Button>
             </>
           )}
         >

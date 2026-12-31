@@ -648,7 +648,7 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
         </div>
 
         <div className={styles.formActions}>
-           <button
+           <button data-edit
             type="submit"
             className={styles.saveButton}
             disabled={loading || !currentUser?.userID || !currentBuilding?.buildingID}
@@ -707,7 +707,7 @@ const MessageDialog = ({
       footer={
         <div className="w-full flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-gutter-sm">
           {canEditDelete ? (
-            <Button
+            <Button data-edit
               variant="danger"
               icon="delete"
               className="w-full sm:w-auto"
@@ -724,7 +724,7 @@ const MessageDialog = ({
               שתף WhatsApp
             </Button>
             {canEditDelete && (
-              <Button variant="outline" icon="edit" className="w-full sm:w-auto" onClick={() => onEdit(message)} disabled={loading}>
+              <Button data-edit variant="outline" icon="edit" className="w-full sm:w-auto" onClick={() => onEdit(message)} disabled={loading}>
                 עריכה
               </Button>
             )}
@@ -1590,7 +1590,7 @@ const VaadsMessages = () => {
             />
           }
           actions={
-            <Button icon="add" onClick={handleAddMessage}>
+            <Button data-edit icon="add" onClick={handleAddMessage}>
               הוסף הודעה
             </Button>
           }

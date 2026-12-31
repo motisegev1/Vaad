@@ -3,7 +3,9 @@ import React, { useState, useEffect } from 'react';
 import { getListUsers } from '../../Fetch/fetchUser';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import SimpleUserForm from './SimpleUserForm';
-import { Icon, Dialog, EmptyState, Button, SkeletonLoader, btnPrimary, btnOutline } from '../../components/ui/kit';
+import UserDetailsDialog from './UserDetailsDialog';
+import { permissionOf } from './UserFields';
+import { Icon, EmptyState, Button, SkeletonLoader, btnOutline } from '../../components/ui/kit';
 import { TablePage, TableToolbar, TableCard, ScrollTable, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { apiError, messageFromBody } from '../../utils/apiError';
@@ -13,6 +15,7 @@ const getRoleList = (user) => {
   if (user.IsManager === 'כן') roles.push('מנהל');
   if (user.IsVaad === 'כן') roles.push('חבר ועד');
   if (user.IsTenant === 'כן') roles.push('דייר');
+  if (user.IsManager === 'כן' || user.IsVaad === 'כן') roles.push(permissionOf(user.ViewOnly).label);
   return roles;
 };
 
@@ -42,66 +45,6 @@ const RolePills = ({ user, small = false }) => {
   );
 };
 
-const DetailRow = ({ icon, label, value, mono = false, dir }) => (
-  <div className="flex items-center gap-gutter-md py-gutter-sm">
-    <span className="w-8 h-8 rounded bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center shrink-0">
-      <Icon name={icon} />
-    </span>
-    <div className="flex flex-col min-w-0">
-      <span className="font-label text-label-sm text-light-on-surface-variant">{label}</span>
-      <span className={`${mono ? 'font-mono text-mono-md tabular-nums' : 'font-label text-label-lg'} text-light-on-surface break-words`} dir={dir} style={dir === 'ltr' ? { textAlign: 'right' } : undefined}>{value}</span>
-    </div>
-  </div>
-);
-
-const DetailSection = ({ title, children }) => (
-  <section className="flex flex-col">
-    <h3 className="font-label text-label-md text-light-on-surface-variant pb-gutter-xs border-b border-light-outline-variant">{title}</h3>
-    <div className="flex flex-col divide-y divide-light-outline-variant/60">{children}</div>
-  </section>
-);
-
-// User details (read-only)
-const UserDetailsModal = ({ isOpen, onClose, user, onRemove, removing = false }) => {
-  if (!isOpen || !user) return null;
-
-  return (
-    <Dialog
-      title={user.FullName}
-      subtitle={getRoleList(user).join(' • ') || 'לא מוגדר'}
-      icon="person"
-      onClose={onClose}
-      closeDisabled={removing}
-      size="sm:max-w-lg"
-      footer={(
-        <>
-          <Button variant="danger" icon="person_remove" onClick={() => onRemove(user)} loading={removing} loadingText="מסיר מהבניין..." className="w-full sm:w-auto sm:me-auto">
-            הסרה מהבניין
-          </Button>
-          <button type="button" onClick={onClose} disabled={removing} className={`${btnPrimary} flex-1 sm:flex-none`}>סגור</button>
-        </>
-      )}
-    >
-      <div className="flex flex-col gap-gutter-lg">
-        <DetailSection title="פרטי התקשרות">
-          <DetailRow icon="mail" label='דוא"ל' value={user.Email || 'לא צוין'} dir={user.Email ? 'ltr' : undefined} />
-          <DetailRow icon="call" label="טלפון" value={user.Phone || 'לא צוין'} mono={!!user.Phone} dir={user.Phone ? 'ltr' : undefined} />
-        </DetailSection>
-        <DetailSection title="פרטי הדירה">
-          <DetailRow icon="door_front" label="מספר דירה" value={user.ApartmentNumber || 'לא צוין'} />
-          <DetailRow icon="stairs" label="קומה" value={user.FloorNumber || 'לא צוין'} />
-          <DetailRow icon="payments" label="סכום חודשי" value={`₪${user.VaadMonthly || 0}`} mono dir="ltr" />
-        </DetailSection>
-        <DetailSection title="מידע מערכת">
-          <DetailRow icon="badge" label="מזהה משתמש" value={user.UserID || 'לא צוין'} mono />
-          <DetailRow icon="home" label="מזהה דירה" value={user.ApartmentID || 'לא צוין'} mono />
-          <DetailRow icon="location_city" label="עיר" value={user.City || 'לא צוין'} />
-        </DetailSection>
-      </div>
-    </Dialog>
-  );
-};
-
 const Managers = () => {
   const [managers, setManagers] = useState([]);
   const [searchedManagers, setFilteredManagers] = useState([]);
@@ -115,17 +58,6 @@ const Managers = () => {
     isOpen: false,
     user: null
   });
-
-  // ESC closes the details dialog (the add form handles its own ESC; an open confirmation swallows its own ESC)
-  useEffect(() => {
-    if (!userDetailsModal.isOpen || removing) return undefined;
-    const onKey = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[data-ui-popover]')) return;
-      setUserDetailsModal({ isOpen: false, user: null });
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [userDetailsModal.isOpen, removing]);
 
   // Statistics
   const totalManagers = managers.length;
@@ -188,6 +120,7 @@ const Managers = () => {
         IsVaad: user.isVaad || user.IsVaad || false,
         IsTenant: user.isTenant || user.IsTenant || false,
         IsManager: user.isManager || user.IsManager || false,
+        ViewOnly: (user.viewOnly ?? user.ViewOnly) === true,
         RelationshipType: user.relationshipType || user.RelationshipType || 'בעלים',
         ApartmentNumber: user.apartmentNumber || user.ApartmentNumber || 'לא צוין',
         FloorNumber: user.floorNumber || user.FloorNumber || 'לא צוין',
@@ -330,7 +263,7 @@ const Managers = () => {
           count={loading ? undefined : totalManagers}
           search={{ value: searchTerm, onChange: setSearchTerm, placeholder: 'חיפוש לפי שם, דוא״ל, טלפון או דירה...' }}
           columnSearch={columnSearch}
-          actions={<Button icon="person_add" onClick={handleAddManager} aria-label="הוסף מנהל חדש">הוסף מנהל חדש</Button>}
+          actions={<Button data-edit icon="person_add" onClick={handleAddManager} aria-label="הוסף מנהל חדש">הוסף מנהל חדש</Button>}
         >
           {searchTerm && (
             <button type="button" className={`${btnOutline} text-light-on-surface-variant`} onClick={clearFilters} title="נקה מסננים" aria-label="נקה כל המסננים">
@@ -418,14 +351,16 @@ const Managers = () => {
         />
       )}
 
-      {/* User card: details + removal from the building (was a row action) */}
-      <UserDetailsModal
-        isOpen={userDetailsModal.isOpen}
-        onClose={() => { if (!removing) setUserDetailsModal({ isOpen: false, user: null }); }}
-        user={userDetailsModal.user}
-        onRemove={handleRemoveManagerRole}
-        removing={removing}
-      />
+      {/* User card: details, edit, and removal from the building */}
+      {userDetailsModal.isOpen && userDetailsModal.user && (
+        <UserDetailsDialog
+          user={userDetailsModal.user}
+          onClose={() => { if (!removing) setUserDetailsModal({ isOpen: false, user: null }); }}
+          onSaved={(user) => { setUserDetailsModal({ isOpen: true, user }); loadManagers(); }}
+          onRemove={handleRemoveManagerRole}
+          removing={removing}
+        />
+      )}
     </>
   );
 };

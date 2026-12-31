@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using Vaad_Api.Middleware;
+using System.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -9,6 +10,7 @@ using VaadReact.Server.Data;
 
 [ApiController]
 [Route("api/[controller]")]
+[OwnAccount]
 public class IssueController : ControllerBase
 {
     private readonly IConfiguration _config;

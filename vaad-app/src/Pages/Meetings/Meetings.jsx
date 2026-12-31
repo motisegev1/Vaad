@@ -71,7 +71,7 @@ function Agenda({ meeting, busy, run }) {
                 <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                   <span className="font-label text-label-md tabular-nums">{item.votingOpen ? 'הצבעה פתוחה' : 'הצבעה סגורה'} • {votesText(item.votes)}</span>
                   {open && (
-                    <button type="button" disabled={!!busy} onClick={() => run(`vote-${item.id}`, () => meetingsApi.setVoting(meeting.id, item.id, !item.votingOpen))}
+                    <button data-edit type="button" disabled={!!busy} onClick={() => run(`vote-${item.id}`, () => meetingsApi.setVoting(meeting.id, item.id, !item.votingOpen))}
                       className="min-h-[32px] font-label text-label-md text-light-primary hover:underline disabled:opacity-50">
                       {item.votingOpen ? 'סגירת הצבעה' : 'פתיחת הצבעה'}
                     </button>
@@ -140,7 +140,7 @@ function Attendance({ meeting, busy, run }) {
                 </span>
               </label>
               {canSwitch ? (
-                <button type="button" disabled={!!busy} onClick={() => mark(a, a.attendance === 'Zoom' ? 'InPerson' : 'Zoom')} title="החלפה בין נוכחות פיזית לזום"
+                <button data-edit type="button" disabled={!!busy} onClick={() => mark(a, a.attendance === 'Zoom' ? 'InPerson' : 'Zoom')} title="החלפה בין נוכחות פיזית לזום"
                   aria-label={`דירה ${a.number}: ${label}. החלפה בין נוכחות פיזית לזום`} className={`${tagClass} inline-flex items-center gap-1`}>{label}<Icon name="swap_horiz" className="!text-[14px]" /></button>
               ) : <span className={tagClass}>{label}</span>}
             </li>
@@ -334,8 +334,8 @@ export default function Meetings() {
           <p className="text-body-md text-light-on-surface-variant">קביעת ישיבות, שליחת זימונים, רישום נוכחות וייפויי כוח, הצבעות ופרוטוקול</p>
         </div>
         <div className="flex flex-wrap gap-gutter-sm">
-          {meeting && <Button variant="outline" icon="send" className="hidden lg:inline-flex" loading={busy === 'invite'} loadingText="שולח..." disabled={!!busy} onClick={invite}>שליחת זימון לדיירים</Button>}
-          <Button icon="add" className="w-full sm:w-auto" onClick={() => setForm('new')}>קביעת ישיבה חדשה</Button>
+          {meeting && <Button data-edit variant="outline" icon="send" className="hidden lg:inline-flex" loading={busy === 'invite'} loadingText="שולח..." disabled={!!busy} onClick={invite}>שליחת זימון לדיירים</Button>}
+          <Button data-edit icon="add" className="w-full sm:w-auto" onClick={() => setForm('new')}>קביעת ישיבה חדשה</Button>
         </div>
       </header>
 
@@ -363,7 +363,7 @@ export default function Meetings() {
       )}
 
       {overview && !meeting && form !== 'new' && (
-        <div className={card}><EmptyState icon="groups" text="אין ישיבה מתוכננת"><Button icon="add" onClick={() => setForm('new')}>קביעת ישיבה</Button></EmptyState></div>
+        <div className={card}><EmptyState icon="groups" text="אין ישיבה מתוכננת"><Button data-edit icon="add" onClick={() => setForm('new')}>קביעת ישיבה</Button></EmptyState></div>
       )}
 
       {meeting && (form === 'edit' ? (
@@ -382,21 +382,21 @@ export default function Meetings() {
                 </p>
                 {!meeting.invitedAt && <p className="text-body-md font-label">הזימון עוד לא נשלח לדיירים.</p>}
               </div>
-              <Button variant="outline" icon="notifications_active" className="hidden lg:inline-flex shrink-0" loading={busy === 'remind'} loadingText="שולח..." disabled={!!busy || meeting.pending === 0} onClick={remind}>שליחת תזכורת לממתינים ({meeting.pending})</Button>
+              <Button data-edit variant="outline" icon="notifications_active" className="hidden lg:inline-flex shrink-0" loading={busy === 'remind'} loadingText="שולח..." disabled={!!busy || meeting.pending === 0} onClick={remind}>שליחת תזכורת לממתינים ({meeting.pending})</Button>
             </div>
             <div className="lg:hidden grid grid-cols-2 gap-gutter-sm">
               <div className="p-gutter-md rounded bg-white/15 flex flex-col"><span className="font-label text-label-md">{active ? 'נוכחות' : 'אישרו הגעה'}</span><bdi dir="ltr" className="font-headline text-title-lg tabular-nums text-right">{expected} / {meeting.quorum.total}</bdi><span className="text-label-sm">{quorumText(meeting, expected)}</span></div>
               <div className="p-gutter-md rounded bg-white/15 flex flex-col"><span className="font-label text-label-md">ייפויי כוח</span><span className="font-headline text-title-lg tabular-nums">{apartmentsText(meeting.proxies)}</span><span className="text-label-sm">{overview.openDecisions} החלטות פתוחות</span></div>
             </div>
             <div className="lg:hidden flex flex-col gap-gutter-sm">
-              <button type="button" className={heroButton} disabled={!!busy} onClick={invite}><Icon name="send" />שליחת זימון לדיירים</button>
-              {meeting.pending > 0 && <button type="button" className={heroButton} disabled={!!busy} onClick={remind}><Icon name="notifications_active" />תזכורת לממתינים ({meeting.pending})</button>}
+              <button data-edit type="button" className={heroButton} disabled={!!busy} onClick={invite}><Icon name="send" />שליחת זימון לדיירים</button>
+              {meeting.pending > 0 && <button data-edit type="button" className={heroButton} disabled={!!busy} onClick={remind}><Icon name="notifications_active" />תזכורת לממתינים ({meeting.pending})</button>}
             </div>
             <div className="flex flex-wrap gap-gutter-sm lg:pt-gutter-md lg:border-t border-light-outline-variant">
-              {!active && <Button variant="outline" icon="play_arrow" disabled={!!busy} loading={busy === 'start'} onClick={() => run('start', () => meetingsApi.start(meeting.id), 'הישיבה נפתחה')}>פתיחת הישיבה</Button>}
-              {active && <Button variant="outline" icon="event_available" disabled={!!busy} loading={busy === 'end'} onClick={end}>סיום הישיבה</Button>}
-              <Button variant="outline" icon="edit" disabled={!!busy} onClick={() => setForm('edit')}>עריכה</Button>
-              {!active && <Button variant="outline" icon="event_busy" disabled={!!busy} loading={busy === 'cancel'} onClick={cancel}>ביטול ישיבה</Button>}
+              {!active && <Button data-edit variant="outline" icon="play_arrow" disabled={!!busy} loading={busy === 'start'} onClick={() => run('start', () => meetingsApi.start(meeting.id), 'הישיבה נפתחה')}>פתיחת הישיבה</Button>}
+              {active && <Button data-edit variant="outline" icon="event_available" disabled={!!busy} loading={busy === 'end'} onClick={end}>סיום הישיבה</Button>}
+              <Button data-edit variant="outline" icon="edit" disabled={!!busy} onClick={() => setForm('edit')}>עריכה</Button>
+              {!active && <Button data-edit variant="outline" icon="event_busy" disabled={!!busy} loading={busy === 'cancel'} onClick={cancel}>ביטול ישיבה</Button>}
             </div>
           </section>
 

@@ -31,13 +31,14 @@ namespace Vaad_Api.Controllers
         // ------------------------------------------------------------------ shared helpers (also used by AlertsController)
 
         /// <summary>System admin, or an active manager / vaad member of the building.</summary>
-        internal static async Task<bool> CanManageBuildingAsync(ApplicationDbContext context, System.Security.Claims.ClaimsPrincipal user, int buildingId)
+        internal static async Task<bool> CanManageBuildingAsync(ApplicationDbContext context, System.Security.Claims.ClaimsPrincipal user, int buildingId, bool write = false)
         {
             if (buildingId <= 0) return false;
             if (user.FindFirst("isAdmin")?.Value == "true") return true;
             if (!int.TryParse(user.FindFirst("userId")?.Value, out var userId)) return false;
             return await context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
-                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן"));
+                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
+                                                              (!write || !ub.ViewOnly));
         }
 
         /// <summary>The building's current policy (latest updated if more than one is active, e.g. after a restore).</summary>
@@ -95,7 +96,7 @@ namespace Vaad_Api.Controllers
         [HttpPut("building/{buildingId:int}")]
         public async Task<IActionResult> Upsert(int buildingId, [FromBody] BuildingInsuranceUpsertDto dto)
         {
-            if (!await CanManageBuildingAsync(_context, User, buildingId)) return NoBuildingAccess();
+            if (!await CanManageBuildingAsync(_context, User, buildingId, write: true)) return NoBuildingAccess();
             if (dto == null) return BadRequest(new { success = false, message = "פרטי הפוליסה חסרים" });
             if (dto.ExpiryDate == null) return BadRequest(new { success = false, message = "יש להזין תאריך תוקף לפוליסה" });
 
@@ -148,7 +149,7 @@ namespace Vaad_Api.Controllers
         [HttpDelete("building/{buildingId:int}")]
         public async Task<IActionResult> Delete(int buildingId)
         {
-            if (!await CanManageBuildingAsync(_context, User, buildingId)) return NoBuildingAccess();
+            if (!await CanManageBuildingAsync(_context, User, buildingId, write: true)) return NoBuildingAccess();
 
             // Soft delete (ApplicationDbContext turns Remove into IsDeleted = 1)
             var policies = await _context.BuildingInsurances.Where(i => i.BuildingId == buildingId).ToListAsync();

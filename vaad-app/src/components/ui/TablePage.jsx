@@ -179,6 +179,7 @@ export function ToolbarMenu({ groups, label = 'פעולות נוספות', busy 
                   key={item.key}
                   type="button"
                   role="menuitem"
+                  data-edit={item.edit ? '' : undefined}
                   disabled={item.disabled}
                   onClick={() => { setOpen(false); item.onSelect(); }}
                   className={`${item.desktopOnly ? 'hidden md:flex' : 'flex'} w-full items-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded text-right font-label text-label-lg hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed ${

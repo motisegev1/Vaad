@@ -299,7 +299,7 @@ export default function OneTimePayments() {
   );
   const actionsOf = (r, className = '') => (
     <>
-      {balanceOf(r) > 0 && <Button variant="outline" icon="payments" iconClassName="text-light-primary" className={`whitespace-nowrap ${className}`} onClick={() => open('record', r)}>תעד תשלום</Button>}
+      {balanceOf(r) > 0 && <Button data-edit variant="outline" icon="payments" iconClassName="text-light-primary" className={`whitespace-nowrap ${className}`} onClick={() => open('record', r)}>תעד תשלום</Button>}
       {r.payments.length > 0 && <Button variant="outline" icon="receipt_long" className={`whitespace-nowrap ${className}`} onClick={() => open('receipt', r)}>צפייה בקבלה</Button>}
     </>
   );
@@ -315,8 +315,8 @@ export default function OneTimePayments() {
             actions={(
               <>
                 <ToolbarMenu compact busy={exporting}
-                  groups={[editable && [{ key: 'edit', icon: 'edit', label: 'עריכת הגבייה', onSelect: () => setDialog({ type: 'collection', collection: editable }) }], ...menuGroups]} />
-                <MobileAddButton onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">גבייה</MobileAddButton>
+                  groups={[editable && [{ key: 'edit', edit: true, icon: 'edit', label: 'עריכת הגבייה', onSelect: () => setDialog({ type: 'collection', collection: editable }) }], ...menuGroups]} />
+                <MobileAddButton data-edit onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">גבייה</MobileAddButton>
               </>
             )}
           />
@@ -334,7 +334,7 @@ export default function OneTimePayments() {
             actions={(
               <>
                 <ToolbarMenu busy={exporting} groups={menuGroups} />
-                <Button icon="add" onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">הוסף גבייה חד־פעמית</Button>
+                <Button data-edit icon="add" onClick={() => setDialog({ type: 'collection' })} disabled={!data} aria-label="הוסף גבייה חד־פעמית">הוסף גבייה חד־פעמית</Button>
               </>
             )}
           />
@@ -395,7 +395,7 @@ export default function OneTimePayments() {
                   <div className="min-h-[24px] flex items-center justify-between gap-gutter-sm">
                     <CardNote row={r} withPurpose={scope === ALL_COLLECTIONS && !!r.purpose} />
                     {balanceOf(r) > 0
-                      ? <CardAction icon="payments" onClick={() => open('record', r)} label={`סמן כשולם – ${rowLabel(r)}`}>סמן כשולם</CardAction>
+                      ? <CardAction data-edit icon="payments" onClick={() => open('record', r)} label={`סמן כשולם – ${rowLabel(r)}`}>סמן כשולם</CardAction>
                       : r.payments.length > 0 && <CardAction icon="receipt_long" onClick={() => open('receipt', r)} label={`קבלה – ${rowLabel(r)}`}>קבלה</CardAction>}
                   </div>
                 </article>

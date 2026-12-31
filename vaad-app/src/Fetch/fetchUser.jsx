@@ -1520,6 +1520,16 @@ export const addUserManager = async (userData) => {
   }
 };
 
+// Edit a user of the building: name, e-mail, phone, permission (and the building's address, when sent)
+export const updateUserManager = async (userData) => {
+  const response = await authenticatedFetchWithRefresh(`${API_URL}/api/Users/UpdateUserManager`, {
+    method: 'PUT',
+    body: JSON.stringify(userData)
+  });
+  if (!response.ok) throw await apiError(response, 'שגיאה בעדכון המשתמש');
+  return response.json();
+};
+
 /**
  * Update VaadMonthly amount for all users in a building
  * @param {number} buildingId - Building ID

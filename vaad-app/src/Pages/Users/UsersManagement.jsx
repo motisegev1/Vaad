@@ -1845,18 +1845,18 @@ const Users = () => {
                 [
                   { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredResidents.length})`, onSelect: () => exportToExcel(true), disabled: isExporting || filteredResidents.length === 0 },
                   { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${currentResidents.length})`, onSelect: () => exportToExcel(false), disabled: isExporting || currentResidents.length === 0 },
-                  { key: 'import', icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: handleExcelUpload }
+                  { key: 'import', edit: true, icon: 'upload_file', label: 'ייבוא מקובץ Excel/CSV', onSelect: handleExcelUpload }
                 ],
                 [
                   { key: 'columns', icon: 'view_column', label: 'עמודות גלויות', onSelect: () => setShowColumnSettings(true), desktopOnly: true },
-                  { key: 'vaad-monthly', icon: 'price_change', label: 'עדכון גורף של דמי הוועד', onSelect: () => setVaadMonthlyModal({ isOpen: true, amount: '', isProcessing: false }) }
+                  { key: 'vaad-monthly', edit: true, icon: 'price_change', label: 'עדכון גורף של דמי הוועד', onSelect: () => setVaadMonthlyModal({ isOpen: true, amount: '', isProcessing: false }) }
                 ]
               ]}
             />
             {isDragEnabled && (
               <Button icon="check" onClick={toggleDragEnabled} title="אישור שינויים">שמור סדר עמודות</Button>
             )}
-            <Button icon="person_add" onClick={handleAddUser} aria-label="הוסף דייר חדש">הוסף דייר</Button>
+            <Button data-edit icon="person_add" onClick={handleAddUser} aria-label="הוסף דייר חדש">הוסף דייר</Button>
           </>
         )}
       >
