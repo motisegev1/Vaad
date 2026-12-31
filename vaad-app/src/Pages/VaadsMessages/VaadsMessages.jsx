@@ -1,10 +1,10 @@
 import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import styles from './VaadsMessages.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
-import { Dialog, Button } from '../../components/ui/kit';
+import { Dialog, Button, EmptyState, Icon, inputBase } from '../../components/ui/kit';
+import { SettingsCard } from '../Settings/SettingsCard';
 import {
   TablePage,
   TableToolbar,
@@ -20,19 +20,6 @@ import {
   useColumnSearch
 } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
-import {
-  MessageSquare,
-  Calendar,
-  Type,
-  FileText,
-  ArrowRight,
-  Building,
-  User,
-  CheckCircle,
-  Clock,
-  AlertCircle,
-  Send
-} from 'lucide-react';
 import {
   getVaadsMessages,
   createVaadsMessage,
@@ -201,179 +188,145 @@ const AnswersViewerDialog = ({ message, isOpen, onClose, formatDate, currentUser
   const answers = localMessage.answers || [];
 
   return (
-    <div className={styles.dialogOverlay}>
-      <div className={styles.dialogContent} style={{ maxWidth: '700px', height: '80vh' }}>
-        <div className={styles.dialogHeader}>
-          <h3>💬 {localMessage?.headerMessage}</h3>
-          <button
-            className={styles.closeButton}
-            onClick={handleClose}
-          >
-            ×
-          </button>
-        </div>
-
-        <div className={styles.whatsappChat}>
-          {/* Original Message */}
-          <div className={styles.originalMessage}>
-            <div className={styles.originalMessageHeader}>
-              <div className={styles.originalMessageUser}>
-                <User size={16} />
-                <span>{localMessage.user?.fullName || 'לא ידוע'}</span>
-              </div>
-              <div className={styles.originalMessageTime}>
-                {formatDate(localMessage.createDate)}
-              </div>
-            </div>
-            <div className={styles.originalMessageContent}>
-              <h4>{localMessage.headerMessage}</h4>
-              <p>{localMessage.description}</p>
-            </div>
-          </div>
-
-          {/* Chat Messages */}
-          <div className={styles.chatContainer}>
-            {answers.length === 0 ? (
-              <div className={styles.noAnswers}>
-                <MessageSquare size={48} className={styles.noAnswersIcon} />
-                <h4>אין תגובות עדיין</h4>
-                <p>היה הראשון להגיב להודעה זו</p>
-              </div>
-            ) : (
-              <div className={styles.whatsappMessages}>
-                {answers.map((answer, index) => {
-                  const isCurrentUser = currentUser && answer.userID === currentUser.userID;
-
-                  return (
-                    <div
-                      key={`answer-${localMessage.id}-${answer.id || answer.userID || 'unknown'}-${index}`}
-                      className={`${styles.messageWrapper} ${isCurrentUser ? styles.myMessage : styles.otherMessage}`}
-                    >
-                      <div className={styles.messageBubble}>
-                        <div className={styles.messageName}>
-                          {answer.userName || 'משתמש לא ידוע'}
-                        </div>
-                        <div className={styles.messageText}>
-                          {answer.text}
-                        </div>
-                        <div className={styles.messageTime}>
-                          {formatDate(answer.createdAt)}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-                <div ref={messagesEndRef} />
-              </div>
-            )}
-          </div>
-
-          {/* Integrated Answer Input */}
-          <div className={styles.chatInputContainer}>
-            <form onSubmit={handleAnswerSubmit} noValidate className={styles.chatInputForm}>
-              <div className={styles.chatInputWrapper}>
-                <textarea
-                  ref={textareaRef} // ADD THE REF HERE
-                  value={answerText}
-                  onChange={handleTextChange}
-                  placeholder="כתוב תגובה..."
-                  rows={1}
-                  maxLength={1000}
-                  className={`${styles.chatInput} ${answerError ? styles.error : ''}`}
-                  disabled={loading}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleAnswerSubmit(e);
+    <Dialog
+      title={localMessage.headerMessage}
+      subtitle={<>{answers.length} תגובות</>}
+      icon="forum"
+      onClose={handleClose}
+      size="sm:max-w-2xl"
+      bodyClassName="flex flex-col gap-gutter-lg p-gutter-lg sm:h-[60vh] bg-light-background"
+      footer={
+        <form onSubmit={handleAnswerSubmit} noValidate className="w-full flex flex-col gap-gutter-xs">
+          <div className="flex items-end gap-gutter-sm">
+            <textarea
+              ref={textareaRef}
+              value={answerText}
+              onChange={handleTextChange}
+              placeholder="כתוב תגובה..."
+              aria-label="תגובה"
+              rows={1}
+              maxLength={1000}
+              className={`${inputBase} flex-1 max-h-32 resize-none ${answerError ? '!border-light-error' : ''}`}
+              disabled={loading}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleAnswerSubmit(e);
+                }
+              }}
+              onBlur={(e) => {
+                // Tapping "send" must not close the phone's keyboard
+                if (e.relatedTarget?.hasAttribute?.('data-send-answer')) {
+                  e.preventDefault();
+                  setTimeout(() => {
+                    if (textareaRef.current) {
+                      textareaRef.current.focus();
                     }
-                  }}
-                  // ADD THESE MOBILE-SPECIFIC PROPS:
-                  onBlur={(e) => {
-                    // Prevent blur if the send button was clicked
-                    const relatedTarget = e.relatedTarget;
-                    if (relatedTarget && relatedTarget.classList.contains(styles.chatSendButton)) {
-                      e.preventDefault();
-                      setTimeout(() => {
-                        if (textareaRef.current) {
-                          textareaRef.current.focus();
-                        }
-                      }, 10);
-                    }
-                  }}
-                />
-                <button
-                  type="button" // CHANGE FROM "submit" to "button"
-                  className={styles.chatSendButton}
-                  disabled={loading || !answerText.trim()}
-                  aria-busy={loading || undefined}
-                  aria-label={loading ? 'שולח תגובה...' : 'שלח תגובה'}
-                  title={loading ? 'שולח תגובה...' : undefined}
-                  onClick={handleSendButtonClick} // USE THE NEW HANDLER
-                  onTouchStart={(e) => {
-                    // Prevent focus loss on mobile touch
-                    e.preventDefault();
-                  }}
-                  onMouseDown={(e) => {
-                    // Prevent focus loss
-                    e.preventDefault();
-                  }}
-                >
-                  {loading ? (
-                    <Spinner size="sm" tone="onPrimary" decorative />
-                  ) : (
-                    <Send size={20} />
-                  )}
-                </button>
-              </div>
-              {answerError && <div className={styles.chatInputError}>{answerError}</div>}
-              <div className={styles.chatCharCount}>
-                {answerText.length}/1000 תווים
-              </div>
-            </form>
+                  }, 10);
+                }
+              }}
+            />
+            <button
+              type="button"
+              data-send-answer
+              className="w-10 h-10 shrink-0 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container inline-flex items-center justify-center transition-colors duration-state-change disabled:opacity-50"
+              disabled={loading || !answerText.trim()}
+              aria-busy={loading || undefined}
+              aria-label={loading ? 'שולח תגובה...' : 'שלח תגובה'}
+              title={loading ? 'שולח תגובה...' : undefined}
+              onClick={handleSendButtonClick}
+              onTouchStart={(e) => {
+                // Prevent focus loss on mobile touch
+                e.preventDefault();
+              }}
+              onMouseDown={(e) => {
+                // Prevent focus loss
+                e.preventDefault();
+              }}
+            >
+              {loading ? <Spinner size="sm" tone="onPrimary" decorative /> : <Icon name="send" className="text-[20px] -scale-x-100" />}
+            </button>
           </div>
+          <div className="flex items-center justify-between gap-gutter-md font-label text-label-md">
+            <span role={answerError ? 'alert' : undefined} className="text-light-error">{answerError}</span>
+            <span className="font-mono tabular-nums text-light-on-surface-variant"><bdi dir="ltr">{answerText.length}/1000</bdi></span>
+          </div>
+        </form>
+      }
+    >
+      {/* Original message */}
+      <div className="p-gutter-lg rounded-lg border border-light-outline-variant bg-light-surface-container-lowest flex flex-col gap-gutter-sm">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-sm font-label text-label-md text-light-on-surface-variant">
+          <span className="inline-flex items-center gap-gutter-xs"><Icon name="person" className="text-[16px]" />{localMessage.user?.fullName || 'לא ידוע'}</span>
+          <bdi className="font-mono tabular-nums">{formatDate(localMessage.createDate)}</bdi>
         </div>
+        <p className="font-body text-body-md text-light-on-surface whitespace-pre-wrap break-words">{localMessage.description}</p>
       </div>
-    </div>
+
+      {answers.length === 0 ? (
+        <EmptyState icon="chat_bubble" text="אין תגובות עדיין">
+          <span className="font-body text-body-md">היה הראשון להגיב להודעה זו</span>
+        </EmptyState>
+      ) : (
+        <div className="flex flex-col gap-gutter-sm">
+          {answers.map((answer, index) => {
+            const isCurrentUser = currentUser && answer.userID === currentUser.userID;
+
+            return (
+              <div
+                key={`answer-${localMessage.id}-${answer.id || answer.userID || 'unknown'}-${index}`}
+                className={`max-w-[85%] px-gutter-md py-gutter-sm rounded-lg border flex flex-col gap-[2px] ${isCurrentUser ? 'self-start bg-light-primary-soft border-light-primary/20' : 'self-end bg-light-surface-container-lowest border-light-outline-variant'}`}
+              >
+                <span className="font-label text-label-md text-light-primary">{answer.userName || 'משתמש לא ידוע'}</span>
+                <span className="font-body text-body-md text-light-on-surface whitespace-pre-wrap break-words">{answer.text}</span>
+                <bdi className="self-end font-mono text-label-sm font-normal tabular-nums text-light-on-surface-variant">{formatDate(answer.createdAt)}</bdi>
+              </div>
+            );
+          })}
+          <div ref={messagesEndRef} />
+        </div>
+      )}
+    </Dialog>
   );
 };
 
 // Answer count badge (red with a dot while there are new answers / the message is new)
-const AnswerCountBadge = ({ count, highlight, compact = false }) => (
-  <div
-    className={styles.answersCount}
+const AnswerCountBadge = ({ count, highlight }) => (
+  <span
     title="תגובות"
-    style={{
-      position: 'relative',
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: '6px',
-      padding: compact ? '6px 10px' : '8px 12px',
-      borderRadius: compact ? '6px' : '8px',
-      border: highlight ? '2px solid #BE123C' : '2px solid #E5E7EB',
-      backgroundColor: highlight ? '#FFF1F2' : '#F9FAFB',
-      transition: 'all 0.3s ease',
-      minWidth: compact ? '70px' : '80px',
-      justifyContent: 'center'
-    }}
+    className={`relative inline-flex items-center justify-center gap-gutter-xs min-w-[56px] px-gutter-sm py-gutter-xs rounded border font-mono text-mono-md tabular-nums ${highlight ? 'border-light-error bg-light-error-container text-light-error font-bold' : 'border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant'}`}
   >
-    <MessageSquare size={compact ? 14 : 16} color={highlight ? '#BE123C' : '#4B5563'} />
-    <span
-      className={styles.answerCountNumber}
-      style={{
-        fontWeight: highlight ? 'bold' : 'normal',
-        color: highlight ? '#BE123C' : '#495057',
-        fontSize: compact ? '13px' : '14px'
-      }}
-    >
-      {count}
+    <Icon name="forum" className="text-[16px]" />
+    {count}
+    {highlight && <NotificationDot show={true} size="small" />}
+  </span>
+);
+
+// Status of a message; also the default status of old messages without one
+const STATUS_STYLE = {
+  'פעיל': { icon: 'check_circle', cls: 'bg-light-positive-soft text-light-on-positive-soft' },
+  'טיפול': { icon: 'schedule', cls: 'bg-light-tertiary-container text-light-on-tertiary-container' },
+  'סגור': { icon: 'task_alt', cls: 'bg-light-surface-container text-light-on-surface-variant' },
+  'דחוי': { icon: 'error', cls: 'bg-light-error-container text-light-on-error-container' },
+};
+const StatusBadge = ({ status }) => {
+  const style = STATUS_STYLE[status] || STATUS_STYLE['פעיל'];
+  return (
+    <span className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-full font-label text-label-md whitespace-nowrap ${style.cls}`}>
+      <Icon name={style.icon} className="text-[14px]" />
+      {status || 'פעיל'}
     </span>
-    {highlight && (
-      <NotificationDot
-        show={true}
-        size="small"
-        className={compact ? 'answer-notification-mobile' : 'answer-notification'}
-      />
-    )}
+  );
+};
+
+const NewBadge = () => (
+  <span className="shrink-0 px-gutter-sm rounded-full bg-light-error text-light-on-error font-label text-label-md">חדש</span>
+);
+
+const CardRow = ({ icon, children }) => (
+  <div className="flex items-start gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
+    <Icon name={icon} className="shrink-0 mt-[2px] text-[16px]" />
+    <span className="min-w-0 break-words">{children}</span>
   </div>
 );
 
@@ -382,67 +335,38 @@ const VaadsMessageCard = ({
   message,
   onOpen,
   formatDate,
-  getStatusIcon,
-  getStatusColor,
   newAnswerMessages,
   getAnswerCount,
   isNewMessage
 }) => (
   <div
     {...clickableRow(onOpen, `פתח הודעה ${message.headerMessage}`)}
-    className={`${styles.messageCard} ${isNewMessage(message.id) ? styles.newMessageCard : ''} cursor-pointer`}
+    className={`p-gutter-lg rounded-lg border flex flex-col gap-gutter-md cursor-pointer ${isNewMessage(message.id) ? 'border-light-primary/40 bg-light-primary-soft/50' : 'border-light-outline-variant bg-light-surface-container-lowest'}`}
   >
-    <div className={styles.cardHeader}>
-      <div className={styles.cardTitle}>
-        <MessageSquare size={18} className={styles.cardIcon} />
-        <span>{message.headerMessage}</span>
-        {isNewMessage(message.id) && (
-          <span className={styles.newBadge}>חדש!</span>
-        )}
+    <div className="flex items-start justify-between gap-gutter-sm">
+      <div className="min-w-0 flex items-center gap-gutter-sm">
+        <span className="min-w-0 font-title text-title-md text-light-on-surface break-words">{message.headerMessage}</span>
+        {isNewMessage(message.id) && <NewBadge />}
       </div>
-      <div className={styles.cardActions}>
-        <span className={`${styles.statusBadge} ${styles[getStatusColor(message.status)]}`}>
-          {getStatusIcon(message.status)}
-          {message.status || 'פעיל'}
-        </span>
-      </div>
+      <StatusBadge status={message.status} />
     </div>
 
-    <div className={styles.cardBody}>
-      <div className={styles.cardRow}>
-        <FileText size={16} />
-        <span className={styles.messageDescription}>{message.description}</span>
-      </div>
+    <p className="font-body text-body-md text-light-on-surface line-clamp-3 break-words">{message.description}</p>
 
-      <div className={styles.cardRow}>
-        <Building size={16} />
-        <span>בניין: {message.building?.address || 'לא צוין'}</span>
-      </div>
-
-      <div className={styles.cardRow}>
-        <User size={16} />
-        <span>נוצר על ידי: {message.user?.fullName || 'לא צוין'}</span>
-      </div>
-
-      <div className={styles.cardRow}>
-        <Calendar size={16} />
-        <span>נוצר: {formatDate(message.createDate)}</span>
-      </div>
-
+    <div className="flex flex-col gap-gutter-xs">
+      <CardRow icon="apartment">{message.building?.address || 'לא צוין'}</CardRow>
+      <CardRow icon="person">{message.user?.fullName || 'לא צוין'}</CardRow>
+      <CardRow icon="calendar_today">נוצר: <bdi className="font-mono text-mono-md tabular-nums">{formatDate(message.createDate)}</bdi></CardRow>
       {message.updatedDate && (
-        <div className={styles.cardRow}>
-          <Calendar size={16} />
-          <span>עודכן: {formatDate(message.updatedDate)}</span>
-        </div>
+        <CardRow icon="update">עודכן: <bdi className="font-mono text-mono-md tabular-nums">{formatDate(message.updatedDate)}</bdi></CardRow>
       )}
+    </div>
 
-      <div className={styles.cardRow}>
-        <AnswerCountBadge
-          count={getAnswerCount(message.id)}
-          highlight={newAnswerMessages.has(message.id) || isNewMessage(message.id)}
-          compact
-        />
-      </div>
+    <div>
+      <AnswerCountBadge
+        count={getAnswerCount(message.id)}
+        highlight={newAnswerMessages.has(message.id) || isNewMessage(message.id)}
+      />
     </div>
   </div>
 );
@@ -551,26 +475,19 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
     }
   };
 
+  const fieldError = (text) => text && <span role="alert" className="font-label text-label-md text-light-error">{text}</span>;
+  const labelClass = 'font-label text-label-lg text-light-on-surface';
+  const invalid = (name) => (errors[name] ? '!border-light-error' : '');
+
   return (
-    <div className={styles.formContainer}>
-      <div className={styles.formHeader}>
-        <button
-          className={styles.backButton}
-          onClick={onCancel}
-          type="button"
-        >
-          <ArrowRight size={20} />
-        </button>
-        <h2>{message ? 'עריכת הודעה משותפת' : 'הוספת הודעה משותפת חדשה'}</h2>
-      </div>
+    <div className="tw max-w-2xl w-full mx-auto flex flex-col gap-gutter-lg font-body text-light-on-surface">
+      <Button variant="outline" icon="arrow_forward" className="self-start" onClick={onCancel}>חזרה</Button>
 
-      <form noValidate className={styles.messageForm} onSubmit={handleSubmit}>
-        <div className={styles.formSection}>
-          <h3>פרטי ההודעה</h3>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="headerMessage">
-              כותרת <span className={styles.required}>*</span>
+      <SettingsCard title={message ? 'עריכת הודעה משותפת' : 'הוספת הודעה משותפת חדשה'} icon="campaign">
+        <form noValidate className="flex flex-col gap-gutter-lg" onSubmit={handleSubmit}>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="headerMessage" className={labelClass}>
+              כותרת <span className="text-light-error">*</span>
             </label>
             <input
               type="text"
@@ -578,42 +495,36 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
               name="headerMessage"
               value={formData.headerMessage}
               onChange={handleChange}
-              className={errors.headerMessage ? styles.error : ''}
+              className={`${inputBase} ${invalid('headerMessage')}`}
               placeholder="הכנס כותרת להודעה"
               required
               data-required-message="שדה חובה — יש למלא כותרת"
             />
-            {errors.headerMessage && (
-              <span className={styles.fieldError}>{errors.headerMessage}</span>
-            )}
+            {fieldError(errors.headerMessage)}
           </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="description">
-              תיאור <span className={styles.required}>*</span>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="description" className={labelClass}>
+              תיאור <span className="text-light-error">*</span>
             </label>
             <textarea
               id="description"
               name="description"
               value={formData.description}
               onChange={handleChange}
-              className={errors.description ? styles.error : ''}
+              className={`${inputBase} resize-y ${invalid('description')}`}
               placeholder="הכנס את תיאור ההודעה"
               required
               data-required-message="שדה חובה — יש למלא תיאור"
               rows={6}
               maxLength={1000}
             />
-            {errors.description && (
-              <span className={styles.fieldError}>{errors.description}</span>
-            )}
-            <div className={styles.charCount}>
-              {formData.description.length}/1000 תווים
-            </div>
+            {fieldError(errors.description)}
+            <bdi dir="ltr" className="self-end font-mono text-mono-md tabular-nums text-light-on-surface-variant">{formData.description.length}/1000</bdi>
           </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="status">סטטוס</label>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="status" className={labelClass}>סטטוס</label>
             <SearchableSelect
               id="status"
               name="status"
@@ -627,47 +538,33 @@ const VaadsMessageForm = ({ message, onSave, onCancel }) => {
               <option value="סגור">סגור</option>
               <option value="דחוי">דחוי</option>
             </SearchableSelect>
-            {errors.status && (
-              <span className={styles.fieldError}>{errors.status}</span>
-            )}
+            {fieldError(errors.status)}
           </div>
 
-          <div className={styles.infoSection}>
-            <div className={styles.infoItem}>
-              <User size={16} />
-              <span>משתמש: {currentUser?.fullName || <Spinner size="sm" label="טוען משתמש..." className="align-middle" />}</span>
-            </div>
-            <div className={styles.infoItem}>
-              <Building size={16} />
-              <span>בניין: {currentBuilding?.address || <Spinner size="sm" label="טוען בניין..." className="align-middle" />}</span>
-            </div>
+          <div className="p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-low grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <CardRow icon="person">משתמש: {currentUser?.fullName || <Spinner size="sm" label="טוען משתמש..." className="align-middle" />}</CardRow>
+            <CardRow icon="apartment">בניין: {currentBuilding?.address || <Spinner size="sm" label="טוען בניין..." className="align-middle" />}</CardRow>
           </div>
 
-          {errors.user && <span className={styles.fieldError}>{errors.user}</span>}
-          {errors.building && <span className={styles.fieldError}>{errors.building}</span>}
-        </div>
+          {fieldError(errors.user)}
+          {fieldError(errors.building)}
 
-        <div className={styles.formActions}>
-           <button data-edit
-            type="submit"
-            className={styles.saveButton}
-            disabled={loading || !currentUser?.userID || !currentBuilding?.buildingID}
-            aria-busy={loading || undefined}
-            style={loading ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'wait' } : undefined}
-          >
-            {loading && <Spinner size="sm" tone="onPrimary" decorative />}
-            {loading ? (message ? 'שומר שינויים...' : 'מוסיף הודעה...') : (message ? 'עדכן הודעה' : 'הוסף הודעה')}
-          </button>
-          <button
-            type="button"
-            className={styles.cancelButton}
-            onClick={onCancel}
-          >
-            ביטול
-          </button>
-         
-        </div>
-      </form>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
+            <Button variant="outline" className="w-full sm:w-auto" onClick={onCancel}>ביטול</Button>
+            <Button
+              data-edit
+              type="submit"
+              icon="check"
+              className="w-full sm:w-auto"
+              disabled={!currentUser?.userID || !currentBuilding?.buildingID}
+              loading={loading}
+              loadingText={message ? 'שומר שינויים...' : 'מוסיף הודעה...'}
+            >
+              {message ? 'עדכן הודעה' : 'הוסף הודעה'}
+            </Button>
+          </div>
+        </form>
+      </SettingsCard>
     </div>
   );
 };
@@ -681,8 +578,6 @@ const MessageDialog = ({
   onWhatsAppShare,
   onViewAnswers,
   formatDate,
-  getStatusIcon,
-  getStatusColor,
   answerCount,
   loading,
   deleting,
@@ -738,12 +633,7 @@ const MessageDialog = ({
       <div className="flex flex-col gap-gutter-md">
         <p className="text-body-md text-light-on-surface whitespace-pre-wrap break-words">{message.description}</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-          {detail('סטטוס', (
-            <span className={`${styles.statusBadge} ${styles[getStatusColor(message.status)]}`}>
-              {getStatusIcon(message.status)}
-              {message.status || 'פעיל'}
-            </span>
-          ))}
+          {detail('סטטוס', <StatusBadge status={message.status} />)}
           {detail('בניין', message.building?.address || 'לא צוין')}
           {detail('נוצר על ידי', message.user?.fullName || 'לא צוין')}
           {detail('תאריך עדכון', message.updatedDate ? formatDate(message.updatedDate) : '-')}
@@ -1521,36 +1411,6 @@ const VaadsMessages = () => {
     return text.substring(0, maxLength) + '...';
   };
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case 'פעיל':
-        return <CheckCircle size={14} />;
-      case 'טיפול':
-        return <Clock size={14} />;
-      case 'סגור':
-        return <CheckCircle size={14} />;
-      case 'דחוי':
-        return <AlertCircle size={14} />;
-      default:
-        return <CheckCircle size={14} />;
-    }
-  };
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'פעיל':
-        return 'statusActive';
-      case 'טיפול':
-        return 'statusProcessing';
-      case 'סגור':
-        return 'statusClosed';
-      case 'דחוי':
-        return 'statusRejected';
-      default:
-        return 'statusActive';
-    }
-  };
-
   if (showForm) {
     return (
       <VaadsMessageForm
@@ -1635,15 +1495,13 @@ const VaadsMessages = () => {
                           <tr
                             key={message.id}
                             {...clickableRow(() => setSelectedMessageId(message.id), `פתח הודעה ${message.headerMessage}`)}
-                            className={`${table.tr} ${isNew ? styles.newMessageRow : ''}`}
+                            className={`${table.tr} ${isNew ? 'bg-light-primary-soft/50' : ''}`}
                           >
                             <td className={`${table.td} font-semibold`}>
                               <div className="flex items-center gap-gutter-xs">
-                                <Type size={16} className="shrink-0 text-light-on-surface-variant" />
+                                <Icon name="title" className="shrink-0 text-[16px] text-light-on-surface-variant" />
                                 <span>{message.headerMessage}</span>
-                                {isNew && (
-                                  <span className={styles.newBadge}>חדש!</span>
-                                )}
+                                {isNew && <NewBadge />}
                               </div>
                             </td>
 
@@ -1655,23 +1513,20 @@ const VaadsMessages = () => {
 
                             <td className={table.td}>
                               <div className="flex items-center gap-gutter-xs">
-                                <Building size={16} className="shrink-0 text-light-on-surface-variant" />
+                                <Icon name="apartment" className="shrink-0 text-[16px] text-light-on-surface-variant" />
                                 <span>{message.building?.address || 'לא צוין'}</span>
                               </div>
                             </td>
 
                             <td className={table.td}>
                               <div className="flex items-center gap-gutter-xs">
-                                <User size={16} className="shrink-0 text-light-on-surface-variant" />
+                                <Icon name="person" className="shrink-0 text-[16px] text-light-on-surface-variant" />
                                 <span>{message.user?.fullName || 'לא צוין'}</span>
                               </div>
                             </td>
 
                             <td className={table.td}>
-                              <span className={`${styles.statusBadge} ${styles[getStatusColor(message.status)]}`}>
-                                {getStatusIcon(message.status)}
-                                {message.status || 'פעיל'}
-                              </span>
+                              <StatusBadge status={message.status} />
                             </td>
 
                             <td className={table.td}>
@@ -1689,7 +1544,7 @@ const VaadsMessages = () => {
                     ) : (
                       <TableEmptyRow colSpan={8}>
                         <div className="flex flex-col items-center gap-gutter-xs">
-                          <MessageSquare size={40} />
+                          <Icon name="campaign" className="text-[32px]" />
                           <span className="font-label text-label-lg">{emptyText}</span>
                           {!searchTerm && !statusFilter && !columnSearch.active && (
                             <span>לחץ על "הוסף הודעה" כדי ליצור את ההודעה הראשונה</span>
@@ -1710,8 +1565,6 @@ const VaadsMessages = () => {
                       message={message}
                       onOpen={() => setSelectedMessageId(message.id)}
                       formatDate={formatDate}
-                      getStatusIcon={getStatusIcon}
-                      getStatusColor={getStatusColor}
                       newAnswerMessages={newAnswerMessages}
                       getAnswerCount={getAnswerCount}
                       isNewMessage={isNewMessage}
@@ -1743,8 +1596,6 @@ const VaadsMessages = () => {
             handleViewAnswers(message);
           }}
           formatDate={formatDate}
-          getStatusIcon={getStatusIcon}
-          getStatusColor={getStatusColor}
           answerCount={getAnswerCount(selectedMessage.id)}
           loading={loading}
           deleting={actionBusy?.type === 'delete' && actionBusy.id === selectedMessage.id}

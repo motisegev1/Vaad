@@ -9,18 +9,18 @@ input[aria-invalid='true'][aria-invalid='true'][aria-invalid='true'],
 select[aria-invalid='true'][aria-invalid='true'][aria-invalid='true'],
 textarea[aria-invalid='true'][aria-invalid='true'][aria-invalid='true'],
 [role='combobox'][aria-invalid='true'][aria-invalid='true'][aria-invalid='true'] {
-  border-color: #BE123C !important;
+  border-color: #BA1A1A !important;
   background-color: #fff5f4 !important;
 }
 
 fieldset[data-field-error][data-field-error][data-field-error] {
-  border: 1px solid #BE123C !important;
+  border: 1px solid #BA1A1A !important;
   border-radius: 8px;
   padding: 8px !important;
 }
 
 input[type='checkbox'][data-field-error][data-field-error][data-field-error] {
-  outline: 2px solid #BE123C;
+  outline: 2px solid #BA1A1A;
   outline-offset: 2px;
 }
 
@@ -30,8 +30,8 @@ input[type='checkbox'][data-field-error][data-field-error][data-field-error] {
   gap: 4px;
   width: 100%;
   margin: 4px 0 0;
-  color: #BE123C;
-  font-family: Assistant, 'Segoe UI', Arial, sans-serif;
+  color: #BA1A1A;
+  font-family: Heebo, 'Segoe UI', Arial, sans-serif;
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;

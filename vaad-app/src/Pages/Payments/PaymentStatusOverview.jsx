@@ -1,12 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Check, Calendar, Building, Filter } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
 import { getListPaymentsByBuildingId } from '../../Fetch/fetchPayment';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
 import { getListUsers } from '../../Fetch/fetchUser';
-import styles from './PaymentStatusOverview.module.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
 import { toast } from '../../components/ui/feedback';
+import { Button, Dialog, EmptyState, Icon } from '../../components/ui/kit';
+import { useIsMdUp } from '../../components/ui/TablePage';
+
+const headCell = 'sticky top-0 py-gutter-sm font-label text-label-md text-light-on-surface-variant border-b border-light-outline-variant';
+
+const StatusIcon = ({ paid = false, announce = false }) => (
+  <span className="inline-flex align-middle">
+    <Icon name={paid ? 'check' : 'close'} className={paid ? 'text-light-on-positive-soft' : 'text-light-error'} />
+    {announce && <span className="sr-only">{paid ? 'שולם' : 'לא שולם'}</span>}
+  </span>
+);
+
+const Metric = ({ label, value }) => (
+  <div className="min-w-0 px-gutter-sm sm:px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-low flex flex-col justify-between gap-[2px]">
+    <dt className="font-label text-label-md font-normal text-light-on-surface-variant">{label}</dt>
+    <dd className="m-0 font-mono text-title-md tabular-nums text-light-on-surface text-right" dir="ltr">{value}</dd>
+  </div>
+);
 
 const PaymentStatusOverview = ({ onClose, buildingId }) => {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -15,30 +31,22 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
   const [apartments, setApartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [paymentMatrix, setPaymentMatrix] = useState({});
-  const headRef = useRef(null); // the header table, moved sideways together with the rows
+  const isMdUp = useIsMdUp();
 
   const months = [
-    { num: 1, name: 'ינואר' },
-    { num: 2, name: 'פברואר' },
-    { num: 3, name: 'מרץ' },
-    { num: 4, name: 'אפריל' },
-    { num: 5, name: 'מאי' },
-    { num: 6, name: 'יוני' },
-    { num: 7, name: 'יולי' },
-    { num: 8, name: 'אוגוסט' },
-    { num: 9, name: 'ספטמבר' },
-    { num: 10, name: 'אוקטובר' },
-    { num: 11, name: 'נובמבר' },
-    { num: 12, name: 'דצמבר' }
+    { num: 1, name: 'ינואר', short: 'ינו׳' },
+    { num: 2, name: 'פברואר', short: 'פבר׳' },
+    { num: 3, name: 'מרץ', short: 'מרץ' },
+    { num: 4, name: 'אפריל', short: 'אפר׳' },
+    { num: 5, name: 'מאי', short: 'מאי' },
+    { num: 6, name: 'יוני', short: 'יוני' },
+    { num: 7, name: 'יולי', short: 'יולי' },
+    { num: 8, name: 'אוגוסט', short: 'אוג׳' },
+    { num: 9, name: 'ספטמבר', short: 'ספט׳' },
+    { num: 10, name: 'אוקטובר', short: 'אוק׳' },
+    { num: 11, name: 'נובמבר', short: 'נוב׳' },
+    { num: 12, name: 'דצמבר', short: 'דצמ׳' }
   ];
-
-  // Same widths for the header table and the rows table
-  const columns = (
-    <colgroup>
-      <col className={styles.apartmentColumn} />
-      {months.map((month) => <col key={month.num} />)}
-    </colgroup>
-  );
 
   // Generate year options (current year +/- 5 years)
   const currentYear = new Date().getFullYear();
@@ -331,27 +339,42 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
 
   const stats = calculateStats();
 
-  return (
-    <div className={styles.overlay}>
-      <div className={styles.modal}>
-        <div className={styles.header}>
-          <h2>
-            <Calendar size={24} />
-            סקירת תשלומי ועד בית
-          </h2>
-          <button className={styles.closeButton} onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
+  const aptNumOf = (apt) => apt.number || apt.apartmentNumber || apt.ApartmentNumber;
+  const rows = getFilteredApartments().map((apartment, index) => ({
+    key: apartment.apartmentID || apartment.ApartmentID || apartment.apartmentId || `apt-${index}`,
+    number: aptNumOf(apartment),
+    tenantName: apartment.tenantName,
+    paid: paymentMatrix[aptNumOf(apartment)] || {},
+  }));
+  const isCurrent = (month) => selectedYear === currentYear && month.num === currentMonth;
 
-        <div className={styles.controls}>
-          <div className={styles.controlGroup}>
-            <label>שנה:</label>
+  return (
+    <Dialog
+      title="סקירת תשלומי ועד בית"
+      subtitle={<>שנת <span className="font-mono tabular-nums">{selectedYear}</span></>}
+      icon="calendar_month"
+      onClose={onClose}
+      size="sm:max-w-6xl"
+      bodyClassName="flex flex-col"
+      footer={
+        <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-md">
+          <div className="flex items-center justify-center gap-gutter-lg font-label text-label-md text-light-on-surface-variant">
+            <span className="inline-flex items-center gap-gutter-xs"><StatusIcon paid /> שולם</span>
+            <span className="inline-flex items-center gap-gutter-xs"><StatusIcon /> לא שולם</span>
+          </div>
+          <Button variant="outline" className="w-full sm:w-auto sm:min-w-[112px]" onClick={onClose}>סגור</Button>
+        </div>
+      }
+    >
+      <div className="shrink-0 p-gutter-lg flex flex-col lg:flex-row lg:items-end lg:justify-between gap-gutter-md border-b border-light-outline-variant">
+        <div className="grid grid-cols-2 sm:flex gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">שנה</span>
             <SearchableSelect
               value={selectedYear}
               onChange={(e) => setSelectedYear(parseInt(e.target.value))}
               aria-label="שנה"
-              className="w-[110px]"
+              className="w-full sm:w-[120px]"
               mono
               searchPlaceholder="חיפוש שנה..."
             >
@@ -360,153 +383,99 @@ const PaymentStatusOverview = ({ onClose, buildingId }) => {
               ))}
             </SearchableSelect>
           </div>
-
-          <div className={styles.controlGroup}>
-            <label>
-              <Filter size={16} />
-              סינון דירה:
-            </label>
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">דירה</span>
             <SearchableSelect
               value={selectedApartment}
               onChange={(e) => setSelectedApartment(e.target.value)}
               aria-label="סינון דירה"
-              className="w-[160px]"
+              className="w-full sm:w-[180px]"
               searchPlaceholder="חיפוש דירה..."
             >
               <option value="all">כל הדירות</option>
-              {apartments.map((apt, index) => {
-                const aptNum = apt.number || apt.apartmentNumber || apt.ApartmentNumber;
-                const aptId = apt.apartmentID || apt.ApartmentID || apt.apartmentId || `select-apt-${index}`;
-                return (
-                  <option key={aptId} value={aptNum}>
-                    דירה {aptNum}
-                  </option>
-                );
-              })}
+              {apartments.map((apt, index) => (
+                <option key={apt.apartmentID || apt.ApartmentID || apt.apartmentId || `select-apt-${index}`} value={aptNumOf(apt)}>
+                  דירה {aptNumOf(apt)}
+                </option>
+              ))}
             </SearchableSelect>
           </div>
-
-          <div className={styles.stats}>
-            <div className={styles.statItem}>
-              <span className={styles.statLabel}>סה"כ דירות:</span>
-              <span className={styles.statValue}>{stats.totalApartments}</span>
-            </div>
-            <div className={styles.statItem}>
-              <span className={styles.statLabel}>תשלומים שבוצעו:</span>
-              <span className={styles.statValue}>
-                {stats.totalPaid} / {stats.totalExpected}
-              </span>
-            </div>
-            <div className={styles.statItem}>
-              <span className={styles.statLabel}>אחוז גבייה:</span>
-              <span className={styles.statValue}>{stats.percentage}%</span>
-            </div>
-          </div>
         </div>
 
-        <div className={styles.content}>
-          {loading ? (
-            <SkeletonLoader bare label="טוען נתוני תשלומים..." variant="table" columns={7} rows={6} />
-          ) : apartments.length === 0 ? (
-            <div className={styles.loading}>
-              לא נמצאו דירות לבניין זה
-              <br />
-              <small>Building ID: {buildingId}</small>
-            </div>
-          ) : (
-            <div className={styles.tableContainer}>
-              <div ref={headRef} className={styles.tableHead}>
-              <table className={styles.table}>
-                {columns}
-                <thead>
-                  <tr>
-                    <th className={styles.apartmentHeader}>
-                      <Building size={16} />
-                      דירה
-                    </th>
-                    {months.map(month => {
-                      const isCurrentMonth = selectedYear === currentYear && month.num === currentMonth;
-                      return (
-                        <th key={month.num} className={isCurrentMonth ? styles.currentMonth : undefined}>
-                          <div className={styles.monthName}>{month.name}</div>
-                          <div className={styles.monthStats}>
-                            {stats.byMonth[month.num].paid}/{stats.byMonth[month.num].total}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-              </table>
-              </div>
-              <div className={styles.tableBody} onScroll={(e) => { headRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
-              <table className={styles.table}>
-                {columns}
-                <tbody>
-                  {getFilteredApartments().map((apartment, index) => {
-                    const aptNum = apartment.number || apartment.apartmentNumber || apartment.ApartmentNumber;
-                    const aptId = apartment.apartmentID || apartment.ApartmentID || apartment.apartmentId || `apt-${index}`;
-                    return (
-                      <tr key={aptId}>
-                        <td className={styles.apartmentCell}>
-                          <div className={styles.apartmentInfo}>
-                            <span className={styles.apartmentNumber}>{aptNum}</span>
-                            {apartment.tenantName && (
-                              <span className={styles.tenantName}>{apartment.tenantName}</span>
-                            )}
-                          </div>
-                        </td>
-                        {months.map(month => {
-                          const isPaid = paymentMatrix[aptNum]?.[month.num] || false;
-                          const isCurrentMonth = selectedYear === currentYear && month.num === currentMonth;
-                          if (aptNum === '1' && month.num === 1) {
-                            console.log('Debug payment status for apt 1, month 1:', {
-                              aptNum, 
-                              monthNum: month.num,
-                              paymentMatrix: paymentMatrix[aptNum],
-                              isPaid
-                            });
-                          }
-                          return (
-                            <td 
-                              key={`${aptNum}-${month.num}`} 
-                              className={`${styles.statusCell} ${isPaid ? styles.paid : styles.unpaid} ${isCurrentMonth ? styles.currentMonth : ''}`}
-                            >
-                              {isPaid ? (
-                                <Check size={20} className={styles.checkIcon} />
-                              ) : (
-                                <X size={20} className={styles.xIcon} />
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className={styles.footer}>
-          <div className={styles.legend}>
-            <div className={styles.legendItem}>
-              <Check size={16} className={styles.legendPaid} />
-              <span>שולם</span>
-            </div>
-            <div className={styles.legendItem}>
-              <X size={16} className={styles.legendUnpaid} />
-              <span>לא שולם</span>
-            </div>
-          </div>
-          <button className={styles.closeButtonFooter} onClick={onClose}>
-            סגור
-          </button>
-        </div>
+        <dl className="grid grid-cols-3 gap-gutter-sm lg:w-[480px]">
+          <Metric label="סה״כ דירות" value={stats.totalApartments} />
+          <Metric label="תשלומים שבוצעו" value={`${stats.totalPaid} / ${stats.totalExpected}`} />
+          <Metric label="אחוז גבייה" value={`${stats.percentage}%`} />
+        </dl>
       </div>
-    </div>
+
+      {loading ? (
+        <div className="p-gutter-lg"><SkeletonLoader bare label="טוען נתוני תשלומים..." variant="table" columns={isMdUp ? 7 : 3} rows={6} /></div>
+      ) : apartments.length === 0 ? (
+        <EmptyState icon="apartment" text="לא נמצאו דירות לבניין זה" />
+      ) : isMdUp ? (
+        <div className="min-h-0 overflow-auto scroll-thin">
+          <table className="w-full min-w-[860px] table-fixed border-separate border-spacing-0 text-right">
+            <colgroup>
+              <col className="w-[150px]" />
+              {months.map((month) => <col key={month.num} />)}
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col" className={`${headCell} right-0 z-20 text-right px-gutter-lg bg-light-surface-container-low`}>דירה</th>
+                {months.map((month) => (
+                  <th key={month.num} scope="col" aria-current={isCurrent(month) ? 'date' : undefined} className={`${headCell} z-10 text-center ${isCurrent(month) ? 'bg-light-primary-soft text-light-on-primary-soft' : 'bg-light-surface-container-low'}`}>
+                    <span className="block">{month.name}</span>
+                    <span className="block font-mono text-mono-md tabular-nums font-normal" dir="ltr">
+                      {stats.byMonth[month.num].paid}/{stats.byMonth[month.num].total}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key} className="group">
+                  <th scope="row" className="sticky right-0 z-[5] px-gutter-lg py-gutter-sm bg-light-surface-container-lowest group-hover:bg-light-surface-container-low border-b border-light-outline-variant text-right font-normal">
+                    <span className="block font-mono text-label-lg tabular-nums text-light-on-surface">{row.number}</span>
+                    {row.tenantName && <span className="block truncate font-label text-label-md font-normal text-light-on-surface-variant" title={row.tenantName}>{row.tenantName}</span>}
+                  </th>
+                  {months.map((month) => (
+                    <td key={month.num} className={`py-gutter-sm align-middle text-center border-b border-light-outline-variant ${isCurrent(month) ? 'bg-light-primary-soft/50' : 'group-hover:bg-light-surface-container-low'}`}>
+                      <StatusIcon paid={!!row.paid[month.num]} announce />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <ul className="p-gutter-lg flex flex-col gap-gutter-md bg-light-background">
+          {rows.map((row) => (
+            <li key={row.key} className="p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest flex flex-col gap-gutter-md">
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <div className="min-w-0">
+                  <h4 className="font-title text-title-md text-light-on-surface">דירה <span className="font-mono tabular-nums">{row.number}</span></h4>
+                  {row.tenantName && <p className="truncate font-body text-body-md text-light-on-surface-variant">{row.tenantName}</p>}
+                </div>
+                <span className="shrink-0 font-mono text-mono-md tabular-nums text-light-on-surface-variant" dir="ltr">
+                  {months.filter((month) => row.paid[month.num]).length}/12
+                </span>
+              </div>
+              <ul className="grid grid-cols-6 gap-gutter-xs">
+                {months.map((month) => (
+                  <li key={month.num} className={`py-gutter-xs rounded flex flex-col items-center gap-[2px] ${isCurrent(month) ? 'bg-light-primary-soft' : 'bg-light-surface-container-low'}`}>
+                    <span className="font-label text-label-sm text-light-on-surface-variant">{month.short}</span>
+                    <StatusIcon paid={!!row.paid[month.num]} announce />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   );
 };
 

@@ -17,6 +17,10 @@ export const btnDangerOutline = btnOutline
   .replace('hover:bg-light-surface-container-low ', 'hover:bg-light-error-container ');
 export const btnDanger =
   'inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-error text-light-on-error font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change disabled:opacity-50 disabled:cursor-not-allowed [&[aria-busy=true]:disabled]:cursor-wait [&[aria-busy=true]:disabled]:opacity-90';
+// Dark green: done / sending on WhatsApp (white on #065F46 is 7.7:1)
+export const btnSuccess = btnDanger
+  .replace('bg-light-error ', 'bg-light-on-positive-soft ')
+  .replace('hover:opacity-90 transition-opacity ', 'hover:bg-[#064E3B] transition-colors ');
 export const iconButton =
   'inline-flex items-center justify-center w-8 h-8 shrink-0 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50';
 export const inputBase =
@@ -33,9 +37,9 @@ export { default as SkeletonLoader, SkeletonBar, skeletonBar } from './SkeletonL
  *   <Button loading={saving} loadingText="שומר שינויים..." icon="check" type="submit">שמירה</Button>
  * While loading: disabled (no double submit), cursor-wait, aria-busy, a small ring spinner
  * instead of the icon and `loadingText` instead of the label. Height stays the same (min-h-[40px]).
- * variant: 'primary' | 'outline' | 'danger' | 'dangerOutline'
+ * variant: 'primary' | 'outline' | 'success' | 'danger' | 'dangerOutline'
  */
-const BUTTON_VARIANTS = { primary: [btnPrimary, 'onPrimary'], outline: [btnOutline, 'primary'], danger: [btnDanger, 'onError'], dangerOutline: [btnDangerOutline, 'primary'] };
+const BUTTON_VARIANTS = { primary: [btnPrimary, 'onPrimary'], outline: [btnOutline, 'primary'], success: [btnSuccess, 'onPrimary'], danger: [btnDanger, 'onError'], dangerOutline: [btnDangerOutline, 'primary'] };
 
 export const Button = React.forwardRef(function Button(
   { variant = 'primary', loading = false, loadingText, icon, iconClassName = '', children, className = '', disabled, type = 'button', ...rest },
@@ -59,34 +63,38 @@ export const Button = React.forwardRef(function Button(
 
 const SpinnerRing = ({ tone }) => <SpinnerComponent size="sm" tone={tone} decorative />;
 
-// Dragging the handle of a bottom sheet: it follows the finger, and closes after SHEET_CLOSE_AT pixels
+// Drag handle of a bottom sheet (phones only). Put it first inside the panel: the panel follows the finger,
+// and dragging it more than SHEET_CLOSE_AT pixels down closes it.
 const SHEET_CLOSE_AT = 90;
-const useSheetDrag = (onClose, disabled) => {
+export const SheetHandle = ({ onClose, disabled = false }) => {
   const start = React.useRef(null);
-  const [offset, setOffset] = React.useState(0);
-  const end = (close) => {
+  const move = (e, offset) => { e.currentTarget.parentElement.style.transform = offset > 0 ? `translateY(${offset}px)` : ''; };
+  const end = (e, close) => {
     if (start.current === null) return;
     start.current = null;
-    setOffset(0);
+    move(e, 0);
     if (close) onClose();
   };
-  return {
-    style: offset > 0 ? { transform: `translateY(${offset}px)` } : undefined,
-    handlers: {
-      onPointerDown: (e) => { if (disabled) return; start.current = e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); },
-      onPointerMove: (e) => { if (start.current !== null) setOffset(Math.max(0, e.clientY - start.current)); },
-      onPointerUp: (e) => end(e.clientY - start.current > SHEET_CLOSE_AT),
-      onPointerCancel: () => end(false),
-    },
-  };
+  return (
+    <div
+      data-sheet-handle
+      aria-hidden="true"
+      className="sm:hidden shrink-0 h-6 flex items-center justify-center touch-none cursor-grab"
+      onPointerDown={(e) => { if (disabled) return; start.current = e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+      onPointerMove={(e) => { if (start.current !== null) move(e, e.clientY - start.current); }}
+      onPointerUp={(e) => end(e, e.clientY - start.current > SHEET_CLOSE_AT)}
+      onPointerCancel={(e) => end(e, false)}
+    >
+      <span className="w-10 h-1 rounded-full bg-light-surface-container-highest" />
+    </div>
+  );
 };
 
 // Generic dialog shell: bottom sheet on mobile, centered card on larger screens.
 // zClass: stacking level of the overlay (confirmations opened from another dialog use a higher one).
 // badge: a tag beside the title; actions: buttons in the header, beside the X
-// sheet: phones get a drag handle above the header - dragging it down closes the dialog
-export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]', actions, sheet = false }) => {
-  const drag = useSheetDrag(onClose, closeDisabled);
+// Phones get a drag handle above the header - dragging it down closes the dialog
+export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onClose, children, footer, size = 'sm:max-w-md', bodyClassName = 'p-gutter-lg', closeDisabled = false, zClass = 'z-[1000]', actions }) => {
   return createPortal(
     <div
       className={`tw fixed inset-0 ${zClass} flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg`}
@@ -97,15 +105,10 @@ export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onC
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : undefined}
-        style={sheet ? drag.style : undefined}
         className={`w-full ${size} max-h-[90vh] flex flex-col bg-light-surface-container-lowest border border-light-outline-variant rounded-t-lg sm:rounded-lg overflow-hidden font-body text-light-on-surface`}
       >
-        {sheet && (
-          <div data-sheet-handle aria-hidden="true" {...drag.handlers} className="sm:hidden shrink-0 h-6 flex items-center justify-center touch-none cursor-grab">
-            <span className="w-10 h-1 rounded-full bg-light-outline-variant" />
-          </div>
-        )}
-        <header className={`px-gutter-lg py-gutter-md ${sheet ? 'pt-0 sm:pt-gutter-md' : ''} border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0`}>
+        <SheetHandle onClose={onClose} disabled={closeDisabled} />
+        <header className="px-gutter-lg py-gutter-md pt-0 sm:pt-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
           <div className="flex-1 flex items-center gap-gutter-sm min-w-0">
             {icon && (
               <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
@@ -135,7 +138,7 @@ export const Dialog = ({ title, badge, subtitle, icon, iconTone = 'primary', onC
         </header>
         <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
         {footer && (
-          <div className={`shrink-0 px-gutter-lg py-gutter-md border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-gutter-sm ${sheet ? 'pb-[max(12px,env(safe-area-inset-bottom))] sm:pb-gutter-md' : ''}`}>
+          <div className="shrink-0 px-gutter-lg py-gutter-md pb-[max(12px,env(safe-area-inset-bottom))] sm:pb-gutter-md border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-gutter-sm">
             {footer}
           </div>
         )}

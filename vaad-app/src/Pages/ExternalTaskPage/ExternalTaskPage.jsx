@@ -1,13 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import './ExternalTaskPage.css';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import Spinner, { SpinnerBlock } from '../../components/ui/Spinner';
+import { Button, EmptyState, Icon, SpinnerBlock, inputBase } from '../../components/ui/kit';
+import { Notice, SettingsCard } from '../Settings/SettingsCard';
 import { apiError } from '../../utils/apiError';
 
 // The server appends the note to the task description (1000 characters in the database) after a time stamp
 const DESCRIPTION_LIMIT = 1000;
 const NOTE_STAMP_LENGTH = 40;
+
+const page = 'tw min-h-screen bg-light-background px-gutter-lg py-gutter-xl font-body text-light-on-surface';
+const badge = 'px-gutter-sm py-[2px] rounded-full font-label text-label-md';
+const NEUTRAL = 'bg-light-surface-container text-light-on-surface-variant';
+const STATUS_STYLE = {
+  'פתוח': 'bg-light-tertiary-container text-light-on-tertiary-container',
+  'בטיפול': 'bg-light-primary-soft text-light-on-primary-soft',
+  'הושלם': 'bg-light-positive-soft text-light-on-positive-soft',
+};
+const PRIORITY_STYLE = {
+  'גבוה': 'bg-light-error-container text-light-on-error-container',
+  'בינוני': 'bg-light-tertiary-container text-light-on-tertiary-container',
+  'נמוך': 'bg-light-positive-soft text-light-on-positive-soft',
+};
+
+const Detail = ({ label, wide, children }) => (
+  <div className={`min-w-0 flex flex-col gap-gutter-xs ${wide ? 'col-span-2' : ''}`}>
+    <dt className="font-label text-label-md text-light-on-surface-variant">{label}</dt>
+    <dd className="m-0 font-body text-body-md text-light-on-surface">{children}</dd>
+  </div>
+);
 
 const ExternalTaskPage = () => {
   const { taskId, encryptedBuildingId } = useParams();
@@ -188,27 +209,9 @@ const ExternalTaskPage = () => {
     }
   };
 
-  const getPriorityClass = (priority) => {
-    switch (priority) {
-      case 'גבוה': return 'priority-high';
-      case 'בינוני': return 'priority-medium';
-      case 'נמוך': return 'priority-low';
-      default: return '';
-    }
-  };
-
-  const getStatusClass = (status) => {
-    switch (status) {
-      case 'פתוח': return 'status-open';
-      case 'בטיפול': return 'status-in-progress';
-      case 'הושלם': return 'status-completed';
-      default: return '';
-    }
-  };
-
   if (loading) {
     return (
-      <div className="external-task-page">
+      <div className={page} dir="rtl">
         <SpinnerBlock label="טוען פרטי משימה..." className="min-h-[60vh]" />
       </div>
     );
@@ -216,205 +219,138 @@ const ExternalTaskPage = () => {
 
   if (error && !task) {
     return (
-      <div className="external-task-page">
-        <div className="error-container">
-          <div className="error-icon">❌</div>
-          <h2>שגיאה בטעינת המשימה</h2>
-          <p>{error}</p>
-          <button onClick={loadTask} className="retry-button">
-            נסה שוב
-          </button>
+      <div className={page} dir="rtl">
+        <div className="max-w-md mx-auto mt-section rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
+          <EmptyState icon="error" text="שגיאה בטעינת המשימה">
+            <p className="font-body text-body-md">{error}</p>
+            <Button icon="refresh" onClick={loadTask}>נסה שוב</Button>
+          </EmptyState>
         </div>
       </div>
     );
   }
 
+  const labelClass = 'font-label text-label-lg text-light-on-surface';
+
   return (
-    <div className="external-task-page">
-      <div className="task-container">
-        {/* Header */}
-        <div className="page-header">
-          <div className="header-icon">📋</div>
-          <div className="header-content">
-            <h1>עדכון משימה - ועד הבית</h1>
-            <p className="building-info">
-              <span className="building-icon">🏢</span>
+    <div className={page} dir="rtl">
+      <div className="max-w-3xl mx-auto flex flex-col gap-gutter-lg">
+        <header className="flex items-center gap-gutter-md">
+          <span className="w-11 h-11 shrink-0 rounded-md bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center">
+            <Icon name="assignment" className="text-[22px]" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="font-headline text-headline-md text-light-on-surface">עדכון משימה - ועד הבית</h1>
+            <p className="flex items-center gap-gutter-xs font-body text-body-md text-light-on-surface-variant">
+              <Icon name="apartment" className="text-[16px]" />
               {building?.Name || building?.Address}
             </p>
           </div>
-        </div>
+        </header>
 
-        {/* Success Message */}
         {updateSuccess && (
-          <div className="success-message">
-            <div className="success-icon">✅</div>
-            <div className="success-content">
-              <h3>המשימה עודכנה בהצלחה!</h3>
-              <p>השינויים נשמרו במערכת</p>
+          <div role="status" className="flex items-start gap-gutter-sm p-gutter-md rounded-md bg-light-positive-soft text-light-on-positive-soft">
+            <Icon name="check_circle" className="text-[20px]" />
+            <div>
+              <p className="font-label text-label-lg">המשימה עודכנה בהצלחה</p>
+              <p className="font-body text-body-md">השינויים נשמרו במערכת</p>
             </div>
           </div>
         )}
 
-        {/* Error Message */}
-        {error && (
-          <div className="error-message">
-            <div className="error-icon">⚠️</div>
-            <div className="error-content">
-              <strong>שגיאה:</strong> {error}
-            </div>
-          </div>
-        )}
+        {error && <Notice tone="error">{error}</Notice>}
 
-        {/* Task Details */}
-        <div className="task-details">
-          <div className="details-header">
-            <h2>פרטי המשימה</h2>
-            <div className="task-badges">
-              <span className={`status-badge ${getStatusClass(task.status)}`}>
-                {task.status}
-              </span>
-              <span className={`priority-badge ${getPriorityClass(task.priority)}`}>
-                {task.priority}
-              </span>
+        <SettingsCard
+          title="פרטי המשימה"
+          icon="task_alt"
+          action={
+            <div className="flex flex-wrap gap-gutter-xs">
+              <span className={`${badge} ${STATUS_STYLE[task.status] || NEUTRAL}`}>{task.status}</span>
+              <span className={`${badge} ${PRIORITY_STYLE[task.priority] || NEUTRAL}`}>{task.priority}</span>
             </div>
-          </div>
-
-          <div className="details-grid">
-            <div className="detail-item">
-              <label>מספר משימה:</label>
-              <span className="task-id">#{task.tasksID}</span>
-            </div>
-
-            <div className="detail-item">
-              <label>תאריך יעד:</label>
-              <span>{formatDate(task.date)}</span>
-            </div>
-
-            <div className="detail-item full-width">
-              <label>תיאור המשימה:</label>
-              <div className="task-description">
-                {task.description?.split('\n').map((line, index) => (
-                  <p key={index}>{line}</p>
-                ))}
-              </div>
-            </div>
-
+          }
+        >
+          <dl className="grid grid-cols-2 gap-gutter-lg">
+            <Detail label="מספר משימה"><bdi className="font-mono tabular-nums">#{task.tasksID}</bdi></Detail>
+            <Detail label="תאריך יעד"><bdi className="font-mono tabular-nums">{formatDate(task.date)}</bdi></Detail>
+            <Detail label="תיאור המשימה" wide>
+              {task.description?.split('\n').map((line, index) => (
+                <p key={index} className="min-h-[1em] break-words">{line}</p>
+              ))}
+            </Detail>
             {task.TaskImageURL && (
-              <div className="detail-item full-width">
-                <label>תמונה:</label>
-                <div className="task-image">
-                  <img 
-                    src={task.taskImageURL} 
-                    alt="תמונת המשימה"
-                    onError={(e) => {
-                      e.target.style.display = 'none';
-                    }}
-                  />
-                </div>
-              </div>
+              <Detail label="תמונה" wide>
+                <img
+                  src={task.taskImageURL}
+                  alt="תמונת המשימה"
+                  className="max-w-full max-h-96 rounded-md border border-light-outline-variant"
+                  onError={(e) => {
+                    e.target.style.display = 'none';
+                  }}
+                />
+              </Detail>
             )}
-          </div>
-        </div>
+          </dl>
+        </SettingsCard>
 
-        {/* Update Form */}
-        <div className="update-form">
-          <div className="form-header">
-            <h2>עדכון המשימה</h2>
-            <p>ניתן לעדכן את סטטוס המשימה, האחראי ולהוסיף הערות</p>
-          </div>
-
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="status">סטטוס משימה:</label>
-                <SearchableSelect
-                  id="status"
-                  name="status"
-                  value={formData.status}
-                  onChange={handleInputChange}
-                  disabled={updating}
-                  triggerClassName="min-h-[48px]"
-                >
-                  <option value="פתוח">פתוח</option>
-                  <option value="בטיפול">בטיפול</option>
-                  <option value="הושלם">הושלם</option>
-                </SearchableSelect>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="taskUser">אחראי לביצוע:</label>
-                <input
-                  type="text"
-                  id="taskUser"
-                  name="taskUser"
-                  value={formData.taskUser}
-                  onChange={handleInputChange}
-                  placeholder="שם האחראי לביצוע המשימה"
-                  disabled={updating}
-                />
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="updateNote">הערות עדכון:</label>
-                <textarea
-                  id="updateNote"
-                  name="updateNote"
-                  value={formData.updateNote}
-                  onChange={handleInputChange}
-                  placeholder="הוסף הערות על העדכון (אופציונלי)"
-                  rows="4"
-                  disabled={updating}
-                />
-                <small className="form-help">
-                  ההערות יתווספו לתיאור המשימה עם חותמת זמן
-                </small>
-              </div>
+        <SettingsCard title="עדכון המשימה" icon="edit" description="ניתן לעדכן את סטטוס המשימה, האחראי ולהוסיף הערות">
+          <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="status" className={labelClass}>סטטוס משימה</label>
+              <SearchableSelect
+                id="status"
+                name="status"
+                value={formData.status}
+                onChange={handleInputChange}
+                disabled={updating}
+                triggerClassName="min-h-[44px]"
+              >
+                <option value="פתוח">פתוח</option>
+                <option value="בטיפול">בטיפול</option>
+                <option value="הושלם">הושלם</option>
+              </SearchableSelect>
             </div>
 
-            <div className="form-actions">
-              <button
-                type="submit"
-                className="submit-button"
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="taskUser" className={labelClass}>אחראי לביצוע</label>
+              <input
+                type="text"
+                id="taskUser"
+                name="taskUser"
+                value={formData.taskUser}
+                onChange={handleInputChange}
+                placeholder="שם האחראי לביצוע המשימה"
+                className={`${inputBase} min-h-[44px]`}
                 disabled={updating}
-                aria-busy={updating || undefined}
-                style={updating ? { cursor: 'wait' } : undefined}
-              >
-                {updating ? (
-                  <>
-                    <Spinner size="sm" tone="onPrimary" decorative />
-                    מעדכן משימה...
-                  </>
-                ) : (
-                  <>
-                    <span className="button-icon">💾</span>
-                    עדכן משימה
-                  </>
-                )}
-              </button>
+              />
+            </div>
 
-              <button
-                type="button"
-                onClick={loadTask}
-                className="refresh-button"
+            <div className="sm:col-span-2 flex flex-col gap-gutter-xs">
+              <label htmlFor="updateNote" className={labelClass}>הערות עדכון</label>
+              <textarea
+                id="updateNote"
+                name="updateNote"
+                value={formData.updateNote}
+                onChange={handleInputChange}
+                placeholder="הוסף הערות על העדכון (אופציונלי)"
+                rows="4"
+                className={`${inputBase} resize-y`}
                 disabled={updating}
-              >
-                <span className="button-icon">🔄</span>
-                רענן נתונים
-              </button>
+              />
+              <span className="font-label text-label-md text-light-on-surface-variant">ההערות יתווספו לתיאור המשימה עם חותמת זמן</span>
+            </div>
+
+            <div className="sm:col-span-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-gutter-sm">
+              <Button variant="outline" icon="refresh" className="w-full sm:w-auto" onClick={loadTask} disabled={updating}>רענן נתונים</Button>
+              <Button type="submit" icon="save" className="w-full sm:w-auto" loading={updating} loadingText="מעדכן משימה...">עדכן משימה</Button>
             </div>
           </form>
-        </div>
+        </SettingsCard>
 
-        {/* Footer */}
-        <div className="page-footer">
-          <p>
-            <span className="footer-icon">🏠</span>
-            מערכת ניהול ועד בית - עדכון חיצוני
-          </p>
-          <p className="footer-note">
-            דף זה מאפשר עדכון מוגבל של המשימה ללא צורך בהרשמה למערכת
-          </p>
-        </div>
+        <footer className="text-center font-body text-body-md text-light-on-surface-variant">
+          <p>מערכת ניהול ועד בית - עדכון חיצוני</p>
+          <p>דף זה מאפשר עדכון מוגבל של המשימה ללא צורך בהרשמה למערכת</p>
+        </footer>
       </div>
     </div>
   );

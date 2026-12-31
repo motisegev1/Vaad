@@ -165,7 +165,6 @@ export default function SendDashboardUrlDialog({ buildingId, buildingAddress, on
 
   return (
     <Dialog
-      sheet
       title="שליחת קישור לוח בקרה חיצוני"
       subtitle="גישה לקריאה בלבד עבור מסך תצוגה בבניין"
       icon="tv"

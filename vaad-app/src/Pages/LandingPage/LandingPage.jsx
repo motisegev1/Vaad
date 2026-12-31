@@ -356,7 +356,7 @@ const LandingPage = ({
   if (currentView !== 'main') {
     const titles = { issue: 'השארת פרטים' };
     return (
-      <div className="min-h-screen bg-[#F3F4F6]" dir="rtl">
+      <div className="min-h-screen bg-[#F8FAFC]" dir="rtl">
         <SubscriptionExpiredAlert />
         <header className="tw sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant">
           <div className="max-w-6xl mx-auto h-16 px-4 lg:px-6 flex items-center justify-between gap-3">

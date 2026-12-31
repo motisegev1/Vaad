@@ -4,7 +4,7 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import DatePicker from '../../components/ui/DatePicker';
 import Spinner from '../../components/ui/Spinner';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
-import { Button } from '../../components/ui/kit';
+import { Button, SheetHandle } from '../../components/ui/kit';
 import {
   TablePage,
   TableToolbar,
@@ -59,6 +59,8 @@ const neutralPill = `${pill} bg-light-surface-container text-light-on-surface-va
 const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary';
 const secondaryBtn = `inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change ${focusRing} dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant`;
 const primaryBtn = `inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded border border-light-primary bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change ${focusRing} dark:bg-dark-primary dark:text-dark-on-primary dark:border-dark-primary`;
+// The submit button right after saving
+const savedBtn = 'inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded border border-light-on-positive-soft bg-light-on-positive-soft text-light-on-positive font-label text-label-lg transition-colors duration-surface-enter';
 const smallBtn = `inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap disabled:opacity-50 ${focusRing} dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant`;
 const inputBase = `w-full py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:shadow-none ${focusRing} dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:border-dark-outline-variant`;
 const labelCls = `font-label text-label-md ${strong}`;
@@ -591,16 +593,17 @@ function ModalFrame({ labelledBy, onEscape, children, maxWidth = 'sm:max-w-3xl' 
     };
   }, []);
 
-  // z-index sits under the legacy modals (99999) and the success animation (9999) that can open on top of it.
+  // z-index sits under the toasts and confirmations that can open on top of it.
   // Same level as the shared kit Dialog (z-[1000]) so the delete confirmation (useConfirm), mounted later, stacks above it.
   return createPortal(
-    <div className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center sm:p-gutter-xl" dir="rtl" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+    <div className="tw fixed inset-0 z-[1000] flex items-end sm:items-center justify-center sm:p-gutter-xl" dir="rtl" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
       <div className="fixed inset-0 bg-light-on-surface/40" aria-hidden="true" />
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`relative w-full ${maxWidth} h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:border border-light-outline-variant sm:rounded-md shadow-xl overflow-hidden flex flex-col focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant`}
+        className={`relative w-full ${maxWidth} h-[95dvh] rounded-t-lg sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:border border-light-outline-variant sm:rounded-md shadow-xl overflow-hidden flex flex-col focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant`}
       >
+        <SheetHandle onClose={onEscape} disabled={!onEscape} />
         {children}
       </div>
     </div>,
@@ -655,6 +658,7 @@ export function PaymentFormModal({
   onNotes,
   submitLabel,
   submitDisabled,
+  justSaved = false,
   onSubmit,
 }) {
   const paid = new Set(alreadyPaidMonths);
@@ -1023,12 +1027,12 @@ export function PaymentFormModal({
         <button data-edit
           type="submit"
           form="payment-form"
-          className={`${primaryBtn} px-gutter-xl whitespace-nowrap ${isProcessing ? 'disabled:cursor-wait disabled:opacity-90' : ''}`}
+          className={`${justSaved ? savedBtn : primaryBtn} px-gutter-xl whitespace-nowrap ${isProcessing ? 'disabled:cursor-wait disabled:opacity-90' : ''}`}
           disabled={submitDisabled}
           aria-busy={isProcessing || undefined}
         >
           {isProcessing && <Spinner size="sm" tone="onPrimary" decorative />}
-          {submitLabel}
+          {justSaved ? <><Icon name="check" /><span role="status">נשמר בהצלחה</span></> : submitLabel}
         </button>
       </footer>
     </ModalFrame>

@@ -1,12 +1,12 @@
 import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import styles from './AddBuilding.module.css';
-import { Mail, Lock, User, Phone, Home, Plus, Shield, ArrowLeft, Eye, EyeOff, Building } from 'lucide-react';
 import { addBuildingForUser } from '../../Fetch/fetchBuilding';
 import { fetchCity, fetchStreets, searchStreets } from '../../Fetch/fetchAddress';
 import { useNavigate } from 'react-router-dom';
 import _ from 'lodash';
 import Spinner from '../../components/ui/Spinner';
+import { Button, Icon, inputBase, menuItem } from '../../components/ui/kit';
+import { Notice, SettingsCard } from '../Settings/SettingsCard';
 import { toInt, validateFields } from '../../utils/formValidation';
 import { MAX_APARTMENTS, TOO_MANY_APARTMENTS_TEXT, getPlanByApartmentCount, roomInPlan } from '../../config/subscriptionPlans';
 import { messageFromBody } from '../../utils/apiError';
@@ -284,273 +284,162 @@ export default function AddBuilding() {
     };
 
 
-    return (
-        <div className={styles.addBuildingContainer} dir="rtl">
-            <div className={styles.backButtonContainer}>
-                <button
-                    onClick={handleBackClick}
-                    className={styles.backButton}
-                    type="button"
-                >
-                    <ArrowLeft size={20} />
-                    חזרה
-                </button>
-            </div>
-
-            <div className={styles.addBuildingCardWrapper}>
-                <div className={styles.addBuildingCard}>
-                    {error && (
-                        <div className={styles.errorMessage}>
-                            {error}
-                        </div>
-                    )}
-
-                    {successMessage && (
-                        <div className={styles.successMessage}>
-                            {successMessage}
-                        </div>
-                    )}
-
-                    <div className={styles.formContainer}>
-                        <div className={styles.header}>
-                            <div className={styles.logoContainer}>
-                                <Building className={styles.logoIcon} />
-                            </div>
-                            <h1 className={styles.appTitle}>הוספת בניין חדש</h1>
-                            <p className={styles.appSubtitle}>אנא מלא את פרטי הבניין החדש</p>
-                            <p className={styles.trialText}>14 ימי ניסיון</p>
-                        </div>
-
-                        <form onSubmit={handleSubmit} noValidate data-native-checks autoComplete="off">
-                            <div className={styles.formGroup}>
-                                <label htmlFor="city" className={styles.formLabel}>עיר</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="text"
-                                        id="city"
-                                        name="city"
-                                        className={styles.formInput}
-                                        placeholder="הזן עיר"
-                                        value={formData.city}
-                                        onChange={handleChange}
-                                        onFocus={() => {
-                                            if (formData.city.trim() && !newCityMode) {
-                                                const filtered = israeliCities.filter(city =>
-                                                    typeof city === 'string' &&
-                                                    city.toLowerCase().includes(formData.city.toLowerCase())
-                                                );
-                                                setCitySuggestions(filtered);
-                                                setShowCitySuggestions(filtered?.length > 0);
-                                            }
-                                        }}
-                                        required
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Home className={styles.inputIcon} />
-                                    </div>
-                                </div>
-
-                                {showCitySuggestions && !newCityMode && (
-                                    <div
-                                        ref={citySuggestionsRef}
-                                        className={styles.suggestionsContainer}
-                                    >
-                                        <div className={styles.dropdownList}>
-                                            {citySuggestions?.length > 0 ? (
-                                                citySuggestions?.map((city, index) => (
-                                                    <div
-                                                        key={index}
-                                                        className={styles.dropdownItem}
-                                                        onClick={() => handleSuggestionClick('city', city)}
-                                                    >
-                                                        {city}
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <div className={styles.dropdownEmpty}>לא נמצאו תוצאות</div>
-                                            )}
-                                        </div>
-
-                                        <div className={styles.dropdownAction}>
-                                            <div className={styles.actionButtons}>
-                                                <button
-                                                    type="button"
-                                                    className={styles.addNewButton}
-                                                    onClick={() => handleAddNew('city')}
-                                                >
-                                                    <span>
-                                                        <Plus size={16} />
-                                                        הוסף עיר חדשה
-                                                    </span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={styles.cancelButton}
-                                                    onClick={() => setShowCitySuggestions(false)}
-                                                >
-                                                    סגור
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label htmlFor="address" className={styles.formLabel}>רחוב</label>
-                                <div className={styles.inputWrapper}>
-                                    <input
-                                        type="text"
-                                        id="address"
-                                        name="address"
-                                        className={styles.formInput}
-                                        placeholder="הזן רחוב"
-                                        value={formData.address}
-                                        onChange={handleChange}
-                                        onFocus={() => {
-                                            if (formData.address.trim() && !newAddressMode) {
-                                                debouncedSearchStreets(formData.address.trim());
-                                            }
-                                        }}
-                                        required
-                                    />
-                                    <div className={styles.inputIconWrapper}>
-                                        <Home className={styles.inputIcon} />
-                                    </div>
-                                </div>
-
-                                {showAddressSuggestions && !newAddressMode && (
-                                    <div
-                                        ref={addressSuggestionsRef}
-                                        className={styles.suggestionsContainer}
-                                    >
-                                        <div className={styles.dropdownList}>
-                                            {isAddressSearching ? (
-                                                <div className={`${styles.dropdownLoading} flex items-center justify-center gap-2`} role="status">
-                                                    <Spinner size="sm" decorative />
-                                                    מחפש...
-                                                </div>
-                                            ) : addressSuggestions?.length > 0 ? (
-                                                addressSuggestions?.map((street, index) => (
-                                                    <div
-                                                        key={index}
-                                                        className={styles.dropdownItem}
-                                                        onClick={() => handleSuggestionClick('address', street)}
-                                                    >
-                                                        {street}
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <div className={styles.dropdownEmpty}>לא נמצאו תוצאות</div>
-                                            )}
-                                        </div>
-
-                                        <div className={styles.dropdownAction}>
-                                            <div className={styles.actionButtons}>
-                                                <button
-                                                    type="button"
-                                                    className={styles.addNewButton}
-                                                    onClick={() => handleAddNew('address')}
-                                                >
-                                                    <span>
-                                                        <Plus size={16} />
-                                                        הוסף רחוב חדש
-                                                    </span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={styles.cancelButton}
-                                                    onClick={() => setShowAddressSuggestions(false)}
-                                                >
-                                                    סגור
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className={styles.formRow}>
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="addressNumber" className={styles.formLabel}>מספר בית</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="text"
-                                            id="addressNumber"
-                                            name="addressNumber"
-                                            className={styles.formInput}
-                                            placeholder="הזן מספר"
-                                            value={formData.addressNumber}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="numFloors" className={styles.formLabel}>מספר קומות</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="number"
-                                            id="numFloors"
-                                            name="numFloors"
-                                            className={styles.formInput}
-                                            placeholder="הזן מספר"
-                                            value={formData.numFloors}
-                                            onChange={handleChange}
-                                            min="0"
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className={styles.formGroup}>
-                                    <label htmlFor="numApartments" className={styles.formLabel}>מספר דירות</label>
-                                    <div className={styles.inputWrapper}>
-                                        <input
-                                            type="number"
-                                            id="numApartments"
-                                            name="numApartments"
-                                            className={styles.formInput}
-                                            placeholder="הזן מספר"
-                                            value={formData.numApartments}
-                                            onChange={handleChange}
-                                            min="1"
-                                            max={MAX_APARTMENTS}
-                                            required
-                                        />
-                                        <div className={styles.inputIconWrapper}>
-                                            <Home className={styles.inputIcon} />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {roomInPlan(formData.numApartments) && (
-                                <p role="status" className="mb-4 text-sm">
-                                    {getPlanByApartmentCount(Number(formData.numApartments)).name}, {getPlanByApartmentCount(Number(formData.numApartments)).price} ₪ לחודש. {roomInPlan(formData.numApartments)}
-                                </p>
-                            )}
-
-                            <button
-                                type="submit"
-                                className={`${styles.submitButton} ${isLoading ? styles.disabled : ''} flex items-center justify-center gap-2`}
-                                disabled={isLoading || !!successMessage}
-                                aria-busy={isLoading || undefined}
-                            >
-                                {isLoading && <Spinner size="sm" tone="onPrimary" decorative />}
-                                {isLoading ? 'מוסיף בניין...' : 'הוסף בניין'}
-                            </button>
-                        </form>
+    // The list under the city / street field
+    const suggestions = ({ boxRef, items, searching, field, addLabel, onClose }) => (
+        <div ref={boxRef} className="absolute z-20 top-full mt-gutter-xs inset-x-0 rounded-md border border-light-outline-variant bg-light-surface-container-lowest shadow-lg overflow-hidden">
+            <div className="max-h-52 overflow-y-auto scroll-thin p-gutter-xs">
+                {searching ? (
+                    <div className="flex items-center justify-center gap-gutter-sm p-gutter-md font-body text-body-md text-light-on-surface-variant" role="status">
+                        <Spinner size="sm" decorative />
+                        מחפש...
                     </div>
-                </div>
+                ) : items?.length > 0 ? (
+                    items.map((name, index) => (
+                        <button key={index} type="button" className={menuItem} onClick={() => handleSuggestionClick(field, name)}>
+                            {name}
+                        </button>
+                    ))
+                ) : (
+                    <p className="p-gutter-md text-center font-body text-body-md text-light-on-surface-variant">לא נמצאו תוצאות</p>
+                )}
             </div>
+            <div className="flex gap-gutter-sm p-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low">
+                <Button variant="outline" icon="add" className="flex-1" onClick={() => handleAddNew(field)}>{addLabel}</Button>
+                <Button variant="outline" onClick={onClose}>סגור</Button>
+            </div>
+        </div>
+    );
+
+    const field = 'relative flex flex-col gap-gutter-xs min-w-0';
+    const labelClass = 'font-label text-label-lg text-light-on-surface';
+    const chosenPlan = roomInPlan(formData.numApartments) && getPlanByApartmentCount(Number(formData.numApartments));
+
+    return (
+        <div className="tw max-w-xl mx-auto flex flex-col gap-gutter-lg font-body text-light-on-surface" dir="rtl">
+            <Button variant="outline" icon="arrow_forward" className="self-start" onClick={handleBackClick}>חזרה</Button>
+
+            {error && <Notice tone="error">{error}</Notice>}
+            {successMessage && (
+                <p role="status" className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-light-positive-soft text-light-on-positive-soft font-label text-label-lg">
+                    <Icon name="check_circle" />
+                    {successMessage}
+                </p>
+            )}
+
+            <SettingsCard
+                title="הוספת בניין חדש"
+                icon="apartment"
+                description="אנא מלא את פרטי הבניין החדש"
+                action={<span className="px-gutter-sm py-[2px] rounded-full bg-light-positive-soft text-light-on-positive-soft font-label text-label-md">14 ימי ניסיון</span>}
+            >
+                <form onSubmit={handleSubmit} noValidate data-native-checks autoComplete="off" className="flex flex-col gap-gutter-lg">
+                    <div className={field}>
+                        <label htmlFor="city" className={labelClass}>עיר</label>
+                        <input
+                            type="text"
+                            id="city"
+                            name="city"
+                            className={inputBase}
+                            placeholder="הזן עיר"
+                            value={formData.city}
+                            onChange={handleChange}
+                            onFocus={() => {
+                                if (formData.city.trim() && !newCityMode) {
+                                    const filtered = israeliCities.filter(city =>
+                                        typeof city === 'string' &&
+                                        city.toLowerCase().includes(formData.city.toLowerCase())
+                                    );
+                                    setCitySuggestions(filtered);
+                                    setShowCitySuggestions(filtered?.length > 0);
+                                }
+                            }}
+                            required
+                        />
+                        {showCitySuggestions && !newCityMode && suggestions({
+                            boxRef: citySuggestionsRef, items: citySuggestions, field: 'city',
+                            addLabel: 'הוסף עיר חדשה', onClose: () => setShowCitySuggestions(false),
+                        })}
+                    </div>
+
+                    <div className={field}>
+                        <label htmlFor="address" className={labelClass}>רחוב</label>
+                        <input
+                            type="text"
+                            id="address"
+                            name="address"
+                            className={inputBase}
+                            placeholder="הזן רחוב"
+                            value={formData.address}
+                            onChange={handleChange}
+                            onFocus={() => {
+                                if (formData.address.trim() && !newAddressMode) {
+                                    debouncedSearchStreets(formData.address.trim());
+                                }
+                            }}
+                            required
+                        />
+                        {showAddressSuggestions && !newAddressMode && suggestions({
+                            boxRef: addressSuggestionsRef, items: addressSuggestions, searching: isAddressSearching, field: 'address',
+                            addLabel: 'הוסף רחוב חדש', onClose: () => setShowAddressSuggestions(false),
+                        })}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
+                        <div className={field}>
+                            <label htmlFor="addressNumber" className={labelClass}>מספר בית</label>
+                            <input
+                                type="text"
+                                id="addressNumber"
+                                name="addressNumber"
+                                className={inputBase}
+                                placeholder="הזן מספר"
+                                value={formData.addressNumber}
+                                onChange={handleChange}
+                                required
+                            />
+                        </div>
+                        <div className={field}>
+                            <label htmlFor="numFloors" className={labelClass}>מספר קומות</label>
+                            <input
+                                type="number"
+                                id="numFloors"
+                                name="numFloors"
+                                className={inputBase}
+                                placeholder="הזן מספר"
+                                value={formData.numFloors}
+                                onChange={handleChange}
+                                min="0"
+                                required
+                            />
+                        </div>
+                        <div className={field}>
+                            <label htmlFor="numApartments" className={labelClass}>מספר דירות</label>
+                            <input
+                                type="number"
+                                id="numApartments"
+                                name="numApartments"
+                                className={inputBase}
+                                placeholder="הזן מספר"
+                                value={formData.numApartments}
+                                onChange={handleChange}
+                                min="1"
+                                max={MAX_APARTMENTS}
+                                required
+                            />
+                        </div>
+                    </div>
+
+                    {chosenPlan && (
+                        <p role="status" className="p-gutter-md rounded-md bg-light-primary-soft font-body text-body-md text-light-on-surface">
+                            {chosenPlan.name}, <span className="font-mono tabular-nums">{chosenPlan.price}</span> ₪ לחודש. {roomInPlan(formData.numApartments)}
+                        </p>
+                    )}
+
+                    <Button type="submit" icon="add" className="w-full" loading={isLoading} loadingText="מוסיף בניין..." disabled={!!successMessage}>
+                        הוסף בניין
+                    </Button>
+                </form>
+            </SettingsCard>
         </div>
     );
 }

@@ -72,7 +72,7 @@ export const FAQ_ITEMS = [
   },
 ];
 
-const WELCOME = 'היי! 👋 אני העוזר של וועד AI. אפשר לבחור שאלה מהירה או לכתוב לי כל שאלה על ניהול ועד הבית.';
+const WELCOME = 'היי! אני העוזר של וועד AI. אפשר לבחור שאלה מהירה או לכתוב לי כל שאלה על ניהול ועד הבית.';
 const FALLBACK = 'שאלה מצוינת! כדי שנוכל לתת לך תשובה מדויקת, השאר כאן פרטים ונחזור אליך בהקדם';
 const LEAD_CTA = 'השארו פרטים ונחזור אליכם';
 const SUCCESS = 'הפנייה נשלחה למייל שלנו! נחזור אליך בהקדם.';
@@ -150,7 +150,7 @@ let idSeq = 0;
 const nextId = () => `m${++idSeq}`;
 
 const pill = 'inline-flex items-center px-3 py-1.5 rounded-full bg-white border border-[#C7D2FE] text-[#4338CA] text-[13px] leading-5 font-semibold hover:bg-[#ECFDF5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 transition-colors';
-const fieldClass = 'w-full h-10 px-3 rounded-lg border border-[#E5E7EB] bg-white text-[14px] text-[#111827] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 aria-[invalid=true]:border-[#BE123C]';
+const fieldClass = 'w-full h-10 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 aria-[invalid=true]:border-[#BA1A1A]';
 
 function LeadForm({ questions, onSent }) {
   const [values, setValues] = useState({ fullName: '', phone: '', apartments: '', email: '', message: '' });
@@ -228,18 +228,18 @@ function LeadForm({ questions, onSent }) {
 
   const Field = ({ name, label, required, children }) => (
     <label className="flex flex-col gap-1">
-      <span className="text-[12px] font-semibold text-[#4B5563]">
-        {label}{required && <span className="text-[#BE123C]"> *</span>}
+      <span className="text-[12px] font-semibold text-[#475569]">
+        {label}{required && <span className="text-[#BA1A1A]"> *</span>}
       </span>
       {children}
-      {errors[name] && <span id={`chat-${name}-error`} className="text-[12px] text-[#BE123C]">{errors[name]}</span>}
+      {errors[name] && <span id={`chat-${name}-error`} className="text-[12px] text-[#BA1A1A]">{errors[name]}</span>}
     </label>
   );
   const aria = (name) => ({ 'aria-invalid': errors[name] ? 'true' : 'false', 'aria-describedby': errors[name] ? `chat-${name}-error` : undefined });
 
   return (
-    <form onSubmit={submit} noValidate className="rounded-xl bg-white border border-[#E5E7EB] p-3.5 flex flex-col gap-2.5 shadow-sm" aria-label="השארת פרטים">
-      <p className="font-headline text-[14px] font-bold text-[#111827]">השארת פרטים</p>
+    <form onSubmit={submit} noValidate className="rounded-xl bg-white border border-[#E2E8F0] p-3.5 flex flex-col gap-2.5 shadow-sm" aria-label="השארת פרטים">
+      <p className="font-headline text-[14px] font-bold text-[#0F172A]">השארת פרטים</p>
       {Field({ name: 'fullName', label: 'שם מלא', required: true, children: (
         <input ref={firstRef} className={fieldClass} value={values.fullName} onChange={set('fullName')} autoComplete="name" {...aria('fullName')} />
       ) })}
@@ -257,7 +257,7 @@ function LeadForm({ questions, onSent }) {
       {Field({ name: 'message', label: 'הודעה', children: (
         <textarea className={`${fieldClass} h-auto min-h-[64px] py-2 resize-none`} rows={2} value={values.message} onChange={set('message')} />
       ) })}
-      {serverError && <p role="alert" className="text-[12px] text-[#9F1239] bg-[#FFF1F2] border border-[#FECDD3] rounded-lg px-2.5 py-1.5">{serverError}</p>}
+      {serverError && <p role="alert" className="text-[12px] text-[#93000A] bg-[#FEF2F2] border border-[#FECDD3] rounded-lg px-2.5 py-1.5">{serverError}</p>}
       <button
         type="submit"
         disabled={sending}
@@ -336,7 +336,7 @@ export default function ChatWidget() {
           aria-label="צ׳אט עם העוזר של וועד AI"
           aria-hidden={!open}
           inert={!open}
-          className={`chat-panel ${open ? '' : 'is-closed'} fixed z-50 bottom-[5.25rem] left-4 right-4 sm:right-auto sm:left-6 sm:w-[380px] max-h-[min(560px,calc(100dvh-7rem))] flex flex-col rounded-2xl overflow-hidden bg-white border border-[#E5E7EB] shadow-[0_18px_48px_-12px_rgba(15,23,42,0.28)]`}
+          className={`chat-panel ${open ? '' : 'is-closed'} fixed z-50 bottom-[5.25rem] left-4 right-4 sm:right-auto sm:left-6 sm:w-[380px] max-h-[min(560px,calc(100dvh-7rem))] flex flex-col rounded-2xl overflow-hidden bg-white border border-[#E2E8F0] shadow-[0_18px_48px_-12px_rgba(15,23,42,0.28)]`}
         >
           {/* Header */}
           <header className="shrink-0 bg-[#4F46E5] text-white px-4 py-3 flex items-center gap-3">
@@ -354,12 +354,12 @@ export default function ChatWidget() {
           </header>
 
           {/* Conversation */}
-          <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[#F9FAFB] px-3.5 py-4 flex flex-col gap-3" aria-live="polite">
+          <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[#F8FAFC] px-3.5 py-4 flex flex-col gap-3" aria-live="polite">
             {messages.map((m) => (
               <div key={m.id} className={`chat-pop flex flex-col gap-2 ${m.from === 'user' ? 'items-end' : 'items-start'}`}>
                 <p className={`max-w-[85%] px-3.5 py-2.5 text-[14px] leading-relaxed whitespace-pre-line ${m.from === 'user'
                   ? 'bg-[#4F46E5] text-white rounded-2xl rounded-bl-md'
-                  : 'bg-white text-[#111827] border border-[#E5E7EB] rounded-2xl rounded-br-md'}`}
+                  : 'bg-white text-[#0F172A] border border-[#E2E8F0] rounded-2xl rounded-br-md'}`}
                 >
                   {m.text}
                 </p>
@@ -390,7 +390,7 @@ export default function ChatWidget() {
           </div>
 
           {/* Input */}
-          <form onSubmit={onSubmit} noValidate className="shrink-0 border-t border-[#E5E7EB] bg-white p-2.5 flex items-center gap-2">
+          <form onSubmit={onSubmit} noValidate className="shrink-0 border-t border-[#E2E8F0] bg-white p-2.5 flex items-center gap-2">
             <input
               ref={inputRef}
               value={input}
@@ -398,13 +398,13 @@ export default function ChatWidget() {
               placeholder="כתבו שאלה..."
               aria-label="כתבו שאלה"
               maxLength={300}
-              className="flex-1 min-w-0 h-10 px-3.5 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] text-[14px] text-[#111827] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:bg-white"
+              className="flex-1 min-w-0 h-10 px-3.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:bg-white"
             />
             <button
               type="submit"
               disabled={!input.trim()}
               aria-label="שליחה"
-              className="w-10 h-10 shrink-0 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white flex items-center justify-center disabled:bg-[#D1D5DB] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 focus-visible:ring-offset-1"
+              className="w-10 h-10 shrink-0 rounded-full bg-[#4F46E5] hover:bg-[#4338CA] text-white flex items-center justify-center disabled:bg-[#CBD5E1] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 focus-visible:ring-offset-1"
             >
               <SendIcon />
             </button>
@@ -434,7 +434,7 @@ export default function ChatWidget() {
           onClick={() => setOpen(true)}
           aria-hidden={open}
           tabIndex={open ? -1 : 0}
-          className={`px-3.5 py-2 rounded-full bg-white border border-[#E5E7EB] text-[13px] font-semibold text-[#111827] shadow-[0_6px_18px_-8px_rgba(15,23,42,0.3)] hover:border-[#A7F3D0] transition-all duration-200 ${open ? 'opacity-0 pointer-events-none translate-x-2' : 'opacity-100 translate-x-0'}`}
+          className={`px-3.5 py-2 rounded-full bg-white border border-[#E2E8F0] text-[13px] font-semibold text-[#0F172A] shadow-[0_6px_18px_-8px_rgba(15,23,42,0.3)] hover:border-[#A7F3D0] transition-all duration-200 ${open ? 'opacity-0 pointer-events-none translate-x-2' : 'opacity-100 translate-x-0'}`}
         >
           יש שאלה? דברו איתנו
         </button>

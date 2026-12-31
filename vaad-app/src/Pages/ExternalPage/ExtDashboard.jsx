@@ -1,6 +1,6 @@
 import { authStorage } from '../../utils/authStorage';
 import { useState, useEffect, useRef } from "react";
-import { Calendar, Clock, Users, AlertTriangle, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, QrCode } from "lucide-react";
+import { Calendar, Clock, AlertTriangle, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, Gavel } from "lucide-react";
 import { getDashboardMeetings } from '../../Fetch/fetchMeetings';
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsersExternalDashboard } from '../../Fetch/fetchUser';
@@ -12,8 +12,12 @@ import { getLatestBankExternal } from '../../Fetch/fetchBank';
 import { setDashboardToken, clearDashboardToken, hasDashboardToken } from '../../utils/dashboardToken';
 import { SpinnerBlock } from '../../components/ui/Spinner';
 import SkeletonLoader, { skeletonBar } from '../../components/ui/SkeletonLoader';
+import { useTvScreen, DebtorsPages, MessagesRotator, Decisions, TasksPages } from './ExtDashboardParts';
+import './ExtDashboard.css';
 
 export default function BuildingCommitteeDashboard() {
+  const screen = useTvScreen();
+
   // State for building data from URL instead of localStorage
   const [building, setBuilding] = useState(null);
   const [buildingId, setBuildingId] = useState(null);
@@ -44,7 +48,6 @@ export default function BuildingCommitteeDashboard() {
   const [messages, setMessages] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [messagesError, setMessagesError] = useState(null);
-  const [currentMessageIndex, setCurrentMessageIndex] = useState(0);
 
   // State for last meeting data from database
   const [lastMeeting, setLastMeeting] = useState(null);
@@ -69,17 +72,6 @@ export default function BuildingCommitteeDashboard() {
 
   // Get current time
   const [currentTime, setCurrentTime] = useState(new Date());
-
-  // Auto-cycle messages for TV display - OPTIMIZED
-  useEffect(() => {
-    if (messages.length <= 1) return;
-
-    const interval = setInterval(() => {
-      setCurrentMessageIndex(prev => (prev + 1) % messages.length);
-    }, 10000); // Changed from 8 to 10 seconds to reduce updates
-
-    return () => clearInterval(interval);
-  }, [messages.length]);
 
   // Function to calculate current month's income from payments
   const calculateCurrentMonthIncome = (payments) => {
@@ -881,8 +873,7 @@ export default function BuildingCommitteeDashboard() {
     const { last, next } = await getDashboardMeetings(buildingId);
     setLastMeeting(last && {
       date: safeDateFormat(last.startsAt),
-      topics: last.topics,
-      decisions: last.mainDecision ? [last.mainDecision] : []
+      decision: last.mainDecision || ''
     });
     setNextMeeting(next && { date: safeDateFormat(next.startsAt), time: next.startsAt.slice(11, 16) });
   };
@@ -917,269 +908,177 @@ export default function BuildingCommitteeDashboard() {
   const apartmentsCount = building?.numApartments || new Set(users.map(u => u.apartmentNumber)).size || 0;
   const buildingTitle = [building?.address, building?.addressNumber].filter(Boolean).join(' ') || 'לוח הבקרה';
   const sortedUnpaid = [...unpaidUsers].sort((a, b) => (parseInt(a.apartmentNumber, 10) || 0) - (parseInt(b.apartmentNumber, 10) || 0));
-  const unpaidTitle = unpaidUsers.length === 1 ? 'דייר חייב 1' : `${unpaidUsers.length} דיירים חייבים`;
+  const messagesHeader = (trailing) => <CardHeader icon={<Megaphone />} title="הודעות חשובות לדיירים" trailing={trailing} />;
+  const formatMessageDate = (value) => safeDateFormat(value, 'he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
 
   // Loading / error states for the building itself
   if (loadingBuilding || buildingError) {
     return (
-      <div dir="rtl" className="tw min-h-screen bg-[#F3F4F6] flex items-center justify-center p-6 font-body">
+      <div dir="rtl" className="tw min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 font-body">
         {loadingBuilding ? (
           <SpinnerBlock label="טוען נתוני לוח הבקרה..." />
         ) : (
-          <div className="bg-white rounded-xl border border-[#E5E7EB] p-8 max-w-lg text-center flex flex-col items-center gap-3">
-            <span className="w-14 h-14 rounded-xl bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] flex items-center justify-center">
+          <div className="bg-white rounded-xl border border-[#E2E8F0] p-8 max-w-lg text-center flex flex-col items-center gap-3">
+            <span className="w-14 h-14 rounded-xl bg-[#FEF2F2] border border-[#FECDD3] text-[#BA1A1A] flex items-center justify-center">
               <AlertTriangle size={28} />
             </span>
-            <h2 className="font-headline text-2xl font-bold text-[#111827]">שגיאה בטעינת לוח הבקרה</h2>
-            <p className="text-lg text-[#4B5563]">{buildingError}</p>
+            <h2 className="font-headline text-2xl font-bold text-[#0F172A]">שגיאה בטעינת לוח הבקרה</h2>
+            <p className="text-lg text-[#475569]">{buildingError}</p>
           </div>
         )}
       </div>
     );
   }
 
-  const cardBase = 'bg-white rounded-xl border border-[#E5E7EB]';
   const inlineSkeleton = (w) => <span className={`${skeletonBar} inline-block align-middle h-8 ${w} rounded-sm`} role="status" aria-label="טוען נתונים" />;
 
   return (
-    <div dir="rtl" className="tw min-h-screen lg:h-screen lg:overflow-hidden bg-[#F3F4F6] p-4 lg:p-5 flex flex-col gap-3.5 lg:gap-4 font-body text-[#111827] tabular-nums">
-      <style>{`
-        @keyframes ext-marquee { from { transform: translateY(0); } to { transform: translateY(-50%); } }
-        .ext-marquee { animation: ext-marquee var(--marquee-duration, 30s) linear infinite; will-change: transform; }
-        @media (prefers-reduced-motion: reduce) { .ext-marquee { animation: none; } }
-      `}</style>
-
-
+    <div dir="rtl" className="tw ext font-body tabular-nums" data-tv={screen.tv} style={{ '--u': `${screen.u}px` }}>
       {/* ===== Header ===== */}
-      <header className={`${cardBase} shrink-0 px-4 lg:px-5 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3`}>
-        <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
-          <span className="w-11 h-11 2xl:w-12 2xl:h-12 shrink-0 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[#4F46E5] flex items-center justify-center">
-            <Building2 size={24} />
-          </span>
+      <header className="ext-card ext-header">
+        <div className="ext-header-side">
+          <span className="ext-header-icon"><Building2 /></span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-bold leading-tight truncate">{buildingTitle}</h1>
-              {apartmentsCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F3F4F6] border border-[#E5E7EB] text-sm 2xl:text-base font-semibold text-[#4B5563]">
-                  {apartmentsCount} דירות
-                </span>
-              )}
-            </div>
-            {building?.city && <p className="text-sm lg:text-base 2xl:text-lg text-[#4B5563] leading-snug">{building.city}</p>}
+            <h1 className="font-headline">{buildingTitle}</h1>
+            <p className="ext-header-sub">
+              {building?.city}
+              {building?.city && apartmentsCount > 0 && ' '}
+              {apartmentsCount > 0 && <span className="ext-pill">{apartmentsCount} דירות</span>}
+            </p>
           </div>
         </div>
-
-        <div className="flex items-center justify-between sm:justify-end gap-4 lg:gap-6 w-full sm:w-auto">
-          <div className="flex items-center gap-3 text-[#374151] text-base lg:text-lg 2xl:text-2xl font-semibold">
-            <span className="flex items-center gap-1.5">
-              <Calendar size={20} className="text-[#4B5563]" />
-              <span dir="ltr">{formatDisplayDate(currentTime)}</span>
-            </span>
-            <span className="w-px h-5 bg-[#E5E7EB]" aria-hidden="true" />
-            <span className="flex items-center gap-1.5">
-              <Clock size={20} className="text-[#4B5563]" />
-              <span dir="ltr">{formatDisplayTime(currentTime)}</span>
-            </span>
-          </div>
-          <span className="font-headline text-xl lg:text-2xl 2xl:text-3xl font-extrabold tracking-tight text-[#4F46E5]" dir="rtl">וועד AI</span>
+        <div className="ext-clock">
+          <span><Calendar /><span dir="ltr">{formatDisplayDate(currentTime)}</span></span>
+          <span><Clock /><strong dir="ltr">{formatDisplayTime(currentTime)}</strong></span>
         </div>
+        <span className="ext-logo font-headline">וועד AI</span>
       </header>
 
       {/* ===== Financial KPIs ===== */}
-      <section className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3.5 lg:gap-4" aria-label="מדדים כספיים">
+      <section className="ext-kpis" aria-label="מדדים כספיים">
         <KpiCard
           highlight
           label="יתרה נוכחית בקופה"
-          icon={<Wallet size={22} />}
-          value={loadingFinances && currentBankBalance === null ? inlineSkeleton('w-28') : currentBankBalance !== null ? formatIls(currentBankBalance) : '—'}
+          icon={<Wallet />}
+          value={loadingFinances && currentBankBalance === null ? inlineSkeleton('w-28') : currentBankBalance !== null ? <span dir="ltr">{formatIls(currentBankBalance)}</span> : '—'}
         />
-        <KpiCard
-          label="הכנסות החודש"
-          icon={<TrendingUp size={22} />}
-          value={loadingFinances ? inlineSkeleton('w-28') : formatIls(currentMonthIncome)}
-        />
-        <KpiCard
-          label="הוצאות החודש"
-          icon={<TrendingDown size={22} />}
-          value={loadingFinances ? inlineSkeleton('w-28') : formatIls(currentMonthExpenses)}
-        />
+        <KpiCard label="הכנסות החודש" icon={<TrendingUp />} value={loadingFinances ? inlineSkeleton('w-28') : formatIls(currentMonthIncome)} />
+        <KpiCard label="הוצאות החודש" icon={<TrendingDown />} value={loadingFinances ? inlineSkeleton('w-28') : formatIls(currentMonthExpenses)} />
         <KpiCard
           label="מאזן חודשי"
-          icon={<Scale size={22} />}
+          icon={<Scale />}
           tone={loadingFinances ? undefined : balanceValue >= 0 ? 'positive' : 'negative'}
           value={loadingFinances ? inlineSkeleton('w-28') : <span dir="ltr">{formatSignedIls(balanceValue)}</span>}
         />
       </section>
 
       {financesError && (
-        <div role="alert" className="shrink-0 px-4 py-2.5 rounded-lg bg-[#FFF1F2] border border-[#FECDD3] text-[#9F1239] text-base">{financesError}</div>
+        <div role="alert" className="ext-error shrink-0 px-4 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECDD3]">{financesError}</div>
       )}
 
-      {/* ===== Main grid ===== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 lg:flex-1 lg:min-h-0">
-        {/* Debtors (right column) */}
-        <section className={`${cardBase} lg:col-span-4 lg:h-full flex flex-col overflow-hidden`} aria-label="דיירים חייבים">
-          <CardHeader icon={<AlertTriangle size={20} />} iconTone="danger" title={unpaidTitle} />
-          <div className="grid grid-cols-2 px-4 lg:px-5 py-2 bg-[#F9FAFB] border-y border-[#E5E7EB] text-sm 2xl:text-base font-semibold text-[#4B5563]">
-            <span>דירה</span>
-            <span>פיגור בתשלום</span>
-          </div>
-          <div className="relative flex-1 min-h-0">
+      {/* ===== Main grid: debtors (5 columns) | messages, status and QR (7 columns) ===== */}
+      <div className="ext-main">
+        <section className="ext-card ext-debtors" aria-label="דיירים בפיגור תשלום">
+          <CardHeader
+            icon={<AlertTriangle />}
+            danger
+            title="דיירים בפיגור תשלום"
+            trailing={sortedUnpaid.length > 0 ? <span className="ext-note">{sortedUnpaid.length === 1 ? 'דירה אחת' : `${sortedUnpaid.length} דירות`}</span> : null}
+          />
+          <div className="ext-card-body">
             {loadingUnpaidUsers ? (
-              <div className="p-4"><SkeletonLoader bare label="טוען נתוני חייבים..." hint={null} rows={6} /></div>
+              <SkeletonLoader bare label="טוען נתוני חייבים..." hint={null} rows={6} />
             ) : unpaidUsersError ? (
-              <p className="p-4 text-[#9F1239] text-base">{unpaidUsersError}</p>
+              <p className="ext-error">{unpaidUsersError}</p>
             ) : sortedUnpaid.length === 0 ? (
-              <div className="h-full min-h-[8rem] flex items-center justify-center p-4 text-lg 2xl:text-xl font-semibold text-[#047857]">כל הדיירים שילמו בזמן</div>
+              <div className="ext-empty is-good">כל הדיירים שילמו בזמן</div>
             ) : (
-              <DebtorsMarquee rows={sortedUnpaid} />
+              <DebtorsPages debtors={sortedUnpaid} rows={screen.debtorRows} />
             )}
           </div>
         </section>
 
-        {/* Left area */}
-        <div className="lg:col-span-8 grid grid-cols-1 lg:grid-rows-12 gap-3.5 lg:gap-4 lg:h-full lg:min-h-0">
-          {/* Top row */}
-          <div className="lg:row-span-5 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 lg:min-h-0">
-            {/* Last committee meeting */}
-            <section className={`${cardBase} lg:col-span-7 flex flex-col overflow-hidden lg:min-h-0`} aria-label="ישיבת ועד אחרונה">
-              <CardHeader
-                icon={<Users size={20} />}
-                title="ישיבת ועד אחרונה"
-                trailing={lastMeeting?.date && lastMeeting.date !== 'לא זמין' ? <span className="text-sm 2xl:text-base font-semibold text-[#4B5563]" dir="ltr">{lastMeeting.date}</span> : null}
-              />
-              <div className="flex-1 min-h-0 overflow-hidden px-4 lg:px-5 pb-4">
-                {loadingMeeting ? (
-                  <SkeletonLoader bare label="טוען נתוני ישיבה..." hint={null} rows={3} />
-                ) : meetingError ? (
-                  <p className="text-[#9F1239] text-base">{meetingError}</p>
-                ) : lastMeeting ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 h-full">
-                    <MeetingList title="נושאים שנדונו" items={lastMeeting.topics} empty="לא נמצאו נושאים" />
-                    <MeetingList title="החלטות" items={lastMeeting.decisions} empty="לא נמצאו החלטות" accent />
-                  </div>
-                ) : (
-                  <EmptyNote>לא נמצאו ישיבות ועד קודמות</EmptyNote>
-                )}
-              </div>
-            </section>
-
-            {/* Building status: open tasks + next meeting */}
-            <section className={`${cardBase} lg:col-span-5 flex flex-col overflow-hidden lg:min-h-0`} aria-label="סטטוס בניין">
-              <CardHeader icon={<ClipboardList size={20} />} title="סטטוס בניין" />
-              <div className="flex-1 min-h-0 px-4 lg:px-5 pb-4 flex flex-col gap-3 overflow-hidden">
-                {/* Next meeting */}
-                <div className="flex items-center gap-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] px-3 py-2.5">
-                  <span className="w-10 h-10 shrink-0 rounded-lg bg-white border border-[#E5E7EB] text-[#4F46E5] flex items-center justify-center">
-                    <Calendar size={20} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm 2xl:text-base font-semibold text-[#4B5563]">ישיבת דיירים הבאה</p>
-                    {loadingNextMeeting ? (
-                      <span className={`${skeletonBar} block h-5 w-32 mt-1 rounded-sm`} role="status" aria-label="טוען נתונים" />
-                    ) : nextMeetingError ? (
-                      <p className="text-[#9F1239] text-sm">לא ניתן לטעון</p>
-                    ) : nextMeeting ? (
-                      <p className="text-base lg:text-lg 2xl:text-xl font-bold truncate">
-                        <span dir="ltr">{nextMeeting.date}</span>
-                        {nextMeeting.time && <span className="text-[#4B5563] font-semibold"> • <span dir="ltr">{String(nextMeeting.time).slice(0, 5)}</span></span>}
-                      </p>
-                    ) : (
-                      <p className="text-base 2xl:text-lg text-[#4B5563]">טרם נקבעה</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Open tasks */}
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <p className="text-sm 2xl:text-base font-semibold text-[#4B5563]">משימות פתוחות</p>
-                    {!loadingTasks && !tasksError && (
-                      <span className={`px-2 py-0.5 rounded-full text-sm font-bold ${tasks.length ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#ECFDF5] text-[#047857]'}`}>{tasks.length}</span>
-                    )}
-                  </div>
-                  {loadingTasks ? (
-                    <SkeletonLoader bare label="טוען משימות..." hint={null} rows={2} />
-                  ) : tasksError ? (
-                    <p className="text-[#9F1239] text-sm">{tasksError}</p>
-                  ) : tasks.length === 0 ? (
-                    <p className="text-base 2xl:text-lg text-[#047857] font-semibold">אין משימות פתוחות</p>
+        <div className="ext-side">
+          <section className="ext-card" aria-label="הודעות חשובות לדיירים">
+            {!loadingMessages && !messagesError && messages.length > 0 ? (
+              <MessagesRotator messages={messages} screen={screen} formatDate={formatMessageDate} renderHeader={messagesHeader} />
+            ) : (
+              <>
+                {messagesHeader()}
+                <div className="ext-card-body">
+                  {loadingMessages ? (
+                    <SkeletonLoader bare label="טוען הודעות..." hint={null} rows={3} />
+                  ) : messagesError ? (
+                    <p className="ext-error">{messagesError}</p>
                   ) : (
-                    // Column + wrap + overflow-hidden: a task that doesn't fit moves to a hidden second column
-                    // instead of being cut in half (the badge above shows the full count).
-                    <ul className="flex-1 min-h-[4.5rem] lg:min-h-0 flex flex-col flex-wrap content-start overflow-hidden">
-                      {tasks.slice(0, 5).map((task, index) => (
-                        <li key={`${task.TaskID || task.id}-${index}`} className="w-full py-1.5 border-b border-[#F3F4F6] flex items-center gap-2 text-base 2xl:text-lg min-w-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#92400E] shrink-0" aria-hidden="true" />
-                          <span className="truncate">{task.description}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="ext-empty">אין הודעות חשובות</div>
                   )}
                 </div>
-              </div>
-            </section>
-          </div>
+              </>
+            )}
+          </section>
 
-          {/* Bottom row */}
-          <div className="lg:row-span-7 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-4 lg:min-h-0">
-            {/* Important messages */}
-            <section className={`${cardBase} lg:col-span-7 2xl:col-span-8 flex flex-col overflow-hidden lg:min-h-0`} aria-label="הודעות חשובות">
-              <CardHeader
-                icon={<Megaphone size={20} />}
-                title="הודעות חשובות"
-                trailing={messages.length > 1 ? <span className="text-sm 2xl:text-base font-semibold text-[#4B5563]">{currentMessageIndex + 1} / {messages.length}</span> : null}
-              />
-              <div className="flex-1 min-h-0 px-4 lg:px-5 pb-4 flex flex-col overflow-hidden">
-                {loadingMessages ? (
-                  <SkeletonLoader bare label="טוען הודעות..." hint={null} rows={3} />
-                ) : messagesError ? (
-                  <p className="text-[#9F1239] text-base">{messagesError}</p>
-                ) : messages.length === 0 ? (
-                  <EmptyNote>אין הודעות חשובות</EmptyNote>
+          <div className="ext-bottom">
+            <section className="ext-card" aria-label="סטטוס בניין וישיבות">
+              <CardHeader icon={<ClipboardList />} title="סטטוס בניין וישיבות" />
+              <div className="ext-card-body">
+                <div className="ext-meeting">
+                  <span className="ext-meeting-label">ישיבת דיירים הבאה</span>
+                  {loadingNextMeeting ? inlineSkeleton('w-24') : (
+                    <span className="ext-meeting-value">
+                      {nextMeetingError ? 'לא ניתן לטעון' : !nextMeeting ? 'טרם נקבעה' : (
+                        <><bdi dir="ltr">{nextMeeting.date}</bdi>{nextMeeting.time && <> • <bdi dir="ltr">{String(nextMeeting.time).slice(0, 5)}</bdi></>}</>
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="ext-tasks-head">
+                  <span>משימות פתוחות</span>
+                  {!loadingTasks && !tasksError && <span className={`ext-count ${tasks.length ? 'is-open' : ''}`}>{tasks.length}</span>}
+                </div>
+                {loadingTasks ? (
+                  <SkeletonLoader bare label="טוען משימות..." hint={null} rows={2} />
+                ) : tasksError ? (
+                  <p className="ext-error">{tasksError}</p>
+                ) : tasks.length === 0 ? (
+                  <p className="font-semibold text-[#047857]">אין משימות פתוחות</p>
                 ) : (
-                  <>
-                    {(() => {
-                      const message = messages[currentMessageIndex % messages.length];
-                      return (
-                        <article key={message.id || currentMessageIndex} className="flex-1 min-h-0 flex flex-col gap-2 lg:gap-3 rounded-lg bg-[#F9FAFB] border border-[#E5E7EB] border-r-4 border-r-[#4F46E5] p-4 lg:p-5 overflow-hidden">
-                          <h3 className="font-headline text-xl lg:text-2xl 2xl:text-4xl font-bold leading-tight text-[#111827] line-clamp-2">{message.title}</h3>
-                          <p className="flex-1 min-h-0 overflow-hidden text-lg lg:text-xl 2xl:text-3xl leading-relaxed text-[#374151] whitespace-pre-line break-words line-clamp-6">{message.body}</p>
-                          <p className="text-sm 2xl:text-base text-[#4B5563]">
-                            {safeDateFormat(message.createDate, 'he-IL', { day: 'numeric', month: 'long', year: 'numeric' })}
-                          </p>
-                        </article>
-                      );
-                    })()}
-                    {messages.length > 1 && (
-                      <div className="flex items-center justify-center gap-1.5 pt-3" aria-hidden="true">
-                        {messages.map((_, index) => (
-                          <span key={index} className={`h-2 rounded-full transition-all duration-300 ${index === currentMessageIndex ? 'w-6 bg-[#4F46E5]' : 'w-2 bg-[#D1D5DB]'}`} />
-                        ))}
-                      </div>
-                    )}
-                  </>
+                  <TasksPages tasks={tasks} />
                 )}
               </div>
             </section>
 
-            {/* Tenant portal QR */}
-            <section className={`${cardBase} lg:col-span-5 2xl:col-span-4 flex flex-col overflow-hidden lg:min-h-0`} aria-label="פורטל הדיירים">
-              <CardHeader icon={<QrCode size={20} />} title="פורטל הדיירים — סורקים ונכנסים" wrap />
-              <div className="flex-1 min-h-0 px-4 lg:px-5 pb-3 lg:pb-4 flex flex-col items-center justify-center gap-2">
-                <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=0&color=0F172A&data=${encodeURIComponent(PORTAL_URL)}`}
-                    alt="קוד QR לכניסה לפורטל הדיירים"
-                    className="block aspect-square h-full max-h-[15rem] lg:max-h-full w-auto max-w-full object-contain rounded-lg border border-[#E5E7EB] bg-white p-1.5"
-                  />
+            <div className="ext-column">
+              <section className="ext-card ext-decisions" aria-label="החלטות ישיבת וועד">
+                <CardHeader
+                  icon={<Gavel />}
+                  title="החלטות ישיבת וועד"
+                  trailing={lastMeeting?.date ? <bdi dir="ltr" className="ext-note">{lastMeeting.date}</bdi> : null}
+                />
+                <div className="ext-card-body">
+                  {loadingMeeting ? (
+                    <SkeletonLoader bare label="טוען החלטות..." hint={null} rows={2} />
+                  ) : meetingError ? (
+                    <p className="ext-error">לא ניתן לטעון</p>
+                  ) : lastMeeting?.decision ? (
+                    <Decisions text={lastMeeting.decision} screen={screen} />
+                  ) : (
+                    <p className="ext-quiet">{lastMeeting ? 'לא פורסמו החלטות מהישיבה האחרונה' : 'עוד לא התקיימה ישיבת וועד'}</p>
+                  )}
                 </div>
-                <p className="shrink-0 text-base 2xl:text-lg text-[#4B5563] text-center leading-snug">
-                  <span className="hidden 2xl:inline">כל מה שצריך על הבניין במקום אחד</span>
-                  <span className="block font-semibold text-[#4F46E5]" dir="ltr">vaad-ai.co.il</span>
-                </p>
-              </div>
-            </section>
+              </section>
+
+              <section className="ext-card ext-qr" aria-label="פורטל הדיירים">
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=0&color=0F172A&data=${encodeURIComponent(PORTAL_URL)}`}
+                  alt="קוד QR לכניסה לפורטל הדיירים"
+                />
+                <div className="ext-qr-text">
+                  <h2 className="font-headline">פורטל הדיירים — סורקים ונכנסים</h2>
+                  <p className="ext-qr-url" dir="ltr">vaad-ai.co.il</p>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </div>
@@ -1201,22 +1100,12 @@ const formatSignedIls = (n) => {
   return `${value > 0 ? '+' : '-'}₪${Math.abs(value).toLocaleString('he-IL')}`;
 };
 
-const monthsLabel = (count) => (count === 1 ? 'חודש 1' : `${count} חודשים`);
-const debtTagClass = (count) => {
-  if (count >= 6) return 'bg-[#FFE4E6] text-[#9F1239] font-bold border border-[#FECDD3]';
-  if (count >= 3) return 'bg-[#FFEDD5] text-[#C2410C] font-semibold';
-  return 'bg-[#FEF9C3] text-[#A16207] font-semibold';
-};
-
-function CardHeader({ icon, title, trailing, iconTone, wrap = false }) {
-  const tone = iconTone === 'danger'
-    ? 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
-    : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]';
+function CardHeader({ icon, title, trailing, danger = false }) {
   return (
-    <div className="shrink-0 flex items-center justify-between gap-3 px-4 lg:px-5 pt-3.5 pb-3">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span className={`w-8 h-8 2xl:w-9 2xl:h-9 shrink-0 rounded-lg border flex items-center justify-center ${tone}`}>{icon}</span>
-        <h2 className={`font-headline text-lg lg:text-xl 2xl:text-2xl font-bold text-[#111827] ${wrap ? 'leading-snug' : 'truncate'}`}>{title}</h2>
+    <div className="ext-card-head">
+      <div className="ext-card-title">
+        <span className={`ext-card-icon ${danger ? 'is-danger' : ''}`}>{icon}</span>
+        <h2 className="font-headline">{title}</h2>
       </div>
       {trailing}
     </div>
@@ -1224,101 +1113,14 @@ function CardHeader({ icon, title, trailing, iconTone, wrap = false }) {
 }
 
 function KpiCard({ label, value, icon, highlight = false, tone }) {
-  const valueColor = tone === 'positive' ? 'text-[#047857]' : tone === 'negative' ? 'text-[#BE123C]' : 'text-[#111827]';
+  const valueColor = tone === 'positive' ? 'text-[#047857]' : tone === 'negative' ? 'text-[#BA1A1A]' : '';
   return (
-    <div className={`rounded-xl border px-4 py-3 lg:px-5 lg:py-3.5 flex items-center justify-between gap-3 min-w-0 ${highlight ? 'bg-[#ECFDF5] border-[#A7F3D0]' : 'bg-white border-[#E5E7EB]'}`}>
+    <div className={`ext-card ext-kpi ${highlight ? 'is-main' : ''}`}>
       <div className="min-w-0">
-        <p className={`text-sm lg:text-base 2xl:text-lg font-semibold ${highlight ? 'text-[#047857]' : 'text-[#4B5563]'}`}>{label}</p>
-        <p className={`font-headline text-xl sm:text-2xl lg:text-3xl 2xl:text-4xl font-bold leading-tight tabular-nums truncate ${valueColor}`}>{value}</p>
+        <p className="ext-kpi-label">{label}</p>
+        <p className={`ext-kpi-value font-headline ${valueColor}`}>{value}</p>
       </div>
-      <span className={`hidden sm:flex w-10 h-10 2xl:w-12 2xl:h-12 shrink-0 rounded-lg items-center justify-center ${highlight ? 'bg-white text-[#047857] border border-[#A7F3D0]' : 'bg-[#F9FAFB] text-[#4B5563] border border-[#E5E7EB]'}`}>{icon}</span>
-    </div>
-  );
-}
-
-function MeetingList({ title, items = [], empty, accent = false }) {
-  const MAX = 4;
-  const shown = items.slice(0, MAX);
-  return (
-    <div className="min-h-0 flex flex-col overflow-hidden">
-      <p className="text-sm 2xl:text-base font-semibold text-[#4B5563] mb-1.5">{title}</p>
-      {items.length === 0 ? (
-        <p className="text-base text-[#94A3B8]">{empty}</p>
-      ) : (
-        <ul className="flex flex-col gap-1.5 min-h-0 overflow-hidden">
-          {shown.map((item, i) => (
-            <li key={i} className="flex items-start gap-2 text-base 2xl:text-xl leading-snug text-[#374151] min-w-0">
-              <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${accent ? 'bg-[#4F46E5]' : 'bg-[#94A3B8]'}`} aria-hidden="true" />
-              <span className="line-clamp-1 2xl:line-clamp-2 break-words">{item}</span>
-            </li>
-          ))}
-          {items.length > MAX && <li className="text-sm 2xl:text-base text-[#4B5563]">ועוד {items.length - MAX}</li>}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function EmptyNote({ children }) {
-  return <div className="h-full min-h-[5rem] flex items-center justify-center text-center text-base 2xl:text-lg text-[#4B5563]">{children}</div>;
-}
-
-function DebtorRow({ user }) {
-  const count = user.monthsUnpaidCount || 0;
-  const high = count >= 6;
-  return (
-    <div className={`grid grid-cols-2 items-center px-4 lg:px-5 py-2.5 2xl:py-3 border-b border-[#F3F4F6] ${high ? 'bg-[#FFF1F2]' : ''}`}>
-      <span className="flex items-center gap-2 text-lg 2xl:text-xl font-semibold">
-        {high && <span className="w-2 h-2 rounded-full bg-[#BE123C] shrink-0" aria-hidden="true" />}
-        דירה {user.apartmentNumber}
-      </span>
-      <span>
-        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-sm 2xl:text-base tabular-nums ${debtTagClass(count)}`}>
-          {count > 0 ? monthsLabel(count) : 'לא זמין'}
-        </span>
-      </span>
-    </div>
-  );
-}
-
-// Continuous vertical loop: the list is rendered twice and moved from 0 to -50%, only when it doesn't fit.
-function DebtorsMarquee({ rows }) {
-  const viewportRef = useRef(null);
-  const listRef = useRef(null);
-  const [overflowing, setOverflowing] = useState(false);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    const list = listRef.current;
-    if (!viewport || !list) return undefined;
-    const measure = () => {
-      // When the loop is on, the list holds two copies.
-      const singleHeight = list.scrollHeight / (list.dataset.loop === 'true' ? 2 : 1);
-      setOverflowing(singleHeight > viewport.clientHeight + 1);
-    };
-    measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(viewport);
-    window.addEventListener('resize', measure);
-    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
-  }, [rows.length]);
-
-  return (
-    <div ref={viewportRef} className="relative lg:absolute lg:inset-0 max-h-[26rem] lg:max-h-none overflow-hidden motion-reduce:overflow-y-auto">
-      <div
-        ref={listRef}
-        data-loop={overflowing ? 'true' : 'false'}
-        className={overflowing ? 'ext-marquee' : ''}
-        style={overflowing ? { '--marquee-duration': `${Math.max(rows.length * 2.5, 12)}s` } : undefined}
-      >
-        {rows.map((user, i) => <DebtorRow key={`a-${user.id}-${i}`} user={user} />)}
-        {overflowing && (
-          <div aria-hidden="true">
-            {rows.map((user, i) => <DebtorRow key={`b-${user.id}-${i}`} user={user} />)}
-          </div>
-        )}
-      </div>
-      {overflowing && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />}
+      <span className="ext-kpi-icon">{icon}</span>
     </div>
   );
 }

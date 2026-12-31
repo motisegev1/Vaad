@@ -6,8 +6,8 @@ import {
     updateAnnouncement,
     deleteAnnouncement
 } from '../../Fetch/fetchAnnouncement';
-import styles from './Announcement.module.css';
-import Spinner from '../../components/ui/Spinner';
+import { Button, EmptyState, Icon, inputBase } from '../../components/ui/kit';
+import { Notice, SettingsCard } from '../Settings/SettingsCard';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
 import { clickableRow } from '../../components/ui/TablePage';
 import { confirmAction } from '../../components/ui/feedback';
@@ -183,146 +183,133 @@ const Announcement = () => {
 
     const formatDate = (dateString) => {
         const date = new Date(dateString);
-        return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleDateString('he-IL') + ' ' + date.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
     };
 
-    if (loading && deletingId === null) {
-        return (
-            <div className={styles.announcementContainer}>
-                <div className={styles.header}>
-                    <h2 className={styles.title}>הודעות</h2>
-                </div>
-                <SkeletonLoader label="טוען הודעות..." rows={4} />
-            </div>
-        );
-    }
+    const field = 'flex flex-col gap-gutter-xs';
+    const labelClass = 'font-label text-label-lg text-light-on-surface';
+    const editingId = editingAnnouncement ? editingAnnouncement.AnnouncementID ?? editingAnnouncement.announcementID : null;
+    const isListLoading = loading && deletingId === null;
 
     return (
-        <div className={styles.announcementContainer}>
-            <div className={styles.header}>
-                <h2 className={styles.title}>הודעות</h2>
-                <button
-                    className={styles.addButton}
-                    onClick={() => setShowAddForm(!showAddForm)}
-                >
-                    {showAddForm ? 'ביטול' : 'הוסף הודעה'}
-                </button>
-            </div>
-
-            {error && (
-                <div className={styles.error}>
-                    {error}
-                </div>
-            )}
-
-            {showAddForm && (
-                <div ref={formRef} className={styles.formContainer}>
-                    <h3 className={styles.formTitle}>
-                        {editingAnnouncement ? 'עריכה' : 'הוסף הודעה'}
-                    </h3>
-                    <form onSubmit={handleSubmit} noValidate className={styles.form}>
-                        <div className={styles.formGroup}>
-                            <label htmlFor="title" className={styles.label}>Title:</label>
-                            <input
-                                type="text"
-                                id="title"
-                                name="title"
-                                value={formData.title}
-                                onChange={handleInputChange}
-                                required
-                                data-required-message="שדה חובה — יש למלא כותרת"
-                                className={styles.input}
-                                placeholder="Enter announcement title"
-                            />
-                        </div>
-
-                        <div className={styles.formGroup}>
-                            <label htmlFor="content" className={styles.label}>Content:</label>
-                            <textarea
-                                id="content"
-                                name="content"
-                                value={formData.content}
-                                onChange={handleInputChange}
-                                required
-                                data-required-message="שדה חובה — יש למלא תוכן"
-                                rows="4"
-                                className={styles.textarea}
-                                placeholder="Enter announcement content"
-                            />
-                        </div>
-
-                        <div className={styles.formActions}>
-                            <button type="submit" className={`${styles.submitButton} inline-flex items-center justify-center gap-2`} disabled={submitting} aria-busy={submitting || undefined}>
-                                {submitting && <Spinner size="sm" tone="onPrimary" decorative />}
-                                {submitting ? 'שומר...' : <>{editingAnnouncement ? 'עדכון' : 'הוסף'} Announcement</>}
-                            </button>
-                            <button type="button" onClick={handleCancel} className={styles.cancelButton}>
-                                Cancel
-                            </button>
-                            {editingAnnouncement && (() => {
-                                const editingId = editingAnnouncement.AnnouncementID ?? editingAnnouncement.announcementID;
-                                return (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDelete(editingAnnouncement)}
-                                        className={`${styles.deleteButton} inline-flex items-center justify-center gap-1.5`}
-                                        disabled={submitting || deletingId !== null}
-                                        aria-busy={deletingId === editingId || undefined}
-                                    >
-                                        {deletingId === editingId && <Spinner size="sm" tone="onError" decorative />}
-                                        {deletingId === editingId ? 'מוחק...' : 'מחיקה'}
-                                    </button>
-                                );
-                            })()}
-                        </div>
-                    </form>
-                </div>
-            )}
-
-            <div className={styles.announcementsList}>
-                {announcements.length === 0 ? (
-                    <div className={styles.noAnnouncements}>
-                        No announcements found for this building.
-                    </div>
-                ) : (
-                    announcements.map((announcement, index) => {
-                        // Ensure we have a unique key - check for both possible property names and handle 0 values
-                        const announcementId = announcement.AnnouncementID ?? announcement.announcementID;
-                        const uniqueKey = (announcementId !== undefined && announcementId !== null) 
-                            ? `announcement-${announcementId}` 
-                            : `announcement-index-${index}`;
-                        
-                        // Own announcements: the whole card opens the edit form (edit + delete live there)
-                        const isOwn = (announcement.PostedByUserID ?? announcement.postedByUserID) === currentUserId;
-                        const openProps = isOwn
-                            ? clickableRow(() => handleEdit(announcement), `ערוך הודעה ${announcement.Title || announcement.title || ''}`)
-                            : {};
-
-                        return (
-                            <div key={uniqueKey} {...openProps} className={`${styles.announcementCard} ${isOwn ? 'cursor-pointer' : ''}`}>
-                                <div className={styles.announcementHeader}>
-                                    <h3 className={styles.announcementTitle}>
-                                        {announcement.Title || announcement.title || 'Untitled'}
-                                    </h3>
-                                </div>
-
-                                <div className={styles.announcementContent}>
-                                    {announcement.Content || announcement.content || 'אין תוכן'}
-                                </div>
-
-                                <div className={styles.announcementFooter}>
-                                    <span className={styles.announcementDate}>
-                                        Posted: {formatDate(announcement.DatePosted || announcement.datePosted)}
-                                    </span>
-                                    <span className={styles.announcementAuthor}>
-                                        By: {announcement.PostedByUserName || announcement.postedByUserName || `User ${announcement.PostedByUserID || announcement.postedByUserID}`}
-                                    </span>
-                                </div>
-                            </div>
-                        );
-                    })
+        <div className="tw max-w-3xl mx-auto flex flex-col gap-gutter-lg font-body text-light-on-surface">
+            <div className="flex items-center justify-between gap-gutter-md">
+                <h2 className="font-headline text-headline-md text-light-on-surface">הודעות</h2>
+                {!isListLoading && (
+                    <Button variant={showAddForm ? 'outline' : 'primary'} icon={showAddForm ? 'close' : 'add'} onClick={() => setShowAddForm(!showAddForm)}>
+                        {showAddForm ? 'ביטול' : 'הוסף הודעה'}
+                    </Button>
                 )}
             </div>
+
+            {isListLoading ? <SkeletonLoader label="טוען הודעות..." rows={4} /> : (
+                <>
+                    {error && <Notice tone="error">{error}</Notice>}
+
+                    {showAddForm && (
+                        <div ref={formRef}>
+                            <SettingsCard title={editingAnnouncement ? 'עריכת הודעה' : 'הודעה חדשה'} icon="campaign">
+                                <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-gutter-lg">
+                                    <div className={field}>
+                                        <label htmlFor="title" className={labelClass}>כותרת</label>
+                                        <input
+                                            type="text"
+                                            id="title"
+                                            name="title"
+                                            value={formData.title}
+                                            onChange={handleInputChange}
+                                            required
+                                            data-required-message="שדה חובה — יש למלא כותרת"
+                                            className={inputBase}
+                                            placeholder="כותרת ההודעה"
+                                        />
+                                    </div>
+
+                                    <div className={field}>
+                                        <label htmlFor="content" className={labelClass}>תוכן</label>
+                                        <textarea
+                                            id="content"
+                                            name="content"
+                                            value={formData.content}
+                                            onChange={handleInputChange}
+                                            required
+                                            data-required-message="שדה חובה — יש למלא תוכן"
+                                            rows="4"
+                                            className={`${inputBase} resize-y`}
+                                            placeholder="תוכן ההודעה"
+                                        />
+                                    </div>
+
+                                    <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-gutter-sm">
+                                        {editingAnnouncement && (
+                                            <Button
+                                                variant="dangerOutline"
+                                                icon="delete"
+                                                className="w-full sm:w-auto sm:ml-auto"
+                                                onClick={() => handleDelete(editingAnnouncement)}
+                                                disabled={submitting || deletingId !== null}
+                                                loading={deletingId !== null && deletingId === editingId}
+                                                loadingText="מוחק..."
+                                            >
+                                                מחיקה
+                                            </Button>
+                                        )}
+                                        <Button variant="outline" className="w-full sm:w-auto sm:mr-auto" onClick={handleCancel}>ביטול</Button>
+                                        <Button type="submit" icon="check" className="w-full sm:w-auto" loading={submitting} loadingText="שומר...">
+                                            {editingAnnouncement ? 'עדכון הודעה' : 'הוספת הודעה'}
+                                        </Button>
+                                    </div>
+                                </form>
+                            </SettingsCard>
+                        </div>
+                    )}
+
+                    {announcements.length === 0 ? (
+                        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
+                            <EmptyState icon="campaign" text="אין הודעות לבניין זה" />
+                        </div>
+                    ) : (
+                        <ul className="flex flex-col gap-gutter-md">
+                            {announcements.map((announcement, index) => {
+                                // Ensure we have a unique key - check for both possible property names and handle 0 values
+                                const announcementId = announcement.AnnouncementID ?? announcement.announcementID;
+                                const uniqueKey = (announcementId !== undefined && announcementId !== null)
+                                    ? `announcement-${announcementId}`
+                                    : `announcement-index-${index}`;
+
+                                // Own announcements: the whole card opens the edit form (edit + delete live there)
+                                const isOwn = (announcement.PostedByUserID ?? announcement.postedByUserID) === currentUserId;
+                                const openProps = isOwn
+                                    ? clickableRow(() => handleEdit(announcement), `ערוך הודעה ${announcement.Title || announcement.title || ''}`)
+                                    : {};
+
+                                return (
+                                    <li key={uniqueKey}>
+                                        <div {...openProps} className={`p-gutter-lg rounded-lg border border-light-outline-variant bg-light-surface-container-lowest flex flex-col gap-gutter-sm ${isOwn ? 'cursor-pointer hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary/40' : ''}`}>
+                                            <h3 className="font-title text-title-md text-light-on-surface break-words">
+                                                {announcement.Title || announcement.title || 'ללא כותרת'}
+                                            </h3>
+                                            <p className="font-body text-body-md text-light-on-surface whitespace-pre-line break-words">
+                                                {announcement.Content || announcement.content || 'אין תוכן'}
+                                            </p>
+                                            <div className="pt-gutter-sm border-t border-light-outline-variant flex flex-wrap gap-x-gutter-lg gap-y-gutter-xs font-label text-label-md text-light-on-surface-variant">
+                                                <span className="inline-flex items-center gap-gutter-xs">
+                                                    <Icon name="schedule" className="text-[16px]" />
+                                                    <bdi className="font-mono tabular-nums">{formatDate(announcement.DatePosted || announcement.datePosted)}</bdi>
+                                                </span>
+                                                <span className="inline-flex items-center gap-gutter-xs">
+                                                    <Icon name="person" className="text-[16px]" />
+                                                    {announcement.PostedByUserName || announcement.postedByUserName || `משתמש ${announcement.PostedByUserID || announcement.postedByUserID}`}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </>
+            )}
         </div>
     );
 };

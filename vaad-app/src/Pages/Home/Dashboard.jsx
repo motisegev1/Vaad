@@ -4,13 +4,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTranslation } from '../../translations/translations';
-import { Calendar, Mail, MessageSquare, X } from 'lucide-react';
 import { sendWhatsAppReminder } from '../../Fetch/fetchWhatsAppNotification';
-import styles from './Dashboard.module.css';
 import DashboardView from './DashboardView';
 import InsuranceAlertBanner from '../../components/alerts/InsuranceAlertBanner';
 import { useBuildingAlerts, useCurrentBuildingId } from '../../hooks/useBuildingAlerts';
-import Spinner from '../../components/ui/Spinner';
+import { Button, Dialog, Icon } from '../../components/ui/kit';
+import { toast } from '../../components/ui/feedback';
 
 // Import fetch functions
 import { getUsersByUserId, getListUsers } from '../../Fetch/fetchUser';
@@ -222,13 +221,13 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
         if (usersWithPhone.length > 0) {
             const targetUser = usersWithPhone[0];
             phoneNumber = targetUser.phone;
-            successMessage = `📱 WhatsApp נפתח לשליחה ל${targetUser.name} (${targetUser.phone})`;
+            successMessage = `WhatsApp נפתח לשליחה ל${targetUser.name} (${targetUser.phone})`;
 
             if (usersWithPhone.length > 1) {
                 successMessage += ` (+${usersWithPhone.length - 1} דיירים נוספים עם טלפון)`;
             }
         } else {
-            successMessage = `📱 WhatsApp נפתח - בחר איש קשר לשליחה (אין מספרי טלפון במערכת)`;
+            successMessage = `WhatsApp נפתח - בחר איש קשר לשליחה (אין מספרי טלפון במערכת)`;
         }
 
         // Send the WhatsApp message
@@ -238,7 +237,7 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
         if (!whatsappTab) {
             setReminderStatus({
                 type: 'error',
-                message: '❌ חלון WhatsApp נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.'
+                message: 'חלון WhatsApp נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.'
             });
         } else {
             setReminderStatus({
@@ -273,130 +272,133 @@ const UnpaidDetailsModal = ({ apartmentData, isOpen, onClose, onSendReminder, bu
     const buildingAgeMonths = getBuildingAgeInMonths();
     const buildingCreateDate = buildingData?.data?.createDate || buildingData?.createDate || buildingData?.CreatedDate;
 
+    const debtPercent = Math.round((apartmentData.monthsUnpaidCount / buildingAgeMonths) * 100);
+    const unpaidMonths = apartmentData.unpaidMonths || [];
+
     return (
-        <div className={styles.modalOverlay} onClick={onClose}>
-            <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-                <div className={styles.modalHeader}>
-                    <h3 className={styles.modalTitle}>
-                        פירוט חובות - דירה {apartmentData.apartmentNumber}
-                    </h3>
-                    <button className={styles.modalCloseButton} onClick={onClose}>
-                        <X size={20} />
-                    </button>
-                </div>
-
-                <div className={styles.modalBody}>
-                    {buildingCreateDate && buildingCreateDate !== 'לא זמין' && (
-                        <div className={styles.buildingInfo}>
-                            <h4>מידע על הבניין:</h4>
-                            <p>📅 תאריך הקמת בניין: {safeDateFormat(buildingCreateDate)}</p>
-                        </div>
-                    )}
-
-                    <div className={styles.apartmentDetails}>
-                        <h4>דיירי הדירה ({apartmentData.usersCount} דיירים):</h4>
-                        <div className={styles.usersGrid}>
-                            {apartmentData.users.map((user, index) => (
-                                <div key={user.id || index} className={styles.userItem}>
-                                    <div className={styles.userInfo}>
-                                        <div className={styles.userName}>{user.name}</div>
-                                        <div className={styles.userContact}>
-                                            {user.phone && (
-                                                <span className={styles.whatsappNumber}>
-                                                    📞 {user.phone}
-                                                </span>
-                                            )}
-                                            {user.email && <span>📧 {user.email}</span>}
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className={styles.unpaidMonthsSection}>
-                        <h4>חודשים שלא שולמו ({apartmentData.monthsUnpaidCount} מתוך {buildingAgeMonths} חודשים):</h4>
-                        <div className={styles.unpaidMonthsGrid}>
-                            {apartmentData.unpaidMonths && apartmentData.unpaidMonths.length > 0 ? (
-                                apartmentData.unpaidMonths.map((month, index) => (
-                                    <div key={index} className={styles.unpaidMonthItem}>
-                                        <Calendar size={16} />
-                                        <span>{month}</span>
-                                    </div>
-                                ))
-                            ) : (
-                                <p>אין נתונים על חודשים לא שולמו</p>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className={styles.debtSummary}>
-                        <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#4B5563', marginBottom: '0.5rem' }}>
-                            <span>דמי ועד חודשיים:</span>
-                            <span>{apartmentData.vaadMonthly ? `₪${apartmentData.vaadMonthly.toLocaleString()}` : 'לא הוגדרו'}</span>
-                        </div>
-                        <div className={styles.debtItem}>
-                            <span className={styles.debtLabel}>סכום חוב משוער:</span>
-                            <span className={styles.debtAmount}>₪{(apartmentData.monthsUnpaidCount * (apartmentData.vaadMonthly || 0)).toLocaleString()}</span>
-                        </div>
-                        <div className={styles.debtItem} style={{ fontSize: '0.875rem', color: '#4B5563', marginTop: '0.5rem' }}>
-                            <span>אחוז חוב:</span>
-                            <span>{Math.round((apartmentData.monthsUnpaidCount / buildingAgeMonths) * 100)}% מתקופת קיום הבניין</span>
-                        </div>
-                    </div>
-
-                    <div className={styles.contactSummary} style={{
-                        background: 'linear-gradient(135deg, #F3F4F6, #E5E7EB)',
-                        padding: '1rem',
-                        borderRadius: '12px',
-                        marginTop: '1rem'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem' }}>
-                            <span>📧 דיירים עם אימייל: {usersWithEmail.length}</span>
-                            <span>📱 דיירים עם WhatsApp: {usersWithPhone.length}</span>
-                        </div>
-                    </div>
-
+        <Dialog
+            title={`פירוט חובות דירה ${apartmentData.apartmentNumber}`}
+            subtitle={buildingCreateDate && buildingCreateDate !== 'לא זמין' && (
+                <>תאריך הקמת בניין: <bdi className="font-mono text-mono-md tabular-nums">{safeDateFormat(buildingCreateDate)}</bdi></>
+            )}
+            icon="receipt_long"
+            onClose={onClose}
+            size="sm:max-w-3xl"
+            bodyClassName="p-gutter-lg flex flex-col gap-gutter-lg"
+            footer={
+                <div className="w-full flex flex-col gap-gutter-md">
                     {reminderStatus && (
-                        <div className={`${styles.reminderStatus} ${reminderStatus.type === 'success' ? styles.reminderSuccess : styles.reminderError}`}>
-                            {reminderStatus.type === 'success' ? '✅' : '❌'} {reminderStatus.message}
-                        </div>
+                        <p
+                            role={reminderStatus.type === 'success' ? 'status' : 'alert'}
+                            className={`flex items-start gap-gutter-sm p-gutter-md rounded-md font-label text-label-lg ${reminderStatus.type === 'success' ? 'bg-light-positive-soft text-light-on-positive-soft' : 'bg-light-error-container text-light-on-error-container'}`}
+                        >
+                            <Icon name={reminderStatus.type === 'success' ? 'check_circle' : 'error'} />
+                            <span className="min-w-0 break-words">{reminderStatus.message}</span>
+                        </p>
                     )}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-gutter-sm">
+                        <Button variant="success" icon="chat" className="w-full sm:w-auto" onClick={handleWhatsAppDirect} title="פתח WhatsApp עם הודעת חוב מפורטת">
+                            שליחה ב-WhatsApp
+                        </Button>
+                        <Button
+                            variant="outline"
+                            icon="mail"
+                            className="w-full sm:w-auto"
+                            onClick={handleSendEmailReminder}
+                            loading={isSendingEmailReminder}
+                            loadingText="שולח..."
+                            disabled={usersWithEmail.length === 0}
+                            title={usersWithEmail.length === 0 ? 'אין כתובות אימייל' : `שלח אימייל ל-${usersWithEmail.length} דיירים`}
+                        >
+                            {usersWithEmail.length === 0 ? 'אין כתובת אימייל' : 'שליחה באימייל'}
+                        </Button>
+                        <Button variant="outline" className="w-full sm:w-auto sm:min-w-[96px] sm:mr-auto" onClick={onClose}>סגור</Button>
+                    </div>
                 </div>
+            }
+        >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
+                <section className="p-gutter-lg rounded-lg border border-light-outline-variant flex flex-col gap-gutter-md">
+                    <h4 className="flex items-center gap-gutter-sm font-title text-title-md text-light-on-surface">
+                        <Icon name="group" className="text-light-primary" />
+                        דיירי הדירה
+                        <span className="font-mono text-mono-md tabular-nums text-light-on-surface-variant">({apartmentData.usersCount})</span>
+                    </h4>
+                    <ul className="flex flex-col divide-y divide-light-outline-variant">
+                        {apartmentData.users.map((user, index) => (
+                            <li key={user.id || index} className="py-gutter-sm first:pt-0 last:pb-0 flex flex-col gap-gutter-xs min-w-0">
+                                <span className="font-label text-label-lg text-light-on-surface break-words">{user.name}</span>
+                                {user.phone && (
+                                    <span className="flex items-center gap-gutter-xs text-light-on-surface-variant">
+                                        <Icon name="call" className="text-[16px]" />
+                                        <bdi dir="ltr" className="font-mono text-mono-md tabular-nums">{user.phone}</bdi>
+                                    </span>
+                                )}
+                                {user.email && (
+                                    <span className="flex items-center gap-gutter-xs text-light-on-surface-variant min-w-0">
+                                        <Icon name="mail" className="shrink-0 text-[16px]" />
+                                        <bdi dir="ltr" className="min-w-0 break-all font-body text-body-md">{user.email}</bdi>
+                                    </span>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-auto pt-gutter-md border-t border-light-outline-variant flex flex-wrap gap-x-gutter-lg gap-y-gutter-xs font-label text-label-md text-light-on-surface-variant">
+                        <span>עם אימייל: <span className="font-mono tabular-nums">{usersWithEmail.length}</span></span>
+                        <span>עם <bdi>WhatsApp</bdi>: <span className="font-mono tabular-nums">{usersWithPhone.length}</span></span>
+                    </p>
+                </section>
 
-                <div className={styles.modalFooter}>
-                    <button className={`${styles.modalButton} ${styles.modalButtonPrimary}`} onClick={onClose}>
-                        סגור
-                    </button>
-
-                    <button
-                        className={`${styles.modalButton} ${styles.modalButtonSecondary} ${usersWithEmail.length === 0 ? 'disabled' : ''}`}
-                        onClick={handleSendEmailReminder}
-                        disabled={isSendingEmailReminder || usersWithEmail.length === 0}
-                        aria-busy={isSendingEmailReminder || undefined}
-                        style={isSendingEmailReminder ? { cursor: 'wait', gap: '0.5rem' } : undefined}
-                        title={usersWithEmail.length === 0 ? 'אין כתובות אימייל' : `שלח אימייל ל-${usersWithEmail.length} דיירים`}
-                    >
-                        {isSendingEmailReminder ? (
-                            <>
-                                <Spinner size="sm" tone="onPrimary" decorative />
-                                <span>שולח...</span>
-                            </>
-                        ) : (
-                            <Mail size={16} />
-                        )}
-                    </button>
-
-                    <button
-                        className={`${styles.modalButton} ${styles.whatsappDirectButton}`}
-                        onClick={handleWhatsAppDirect}
-                        title="פתח WhatsApp עם הודעת חוב מפורטת"
-                    >
-                        <MessageSquare size={16} />
-                    </button>
-                </div>
+                <section className="p-gutter-lg rounded-lg border border-light-outline-variant flex flex-col gap-gutter-md">
+                    <h4 className="flex items-center gap-gutter-sm font-title text-title-md text-light-on-surface">
+                        <Icon name="payments" className="text-light-primary" />
+                        סיכום חוב
+                    </h4>
+                    <div className="flex flex-col gap-[2px]">
+                        <span className="font-label text-label-md text-light-on-surface-variant">סכום חוב משוער</span>
+                        <span className="font-headline text-headline-lg tabular-nums text-light-error text-right" dir="ltr">
+                            ₪{(apartmentData.monthsUnpaidCount * (apartmentData.vaadMonthly || 0)).toLocaleString()}
+                        </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-gutter-md font-body text-body-md">
+                        <span className="text-light-on-surface-variant">דמי ועד חודשיים</span>
+                        <span className="font-mono text-mono-md tabular-nums text-light-on-surface">
+                            {apartmentData.vaadMonthly ? <bdi dir="ltr">₪{apartmentData.vaadMonthly.toLocaleString()}</bdi> : 'לא הוגדרו'}
+                        </span>
+                    </div>
+                    <div className="mt-auto flex flex-col gap-gutter-sm">
+                        <div className="flex items-center justify-between gap-gutter-md font-body text-body-md">
+                            <span className="text-light-on-surface-variant">אחוז חוב מתקופת קיום הבניין</span>
+                            <span className="font-mono text-mono-md tabular-nums text-light-on-surface">{debtPercent}%</span>
+                        </div>
+                        <div role="progressbar" aria-label="אחוז חוב" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, debtPercent)} className="h-2 rounded-full bg-light-surface-container-high overflow-hidden">
+                            <div className="h-full rounded-full bg-light-error" style={{ width: `${Math.min(100, debtPercent)}%` }} />
+                        </div>
+                    </div>
+                </section>
             </div>
-        </div>
+
+            <section className="flex flex-col gap-gutter-md">
+                <h4 className="flex flex-wrap items-baseline gap-x-gutter-sm font-title text-title-md text-light-on-surface">
+                    חודשים שלא שולמו
+                    <span className="font-body text-body-md text-light-on-surface-variant">
+                        <span className="font-mono tabular-nums">{apartmentData.monthsUnpaidCount}</span> מתוך <span className="font-mono tabular-nums">{buildingAgeMonths}</span> חודשים
+                    </span>
+                </h4>
+                {unpaidMonths.length > 0 ? (
+                    <ul className="grid grid-cols-3 sm:grid-cols-4 gap-gutter-sm">
+                        {unpaidMonths.map((month, index) => (
+                            <li key={index} className="px-gutter-xs py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-center gap-gutter-xs text-center font-label text-label-md text-light-on-surface">
+                                <Icon name="calendar_today" className="hidden sm:inline-block text-[16px] text-light-error" />
+                                <span>{month}</span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="font-body text-body-md text-light-on-surface-variant">אין נתונים על חודשים שלא שולמו</p>
+                )}
+            </section>
+        </Dialog>
     );
 };
 
@@ -430,7 +432,7 @@ export default function Dashboard({ userData }) {
     const [hasDashboardLoaded, setHasDashboardLoaded] = useState(false);
     const [selectedUnpaidApartment, setSelectedUnpaidApartment] = useState(null);
     const [isUnpaidModalOpen, setIsUnpaidModalOpen] = useState(false);
-    const [reminderNotification, setReminderNotification] = useState(null);
+    const notifyReminder = ({ type, message }) => (type === 'success' ? toast.success(message) : toast.error(message));
 
     const [isWhatsappDropdownOpen, setIsWhatsappDropdownOpen] = useState(false);
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
@@ -820,18 +822,16 @@ export default function Dashboard({ userData }) {
             ? `תזכורות נשלחו בהצלחה ל${count} דיירים בדירה ${apartmentData.apartmentNumber}`
             : `שגיאה בשליחת תזכורות לדירה ${apartmentData.apartmentNumber}`;
 
-        setReminderNotification({ type: status, message });
-        setTimeout(() => setReminderNotification(null), 5000);
+        notifyReminder({ type: status, message });
     };
 
     // WhatsApp debt report: generated as a PNG card and shared as an image (see DebtReportShareDialog).
     const sendWhatsAppSummaryReport = () => {
         if (!unpaidApartments || unpaidApartments.length === 0) {
-            setReminderNotification({
+            notifyReminder({
                 type: 'success',
-                message: '🎉 כל הדיירים שילמו! אין חובות לדווח עליהם'
+                message: 'כל הדיירים שילמו! אין חובות לדווח עליהם'
             });
-            setTimeout(() => setReminderNotification(null), 3000);
             return;
         }
         setIsDebtReportOpen(true);
@@ -840,11 +840,10 @@ export default function Dashboard({ userData }) {
     // Send WhatsApp summary report with phone numbers
     const sendWhatsAppSummaryReportWithPhones = async () => {
         if (!unpaidApartments || unpaidApartments.length === 0) {
-            setReminderNotification({
+            notifyReminder({
                 type: 'success',
-                message: '🎉 כל הדיירים שילמו! אין חובות לדווח עליהם'
+                message: 'כל הדיירים שילמו! אין חובות לדווח עליהם'
             });
-            setTimeout(() => setReminderNotification(null), 3000);
             return;
         }
 
@@ -857,9 +856,9 @@ export default function Dashboard({ userData }) {
 
             // Show result to user
             if (!whatsappTab) {
-                setReminderNotification({
+                notifyReminder({
                     type: 'error',
-                    message: '❌ חלון WhatsApp נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.'
+                    message: 'חלון WhatsApp נחסם על ידי הדפדפן. אנא אשר חלונות קופצים.'
                 });
             } else {
                 const totalUnpaidApartments = unpaidApartments.length;
@@ -870,20 +869,18 @@ export default function Dashboard({ userData }) {
                     sum + apt.users.filter(user => user.phone).length, 0
                 );
 
-                setReminderNotification({
+                notifyReminder({
                     type: 'success',
-                    message: `📱 נפתח WhatsApp עם דוח חובות כולל מספרי טלפון של ${totalUnpaidApartments} דירות (${totalPhoneNumbers} מספרי טלפון, סה"כ ₪${totalDebt.toLocaleString()})`
+                    message: `נפתח WhatsApp עם דוח חובות כולל מספרי טלפון של ${totalUnpaidApartments} דירות (${totalPhoneNumbers} מספרי טלפון, סה"כ ₪${totalDebt.toLocaleString()})`
                 });
             }
 
-            setTimeout(() => setReminderNotification(null), 5000);
 
         } catch (error) {
-            setReminderNotification({
+            notifyReminder({
                 type: 'error',
-                message: '❌ שגיאה ביצירת דוח WhatsApp עם מספרי טלפון'
+                message: 'שגיאה ביצירת דוח WhatsApp עם מספרי טלפון'
             });
-            setTimeout(() => setReminderNotification(null), 3000);
         }
     };
 
@@ -901,7 +898,7 @@ export default function Dashboard({ userData }) {
 
     useEffect(() => {
         const handleClickOutside = (event) => {
-            if (isWhatsappDropdownOpen && !event.target.closest(`.${styles.whatsappDropdown}`)) {
+            if (isWhatsappDropdownOpen && !event.target.closest('.js-whatsapp-menu')) {
                 setIsWhatsappDropdownOpen(false);
             }
         };
@@ -937,18 +934,6 @@ export default function Dashboard({ userData }) {
 
     return (
         <div data-fill-desktop className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
-            {/* Reminder Notification */}
-            {reminderNotification && (
-                <div className={`${styles.reminderNotification} ${reminderNotification.type}`}>
-                    <div className={styles.notificationContent}>
-                        <span>{reminderNotification.message}</span>
-                        <button onClick={() => setReminderNotification(null)} className={styles.notificationClose}>
-                            <X size={16} />
-                        </button>
-                    </div>
-                </div>
-            )}
-
             <DashboardView
                 isLoading={isDashboardLoading}
                 isInitialLoading={isDashboardLoading && !hasDashboardLoaded}
@@ -990,7 +975,7 @@ export default function Dashboard({ userData }) {
                     onSendSummary: () => { sendWhatsAppSummaryReport(); setIsWhatsappDropdownOpen(false); },
                     onSendWithPhones: () => { sendWhatsAppSummaryReportWithPhones(); setIsWhatsappDropdownOpen(false); },
                     // Keeps the existing click-outside handler working.
-                    wrapperClassName: styles.whatsappDropdown,
+                    wrapperClassName: 'js-whatsapp-menu',
                 }}
             />
 

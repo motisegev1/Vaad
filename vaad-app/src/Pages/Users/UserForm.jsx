@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { getDefaultVaadMonthly } from '../../Fetch/fetchBuildingSettings';
 import { createPortal } from 'react-dom';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { Icon, Spinner } from '../../components/ui/kit';
+import { Icon, SheetHandle, Spinner } from '../../components/ui/kit';
 import { toast, confirmAction } from '../../components/ui/feedback';
 import { createUserWithBuilding, updateUserBuildingRole, getCurrentProfile, getUserBuildings } from '../../Fetch/fetchUser';
 import { getListApartmensByBuildingId } from '../../Fetch/fetchapartment';
@@ -743,7 +743,7 @@ const handleSubmit = async (e, existingPerson) => {
 
   return createPortal(
     <div
-      className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
+      className="tw fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
       dir="rtl"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !loading) onCancel(); }}
     >
@@ -751,8 +751,9 @@ const handleSubmit = async (e, existingPerson) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-modal-title"
-        className="w-full sm:max-w-3xl h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface"
+        className="w-full sm:max-w-3xl h-[95dvh] rounded-t-lg sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface"
       >
+        <SheetHandle onClose={onCancel} disabled={loading} />
         {/* Header */}
         <header className="px-gutter-lg lg:px-section py-gutter-lg lg:py-gutter-xl border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
           <div className="flex items-center gap-gutter-md min-w-0">
