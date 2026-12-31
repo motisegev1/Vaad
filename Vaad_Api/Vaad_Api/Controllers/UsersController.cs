@@ -2745,7 +2745,7 @@ namespace Vaad_Api.Controllers
         }
 
         // Public external dashboard: a signed dashboard token for the building, or a staff JWT of the building.
-        // The token alone gets names and apartment numbers only; e-mail and phone (used to send reminders) are
+        // The token alone gets apartment numbers only; name, e-mail and phone (used to send reminders) are
         // returned only to the building's staff. Owner / tenant contact details and the national ID never go out here.
         [AllowAnonymous]
         [HttpGet("GetUsersExternalDashboard/{buildingId}")]
@@ -2772,7 +2772,7 @@ namespace Vaad_Api.Controllers
                     .Select(u => new
                     {
                         userID = u.UserID,
-                        fullName = u.FullName,
+                        fullName = includeContacts ? u.FullName : null,
                         email = includeContacts ? u.Email : null,
                         phone = includeContacts ? u.Phone : null,
                         apartmentNumber = u.UserApartments

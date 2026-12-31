@@ -1,4 +1,5 @@
 using Vaad_Api.Middleware;
+using System.Buffers.Binary;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,9 +15,10 @@ namespace Vaad_Api.Services
     /// Staff (JWT) rule: a system admin (isAdmin claim), or an ACTIVE UserBuildings row for (userId claim, buildingId)
     /// with IsManager or IsVaad = "כן". The isManager / isVaad claims are NOT enough - they describe one building only.
     ///
-    /// Public external dashboard: a signed, unforgeable token for one building (see CreateDashboardToken), sent by the
-    /// page as the "X-Dashboard-Token" header (or ?bid= query). Endpoints the dashboard reads are [AllowAnonymous] and
+    /// Public external dashboard: a signed, unforgeable token for one building (see CreateDashboardTokenAsync) with an
+    /// expiry date, revocable per building (Building.DashboardLinkVersion). Sent by the page as the "X-Dashboard-Token" header (or ?bid= query). Endpoints the dashboard reads are [AllowAnonymous] and
     /// call CanReadBuildingAsync, which accepts either a staff user of the building or a valid token for it.
+    /// A link holder is not staff: when CanManageAsync is false, return only the fields the dashboard shows.
     ///
     /// Usage in a controller (inject IBuildingAccess):
     ///   if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
@@ -35,10 +37,12 @@ namespace Vaad_Api.Services
         Task<bool> CanReadBuildingAsync(HttpContext httpContext, int buildingId);
 
         /// <summary>The building a valid dashboard token (header X-Dashboard-Token or ?bid=) grants, else null.</summary>
-        int? DashboardBuildingId(HttpRequest request);
+        Task<int?> DashboardBuildingIdAsync(HttpRequest request);
 
-        string CreateDashboardToken(int buildingId);
-        int? ReadDashboardToken(string? token);
+        /// <summary>Null when the building does not exist.</summary>
+        Task<string?> CreateDashboardTokenAsync(int buildingId, DateTime expiresUtc);
+        /// <summary>The token's building, or null when it is forged, expired or revoked.</summary>
+        Task<int?> ReadDashboardTokenAsync(string? token);
 
         /// <summary>403 with a Hebrew message, in the { success, message } shape the clients read.</summary>
         Microsoft.AspNetCore.Mvc.ObjectResult Forbidden(string? message = null);
@@ -78,21 +82,30 @@ namespace Vaad_Api.Services
 
         public async Task<bool> CanReadBuildingAsync(HttpContext httpContext, int buildingId)
         {
-            if (DashboardBuildingId(httpContext.Request) == buildingId) return true;
+            if (await DashboardBuildingIdAsync(httpContext.Request) == buildingId) return true;
             return await CanManageAsync(httpContext.User, buildingId);
         }
 
-        public int? DashboardBuildingId(HttpRequest request)
+        public Task<int?> DashboardBuildingIdAsync(HttpRequest request)
         {
             var token = request.Headers[DashboardTokenHeader].FirstOrDefault();
             if (string.IsNullOrWhiteSpace(token)) token = request.Query["bid"].FirstOrDefault();
-            return ReadDashboardToken(token);
+            return ReadDashboardTokenAsync(token);
         }
 
         public Microsoft.AspNetCore.Mvc.ObjectResult Forbidden(string? message = null) =>
             new(new { success = false, message = message ?? DefaultForbiddenMessage }) { StatusCode = StatusCodes.Status403Forbidden };
 
-        /* ---------- dashboard token: "d1." + base64url(buildingId[4] | HMAC-SHA256[16]) ---------- */
+        /* ---------- dashboard token: "d2." + base64url(buildingId[4] | linkVersion[4] | expiry unix seconds[8] | HMAC-SHA256[16]) ----------
+           Links sent before 2026-12-31 are "d1." + base64url(buildingId[4] | HMAC[16]), with no expiry. They keep working until
+           LegacyTokensEndUtc, so installed screens can be moved to a new link, unless the building's links were revoked. */
+
+        private const string TokenPrefix = "d2.";
+        private const string LegacyTokenPrefix = "d1.";
+        private const int PayloadLength = 16;
+        private const int LegacyPayloadLength = 4;
+        private const int MacLength = 16;
+        private static readonly DateTime LegacyTokensEndUtc = new(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc);
 
         private byte[] DashboardKey()
         {
@@ -105,30 +118,53 @@ namespace Vaad_Api.Services
             return HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret!), Encoding.UTF8.GetBytes("bildi-external-dashboard"));
         }
 
-        public string CreateDashboardToken(int buildingId)
+        private byte[] Sign(byte[] payload) => HMACSHA256.HashData(DashboardKey(), payload).AsSpan(0, MacLength).ToArray();
+
+        public async Task<string?> CreateDashboardTokenAsync(int buildingId, DateTime expiresUtc)
         {
-            var id = BitConverter.GetBytes(buildingId);
-            var mac = HMACSHA256.HashData(DashboardKey(), id).AsSpan(0, 16).ToArray();
-            return "d1." + Base64UrlEncoder.Encode(id.Concat(mac).ToArray());
+            if (await LinkVersionAsync(buildingId) is not int version) return null;
+
+            var payload = new byte[PayloadLength];
+            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(0, 4), buildingId);
+            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4, 4), version);
+            BinaryPrimitives.WriteInt64LittleEndian(payload.AsSpan(8, 8), new DateTimeOffset(expiresUtc, TimeSpan.Zero).ToUnixTimeSeconds());
+            return TokenPrefix + Base64UrlEncoder.Encode(payload.Concat(Sign(payload)).ToArray());
         }
 
-        public int? ReadDashboardToken(string? token)
+        public async Task<int?> ReadDashboardTokenAsync(string? token)
         {
-            if (string.IsNullOrWhiteSpace(token) || !token.StartsWith("d1.", StringComparison.Ordinal)) return null;
-            try
-            {
-                var bytes = Base64UrlEncoder.DecodeBytes(token[3..]);
-                if (bytes.Length != 20) return null;
-                var id = bytes.AsSpan(0, 4).ToArray();
-                var expected = HMACSHA256.HashData(DashboardKey(), id).AsSpan(0, 16).ToArray();
-                if (!CryptographicOperations.FixedTimeEquals(expected, bytes.AsSpan(4, 16))) return null;
-                var buildingId = BitConverter.ToInt32(id);
-                return buildingId > 0 ? buildingId : null;
-            }
-            catch
-            {
-                return null;
-            }
+            if (Verify(token) is not var (buildingId, version)) return null;
+            return await LinkVersionAsync(buildingId) == version ? buildingId : null;
+        }
+
+        /// <summary>Null when the building does not exist (or was deleted).</summary>
+        private Task<int?> LinkVersionAsync(int buildingId) =>
+            _context.Buildings.Where(b => b.BuildingID == buildingId).Select(b => (int?)b.DashboardLinkVersion).FirstOrDefaultAsync();
+
+        /// <summary>Checks signature and expiry only; the caller compares the version with the building's current one.</summary>
+        private (int BuildingId, int Version)? Verify(string? token)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return null;
+            var legacy = token.StartsWith(LegacyTokenPrefix, StringComparison.Ordinal);
+            if (!legacy && !token.StartsWith(TokenPrefix, StringComparison.Ordinal)) return null;
+            if (legacy && DateTime.UtcNow >= LegacyTokensEndUtc) return null;
+
+            byte[] bytes;
+            try { bytes = Base64UrlEncoder.DecodeBytes(token[TokenPrefix.Length..]); }
+            catch { return null; }
+
+            var payloadLength = legacy ? LegacyPayloadLength : PayloadLength;
+            if (bytes.Length != payloadLength + MacLength) return null;
+            var payload = bytes.AsSpan(0, payloadLength).ToArray();
+            if (!CryptographicOperations.FixedTimeEquals(Sign(payload), bytes.AsSpan(payloadLength))) return null;
+
+            var buildingId = BinaryPrimitives.ReadInt32LittleEndian(payload);
+            if (buildingId <= 0) return null;
+            if (legacy) return (buildingId, 0);
+
+            var expires = BinaryPrimitives.ReadInt64LittleEndian(payload.AsSpan(8, 8));
+            if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= expires) return null;
+            return (buildingId, BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4, 4)));
         }
     }
 }

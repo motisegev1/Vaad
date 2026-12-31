@@ -198,6 +198,9 @@ namespace Vaad_Api.Migrations
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("DashboardLinkVersion")
+                        .HasColumnType("int");
+
                     b.Property<int?>("DefaultVaadMonthly")
                         .HasColumnType("int");
 

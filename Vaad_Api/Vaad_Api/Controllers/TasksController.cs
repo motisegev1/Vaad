@@ -224,6 +224,17 @@ namespace Vaad_Api.Controllers
 
                 if (!await _access.CanReadBuildingAsync(HttpContext, buildingId)) return _access.Forbidden();
 
+                // A dashboard link holder gets only the open tasks the screen lists: no images or assignees
+                if (!await _access.CanManageAsync(User, buildingId))
+                {
+                    var openTasks = await _context.Tasks
+                        .Where(t => t.BuildingID == buildingId && t.Status != "הושלם")
+                        .OrderByDescending(t => t.CreatedDate)
+                        .Select(t => new { t.TasksID, t.Date, t.Priority, t.Status, t.Description })
+                        .ToListAsync();
+                    return Ok(new { success = true, tasks = openTasks, count = openTasks.Count });
+                }
+
                 // Get tasks for the building
                 var tasks = await _context.Tasks
                     .Where(t => t.BuildingID == buildingId)

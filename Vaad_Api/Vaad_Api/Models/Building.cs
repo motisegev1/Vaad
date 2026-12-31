@@ -69,6 +69,10 @@ namespace VaadReact.Server.Models
         // Last day the "payment coming up" e-mail ran for this building.
         public DateTime? LastPreReminderRunDate { get; set; }
 
+        // Version of the external dashboard links. Every link is signed with it, so raising it by one revokes
+        // all the links sent for this building so far (see BuildingAccessService).
+        public int DashboardLinkVersion { get; set; }
+
         // Navigation properties
         public ICollection<Apartment> Apartments { get; set; }
         public ICollection<UserBuilding> UserBuildings { get; set; }

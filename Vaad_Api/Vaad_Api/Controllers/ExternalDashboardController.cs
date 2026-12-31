@@ -12,11 +12,14 @@ using VaadReact.Server.Models;
 namespace Vaad_Api.Controllers
 {
     // Public read-only dashboard of one building. The link carries a signed token for that building
-    // (IBuildingAccess.CreateDashboardToken); only the building's manager / vaad (or an admin) can create one.
+    // (IBuildingAccess.CreateDashboardTokenAsync); only the building's manager / vaad (or an admin) can create or revoke one.
     [ApiController]
     [Route("api/[controller]")]
     public class ExternalDashboardController : ControllerBase
     {
+        private const int DefaultExpirationHours = 720;     // 30 days
+        private const int MaxExpirationHours = 366 * 24;
+
         private readonly ApplicationDbContext _context;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
@@ -56,6 +59,12 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "Email and Building ID are required" });
                 }
 
+                var expirationHours = request.ExpirationHours ?? DefaultExpirationHours;
+                if (expirationHours is < 1 or > MaxExpirationHours)
+                {
+                    return BadRequest(new { success = false, message = "תוקף הקישור חייב להיות בין שעה לשנה" });
+                }
+
                 if (!await _access.CanManageAsync(User, request.BuildingId))
                 {
                     return _access.Forbidden();
@@ -70,8 +79,13 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "Building not found" });
                 }
 
-                // Signed, unforgeable token for this building
-                var encryptedBuildingId = _access.CreateDashboardToken(request.BuildingId);
+                // Signed, unforgeable token for this building, valid until expiresUtc
+                var expiresUtc = DateTime.UtcNow.AddHours(expirationHours);
+                var token = await _access.CreateDashboardTokenAsync(request.BuildingId, expiresUtc);
+                if (token == null)
+                {
+                    return BadRequest(new { success = false, message = "Building not found" });
+                }
 
                 // FIXED: Read configuration correctly from AppSettings section
                 var baseUrl = _configuration["AppSettings:FrontendUrl"];
@@ -86,9 +100,9 @@ namespace Vaad_Api.Controllers
                 baseUrl = baseUrl.TrimEnd('/');
 
                 // FIXED: Create correct hash-based URL for HashRouter
-                var dashboardUrl = $"{baseUrl}/#/external-dashboard?bid={Uri.EscapeDataString(encryptedBuildingId)}";
+                var dashboardUrl = $"{baseUrl}/#/external-dashboard?bid={Uri.EscapeDataString(token)}";
 
-                _logger.LogInformation($"Generated dashboard URL: {dashboardUrl}");
+                // The link is a credential: never write it to the log
 
                 // Send email with dashboard URL
                 var emailSent = await SendDashboardEmailAsync(
@@ -96,7 +110,7 @@ namespace Vaad_Api.Controllers
                     request.RecipientName ?? "מנהל הבניין",
                     building.Address,
                     dashboardUrl,
-                    request.ExpirationHours ?? 720 // Default 30 days
+                    expiresUtc
                 );
 
                 if (emailSent)
@@ -129,20 +143,39 @@ namespace Vaad_Api.Controllers
             }
         }
 
+        /// <summary>Revokes every dashboard link sent for the building so far. Screens need a new link afterwards.</summary>
+        [HttpPost("revoke-links/{buildingId:int}")]
+        [Authorize]
+        public async Task<IActionResult> RevokeLinks(int buildingId)
+        {
+            if (!await _access.CanManageAsync(User, buildingId)) return _access.Forbidden();
+
+            try
+            {
+                var building = await _context.Buildings.FirstOrDefaultAsync(b => b.BuildingID == buildingId);
+                if (building == null) return NotFound(new { success = false, message = "הבניין לא נמצא" });
+
+                building.DashboardLinkVersion++;
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "כל הקישורים הקודמים בוטלו" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error revoking dashboard links of building {BuildingId}", buildingId);
+                return StatusCode(500, new { success = false, message = "שגיאה בביטול הקישורים" });
+            }
+        }
+
+        // The signed token is the credential. The page sends it as the X-Dashboard-Token header, so it does not reach
+        // the web server's URL logs; ?bid= is still accepted from pages loaded before that change.
         [HttpGet("get-building-data")]
-        [AllowAnonymous] // the signed bid token is the credential
-        public async Task<IActionResult> GetBuildingData([FromQuery] string bid)
+        [AllowAnonymous]
+        public async Task<IActionResult> GetBuildingData()
         {
             try
             {
-
-                if (string.IsNullOrEmpty(bid))
-                {
-                    return BadRequest(new { success = false, message = "Building ID parameter is required" });
-                }
-
                 // Only a valid signed token identifies the building
-                if (_access.ReadDashboardToken(bid) is not int buildingId)
+                if (await _access.DashboardBuildingIdAsync(Request) is not int buildingId)
                 {
                     return BadRequest(new { success = false, message = "הקישור אינו תקין או שפג תוקפו" });
                 }
@@ -199,7 +232,7 @@ namespace Vaad_Api.Controllers
             string recipientName,
             string buildingAddress,
             string dashboardUrl,
-            int expirationHours)
+            DateTime expiresUtc)
         {
             try
             {
@@ -207,6 +240,7 @@ namespace Vaad_Api.Controllers
                 recipientName = WebUtility.HtmlEncode(recipientName);
                 buildingAddress = WebUtility.HtmlEncode(buildingAddress);
                 dashboardUrl = WebUtility.HtmlEncode(dashboardUrl);
+                var validUntil = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(expiresUtc, "Israel Standard Time");
 
                 var htmlContent = $@"
                     <div dir='rtl' style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
@@ -231,6 +265,7 @@ namespace Vaad_Api.Controllers
                             <ul style='color: #7f1d1d;'>
                                 <li>מיועד לשימוש במסכי טלוויזיה חיצוניים</li>
                                 <li>לא לשתף עם אנשים לא מורשים</li>
+                                <li>הקישור בתוקף עד {validUntil:dd/MM/yyyy HH:mm}</li>
                             </ul>
                         </div>
 
@@ -251,7 +286,7 @@ namespace Vaad_Api.Controllers
             }
         }
 
-        // Optional: Get all expenses for a building
+        // Only what the dashboard needs for the monthly total: no suppliers, invoices or receipts
         [HttpGet("GetExpensesExternalDashboard/{buildingId}")]
         [AllowAnonymous] // dashboard token (X-Dashboard-Token) or a staff user of the building
         public async Task<IActionResult> GetExpensesExternalDashboard(int buildingId)
@@ -265,22 +300,8 @@ namespace Vaad_Api.Controllers
 
                 var expenses = await _context.Expenses
                     .Where(e => e.BuildingID == buildingId)
-                    .Select(e => new ExpensesDTO
-                    {
-                        ExpenseID = e.ExpenseID,
-                        BuildingID = e.BuildingID,
-                        Date = e.Date,
-                        Category = e.Category,
-                        Description = e.Description,
-                        Amount = e.Amount,
-                        PaidTo = e.PaidTo,
-                        ExpenseType = e.ExpenseType, // ADD THIS LINE
-                        ReceiptImageURL = e.ReceiptImageURL,
-                        SupplierID = e.SupplierID,
-                        Vendor = e.Vendor,
-                        InvoiceNumber = e.InvoiceNumber
-                    })
                     .OrderByDescending(e => e.Date)
+                    .Select(e => new { e.Date, e.Amount })
                     .ToListAsync();
 
                 return Ok(new { success = true, data = expenses });
@@ -301,6 +322,6 @@ namespace Vaad_Api.Controllers
         public int BuildingId { get; set; }
         public string Email { get; set; }
         public string? RecipientName { get; set; }
-        public int? ExpirationHours { get; set; } = 720; // 30 days default
+        public int? ExpirationHours { get; set; } // 30 days when missing
     }
 }

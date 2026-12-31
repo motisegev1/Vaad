@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { Mail, Send, AlertCircle, CheckCircle } from 'lucide-react';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import Spinner from '../../components/ui/Spinner';
+import { confirmAction } from '../../components/ui/feedback';
 import { apiError } from '../../utils/apiError';
+import { dashboardReadHeaders } from '../../utils/dashboardToken';
 import { isValidEmail } from '../../utils/formValidation';
 
 // Function to get the API base URL
@@ -49,31 +51,33 @@ const sendDashboardUrl = async (buildingId, email, recipientName, expirationHour
   }
 };
 
-// NEW: Function to get building data for external access
-const getBuildingDataExternal = async (encryptedBuildingId) => {
+// Cancels every dashboard link sent for the building so far
+const revokeDashboardLinks = async (buildingId) => {
+  const response = await fetch(`${getApiBaseUrl()}/api/ExternalDashboard/revoke-links/${buildingId}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${authStorage.getItem('token')}`,
+    },
+  });
+  if (!response.ok) throw await apiError(response, 'שגיאה בביטול הקישורים');
+  return response.json();
+};
+
+// Building data for the external dashboard. The link's token (setDashboardToken) goes in a header, not in the URL,
+// so it is not written to web server logs. A refused link throws an error with .status 400.
+const getBuildingDataExternal = async () => {
   try {
     const apiBaseUrl = getApiBaseUrl();
     
-    const response = await fetch(`${apiBaseUrl}/api/ExternalDashboard/get-building-data?bid=${encodeURIComponent(encryptedBuildingId)}`, {
+    const response = await fetch(`${apiBaseUrl}/api/ExternalDashboard/get-building-data`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
+      headers: dashboardReadHeaders(),
     });
 
 
     if (!response.ok) {
-      let errorMessage = `HTTP error! status: ${response.status}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (e) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
+      throw await apiError(response, 'שגיאה בטעינת נתוני הבניין');
     }
 
     const data = await response.json();
@@ -88,6 +92,7 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
   const [recipientName, setRecipientName] = useState('');
   const [expirationDays, setExpirationDays] = useState(30);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRevoking, setIsRevoking] = useState(false);
   const [status, setStatus] = useState(null); // 'success', 'error', null
   const [message, setMessage] = useState('');
 
@@ -147,6 +152,28 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
       setMessage(`שגיאה בשליחת האימייל: ${error.message}`);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleRevoke = async () => {
+    const confirmed = await confirmAction({
+      title: 'ביטול כל הקישורים',
+      message: 'כל הקישורים שנשלחו עד עכשיו לבניין הזה יפסיקו לעבוד, גם במסכים שכבר מותקנים. כדי להפעיל אותם שוב יהיה צורך לשלוח קישור חדש.',
+      confirmLabel: 'בטל את הקישורים'
+    });
+    if (!confirmed) return;
+
+    setIsRevoking(true);
+    setStatus(null);
+    try {
+      await revokeDashboardLinks(buildingId);
+      setStatus('success');
+      setMessage('כל הקישורים הקודמים בוטלו. אפשר לשלוח קישור חדש.');
+    } catch (error) {
+      setStatus('error');
+      setMessage(error.message);
+    } finally {
+      setIsRevoking(false);
     }
   };
 
@@ -268,15 +295,6 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
     },
     column: {
       flex: 1
-    },
-    debugInfo: {
-      backgroundColor: '#EEF2FF',
-      border: '1px solid #4F46E5',
-      borderRadius: '0.375rem',
-      padding: '0.75rem',
-      fontSize: '0.75rem',
-      color: '#3730A3',
-      marginBottom: '1rem'
     }
   };
 
@@ -285,11 +303,6 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
       <div style={styles.header}>
         <Mail style={styles.icon} />
         <h3 style={styles.title}>שליחת קישור לוח בקרה חיצוני</h3>
-      </div>
-
-      {/* Debug Info */}
-      <div style={styles.debugInfo}>
-        <strong>Debug Info:</strong> API Base URL: {getApiBaseUrl()} | Building ID: {buildingId}
       </div>
 
       {buildingAddress && (
@@ -397,8 +410,20 @@ const SendDashboardUrlComponent = ({ buildingId, buildingAddress }) => {
         }}>
           <strong>הערה:</strong> הקישור מיועד למסכי טלוויזיה חיצוניים ולא דורש כניסה למערכת. 
           הקישור יהיה תקף למשך הזמן שנבחר ויאפשר צפייה בנתוני הבניין בלבד.
+          למסך קבוע כדאי לבחור תוקף של שנה.
         </p>
       </div>
+
+      <button
+        type="button"
+        data-edit
+        onClick={handleRevoke}
+        disabled={isRevoking || !buildingId}
+        aria-busy={isRevoking || undefined}
+        style={{ ...styles.button, width: '100%', marginTop: '1rem', backgroundColor: 'white', color: '#BE123C', border: '1px solid #FDA4AF' }}
+      >
+        {isRevoking ? 'מבטל...' : 'ביטול כל הקישורים שנשלחו'}
+      </button>
     </div>
   );
 };

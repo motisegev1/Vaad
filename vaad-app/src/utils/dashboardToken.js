@@ -14,6 +14,8 @@ export const clearDashboardToken = () => {
   dashboardToken = null;
 };
 
+export const hasDashboardToken = () => Boolean(dashboardToken);
+
 export const dashboardReadHeaders = (extra = {}) => {
   const headers = {
     'Content-Type': 'application/json',
