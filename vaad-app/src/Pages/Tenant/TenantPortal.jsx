@@ -285,7 +285,7 @@ export default function TenantPortal() {
   const onMeetings = pathname.startsWith('/tenant/meetings');
   const [user] = useState(() => tenantSession.getUser());
   const active = tenantSession.isActive();
-  // The link in a meeting e-mail, opened while signed out: come back here after signing in
+  // Opened while signed out (a link in an e-mail): the residents' login form. A meeting link also comes back here after it
   const [wasActive] = useState(active);
   // Personal links (e-mail) carry the resident's phone, to fill in the login form
   const linkPhone = (new URLSearchParams(search).get('phone') || '').replace(/\D/g, '');
@@ -377,7 +377,7 @@ export default function TenantPortal() {
   ), [calls, callFilter]);
 
   if (!active) {
-    return <Navigate to="/" replace state={onMeetings && !wasActive ? { view: 'login', tenantLogin: { phone: /^05\d{8}$/.test(linkPhone) ? linkPhone : '' } } : undefined} />;
+    return <Navigate to="/" replace state={!wasActive ? { view: 'login', tenantLogin: { phone: /^05\d{8}$/.test(linkPhone) ? linkPhone : '' } } : undefined} />;
   }
   if (search) return <Navigate to={pathname} replace />; // signed in: no need for the phone in the address
 

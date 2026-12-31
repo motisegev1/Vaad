@@ -490,12 +490,7 @@ public class AuthController : ControllerBase
 
             _logger.LogInformation($"[FORGOT-PASSWORD] User found: {user.FullName}, IsEmailVerified: {user.IsEmailVerified}");
 
-            // Check if user's email is verified
-            if (!user.IsEmailVerified)
-            {
-                _logger.LogWarning($"[FORGOT-PASSWORD] User email not verified for: {request.Email}");
-                return BadRequest(new { message = "אנא אמת את כתובת המייל שלך לפני איפוס הסיסמה." });
-            }
+            // An unverified e-mail (someone a manager added) is fine: the code itself proves it is his, see ResetPassword
 
             // Clean up old password reset codes for this email
             _logger.LogInformation($"[FORGOT-PASSWORD] Cleaning up old reset codes for: {request.Email}");
@@ -617,6 +612,9 @@ public class AuthController : ControllerBase
 
             // Update password
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+
+            // The code reached this mailbox, so the e-mail is verified too: a new user needs one code only
+            user.IsEmailVerified = true;
 
             // Mark verification code as used
             verificationRecord.IsUsed = true;

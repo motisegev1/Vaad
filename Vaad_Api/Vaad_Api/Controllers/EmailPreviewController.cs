@@ -49,6 +49,8 @@ namespace Vaad_Api.Controllers
                 EmailService.GenerateVerificationEmailHtml("736201", DemoName)),
             ["registration-welcome-staff"] = ("רישום - ברוך הבא (צוות / ועד)", () =>
                 EmailService.GenerateWelcomeEmailHtml(DemoName, DemoEmail, "12", "", "בעלים", true, DemoAddress)),
+            ["registration-welcome-manager"] = ("רישום - ברוך הבא (מנהל בלי דירה)", () =>
+                EmailService.GenerateWelcomeEmailHtml(DemoName, DemoEmail, "לא צוין", "10", "חבר בניין", true, "הרצל")),
             ["registration-welcome-tenant"] = ("רישום - ברוך הבא (דייר)", () =>
                 EmailService.GenerateWelcomeEmailHtml(DemoName, DemoEmail, "12", "", "שוכר", false, DemoAddress)),
             ["registration-admin-notice"] = ("רישום - הודעה למנהל", () =>

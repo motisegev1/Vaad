@@ -485,7 +485,7 @@ namespace Vaad_Api.Services
                         "אל תשתף את הקוד עם אף אחד — צוות המערכת לעולם לא יבקש אותו",
                         $"הזן את הקוד רק באתר הרשמי {EmailLayout.Ltr(EmailLayout.SiteHost)}",
                     })) +
-                EmailLayout.Buttons("המשך לאיפוס הסיסמה", $"{EmailLayout.SiteUrl}/forgot-password") +
+                EmailLayout.Buttons("המשך לאיפוס הסיסמה", $"{EmailLayout.SiteUrl}/#/forgot-password") +
                 EmailLayout.Paragraph("לא ביקשת לאפס סיסמה? אפשר להתעלם מהמייל הזה — הסיסמה שלך לא תשתנה.", muted: true);
 
             return EmailLayout.Page("איפוס סיסמה", "🔒", "איפוס סיסמה", "אבטחת חשבון", body);
@@ -1438,7 +1438,7 @@ namespace Vaad_Api.Services
 
         #region Welcome Email Templates
 
-        // Staff (vaad / managers): email + password (set via "שכחתי סיסמה"). Tenants: the tenant portal, phone + ID, no password.
+        // Staff (vaad / managers): email + password (set via "שכחת סיסמה?"). Tenants: the tenant portal, phone + ID, no password.
         internal static string GenerateWelcomeEmailHtml(string fullName, string email, string apartmentNumber, string buildingNumber,
             string relationshipType, bool isStaff, string buildingAddress)
         {
@@ -1458,32 +1458,42 @@ namespace Vaad_Api.Services
                 ? EmailLayout.DetailsTable("איך נכנסים למערכת", new[]
                 {
                     ("כתובת דוא\"ל:", EmailLayout.MailLink(email)),
-                    ("סיסמה:", "<span style=\"font-weight:normal;\">בדף הכניסה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל כדי להגדיר סיסמה אישית</span>"),
+                    ("סיסמה:", "<span style=\"font-weight:normal;\">בדף הכניסה לחצו \"שכחת סיסמה?\" והזינו את כתובת הדוא\"ל כדי להגדיר סיסמה אישית</span>"),
                 })
                 : EmailLayout.DetailsTable("איך נכנסים לפורטל הדיירים", new[]
                 {
                     ("כניסה מהירה בלי סיסמה:", "<span style=\"font-weight:normal;\">מספר הטלפון הנייד שלך + מספר תעודת הזהות</span>"),
                 });
 
-            var loginNote = isStaff
-                ? "<strong>הגדרת סיסמה:</strong> בכניסה הראשונה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל, ותקבלו קוד להגדרת סיסמה אישית"
-                : "<strong>כניסה בלי סיסמה:</strong> נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות. אם תעודת הזהות לא עודכנה במערכת, פנו לוועד הבית";
-
-            var body =
-                EmailLayout.Greeting(fullName) +
-                EmailLayout.Notice(EmailLayout.Tone.Brand, "🎉 חשבונך נוצר בהצלחה!",
-                    $"אנו שמחים לבשר לך שחשבונך ב{EmailLayout.BrandName} נוצר ושויך לדירה שלך. מעכשיו כל המידע על הבניין נמצא במקום אחד.") +
-                loginBlock +
-                EmailLayout.DetailsTable("פרטי הדירה והחשבון", new[]
+            // A manager who does not live in the building has no apartment to tell about
+            var hasApartment = HasApartment(apartmentNumber);
+            var details = hasApartment
+                ? EmailLayout.DetailsTable("פרטי הדירה והחשבון", new[]
                 {
                     ("שם מלא:", fullName),
                     ("דירה:", $"{apartmentNumber}{buildingPart}"),
                     ("סוג יחס:", relationPart),
                     ("כתובת הבניין:", addressPart),
-                }) +
+                })
+                : EmailLayout.DetailsTable("פרטי החשבון", new[]
+                {
+                    ("שם מלא:", fullName),
+                    ("כתובת הבניין:", $"{addressPart} {buildingNumber}".Trim()),
+                });
+
+            var loginNote = isStaff
+                ? "<strong>הגדרת סיסמה:</strong> בכניסה הראשונה לחצו \"שכחת סיסמה?\" והזינו את כתובת הדוא\"ל, ותקבלו קוד להגדרת סיסמה אישית"
+                : "<strong>כניסה בלי סיסמה:</strong> נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות. אם תעודת הזהות לא עודכנה במערכת, פנו לוועד הבית";
+
+            var body =
+                EmailLayout.Greeting(fullName) +
+                EmailLayout.Notice(EmailLayout.Tone.Brand, "🎉 חשבונך נוצר בהצלחה!",
+                    $"אנו שמחים לבשר לך שחשבונך ב{EmailLayout.BrandName} נוצר ושויך ל{(hasApartment ? "דירה" : "בניין")} שלך. מעכשיו כל המידע על הבניין נמצא במקום אחד.") +
+                loginBlock +
+                details +
                 (isStaff
-                    ? EmailLayout.Buttons("כניסה למערכת והגדרת סיסמה", $"{EmailLayout.SiteUrl}/login")
-                    : EmailLayout.Buttons("כניסה לפורטל הדיירים", $"{EmailLayout.SiteUrl}/tenant")) +
+                    ? EmailLayout.Buttons("כניסה למערכת והגדרת סיסמה", $"{EmailLayout.SiteUrl}/#/login")
+                    : EmailLayout.Buttons("כניסה לפורטל הדיירים", $"{EmailLayout.SiteUrl}/#/tenant")) +
                 EmailLayout.Notice(EmailLayout.Tone.Warning, "הערות חשובות:",
                     EmailLayout.Bullets(new[]
                     {
@@ -1492,24 +1502,42 @@ namespace Vaad_Api.Services
                         "<strong>בעיה בכניסה?</strong> במקרה של בעיות או שאלות, פנו לוועד הבית",
                         "<strong>הודעות דוא\"ל:</strong> תקבלו הודעות חשובות על תשלומים ועדכונים לכתובת הזו",
                     })) +
-                EmailLayout.Bullets(new[]
+                EmailLayout.Bullets(hasApartment ? new[]
                 {
                     "צפייה בפרטי הדירה והתשלומים",
                     "קבלה במייל על כל תשלום שנרשם",
                     "קבלת עדכונים והודעות מוועד הבית",
                     "צפייה בהיסטוריית התשלומים",
                     "פתיחת פניות ויצירת קשר עם ועד הבית",
-                }, "מה תוכל לעשות במערכת?");
+                } : BuildingUserFeatures, "מה תוכל לעשות במערכת?");
 
             return EmailLayout.Page("ברוך הבא למערכת ועד בית", "🏠", "ברוך הבא למערכת ועד בית!",
                 isStaff ? "חשבון פעיל" : "פורטל דיירים", body);
         }
 
-        private string GenerateWelcomeEmailText(string fullName, string email, string apartmentNumber, string buildingNumber,
+        private static bool HasApartment(string? apartmentNumber) => !string.IsNullOrWhiteSpace(apartmentNumber) && apartmentNumber != "לא צוין";
+
+        private static readonly string[] BuildingUserFeatures =
+        {
+            "צפייה בנתוני הבניין והדיירים",
+            "מעקב אחרי תשלומים וחובות",
+            "צפייה בהוצאות ובדוחות הבניין",
+            "מעקב אחרי משימות וקריאות שירות",
+        };
+
+        internal static string GenerateWelcomeEmailText(string fullName, string email, string apartmentNumber, string buildingNumber,
             string relationshipType, bool isStaff, string buildingAddress)
         {
             var buildingPart = !string.IsNullOrEmpty(buildingNumber) ? $", בניין {buildingNumber}" : "";
             var addressPart = !string.IsNullOrEmpty(buildingAddress) ? buildingAddress : "לא צוין";
+
+            var hasApartment = HasApartment(apartmentNumber);
+            var details = hasApartment
+                ? $"פרטי הדירה והחשבון:\n    שם מלא: {fullName}\n    דירה: {apartmentNumber}{buildingPart}\n    סוג יחס: {relationshipType ?? "לא צוין"}\n    כתובת הבניין: {addressPart}"
+                : $"פרטי החשבון:\n    שם מלא: {fullName}\n    כתובת הבניין: {$"{addressPart} {buildingNumber}".Trim()}";
+            var features = hasApartment
+                ? new[] { "צפייה בפרטי הדירה והתשלומים", "קבלה במייל על כל תשלום שנרשם", "קבלת עדכונים מועד הבית", "צפייה בהיסטוריית תשלומים", "יצירת קשר עם ועד הבית" }
+                : BuildingUserFeatures;
 
             return $@"
     ברוך הבא למערכת ועד בית!
@@ -1520,27 +1548,19 @@ namespace Vaad_Api.Services
 
     איך נכנסים למערכת:
     {(isStaff
-        ? $"כתובת דוא\"ל: {email}\n    סיסמה: בדף הכניסה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל כדי להגדיר סיסמה אישית"
+        ? $"כתובת דוא\"ל: {email}\n    סיסמה: בדף הכניסה לחצו \"שכחת סיסמה?\" והזינו את כתובת הדוא\"ל כדי להגדיר סיסמה אישית"
         : "כניסה לפורטל הדיירים: מספר הטלפון הנייד שלך + מספר תעודת הזהות")}
 
-    פרטי הדירה והחשבון:
-    שם מלא: {fullName}
-    דירה: {apartmentNumber}{buildingPart}
-    סוג יחס: {relationshipType ?? "לא צוין"}
-    כתובת הבניין: {addressPart}
+    {details}
 
     הערות חשובות:
-    • {(isStaff ? "הגדרת סיסמה - בכניסה הראשונה לחצו \"שכחתי סיסמה\" והזינו את כתובת הדוא\"ל" : "כניסה בלי סיסמה - נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות")}
+    • {(isStaff ? "הגדרת סיסמה - בכניסה הראשונה לחצו \"שכחת סיסמה?\" והזינו את כתובת הדוא\"ל" : "כניסה בלי סיסמה - נכנסים עם מספר הטלפון הנייד ומספר תעודת הזהות")}
     • בדוק עדכונים - היכנס למערכת באופן קבוע לקבלת עדכונים חשובים
     • צור קשר בבעיות - במקרה של בעיות בכניסה או שאלות, פנה לועד הבית
     • הודעות דוא""ל - תקבל הודעות חשובות על תשלומים ועדכונים דרך הדוא""ל
 
     מה תוכל לעשות במערכת?
-    • צפייה בפרטי הדירה והתשלומים
-    • קבלה במייל על כל תשלום שנרשם
-    • קבלת עדכונים מועד הבית
-    • צפייה בהיסטוריית תשלומים
-    • יצירת קשר עם ועד הבית
+    {string.Join("\n    ", features.Select(f => "• " + f))}
 
     אנו כאן לעזור לך! במקרה של שאלות או בעיות, אל תהסס לפנות אלינו.
 

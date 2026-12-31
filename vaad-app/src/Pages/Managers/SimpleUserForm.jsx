@@ -9,9 +9,9 @@ import { messageFromBody } from '../../utils/apiError';
 
 /** What to tell after adding: a new user sets a password; an existing one keeps his login and details. */
 const loginNote = (data) => {
-  if (!data?.isExistingUser) return 'כדי להיכנס, המשתמש יגדיר סיסמה דרך "שכחתי סיסמה" בדף הכניסה';
+  if (!data?.isExistingUser) return 'כדי להיכנס, המשתמש יגדיר סיסמה דרך "שכחת סיסמה?" בדף הכניסה';
   const kept = data.keptDetails?.length ? `נשמרו הפרטים שכבר היו לו, ולא מה שהוקלד: ${data.keptDetails.join(', ')}. ` : '';
-  return `${kept}הכניסה עם ${data.email} והסיסמה הקיימת שלו. אם אין לו סיסמה, יגדיר אותה דרך "שכחתי סיסמה".`;
+  return `${kept}הכניסה עם ${data.email} והסיסמה הקיימת שלו. אם אין לו סיסמה, יגדיר אותה דרך "שכחת סיסמה?".`;
 };
 
 const cleanName = (name) => (name || '').trim().replace(/\s+/g, ' ');

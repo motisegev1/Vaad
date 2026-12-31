@@ -1,11 +1,9 @@
-// ForgotPassword.jsx - עם EmailVerification כמו Registry
+// Set a new password with one code sent by e-mail. Also how a user added by a manager sets the first one.
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import AuthShell, { AuthIcon, AuthFieldIcon, AuthNotice, AuthHero, AuthPrimaryButton, AuthPasswordToggle, authInputClass } from '../../components/auth/AuthShell';
-import { forgotPassword, verifyResetCode, resetPassword, resendVerificationForReset } from '../../Fetch/fetchUser';
-import EmailVerification from './EmailVerification'; // Import the verification component
+import { forgotPassword, verifyResetCode, resetPassword } from '../../Fetch/fetchUser';
 import Spinner from '../../components/ui/Spinner';
-import { verificationResend } from '../../utils/verificationResend';
 import { isValidEmail } from '../../utils/formValidation';
 
 const ForgotPassword = () => {
@@ -19,12 +17,6 @@ const ForgotPassword = () => {
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [step, setStep] = useState('email'); // 'email', 'code', 'password'
-    const [showVerificationHelp, setShowVerificationHelp] = useState(false);
-
-    // Email verification states - like Registry.jsx
-    const [verificationStep, setVerificationStep] = useState('form'); // 'form', 'verification'
-    const [pendingEmail, setPendingEmail] = useState('');
-
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -34,28 +26,22 @@ const ForgotPassword = () => {
             setEmail(location.state.email);
         }
         
-        // Handle success message from email verification
         if (location.state && location.state.message) {
             setMessage(location.state.message);
-            setShowVerificationHelp(false);
         }
     }, [location.state]);
 
     // Clear messages when step changes
     useEffect(() => {
-        if (verificationStep === 'form') {
-            setMessage('');
-            setError('');
-            setShowVerificationHelp(false);
-        }
-    }, [step, verificationStep]);
+        setMessage('');
+        setError('');
+    }, [step]);
 
     // Step 1: Send reset code to email
     const handleForgotPassword = async (e) => {
         e.preventDefault();
         setMessage('');
         setError('');
-        setShowVerificationHelp(false);
 
         if (!email.trim()) {
             setError('נדרש להזין כתובת מייל');
@@ -75,20 +61,7 @@ const ForgotPassword = () => {
             setMessage('קוד איפוס נשלח לכתובת המייל שלך');
             setStep('code');
         } catch (error) {
-            
-            const errorMessage = error.message || 'שגיאה בשליחת קוד האיפוס';
-            
-            // Check for email verification errors
-            if (errorMessage.includes('אנא אמת את כתובת המייל') || 
-                errorMessage.includes('אמת את כתובת המייל') || 
-                errorMessage.includes('לפני איפוס הסיסמה') ||
-                errorMessage.includes('verify') || 
-                errorMessage.includes('verification')) {
-                setError('כתובת המייל טרם אומתה. אנא אמת את כתובת המייל שלך קודם על ידי לחיצה על הקישור שנשלח אליך במייל הרישום.');
-                setShowVerificationHelp(true);
-            } else {
-                setError(errorMessage);
-            }
+            setError(error.message || 'שגיאה בשליחת קוד האיפוס');
         } finally {
             setLoading(false);
         }
@@ -167,44 +140,6 @@ const ForgotPassword = () => {
         }
     };
 
-    // Resend verification email - UPDATED LIKE REGISTRY
-    const handleResendVerification = async () => {
-        setMessage('');
-        setError('');
-        setLoading(true);
-
-        try {
-            const data = await resendVerificationForReset(email.trim());
-            verificationResend.save(email.trim(), data.resendSeconds);
-
-            // Store pending verification info and move to verification step
-            setPendingEmail(email.trim());
-            setVerificationStep('verification');
-        } catch (error) {
-            setError(error.message === 'NETWORK_ERROR'
-                ? 'שגיאה בחיבור לשרת. אנא בדוק את החיבור לאינטרנט.'
-                : error.message || 'שגיאה בשליחת קוד האימות. אנא נסה שוב.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // Handle email verification completion - like Registry.jsx
-    const handleVerificationComplete = (result) => {
-        // Navigate to login page with success message
-        navigate('/', {
-            state: { view: 'login',
-                message: 'כתובת המייל אומתה בהצלחה! כעת תוכל לאפס את הסיסמה. אנא התחבר למערכת.'
-            }
-        });
-    };
-
-    // Handle back from email verification - like Registry.jsx
-    const handleBackToForm = () => {
-        setVerificationStep('form');
-        setPendingEmail('');
-    };
-
     // Resend reset code
     const handleResendCode = async () => {
         setMessage('');
@@ -227,7 +162,6 @@ const ForgotPassword = () => {
     const handleGoBack = () => {
         setMessage('');
         setError('');
-        setShowVerificationHelp(false);
         
         if (step === 'code') {
             setStep('email');
@@ -248,23 +182,11 @@ const ForgotPassword = () => {
         }
     };
 
-    // Show verification component if in verification step - like Registry.jsx
-    if (verificationStep === 'verification') {
-        return (
-            <EmailVerification
-                email={pendingEmail}
-                onVerificationComplete={handleVerificationComplete}
-                onBack={handleBackToForm}
-                fromForgotPassword={true}
-            />
-        );
-    }
-
     const goToLogin = () => navigate('/', { state: { view: 'login' } });
     const stepIndex = { email: 0, code: 1, password: 2 }[step] ?? 0;
     const heroIcon = { email: 'lock_reset', code: 'pin', password: 'password' }[step] || 'lock_reset';
     const heroText = {
-        email: 'הזן את כתובת הדואר האלקטרוני שאיתה נרשמת, ונשלח אליך קוד מאובטח להגדרת סיסמה חדשה.',
+        email: 'הזן את כתובת הדואר האלקטרוני של החשבון, ונשלח אליך קוד מאובטח להגדרת סיסמה חדשה.',
         code: 'הזן את קוד האימות בן 6 הספרות שנשלח לכתובת:',
         password: 'בחר סיסמה חדשה לחשבון שלך.',
     }[step];
@@ -318,22 +240,6 @@ const ForgotPassword = () => {
             <div className="flex flex-col gap-gutter-lg">
                 {error && <AuthNotice tone="error" icon="error">{error}</AuthNotice>}
                 {message && <AuthNotice tone="success" icon="check_circle" title={message} />}
-
-                {showVerificationHelp && (
-                    <AuthNotice tone="warning" icon="mark_email_unread" title="נדרש אימות כתובת מייל">
-                        <p>כדי לאפס את הסיסמה, עליך קודם לאמת את כתובת המייל שלך.</p>
-                        <div className="mt-gutter-sm flex flex-wrap gap-gutter-sm">
-                            <button type="button" onClick={handleResendVerification} disabled={loading} aria-busy={loading || undefined} className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md disabled:opacity-60 [&[aria-busy=true]:disabled]:opacity-90 [&[aria-busy=true]:disabled]:cursor-wait">
-                                {loading ? <Spinner size="sm" tone="onPrimary" decorative /> : <AuthIcon name="refresh" className="!text-[16px]" />}
-                                {loading ? 'שולח...' : 'שלח קוד אימות חדש'}
-                            </button>
-                            <button type="button" onClick={() => navigate('/', { state: { view: 'registry' } })} disabled={loading} className="inline-flex items-center px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-md">
-                                מעבר לדף הרשמה
-                            </button>
-                        </div>
-                        <p className="mt-gutter-sm font-label text-label-md">כתובת המייל: <span dir="ltr" className="font-mono">{email}</span></p>
-                    </AuthNotice>
-                )}
 
                 {step === 'email' && (
                     <form onSubmit={handleForgotPassword} className="flex flex-col gap-gutter-lg" noValidate>
