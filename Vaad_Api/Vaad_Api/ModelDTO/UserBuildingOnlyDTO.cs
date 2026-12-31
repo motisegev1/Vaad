@@ -11,6 +11,7 @@
         public string? IsVaad { get; set; } = "לא";
         public string? IsTenant { get; set; } = "כן";
         public string? ExistingPerson { get; set; } // answer to "person_exists": "same" / "new" (see UserAddUpdateDTO)
+        public bool UseNewEmail { get; set; } // with "same": the typed e-mail replaces the person's own one (his login)
         public bool ViewOnly { get; set; } // true = צפייה בלבד, false = עריכה ומחיקה
     }
 }

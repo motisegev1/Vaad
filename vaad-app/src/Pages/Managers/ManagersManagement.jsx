@@ -4,7 +4,7 @@ import { getListUsers } from '../../Fetch/fetchUser';
 import { authenticatedFetchWithRefresh } from '../../utils/enhancedTokenManager';
 import SimpleUserForm from './SimpleUserForm';
 import UserDetailsDialog from './UserDetailsDialog';
-import { permissionOf } from './UserFields';
+import { isResident, permissionOf } from './UserFields';
 import { Icon, EmptyState, Button, SkeletonLoader, btnOutline } from '../../components/ui/kit';
 import { TablePage, TableToolbar, TableCard, ScrollTable, table, clickableRow, usePagination, PaginationFooter, useLazyList, LazyListFooter, useColumnSearch } from '../../components/ui/TablePage';
 import { toast, confirmAction } from '../../components/ui/feedback';
@@ -101,14 +101,11 @@ const Managers = () => {
 
       const data = await getListUsers(buildingId);
 
-      // Filter ONLY managers (IsManager = כן) - exclude users who also have isVaad or isTenant roles
+      // Managers, including residents of the building who were given a permission. Vaad members are in the residents screen
       const managersData = data.filter(user => {
         const isManager = user.isManager === 'כן' || user.IsManager === 'כן';
         const isVaad = user.isVaad === 'כן' || user.IsVaad === 'כן';
-        const isTenant = user.isTenant === 'כן' || user.IsTenant === 'כן';
-        
-        // Only show users who are ONLY managers (no other roles)
-        return isManager && !isVaad && !isTenant;
+        return isManager && !isVaad;
       });
 
       const transformedData = managersData.map(user => ({
@@ -183,9 +180,14 @@ const Managers = () => {
     setShowForm(true);
   };
 
-  // Asks for confirmation in a dialog; the removal itself is removeUserFromBuilding
+  // Asks for confirmation in a dialog; the removal itself is removeUserFromBuilding.
+  // A resident only loses the permission: removing him from the building would also take him off his apartment
   const handleRemoveManagerRole = async (user) => {
-    const ok = await confirmAction({
+    const ok = await confirmAction(isResident(user) ? {
+      title: 'הסרת הרשאה',
+      message: `${user.FullName} לא יוכל עוד להיכנס לניהול הבניין, ויישאר דייר בדירה ${user.ApartmentNumber}.`,
+      confirmLabel: 'הסר הרשאה',
+    } : {
       title: 'הסרת משתמש מהבניין',
       message: `${user.FullName} יוסר מכל הדירות ומהבניין לחלוטין.`,
       confirmLabel: 'הסר מהבניין',
@@ -206,8 +208,8 @@ const Managers = () => {
       console.log('User:', user.UserID, 'Building:', getBuildingId());
       
       // Call the new API endpoint that completely removes the user from the building
-      const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Users/RemoveUserFromBuilding`, {
-        method: 'DELETE',
+      const response = await authenticatedFetchWithRefresh(`${process.env.REACT_APP_API_URL}/api/Users/${isResident(user) ? 'RemoveManagerRole' : 'RemoveUserFromBuilding'}`, {
+        method: isResident(user) ? 'POST' : 'DELETE',
         headers: {
           'Content-Type': 'application/json'
         },
@@ -273,7 +275,7 @@ const Managers = () => {
           )}
         </TableToolbar>
 
-        <TableCard footer={<PaginationFooter {...pager} unit="מנהלים" summary={loading ? null : 'משתמשים עם הרשאת מנהל בלבד'} desktopOnly />}>
+        <TableCard footer={<PaginationFooter {...pager} unit="מנהלים" summary={loading ? null : 'משתמשים עם הרשאת ניהול בבניין'} desktopOnly />}>
           {loading ? (
             <>
               {/* Desktop: table skeleton inside the card */}

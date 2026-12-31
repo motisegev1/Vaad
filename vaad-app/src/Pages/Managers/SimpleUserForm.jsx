@@ -14,6 +14,8 @@ const loginNote = (data) => {
   return `${kept}הכניסה עם ${data.email} והסיסמה הקיימת שלו. אם אין לו סיסמה, יגדיר אותה דרך "שכחתי סיסמה".`;
 };
 
+const cleanName = (name) => (name || '').trim().replace(/\s+/g, ' ');
+
 const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   const [formData, setFormData] = useState({
     FullName: '',
@@ -70,7 +72,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   });
 
   // existingPerson: the answer in ExistingPersonDialog ('same' / 'new')
-  const handleSubmit = async (e, existingPerson) => {
+  const handleSubmit = async (e, existingPerson, useNewEmail = false) => {
     e?.preventDefault();
     setPersonConflict(null);
 
@@ -97,7 +99,7 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
         Email: formData.Email.trim(),
         Phone: formData.Phone.trim(),
         BuildingId: buildingId,
-        ...(existingPerson && { ExistingPerson: existingPerson })
+        ...(existingPerson && { ExistingPerson: existingPerson, UseNewEmail: useNewEmail })
       };
 
       const data = await addUserManager(payload);
@@ -164,9 +166,11 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
     {personConflict && (
       <ExistingPersonDialog
         conflict={personConflict}
-        newLabel={`${formData.FullName.trim()} הוא אדם אחר עם טלפון משותף`}
-        sameLabel={personConflict.existingName ? `זה אותו אדם, תן גישה ל${personConflict.existingName}` : 'זה אותו אדם, תן לו גישה לבניין'}
-        onChoose={(answer) => handleSubmit(null, answer)}
+        newLabel="זה אדם אחר – ליצור משתמש חדש"
+        sameLabel="זה אותו אדם – לתת לו הרשאה"
+        samePrimary={!!personConflict.existingName && cleanName(personConflict.existingName) === cleanName(formData.FullName)}
+        newEmail={formData.Email.trim()}
+        onChoose={(answer, useNewEmail) => handleSubmit(null, answer, useNewEmail)}
         onCancel={() => setPersonConflict(null)}
       />
     )}

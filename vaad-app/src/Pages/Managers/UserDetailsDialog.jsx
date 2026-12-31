@@ -4,7 +4,7 @@ import { confirmAction, toast } from '../../components/ui/feedback';
 import { updateUserManager } from '../../Fetch/fetchUser';
 import { getUserData } from '../../utils/getUserData';
 import { messageFromBody } from '../../utils/apiError';
-import { PermissionPicker, TextField, footerColumns, permissionOf, validateUser } from './UserFields';
+import { PermissionPicker, TextField, footerColumns, isResident, permissionOf, validateUser } from './UserFields';
 
 const formatAddress = ({ address, addressNumber, city } = {}) =>
   [[address, addressNumber].filter(Boolean).join(' '), city].filter(Boolean).join(', ');
@@ -156,8 +156,8 @@ const UserDetailsDialog = ({ user, onClose, onSaved, onRemove, removing = false 
       size="sm:max-w-lg"
       actions={<Button data-edit variant="outline" icon="edit" className="!min-h-[36px]" disabled={busy} onClick={() => edit(false)}>עריכה</Button>}
       footer={(
-        <div className={`${footerColumns} sm:!justify-between [html[data-view-only]_&]:grid-cols-1`}>
-          <Button data-edit variant="dangerOutline" icon="person_remove" className="whitespace-nowrap" onClick={() => onRemove(user)} loading={removing} loadingText="מסיר...">הסרה מהבניין</Button>
+        <div className={`${footerColumns} ${isSelf ? '!grid-cols-1' : 'sm:!justify-between'} [html[data-view-only]_&]:grid-cols-1`}>
+          {!isSelf && <Button data-edit variant="dangerOutline" icon="person_remove" className="whitespace-nowrap" onClick={() => onRemove(user)} loading={removing} loadingText="מסיר...">{isResident(user) ? 'הסרת ההרשאה' : 'הסרה מהבניין'}</Button>}
           <button type="button" onClick={onClose} disabled={busy} className={btnOutline}>סגירה</button>
         </div>
       )}

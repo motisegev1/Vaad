@@ -949,26 +949,41 @@ namespace Vaad_Api.Controllers
                     else if (_user.ExistingPerson != "same")
                     {
                         var (message, existingName, existingApartment) = await DescribeExistingPersonAsync(existingUser, matchedBy, _user.BuildingId);
-                        return Conflict(new { code = "person_exists", matchedBy, message, existingName, existingApartment });
+                        // Which e-mail he will log in with is asked too. His present one is told only to whoever sees it anyway
+                        var canChangeEmail = await ManagesAllUserBuildingsAsync(existingUser.UserID, allowOrphan: false);
+                        var knowsEmail = canChangeEmail || await _context.UserBuildings.AnyAsync(ub =>
+                            ub.UserID == existingUser.UserID && ub.BuildingID == _user.BuildingId && ub.IsActive);
+                        return Conflict(new
+                        {
+                            code = "person_exists", matchedBy, message, existingName, existingApartment, canChangeEmail,
+                            currentEmail = knowsEmail ? existingUser.Email : null
+                        });
                     }
                 }
 
-                // Check if user already has relationship with this building
+                // His link to this building: a resident gets the permission on it and stays a resident of his apartment
+                UserBuilding? existingUserBuilding = null;
                 if (existingUser != null)
                 {
-                    var existingUserBuilding = await _context.UserBuildings
+                    existingUserBuilding = await _context.UserBuildings
                         .FirstOrDefaultAsync(ub => ub.UserID == existingUser.UserID &&
                                                  ub.BuildingID == _user.BuildingId &&
                                                  ub.IsActive == true);
 
-                    if (existingUserBuilding != null)
+                    if (existingUserBuilding != null &&
+                        (existingUserBuilding.IsManager == "כן" || existingUserBuilding.IsVaad == "כן" || _user.IsManager != "כן"))
                     {
-                        return BadRequest(new { message = "המשתמש כבר קשור לבניין זה" });
+                        return BadRequest(new { message = "למשתמש כבר יש הרשאה בבניין זה" });
                     }
 
                     // He logs in with his e-mail. One without it gets the typed one only from whoever manages all his
                     // buildings; anyone else could take over the account with an e-mail of their own
                     var setsEmail = string.IsNullOrWhiteSpace(existingUser.Email);
+                    var changesEmail = !setsEmail && matchedBy == "phone" && _user.UseNewEmail;
+                    if (changesEmail && !await ManagesAllUserBuildingsAsync(existingUser.UserID, allowOrphan: false))
+                    {
+                        return StatusCode(403, new { message = "המשתמש שייך גם לבניין שאינו בניהולך, ולכן אי אפשר להחליף את הדוא\"ל שלו" });
+                    }
                     if (setsEmail && !await ManagesAllUserBuildingsAsync(existingUser.UserID, allowOrphan: false))
                     {
                         return BadRequest(new { message = "למשתמש הקיים אין דוא\"ל במערכת, ולכן לא יוכל להיכנס. אפשר להוסיף אותו כאדם נפרד עם טלפון משותף" });
@@ -976,8 +991,8 @@ namespace Vaad_Api.Controllers
 
                     // A previously deleted user is restored instead of creating a duplicate
                     if (_context.IsSoftDeleted(existingUser)) _context.RestoreSoftDeleted(existingUser);
-                    if (setsEmail) existingUser.Email = _user.Email;
-                    await _context.SaveChangesAsync();
+                    if (setsEmail || changesEmail) existingUser.Email = _user.Email;
+                    if (existingUserBuilding == null) await _context.SaveChangesAsync(); // a resident: saved once, with his permission
                 }
 
                 string temporaryPassword = !string.IsNullOrEmpty(_user.PasswordHash) ? _user.PasswordHash : GenerateTemporaryPassword();
@@ -1013,20 +1028,25 @@ namespace Vaad_Api.Controllers
                     }
                 }
 
-                // Create building relationship with roles
-                var userBuilding = new UserBuilding
+                // The building relationship, with the role and permission
+                var userBuilding = existingUserBuilding;
+                if (userBuilding == null)
                 {
-                    UserID = tempUser.UserID,
-                    BuildingID = _user.BuildingId.Value,
-                    CreatedDate = DateTime.UtcNow,
-                    IsActive = true,
-                    IsManager = _user.IsManager ?? "לא",
-                    IsVaad = "לא",
-                    IsTenant = "לא",
-                    ViewOnly = _user.ViewOnly
-                };
-
-                await _context.UserBuildings.AddAsync(userBuilding);
+                    var hasApartment = !isNewUser && await _context.UserApartments.AnyAsync(ua =>
+                        ua.UserID == tempUser.UserID && ua.BuildingID == _user.BuildingId && ua.IsActive);
+                    userBuilding = new UserBuilding
+                    {
+                        UserID = tempUser.UserID,
+                        BuildingID = _user.BuildingId.Value,
+                        CreatedDate = DateTime.UtcNow,
+                        IsActive = true,
+                        IsVaad = "לא",
+                        IsTenant = hasApartment ? "כן" : "לא"
+                    };
+                    await _context.UserBuildings.AddAsync(userBuilding);
+                }
+                userBuilding.IsManager = _user.IsManager ?? "לא";
+                userBuilding.ViewOnly = _user.ViewOnly;
                 await _context.SaveChangesAsync();
 
                 // Send welcome email only for new users
@@ -1082,6 +1102,7 @@ namespace Vaad_Api.Controllers
                     KeptDetails = keptDetails,
                     Message = isNewUser ?
                         "המשתמש נוצר בהצלחה ונוסף לבניין" :
+                        existingUserBuilding != null ? "ההרשאה ניתנה לדייר הקיים" :
                         "המשתמש כבר קיים במערכת ונוסף לבניין",
                 };
 

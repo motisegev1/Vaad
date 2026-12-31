@@ -9,13 +9,13 @@ jest.mock('../../components/ui/feedback', () => ({ toast: { success: jest.fn(), 
 window.HTMLElement.prototype.scrollIntoView = jest.fn(); // jsdom has none
 
 const user = { UserID: 5, FullName: 'דנה לוי', Email: 'dana@example.com', Phone: '0501234567', IsManager: 'כן', ViewOnly: false };
-const open = (userId = 1) => {
+const open = (userId = 1, more = {}) => {
   localStorage.setItem('token', 't');
   localStorage.setItem('user', JSON.stringify({ userId, buildingId: 7, selectedBuildingInfo: { address: 'הדוגמה', addressNumber: '38', city: 'תל אביב' } }));
   [updateUserManager, confirmAction, toast.success].forEach((m) => m.mockReset());
   updateUserManager.mockImplementation(async (d) => ({ fullName: d.FullName, email: d.Email, phone: d.Phone, viewOnly: d.ViewOnly }));
   const onSaved = jest.fn();
-  render(<UserDetailsDialog user={user} onClose={() => {}} onSaved={onSaved} onRemove={() => {}} />);
+  render(<UserDetailsDialog user={{ ...user, ...more }} onClose={() => {}} onSaved={onSaved} onRemove={() => {}} />);
   return onSaved;
 };
 const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
@@ -56,8 +56,15 @@ test('required fields, and the address asks first', async () => {
   await screen.findByText('הדוגמה 40, תל אביב');
 });
 
-test('own permission cannot be changed', () => {
+test('a resident loses only the permission, not the apartment', () => {
+  open(1, { ApartmentNumber: '13' });
+  expect(screen.getByRole('button', { name: /הסרת ההרשאה/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /הסרה מהבניין/ })).toBeNull();
+});
+
+test('own permission cannot be changed or removed', () => {
   open(5);
+  expect(screen.queryByRole('button', { name: /הסרה מהבניין/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'שינוי הרשאה' })).toBeNull();
   click('עריכה');
   expect(screen.getByText('אי אפשר לשנות את ההרשאה של עצמך')).toBeTruthy();

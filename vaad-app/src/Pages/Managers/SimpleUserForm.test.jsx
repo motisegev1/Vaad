@@ -13,7 +13,7 @@ const fillAndSubmit = async (choose, answers) => {
   addUserManager.mockReset();
   toast.success.mockClear();
   addUserManager.mockResolvedValue({ message: 'ok', ...answers?.result });
-  if (answers) addUserManager.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'person_exists', body: { matchedBy: 'phone', message: 'מספר הטלפון כבר שייך ליוסי', existingName: 'יוסי' } }));
+  if (answers) addUserManager.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'person_exists', body: { matchedBy: 'phone', message: 'מספר הטלפון כבר שייך ליוסי', existingName: 'יוסי', ...answers.conflict } }));
   const onSave = jest.fn();
   render(<SimpleUserForm onSave={onSave} onCancel={() => {}} />);
   await new Promise((r) => setTimeout(r, 150)); // the form clears the e-mail field once after opening
@@ -26,6 +26,7 @@ const fillAndSubmit = async (choose, answers) => {
   if (answers) {
     const answer = await screen.findByRole('button', { name: answers.click });
     expect(onSave).not.toHaveBeenCalled();
+    answers.before?.(answer);
     fireEvent.click(answer);
   }
   await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -51,11 +52,32 @@ test('a refused change of a view-only user is explained', async () => {
 
 test('a phone of someone else: asks before giving access', async () => {
   const kept = { isExistingUser: true, email: 'yossi@example.com', keptDetails: ['שם (יוסי)'] };
-  expect(await fillAndSubmit(null, { click: /זה אותו אדם, תן גישה ליוסי/, result: kept })).toMatchObject({ ExistingPerson: 'same' });
+  expect(await fillAndSubmit(null, { click: /זה אותו אדם/, result: kept })).toMatchObject({ ExistingPerson: 'same', UseNewEmail: false });
   expect(toast.success.mock.calls[0][1]).toMatch(/שם \(יוסי\).*yossi@example\.com והסיסמה הקיימת/);
 });
 
 test('a phone of someone else: another person who shares it', async () => {
-  expect(await fillAndSubmit(null, { click: /דנה לוי הוא אדם אחר/ })).toMatchObject({ ExistingPerson: 'new' });
+  expect(await fillAndSubmit(null, { click: /זה אדם אחר/ })).toMatchObject({ ExistingPerson: 'new' });
   expect(toast.success.mock.calls[0][1]).toMatch(/^כדי להיכנס, המשתמש יגדיר סיסמה/);
+});
+
+const own = { existingName: 'דנה  לוי', currentEmail: 'old@example.com', canChangeEmail: true };
+
+test('the same person with another e-mail: his own stays unless replaced', async () => {
+  const before = (answer) => {
+    const order = screen.getAllByRole('button');
+    expect(order.indexOf(answer)).toBeLessThan(order.indexOf(screen.getByRole('button', { name: /זה אדם אחר/ }))); // same name: the likely answer comes first
+    expect(screen.getByRole('radio', { name: /old@example\.com/ }).checked).toBe(true);
+  };
+  expect(await fillAndSubmit(null, { click: /זה אותו אדם/, conflict: own, before })).toMatchObject({ ExistingPerson: 'same', UseNewEmail: false });
+});
+
+test('the same person with another e-mail: replaced when chosen', async () => {
+  const before = () => fireEvent.click(screen.getByRole('radio', { name: /dana@example\.com/ }));
+  expect(await fillAndSubmit(null, { click: /זה אותו אדם/, conflict: own, before })).toMatchObject({ ExistingPerson: 'same', UseNewEmail: true });
+});
+
+test('a person of another building too: the e-mail cannot be replaced', async () => {
+  const before = () => { expect(screen.queryByRole('radio', { name: /old@example\.com/ })).toBeNull(); expect(screen.getByText(/אי אפשר להחליף אותו מכאן/)).toBeTruthy(); };
+  expect(await fillAndSubmit(null, { click: /זה אותו אדם/, conflict: { ...own, canChangeEmail: false }, before })).toMatchObject({ UseNewEmail: false });
 });

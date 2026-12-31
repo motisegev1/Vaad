@@ -10,6 +10,9 @@ export const PERMISSIONS = [
 ];
 export const permissionOf = (viewOnly) => PERMISSIONS.find((p) => p.viewOnly === !!viewOnly);
 
+/** A user who also lives in the building (the list gives 'לא צוין' without an apartment) */
+export const isResident = (user) => !!user.ApartmentNumber && user.ApartmentNumber !== 'לא צוין';
+
 /** Phones: two equal columns at the bottom of the sheet */
 export const footerColumns = 'w-full grid grid-cols-2 gap-gutter-sm sm:flex sm:justify-end';
 
