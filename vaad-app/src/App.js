@@ -241,7 +241,7 @@ const useSubscriptionMonitoring = (userData) => {
         }
       }
 
-      // The server's lock state (SubscriptionRules.IsLocked, with the grace days) is the one the API enforces
+      // The server's lock state (SubscriptionRules.IsLocked) is the one the API enforces
       if (typeof subscriptionData.isLocked === 'boolean') {
         isExpired = subscriptionData.isLocked;
         if (isExpired) warningType = 'expired';
@@ -272,13 +272,13 @@ const useSubscriptionMonitoring = (userData) => {
       } else if (showNotifications) {
         // Show warnings based on warning type
         if (warningType === 'critical') {
-          setWarningMessage(`⚠️ ${expirationReason} - נותרו ${daysRemaining} ימים! יש לבחור תוכנית תשלום כדי להמשיך לגשת למערכת.`);
+          setWarningMessage(`${expirationReason} - נותרו ${daysRemaining} ימים! יש לבחור תוכנית תשלום כדי להמשיך לגשת למערכת.`);
           setShowWarning(true);
         } else if (warningType === 'warning') {
-          setWarningMessage(`⚠️ ${expirationReason} - נותרו ${daysRemaining} ימים. מומלץ בחירת תוכנית תשלום בהקדם.`);
+          setWarningMessage(`${expirationReason} - נותרו ${daysRemaining} ימים. מומלץ בחירת תוכנית תשלום בהקדם.`);
           setShowWarning(true);
         } else if (warningType === 'notice') {
-          setWarningMessage(`ℹ️ ${expirationReason} - נותרו ${daysRemaining} ימים. כדאי להתכונן לבחירת תוכנית תשלום.`);
+          setWarningMessage(`${expirationReason} - נותרו ${daysRemaining} ימים. כדאי להתכונן לבחירת תוכנית תשלום.`);
           setShowWarning(true);
         }
 

@@ -307,9 +307,9 @@ function LockBanner() {
         </span>
       </div>
       <div className="flex flex-col gap-gutter-xs">
-        <h1 className="font-headline text-headline-md text-light-on-error-container">הגישה למערכת חסומה — נדרש הסדרת תשלום</h1>
+        <h1 className="font-headline text-headline-md text-light-on-error-container">תוקף המנוי פג — יש לחדש את התשלום</h1>
         <p className="font-body text-body-md">
-          כל הנתונים של הבניין שמורים ומאובטחים ולא נמחק דבר. הגישה תיפתח מיד עם אישור התשלום:
+          הגישה למערכת חסומה עד לחידוש התשלום. כל הנתונים של הבניין שמורים ומאובטחים ולא נמחק דבר. הגישה תיפתח מיד עם אישור התשלום:
           בחרו תקופה ואמצעי תשלום, שלמו ושלחו אישור בטופס.
         </p>
       </div>

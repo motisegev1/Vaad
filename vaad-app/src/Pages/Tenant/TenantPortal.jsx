@@ -295,6 +295,7 @@ export default function TenantPortal() {
   const [year, setYear] = useState(null);
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState('');
+  const [locked, setLocked] = useState(''); // the building's subscription is over (402): the message, shown instead of the portal
   const [loadingSummary, setLoadingSummary] = useState(true);
 
   const [calls, setCalls] = useState([]);
@@ -330,7 +331,9 @@ export default function TenantPortal() {
     setSummaryError('');
     try {
       setSummary(await getTenantSummary({ apartmentId, year }));
+      setLocked('');
     } catch (err) {
+      if (err.status === 402) { setLocked(err.message); return; }
       if (err.message !== 'UNAUTHORIZED') setSummaryError(err.message === 'NETWORK_ERROR' ? 'אין חיבור לשרת.' : err.message);
     } finally {
       setLoadingSummary(false);
@@ -343,6 +346,7 @@ export default function TenantPortal() {
     try {
       setCalls(await getTenantServiceCalls({ apartmentId }) || []);
     } catch (err) {
+      if (err.status === 402) { setLocked(err.message); return; }
       if (err.message !== 'UNAUTHORIZED') setCallsError(err.message === 'NETWORK_ERROR' ? 'אין חיבור לשרת.' : err.message);
     } finally {
       setLoadingCalls(false);
@@ -427,6 +431,37 @@ export default function TenantPortal() {
 
   const tabBtn = (activeTab) => `py-2 px-2 rounded font-label text-label-lg inline-flex items-center justify-center gap-1.5 transition-colors duration-150 ${activeTab ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:text-light-on-surface'}`;
   const pill = (activeFilter) => `px-3 py-1 rounded-full font-label text-label-md border ${activeFilter ? 'bg-light-primary text-light-on-primary border-light-primary' : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:text-light-on-surface'}`;
+
+  if (locked) {
+    return (
+      <div className="tw min-h-screen bg-light-surface text-light-on-surface font-body flex items-center justify-center p-4" dir="rtl">
+        {idle.warning && (
+          <IdleLogoutDialog secondsLeft={idle.secondsLeft} totalSeconds={idle.totalSeconds} onStay={idle.stay} onLogout={idle.logoutNow} />
+        )}
+        <main role="alert" className="w-full max-w-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6 flex flex-col items-center gap-4 text-center">
+          <span className="w-14 h-14 rounded-full inline-flex items-center justify-center bg-light-error-container text-light-error">
+            <Icon name="lock" className="!text-[28px]" />
+          </span>
+          <h1 className="font-headline text-headline-md">תוקף המנוי של הבניין פג</h1>
+          <p className="text-body-lg text-light-on-surface-variant">{locked}</p>
+          {apartments.length > 1 && (
+            <div className="w-full text-right">
+              <SearchableSelect value={String(apartmentId)} onValueChange={(v) => setApartmentId(Number(v))} aria-label="בחירת דירה"
+                options={apartments.map(a => ({ value: String(a.apartmentId), label: `${a.buildingName} • דירה ${a.apartmentNumber}` }))} />
+            </div>
+          )}
+          <div className="w-full flex flex-col sm:flex-row gap-2">
+            <button type="button" onClick={loadSummary} disabled={loadingSummary} className="flex-1 min-h-[44px] px-4 rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">
+              {loadingSummary ? 'בודק...' : 'בדיקה אם הגישה נפתחה'}
+            </button>
+            <button type="button" onClick={logout} className="flex-1 min-h-[44px] px-4 rounded border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low">
+              התנתק
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="tw min-h-screen bg-light-surface text-light-on-surface font-body" dir="rtl">

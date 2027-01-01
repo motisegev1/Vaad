@@ -124,7 +124,7 @@ namespace Vaad_Api.Services
                 var overdueSubscriptions = await _context.Subscriptions
                     .Where(s => s.SubscriptionStatus == "Active" &&
                                s.NextPaymentDue.HasValue &&
-                               s.NextPaymentDue.Value < DateTime.Now.AddDays(-7)) // 7 days past due
+                               s.NextPaymentDue.Value.AddDays(SubscriptionRules.GraceDays) <= DateTime.Now)
                     .ToListAsync();
 
                 foreach (var subscription in overdueSubscriptions)
@@ -158,8 +158,8 @@ namespace Vaad_Api.Services
      */
     public static class SubscriptionRules
     {
-        /// <summary>Days after NextPaymentDue before an Active subscription is locked.</summary>
-        public const int GraceDays = 7;
+        /// <summary>Days after NextPaymentDue before an Active subscription is locked. 0 = locked as soon as the paid period ends.</summary>
+        public const int GraceDays = 0;
 
         /// <summary>Days of access a manual unblock grants when NextPaymentDue is missing or already past.</summary>
         public const int ManualUnblockDays = 30;
@@ -167,7 +167,7 @@ namespace Vaad_Api.Services
         private const string PaidThroughKey = "bildiPaidThrough";
 
         /// <summary>
-        /// Locked = Trial past TrialEndDate, Active more than GraceDays past NextPaymentDue, or status Overdue/Suspended.
+        /// Locked = Trial past TrialEndDate, Active from NextPaymentDue (+ GraceDays) on, or status Overdue/Suspended.
         /// No subscription at all = locked (same as check-access and the middleware).
         /// </summary>
         public static bool IsLocked(Subscription? subscription, DateTime now)
@@ -181,7 +181,7 @@ namespace Vaad_Api.Services
 
             if (subscription.SubscriptionStatus == "Active")
             {
-                return subscription.NextPaymentDue.HasValue && now > subscription.NextPaymentDue.Value.AddDays(GraceDays);
+                return subscription.NextPaymentDue.HasValue && now >= subscription.NextPaymentDue.Value.AddDays(GraceDays);
             }
 
             return subscription.SubscriptionStatus == "Overdue" || subscription.SubscriptionStatus == "Suspended";
@@ -249,7 +249,7 @@ namespace Vaad_Api.Services
             }
 
             if ((subscription.SubscriptionStatus == "Overdue" || subscription.SubscriptionStatus == "Trial") &&
-                subscription.NextPaymentDue.Value.AddDays(GraceDays) >= now)
+                subscription.NextPaymentDue.Value.AddDays(GraceDays) > now)
             {
                 subscription.SubscriptionStatus = "Active";
                 changed = true;

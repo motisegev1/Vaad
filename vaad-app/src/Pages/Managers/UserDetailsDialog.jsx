@@ -111,7 +111,6 @@ const UserDetailsDialog = ({ user, onClose, onSaved, onRemove, removing = false 
   if (form) {
     return (
       <Dialog
-        sheet
         title="עריכת משתמש"
         subtitle={user.FullName}
         icon="edit"
@@ -148,7 +147,6 @@ const UserDetailsDialog = ({ user, onClose, onSaved, onRemove, removing = false 
 
   return (
     <Dialog
-      sheet
       title="פרטי משתמש"
       icon="person"
       onClose={onClose}

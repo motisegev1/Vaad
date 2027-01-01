@@ -101,11 +101,12 @@ const Managers = () => {
 
       const data = await getListUsers(buildingId);
 
-      // Managers, including residents of the building who were given a permission. Vaad members are in the residents screen
+      // Managers who are not residents. Residents, also those with a manager permission, are in the residents screen
       const managersData = data.filter(user => {
         const isManager = user.isManager === 'כן' || user.IsManager === 'כן';
         const isVaad = user.isVaad === 'כן' || user.IsVaad === 'כן';
-        return isManager && !isVaad;
+        const isTenant = user.isTenant === 'כן' || user.IsTenant === 'כן';
+        return isManager && !isVaad && !isTenant;
       });
 
       const transformedData = managersData.map(user => ({

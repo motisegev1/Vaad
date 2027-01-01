@@ -141,7 +141,6 @@ const SimpleUserForm = ({ onSave, onCancel, forceManager = false }) => {
   return (
     <>
     <Dialog
-      sheet
       title="הוספת משתמש חדש לבניין"
       subtitle="פרטי המשתמש וסוג ההרשאה שלו"
       icon="person_add"

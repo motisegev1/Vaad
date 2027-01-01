@@ -232,7 +232,7 @@ export default function Login({
             }
 
 
-            // The server's lock state (with the grace days) is the one the API enforces
+            // The server's lock state is the one the API enforces
             if (typeof subscriptionData.isLocked === 'boolean') {
                 isExpired = subscriptionData.isLocked;
             }

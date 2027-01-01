@@ -9,7 +9,7 @@
    BASE TYPOGRAPHY
    ============================================ */
 body {
-  font-family: 'Assistant', 'Segoe UI', Arial, sans-serif;
+  font-family: 'Heebo', 'Segoe UI', Arial, sans-serif;
   font-size: var(--fs-base);
   line-height: var(--lh-normal);
   color: var(--color-gray-900);
@@ -27,7 +27,7 @@ button, input, select, textarea {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Heebo', 'Assistant', sans-serif;
+  font-family: 'Heebo', sans-serif;
   font-weight: var(--fw-bold);
   line-height: var(--lh-tight);
   margin: 0;

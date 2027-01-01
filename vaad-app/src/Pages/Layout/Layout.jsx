@@ -10,7 +10,6 @@ import {
     MessageSquare, Shield, Info,
     Zap, BarChart3, Landmark, Receipt
 } from 'lucide-react';
-import styles from './Layout.module.css';
 import BrandIcon from '../../components/ui/BrandIcon';
 import Spinner from '../../components/ui/Spinner';
 import SubscriptionPill, { daysText, showRenewalReminder, subscriptionPillStatus, TRIAL_WARNING_DAYS } from './SubscriptionPill';
@@ -25,6 +24,14 @@ import { getProfilePictureAsBlob } from '../../Fetch/fetchUploadImage';
 import { hasUnreadMessages, markMessagesAsRead } from '../../Fetch/fetchVaadsMessages';
 import { getOpenServiceCallCount } from '../../Fetch/fetchServiceCalls';
 import NotificationBell from '../../components/alerts/NotificationBell';
+
+// Frame of every page. Table-first pages (components/ui/TablePage) take exactly the height of <main>, so only the table body
+// scrolls and the pagination footer stays visible; the dashboard does the same, on desktop only.
+const PAGE_WRAPPER = [
+    'box-border max-w-[1400px] mx-auto min-h-[calc(100vh-80px)] p-gutter-md min-[481px]:p-gutter-lg min-[769px]:p-gutter-xl animate-page-enter',
+    '[&:has(>[data-table-page])]:h-full [&:has(>[data-table-page])]:min-h-0 [&:has(>[data-table-page])]:flex [&:has(>[data-table-page])]:flex-col',
+    'lg:[&:has(>[data-fill-desktop])]:h-full lg:[&:has(>[data-fill-desktop])]:min-h-0 lg:[&:has(>[data-fill-desktop])]:flex lg:[&:has(>[data-fill-desktop])]:flex-col',
+].join(' ');
 
 // ---- Navigation structure for the 2026 shell (grouping and icons only; items come from getFilteredMenuItems) ----
 const NAV_GROUPS = [
@@ -1380,7 +1387,7 @@ const Layout = ({ userData, onLogout }) => {
 
                 {/* Page Content (legacy pages are not inside .tw, so the scoped reset does not touch them) */}
                 <main className={`flex-1 overflow-y-auto relative bg-light-surface dark:bg-dark-surface ${isMobile ? 'pb-24' : ''}`}>
-                    <div key={pageKey} className={styles.contentWrapper}>
+                    <div key={pageKey} className={PAGE_WRAPPER}>
                         <Outlet />
                     </div>
                 </main>

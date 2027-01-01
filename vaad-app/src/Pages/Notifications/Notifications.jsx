@@ -1,13 +1,11 @@
 import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Calendar, User, AlertTriangle, CheckSquare, DollarSign } from 'lucide-react';
-import styles from './Notifications.module.css';
 import DatePicker from '../../components/ui/DatePicker';
 import { checkRequired } from '../../components/ui/fieldErrors';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import SkeletonLoader from '../../components/ui/SkeletonLoader';
-import { Dialog, Button } from '../../components/ui/kit';
+import { Dialog, Button, EmptyState, Icon, inputBase } from '../../components/ui/kit';
 import {
   TablePage,
   TableToolbar,
@@ -64,57 +62,56 @@ const PaymentDetails = ({ details, type }) => {
   }
   
   return (
-    <div className={styles.paymentDetailsContainer}>
-      <div className={styles.paymentTenant}>
-        דייר ראשי: {parsedDetails.mainTenant}
-      </div>
-      <div className={styles.paymentLabel}>
-        חודשים פתוחים:
-      </div>
-      <div className={styles.paymentMonths}>
+    <div className="flex flex-col gap-gutter-xs">
+      <span>דייר ראשי: {parsedDetails.mainTenant}</span>
+      <div className="flex flex-wrap items-center gap-gutter-xs">
+        <span className="font-label text-label-md text-light-on-surface-variant">חודשים פתוחים:</span>
         {parsedDetails.months.map((month, index) => (
-          <div key={index} className={styles.paymentMonth}>
+          <span key={index} className="px-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-md text-light-on-surface whitespace-nowrap">
             {month}
-          </div>
+          </span>
         ))}
       </div>
     </div>
   );
 };
 
+const PRIORITY_STYLE = {
+  'גבוהה': 'bg-light-error-container text-light-on-error-container',
+  'בינונית': 'bg-light-tertiary-container text-light-on-tertiary-container',
+  'נמוכה': 'bg-light-positive-soft text-light-on-positive-soft',
+};
+const PriorityBadge = ({ priority }) => (
+  <span className={`shrink-0 inline-flex px-gutter-sm py-[2px] rounded-full font-label text-label-md whitespace-nowrap ${PRIORITY_STYLE[priority] || 'bg-light-surface-container text-light-on-surface-variant'}`}>
+    {priority}
+  </span>
+);
+
+const TYPE_ICON = { 'משימה': 'task_alt', 'תשלום': 'payments' };
+const TypeIcon = ({ type }) => <Icon name={TYPE_ICON[type] || 'notifications'} className="shrink-0 text-[16px] text-light-on-surface-variant" />;
+
 // NotificationCard Component for Mobile View (the whole card opens the notification)
-const NotificationCard = ({ notification, onOpen, getPriorityClass, getTypeIcon }) => (
+const NotificationCard = ({ notification, onOpen }) => (
   <div
     {...clickableRow(onOpen, `פתח התראה ${notification.title}`)}
-    className={`${styles.dataCard} cursor-pointer`}
+    className="p-gutter-lg rounded-lg border border-light-outline-variant bg-light-surface-container-lowest flex flex-col gap-gutter-sm cursor-pointer"
   >
-    <div className={styles.cardHeader}>
-      <div className={styles.cardTitle}>
-        {getTypeIcon(notification.type)}
-        <span>{notification.title}</span>
-      </div>
-      <span className={`${styles.priorityBadge} ${getPriorityClass(notification.priority)}`}>
-        {notification.priority}
+    <div className="flex items-start justify-between gap-gutter-sm">
+      <span className="min-w-0 font-title text-title-md text-light-on-surface break-words">{notification.title}</span>
+      <PriorityBadge priority={notification.priority} />
+    </div>
+    <div className="flex flex-wrap items-center gap-x-gutter-lg gap-y-gutter-xs font-label text-label-md text-light-on-surface-variant">
+      <span className="inline-flex items-center gap-gutter-xs"><TypeIcon type={notification.type} />{notification.type}</span>
+      <span className="inline-flex items-center gap-gutter-xs">
+        <Icon name="calendar_today" className="text-[16px]" />
+        <bdi className="font-mono tabular-nums">{notification.date}</bdi>
       </span>
     </div>
-    <div className={styles.cardBody}>
-      <div className={styles.cardInfo}>
-        <Calendar size={14} />
-        <span>תאריך: {notification.date}</span>
+    {notification.details && (
+      <div className="font-body text-body-md text-light-on-surface">
+        <PaymentDetails details={notification.details} type={notification.type} />
       </div>
-      <div className={styles.cardInfo}>
-        <User size={14} />
-        <span>סוג: {notification.type}</span>
-      </div>
-      {notification.details && (
-        <div className={styles.cardInfo}>
-          <AlertTriangle size={14} />
-          <div className={styles.cardDetailsContent}>
-            <PaymentDetails details={notification.details} type={notification.type} />
-          </div>
-        </div>
-      )}
-    </div>
+    )}
   </div>
 );
 
@@ -234,25 +231,6 @@ const Notifications = () => {
   const pager = usePagination(filteredNotifications, { initialPageSize: 25, resetKeys: [activeTab, searchTerm, priorityFilter, columnSearch.key] });
   // Mobile (below md): cards load 50 at a time on scroll instead of paging
   const lazy = useLazyList(filteredNotifications, { resetKeys: [activeTab, searchTerm, priorityFilter, columnSearch.key] });
-
-  // Priority styling
-  const getPriorityClass = (priority) => {
-    switch (priority) {
-      case 'גבוהה': return styles.priorityHigh;
-      case 'בינונית': return styles.priorityMedium;
-      case 'נמוכה': return styles.priorityLow;
-      default: return '';
-    }
-  };
-
-  // Type icon helper
-  const getTypeIcon = (type) => {
-    switch (type) {
-      case 'משימה': return <CheckSquare size={14} />;
-      case 'תשלום': return <DollarSign size={14} />;
-      default: return <User size={14} />;
-    }
-  };
 
   // Open the related task in task management (from the automatic-notification dialog)
   const handleOpenTask = (notification) => {
@@ -397,14 +375,10 @@ const Notifications = () => {
 
   if (error) {
     return (
-      <div className={styles.notificationsManagement}>
-        <div className={styles.errorContainer}>
-          <AlertTriangle size={32} />
-          <p>{error}</p>
-          <button onClick={loadNotificationsData} className={styles.retryButton}>
-            נסה שוב
-          </button>
-        </div>
+      <div className="tw rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
+        <EmptyState icon="error" text={error}>
+          <Button icon="refresh" onClick={loadNotificationsData}>נסה שוב</Button>
+        </EmptyState>
       </div>
     );
   }
@@ -412,7 +386,7 @@ const Notifications = () => {
   const emptyText = columnSearch.active ? 'לא נמצאו התראות התואמות לחיפוש' :
     activeTab === 'all' ? 'לא נמצאו התראות' :
     activeTab === 'משימה' ? 'אין משימות פתוחות' :
-    activeTab === 'תשלום' ? '🎉 כל הדיירים שילמו בזמן!' :
+    activeTab === 'תשלום' ? 'כל הדיירים שילמו בזמן!' :
     'אין התראות כלליות';
 
   return (
@@ -492,7 +466,7 @@ const Notifications = () => {
                         >
                           <td className={`${table.td} whitespace-nowrap`}>
                             <div className="flex items-center gap-gutter-xs">
-                              {getTypeIcon(item.type)}
+                              <TypeIcon type={item.type} />
                               <span>{item.type}</span>
                             </div>
                           </td>
@@ -502,9 +476,7 @@ const Notifications = () => {
                           </td>
                           <td className={`${table.td} whitespace-nowrap tabular-nums`}>{item.date}</td>
                           <td className={table.td}>
-                            <span className={`${styles.priorityBadge} ${getPriorityClass(item.priority)}`}>
-                              {item.priority}
-                            </span>
+                            <PriorityBadge priority={item.priority} />
                           </td>
                         </tr>
                       ))
@@ -517,15 +489,13 @@ const Notifications = () => {
 
               {/* Mobile Cards View */}
               <div className="md:hidden p-gutter-md">
-                <div className={styles.cardsGrid}>
+                <div className="flex flex-col gap-gutter-md">
                   {lazy.visibleItems.length > 0 ? (
                     lazy.visibleItems.map(item => (
                       <NotificationCard
                         key={item.id}
                         notification={item}
                         onOpen={() => handleOpenNotification(item)}
-                        getPriorityClass={getPriorityClass}
-                        getTypeIcon={getTypeIcon}
                       />
                     ))
                   ) : (
@@ -563,9 +533,7 @@ const Notifications = () => {
           <div className="flex flex-col gap-gutter-md">
             <div className="flex items-center gap-gutter-sm">
               <span className="font-label text-label-md text-light-on-surface-variant">עדיפות</span>
-              <span className={`${styles.priorityBadge} ${getPriorityClass(viewingNotification.priority)}`}>
-                {viewingNotification.priority}
-              </span>
+              <PriorityBadge priority={viewingNotification.priority} />
             </div>
             <div className="text-body-md">
               <PaymentDetails details={viewingNotification.details} type={viewingNotification.type} />
@@ -580,6 +548,7 @@ const Notifications = () => {
       {/* Add/Edit Modal (manual notifications) */}
       {isModalOpen && (
         <Dialog
+          bodyClassName="p-gutter-lg flex flex-col gap-gutter-lg"
           title={isNewNotification ? 'הוספת התראה חדשה' : 'עריכת התראה'}
           icon={isNewNotification ? 'add_alert' : 'edit_notifications'}
           onClose={() => setIsModalOpen(false)}
@@ -606,22 +575,23 @@ const Notifications = () => {
             </div>
           }
         >
-          <div className={styles.formGroup}>
-            <label htmlFor="title">כותרת *</label>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="title" className="font-label text-label-lg text-light-on-surface">כותרת *</label>
             <input
               type="text"
               id="title"
               name="title"
               value={formValues.title}
               onChange={handleFormChange}
+              className={`${inputBase} min-h-[44px]`}
               placeholder="הזן כותרת להתראה"
               autoFocus
               required
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="date">תאריך *</label>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="date" className="font-label text-label-lg text-light-on-surface">תאריך *</label>
             <DatePicker
               id="date"
               name="date"
@@ -643,8 +613,8 @@ const Notifications = () => {
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="type">סוג התראה</label>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="type" className="font-label text-label-lg text-light-on-surface">סוג התראה</label>
             <SearchableSelect
               id="type"
               name="type"
@@ -659,8 +629,8 @@ const Notifications = () => {
             </SearchableSelect>
           </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="priority">עדיפות</label>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="priority" className="font-label text-label-lg text-light-on-surface">עדיפות</label>
             <SearchableSelect
               id="priority"
               name="priority"

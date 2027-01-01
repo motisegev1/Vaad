@@ -1,6 +1,6 @@
 // Pages/Billing/SubscriptionLocked.jsx - the hard paywall (#/app/locked).
 // Shown by App.js (LayoutWrapper) instead of the whole app while the building's subscription is locked
-// (trial over / payment late past the grace days). No side menu, no bottom bar, no way back to the dashboard:
+// (trial over / paid period over). No side menu, no bottom bar, no way back to the dashboard:
 // a bare header (logo, building, user, logout) and the payment page in locked mode. The API refuses the building's
 // data meanwhile (Vaad_Api Middleware/BuildingAccessMiddleware.cs, 402). Access opens by itself once the payment is
 // approved (App.js re-checks every minute, or on "בדיקה אם הגישה נפתחה").

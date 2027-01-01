@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
-import styles from './ErrorPopup.module.css';
-import { X, AlertTriangle } from 'lucide-react';
+import { Button, Dialog } from '../ui/kit';
 
 const ErrorPopup = ({ isOpen, onClose, title, message, autoClose = 5000 }) => {
   useEffect(() => {
@@ -16,29 +15,16 @@ const ErrorPopup = ({ isOpen, onClose, title, message, autoClose = 5000 }) => {
   if (!isOpen) return null;
 
   return (
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.popup} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.header}>
-          <div className={styles.iconWrapper}>
-            <AlertTriangle className={styles.icon} size={24} />
-          </div>
-          <button className={styles.closeButton} onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-        
-        <div className={styles.content}>
-          <h2 className={styles.title}>{title}</h2>
-          <p className={styles.message}>{message}</p>
-        </div>
-        
-        <div className={styles.footer}>
-          <button className={styles.confirmButton} onClick={onClose}>
-            אישור
-          </button>
-        </div>
-      </div>
-    </div>
+    <Dialog
+      title={title}
+      icon="error"
+      iconTone="error"
+      zClass="z-[10000]"
+      onClose={onClose}
+      footer={<Button className="w-full sm:w-auto sm:min-w-[96px]" onClick={onClose}>אישור</Button>}
+    >
+      <p className="font-body text-body-md text-light-on-surface-variant whitespace-pre-line">{message}</p>
+    </Dialog>
   );
 };
 

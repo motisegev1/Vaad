@@ -348,7 +348,7 @@ export default function SearchableSelect({
                     ? 'bg-light-primary-soft text-light-on-primary-soft font-semibold dark:bg-dark-surface-container dark:text-dark-primary'
                     : isActive
                       ? 'bg-light-surface-container-low text-light-on-surface dark:bg-dark-surface-container-low dark:text-dark-on-surface'
-                      : 'text-[#374151] hover:bg-light-surface-container-low hover:text-light-on-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low';
+                      : 'text-[#334155] hover:bg-light-surface-container-low hover:text-light-on-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-low';
                 return (
                   <React.Fragment key={`${String(option.value)}-${index}`}>
                     {groupHeader}

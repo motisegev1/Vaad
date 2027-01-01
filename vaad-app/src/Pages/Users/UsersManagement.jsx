@@ -14,6 +14,7 @@ import {
 } from '../../Fetch/fetchUser';
 import { getRelatedTablesSchema } from '../../Fetch/fetchTableSchema';
 import UserForm from './UserForm';
+import { COMMITTEE_LEVELS, committeeOf } from './committee';
 import ExcelUpload from './ExcelUpload';
 import { toInt } from '../../utils/formValidation';
 import { messageFromBody } from '../../utils/apiError';
@@ -24,8 +25,8 @@ import { messageFromBody } from '../../utils/apiError';
 
 const getRoleList = (user) => {
   const roles = [];
-  if (user.IsManager === 'כן') roles.push('מנהל');
-  if (user.IsVaad === 'כן') roles.push('חבר ועד');
+  const committee = committeeOf(user);
+  if (committee) roles.push(committee.label);
   if (user.IsTenant === 'כן') roles.push('דייר');
   return roles;
 };
@@ -63,7 +64,7 @@ const RolePills = ({ user }) => {
     <span className="inline-flex flex-wrap gap-gutter-xs">
       {roles.map(role => (
         <span key={role} className="inline-flex items-center gap-[2px] px-gutter-sm py-[2px] rounded-full bg-light-primary-soft text-light-on-primary-soft font-label text-label-sm whitespace-nowrap">
-          <Icon name={role === 'מנהל' ? 'admin_panel_settings' : 'shield_person'} className="text-[14px]" />
+          <Icon name={COMMITTEE_LEVELS.find(c => c.label === role)?.icon || 'shield_person'} className="text-[14px]" />
           {role}
         </span>
       ))}
@@ -1390,6 +1391,7 @@ const Users = () => {
           IsVaad: user.isVaad || user.IsVaad || false,
           IsTenant: user.isTenant || user.IsTenant || false,
           IsManager: user.isManager || user.IsManager || false,
+          ViewOnly: (user.viewOnly ?? user.ViewOnly) === true,
           RelationshipType: user.relationshipType || user.RelationshipType || 'בעלים',
           OwnerName: user.ownerName || user.OwnerName || '',
           OwnerPhone: user.ownerPhone || user.OwnerPhone || '',
@@ -1761,8 +1763,7 @@ const Users = () => {
         'שם בעלים': user.RelationshipType === 'שוכר' ? (user.OwnerName || '') : '',
         'טלפון בעלים': user.RelationshipType === 'שוכר' ? (user.OwnerPhone || '') : '',
         'מספר קומה': user.FloorNumber || '',
-        'מנהל': user.IsManager === 'כן' ? 'כן' : 'לא',
-        'חבר ועד': user.IsVaad === 'כן' ? 'כן' : 'לא',
+        'חבר ועד': { viewer: 'צפייה בלבד', manager: 'מנהל' }[committeeOf(user)?.level] || 'לא',
         'דייר': user.IsTenant === 'כן' ? 'כן' : 'לא',
         'וועד חודשי': user.VaadMonthly || 0,
         'מזהה משתמש': user.UserID || '',

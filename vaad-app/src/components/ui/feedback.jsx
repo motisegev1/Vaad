@@ -8,7 +8,7 @@
 //   Non-destructive: confirmAction({ tone: 'primary', icon: 'help', title, message, confirmLabel })
 //
 // Both work from anywhere (components, helpers, fetch code). <FeedbackHost /> is mounted once at the app root.
-// Same file in vaad-admin/src/components/ui/feedback.jsx - keep both in sync.
+// Same logic in vaad-admin/src/components/ui/feedback.jsx - keep both in sync. Only the look differs (colors, the drawn V).
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Dialog, Button, btnOutline } from './kit';
@@ -60,22 +60,28 @@ const finishConfirm = (result) => {
 
 /* ---------- host ---------- */
 
-// Status colors from the brand palette: success #047857, error #BE123C, info #92400E
+// Status colors from the brand palette: success #065F46, error #BA1A1A, info #92400E
 const TOAST_STYLE = {
-  success: { icon: 'check', border: 'border-[#047857]/40', dot: 'bg-[#047857]', role: 'status' },
-  error: { icon: 'priority_high', border: 'border-[#BE123C]/40', dot: 'bg-[#BE123C]', role: 'alert' },
+  success: { border: 'border-[#065F46]/30', dot: 'bg-[#065F46]', role: 'status' },
+  error: { icon: 'priority_high', border: 'border-[#BA1A1A]/40', dot: 'bg-[#BA1A1A]', role: 'alert' },
   info: { icon: 'info_i', border: 'border-[#92400E]/40', dot: 'bg-[#92400E]', role: 'status' },
 };
+
+const DrawnCheck = () => (
+  <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" strokeDasharray="1" className="animate-draw-check" />
+  </svg>
+);
 
 function ToastCard({ t }) {
   const s = TOAST_STYLE[t.type] || TOAST_STYLE.info;
   return (
     <div
       role={s.role}
-      className={`pointer-events-auto w-full sm:w-[360px] flex items-start gap-gutter-sm p-gutter-md rounded-lg border ${s.border} bg-white shadow-lg font-body text-light-on-surface`}
+      className={`pointer-events-auto animate-toast-in w-full sm:w-[360px] flex items-start gap-gutter-sm p-gutter-md rounded-lg border ${s.border} bg-white shadow-lg font-body text-light-on-surface`}
     >
       <span className={`w-7 h-7 shrink-0 rounded-full ${s.dot} text-white inline-flex items-center justify-center`}>
-        <Icon name={s.icon} className="text-[16px]" />
+        {s.icon ? <Icon name={s.icon} className="text-[16px]" /> : <DrawnCheck />}
       </span>
       <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
         <span className="font-label text-label-lg text-light-on-surface break-words">{t.title}</span>

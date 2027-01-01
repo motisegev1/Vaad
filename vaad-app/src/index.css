@@ -6,10 +6,6 @@
 /* 1. Design System Foundation */
 @import './styles/design-tokens.css';
 @import './styles/typography.css';
-@import './styles/animations.css';
-@import './styles/mobile-utilities.css';
-@import './styles/tables.css';
-@import './styles/dashboard.css';
 
 /* 1b. Tailwind (2026 redesign). Preflight is disabled in tailwind.config.js. */
 @tailwind base;
@@ -67,7 +63,7 @@
   vertical-align: middle;
 }
 
-/* Numbers, phones, dates and amounts are JetBrains Mono. Titles and KPI figures stay in Heebo, except amounts in table cells. */
+/* Numbers, phones, dates and amounts are Source Code Pro. Titles and KPI figures stay in Heebo, except amounts in table cells. */
 .tw :is(.tabular-nums[dir='ltr'], [class='tabular-nums']):not(:is(h1, h2, h3, h4, .font-headline, .font-display, .font-title), :is(h1, h2, h3, h4, .font-headline, .font-display, .font-title) *),
 .tw td.tabular-nums, .tw td :is(.tabular-nums[dir='ltr'], bdi.tabular-nums) {
   font-family: theme('fontFamily.mono') !important;

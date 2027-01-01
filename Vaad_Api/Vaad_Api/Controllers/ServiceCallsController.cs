@@ -23,8 +23,9 @@ namespace Vaad_Api.Controllers
 
         private int? UserId => int.TryParse(User.FindFirst("userId")?.Value, out var id) ? id : null;
 
-        private Task<bool> IsVaadOfBuildingAsync(int userId, int buildingId) =>
-            _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
+        private async Task<bool> IsVaadOfBuildingAsync(int userId, int buildingId) =>
+            !await SubscriptionLock.IsLockedForRequestAsync(HttpContext, buildingId) &&
+            await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
                                                   (ub.IsVaad == "כן" || ub.IsManager == "כן") &&
                                                   (!ViewOnlyMiddleware.IsWrite(HttpContext) || !ub.ViewOnly));
 

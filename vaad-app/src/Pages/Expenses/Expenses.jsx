@@ -2,8 +2,6 @@ import { authStorage } from '../../utils/authStorage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import './InvoiceScanner.css'; // Import scanner styles
-import InvoiceScanner from './InvoiceScanner'; // Import the scanner component
 import ExpenseExcelUpload from './ExpenseExcelUpload'; // Import the Excel upload component
 import ExpenseForm from './ExpenseForm'; // Add / edit expense dialog
 import SearchableSelect from '../../components/ui/SearchableSelect';
@@ -426,7 +424,6 @@ const Expenses = () => {
     uploadedFile: null
   });
   const [showForm, setShowForm] = useState(false);
-  const [showScanner, setShowScanner] = useState(false);
   const [showExpenseUpload, setShowExpenseUpload] = useState(false); // New state for expense upload modal
   const [isExporting, setIsExporting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -1378,7 +1375,6 @@ const Expenses = () => {
 
     setEditingExpense(editData);
     setShowForm(false);
-    if (showScanner) setShowScanner(false);
   };
 
 
@@ -1492,29 +1488,6 @@ const Expenses = () => {
     });
   };
 
-  const handleScanComplete = (scannedData) => {
-    setNewExpense({
-      ...newExpense,
-      date: scannedData.date || '',
-      description: scannedData.description || '',
-      amount: scannedData.amount || '',
-      expenseType: scannedData.expenseType || 'קבועה',
-      paymentMethod: scannedData.paymentMethod || 'מזומן', // Added payment method from scan
-      vendor: scannedData.vendor || '',
-      invoiceNumber: scannedData.invoiceNumber || '',
-      invoiceImage: scannedData.invoiceImage || ''
-    });
-
-    setShowScanner(false);
-    setShowForm(true);
-  };
-
-  const toggleScanner = () => {
-    setShowScanner(!showScanner);
-    if (showForm) setShowForm(false);
-    if (editingExpense) setEditingExpense(null);
-  };
-
   const closeInvoiceImageModal = () => {
     if (selectedInvoiceImage && selectedInvoiceImage.startsWith('blob:')) {
       URL.revokeObjectURL(selectedInvoiceImage);
@@ -1524,13 +1497,6 @@ const Expenses = () => {
 
   const handleAddExpenseClick = () => {
     setShowForm(true);
-    if (showScanner) setShowScanner(false);
-    if (editingExpense) setEditingExpense(null);
-  };
-
-  const handleScannerClick = () => {
-    setShowScanner(true);
-    if (showForm) setShowForm(false);
     if (editingExpense) setEditingExpense(null);
   };
 
@@ -1538,7 +1504,6 @@ const Expenses = () => {
   const handleExcelUploadClick = () => {
     setShowExpenseUpload(true);
     if (showForm) setShowForm(false);
-    if (showScanner) setShowScanner(false);
     if (editingExpense) setEditingExpense(null);
   };
 
@@ -1670,9 +1635,6 @@ const Expenses = () => {
       <ToolbarMenu
         busy={isExporting}
         groups={[
-          [
-            { key: 'scan', edit: true, icon: 'document_scanner', label: 'סריקת חשבונית', onSelect: handleScannerClick }
-          ],
           [
             { key: 'export-all', icon: 'download', label: `ייצוא הכל לאקסל (${filteredExpenses.length})`, onSelect: () => exportToExcel(true), disabled: isExporting || filteredExpenses.length === 0 },
             { key: 'export-page', icon: 'table_view', label: `ייצוא העמוד הנוכחי (${currentExpenses.length})`, onSelect: () => exportToExcel(false), disabled: isExporting || currentExpenses.length === 0 },
@@ -1915,13 +1877,6 @@ const Expenses = () => {
       </TablePage>
 
       {expenseForm}
-
-      {/* Invoice Scanner */}
-      {showScanner && (
-        <Dialog title="סריקת חשבונית" icon="document_scanner" onClose={() => setShowScanner(false)} size="sm:max-w-2xl">
-          <InvoiceScanner onScanComplete={handleScanComplete} />
-        </Dialog>
-      )}
 
       {/* Expense Excel Upload Modal */}
       {showExpenseUpload && (

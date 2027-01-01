@@ -51,9 +51,17 @@ namespace Vaad_Api.Controllers
                 .Distinct()
                 .ToListAsync();
             if (userBuildingIds.Count == 0) return false;
-            return await _context.UserBuildings.AnyAsync(ub => ub.UserID == callerId && ub.IsActive &&
-                                                              (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
-                                                              userBuildingIds.Contains(ub.BuildingID));
+            var shared = await _context.UserBuildings
+                .Where(ub => ub.UserID == callerId && ub.IsActive && (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
+                             userBuildingIds.Contains(ub.BuildingID))
+                .Select(ub => ub.BuildingID)
+                .Distinct()
+                .ToListAsync();
+            foreach (var id in shared)
+            {
+                if (!await SubscriptionLock.IsLockedForRequestAsync(HttpContext, id)) return true;
+            }
+            return false;
         }
 
         private const string InvalidNationalIdMessage = "מספר תעודת הזהות אינו תקין";
@@ -70,6 +78,7 @@ namespace Vaad_Api.Controllers
         {
             if (User.FindFirst("isAdmin")?.Value == "true") return true;
             if (CurrentUserId is not int userId) return false;
+            if (await SubscriptionLock.IsLockedForRequestAsync(HttpContext, buildingId)) return false;
             var write = ViewOnlyMiddleware.IsWrite(HttpContext); // a view-only user may only read
             return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
                                                               (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
@@ -174,6 +183,14 @@ namespace Vaad_Api.Controllers
         }
 
         // Message for the user when a national ID was sent but cannot be saved, else null.
+        // The permission of a manager / vaad member, after his roles were set: what was sent; not sent = unchanged, and a
+        // role given now starts with full access. Whoever has no role has no permission to keep
+        private static void ApplyViewOnly(UserBuilding link, bool wasStaff, bool? viewOnly)
+        {
+            var isStaff = link.IsManager == "כן" || link.IsVaad == "כן";
+            link.ViewOnly = isStaff && (viewOnly ?? (wasStaff && link.ViewOnly));
+        }
+
         private string? NationalIdError(UserAddUpdateDTO dto)
         {
             if (string.IsNullOrWhiteSpace(dto.NationalId)) return null;
@@ -430,6 +447,10 @@ namespace Vaad_Api.Controllers
                            .Where(ub => ub.BuildingID == buildingId && ub.IsActive)
                            .Select(ub => ub.IsManager)
                            .FirstOrDefault() ?? "לא",
+                       viewOnly = u.UserBuildings
+                           .Where(ub => ub.BuildingID == buildingId && ub.IsActive)
+                           .Select(ub => ub.ViewOnly)
+                           .FirstOrDefault(),
 
                        // UserApartments fields
                        apartmentID = u.UserApartments
@@ -662,6 +683,12 @@ namespace Vaad_Api.Controllers
                     }
                 }
 
+                // As in UpdateUserManager: whoever edits stays an editor, so a building is never left without one
+                if (isSelf && !isAdmin && canManageBuilding && _users.ViewOnly == true)
+                {
+                    return BadRequest(new { message = "אי אפשר לשנות את ההרשאה של עצמך לצפייה בלבד" });
+                }
+
                 // E-mail is optional for residents; an empty one never clashes with another user
                 _users.Email = NormalizeEmail(_users.Email);
                 if (_users.Email.Length > 0)
@@ -725,10 +752,10 @@ namespace Vaad_Api.Controllers
                     {
                         // Update building-specific roles (a role that was not sent keeps its value)
                         var wasStaff = userBuildingRelation.IsManager == "כן" || userBuildingRelation.IsVaad == "כן";
-                        if (!wasStaff) userBuildingRelation.ViewOnly = false; // a role given now starts with full access
                         userBuildingRelation.IsManager = _users.IsManager ?? userBuildingRelation.IsManager;
                         userBuildingRelation.IsVaad = _users.IsVaad ?? userBuildingRelation.IsVaad;
                         userBuildingRelation.IsTenant = _users.IsTenant ?? userBuildingRelation.IsTenant;
+                        ApplyViewOnly(userBuildingRelation, wasStaff, _users.ViewOnly);
                         _context.UserBuildings.Update(userBuildingRelation);
                     }
                     else
@@ -744,6 +771,7 @@ namespace Vaad_Api.Controllers
                             IsVaad = _users.IsVaad ?? "לא",
                             IsTenant = _users.IsTenant ?? "לא"
                         };
+                        ApplyViewOnly(newUserBuilding, false, _users.ViewOnly);
                         await _context.UserBuildings.AddAsync(newUserBuilding);
                     }
                 }
@@ -1654,16 +1682,18 @@ namespace Vaad_Api.Controllers
                             IsVaad = string.IsNullOrEmpty(_user.IsVaad) ? "לא" : _user.IsVaad,
                             IsTenant = string.IsNullOrEmpty(_user.IsTenant) ? "כן" : _user.IsTenant // Default to tenant
                         };
+                        ApplyViewOnly(userBuilding, false, _user.ViewOnly);
                         await _context.UserBuildings.AddAsync(userBuilding);
                     }
                     else
                     {
                         // Update existing building relationship with new roles
                         var wasStaff = existingUserBuilding.IsManager == "כן" || existingUserBuilding.IsVaad == "כן";
-                        if (!wasStaff) existingUserBuilding.ViewOnly = false; // a role given now starts with full access
                         existingUserBuilding.IsManager = string.IsNullOrEmpty(_user.IsManager) ? existingUserBuilding.IsManager : _user.IsManager;
                         existingUserBuilding.IsVaad = string.IsNullOrEmpty(_user.IsVaad) ? existingUserBuilding.IsVaad : _user.IsVaad;
                         existingUserBuilding.IsTenant = string.IsNullOrEmpty(_user.IsTenant) ? existingUserBuilding.IsTenant : _user.IsTenant;
+                        // nobody makes himself view-only (see UpdateUser)
+                        ApplyViewOnly(existingUserBuilding, wasStaff, CurrentUserId == tempUser.UserID ? null : _user.ViewOnly);
                         _context.UserBuildings.Update(existingUserBuilding);
                     }
                 }
@@ -2731,6 +2761,7 @@ namespace Vaad_Api.Controllers
                         isManager = ub.IsManager ?? "לא",
                         isVaad = ub.IsVaad ?? "לא",
                         isTenant = ub.IsTenant ?? "לא",
+                        viewOnly = ub.ViewOnly,
                         createdDate = ub.CreatedDate
                     })
                     .ToListAsync();

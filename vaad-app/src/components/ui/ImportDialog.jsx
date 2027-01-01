@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Icon, Spinner, inputBase } from './kit';
+import { Button, Icon, SheetHandle, Spinner, inputBase } from './kit';
 import { columnLetter } from './columnMatching';
 
 /*
@@ -168,14 +168,15 @@ export default function ImportDialog({
   };
 
   return createPortal(
-    <div className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg" dir="rtl">
+    <div className="tw fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg" dir="rtl">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}title`}
         {...dropHandlers}
-        className={`w-full min-w-0 ${step === 'file' ? 'sm:max-w-2xl' : 'sm:max-w-5xl'} h-full sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface`}
+        className={`w-full min-w-0 ${step === 'file' ? 'sm:max-w-2xl' : 'sm:max-w-5xl'} h-[95dvh] rounded-t-lg sm:h-auto sm:max-h-[92vh] bg-light-surface-container-lowest sm:rounded-lg sm:border border-light-outline-variant overflow-hidden flex flex-col font-body text-light-on-surface`}
       >
+        <SheetHandle onClose={onClose} disabled={busy} />
         <header className="shrink-0 px-gutter-lg sm:px-gutter-xl py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
           <h2 id={`${id}title`} className="min-w-0 font-headline text-title-lg text-light-on-surface">{title}</h2>
           <button

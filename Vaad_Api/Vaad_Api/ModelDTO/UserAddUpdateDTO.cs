@@ -14,6 +14,7 @@ namespace Vaad_Api.ModelDTO
         public string? IsVaad { get; set; }
         public string? IsManager { get; set; }
         public string? IsTenant { get; set; }
+        public bool? ViewOnly { get; set; } // of a manager / vaad member: true = צפייה בלבד. Not sent = unchanged
         public string? RelationshipType { get; set; }
         public string? OwnerName { get; set; }
         public string? OwnerPhone { get; set; }

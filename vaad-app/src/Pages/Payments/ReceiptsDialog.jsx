@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { authStorage } from '../../utils/authStorage';
 import BrandIcon from '../../components/ui/BrandIcon';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { Button, Icon, iconButton, inputBase, Spinner } from '../../components/ui/kit';
+import { Button, Icon, iconButton, inputBase, SheetHandle, Spinner } from '../../components/ui/kit';
 import { toast } from '../../components/ui/feedback';
 import { viewEmailContentInNewTab } from '../../Fetch/fetchUploadImage';
 import { CHECK_NOTE, MONTH_NAMES, downloadReceiptsPdf, money, printReceipt, receiptLines, receiptOf } from './receiptDocument';
@@ -170,7 +170,7 @@ export default function ReceiptsDialog({ groups, initialYear, onClose }) {
 
   return createPortal(
     <div
-      className="tw fixed inset-0 z-[1000] flex items-stretch sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
+      className="tw fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-light-inverse-surface/50 sm:p-gutter-lg"
       dir="rtl"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
@@ -178,8 +178,9 @@ export default function ReceiptsDialog({ groups, initialYear, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="receipts-title"
-        className="w-full sm:max-w-6xl h-full sm:h-auto sm:max-h-[92vh] flex flex-col bg-light-surface-container-lowest sm:border border-light-outline-variant sm:rounded-lg overflow-hidden font-body text-light-on-surface"
+        className="w-full sm:max-w-6xl h-[95dvh] rounded-t-lg sm:h-auto sm:max-h-[92vh] flex flex-col bg-light-surface-container-lowest sm:border border-light-outline-variant sm:rounded-lg overflow-hidden font-body text-light-on-surface"
       >
+        <SheetHandle onClose={onClose} />
         <header className="shrink-0 px-gutter-md sm:px-gutter-xl py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
           <div className="min-w-0 flex items-center gap-gutter-md">
             <div className="w-11 h-11 shrink-0 rounded-md border border-light-primary/20 bg-light-primary-soft text-light-on-primary-soft flex items-center justify-center">

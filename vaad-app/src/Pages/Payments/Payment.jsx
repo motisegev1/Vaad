@@ -22,7 +22,6 @@ import { sendWhatsAppMessage } from '../../utils/whatsappUtils';
 import PaymentExcelUpload from './PaymentExcelUpload';
 import PaymentStatusOverview from './PaymentStatusOverview';
 import ReceiptsDialog from './ReceiptsDialog';
-import styles from "./Payment.module.css";
 import { tenantOption } from '../../utils/tenantOption';
 import {
   PaymentsListView, PaymentFormModal, PaymentSuccessModal, PaymentDetailsModal, ils, ilsExact, isPendingCheck, paymentIdOf,
@@ -142,7 +141,7 @@ export default function PaymentPage() {
   const [users, setUsers] = useState([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [usersError, setUsersError] = useState("");
-  const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
+  const [justSaved, setJustSaved] = useState(false); // the submit button says "saved" until the form closes
 
   // Payment methods array - NEW
   const paymentMethods = [
@@ -495,15 +494,15 @@ export default function PaymentPage() {
       if (usersWithPhone.length > 0) {
         const targetUser = usersWithPhone[0];
         phoneNumber = targetUser.phone;
-        successMessage = `📱 WhatsApp נפתח לשליחה ל${targetUser.name} (${targetUser.phone})`;
+        successMessage = `WhatsApp נפתח לשליחה ל${targetUser.name} (${targetUser.phone})`;
         if (usersWithPhone.length > 1) {
           successMessage += ` (+${usersWithPhone.length - 1} דיירים נוספים)`;
         }
       } else if (groupedPayment.tenantPhone && groupedPayment.tenantPhone.trim() !== '') {
         phoneNumber = groupedPayment.tenantPhone;
-        successMessage = `📱 WhatsApp נפתח לשליחה ל${groupedPayment.tenantName} (${phoneNumber})`;
+        successMessage = `WhatsApp נפתח לשליחה ל${groupedPayment.tenantName} (${phoneNumber})`;
       } else {
-        successMessage = `📱 WhatsApp נפתח - בחר איש קשר לשליחה`;
+        successMessage = `WhatsApp נפתח - בחר איש קשר לשליחה`;
       }
 
       // 🎯 KEY: Use the SAME working function as Dashboard!
@@ -606,11 +605,11 @@ export default function PaymentPage() {
       // Show results based on success/failure
       if (successfulPayments.length > 0 && failedPayments.length === 0) {
         // All payments successful
-        // Show success animation immediately
-        setShowSuccessAnimation(true);
-        setTimeout(() => {
-          setShowSuccessAnimation(false);
-        }, 2000);
+        setJustSaved(true);
+        toast.success(
+          successfulPayments.length > 1 ? `${successfulPayments.length} תשלומים נשמרו בהצלחה` : 'התשלום נשמר בהצלחה',
+          savedSummary(totalAmount, successfulPayments.map((p) => p.month))
+        );
 
         // Store payment data for WhatsApp sharing
         setCompletedPaymentData({
@@ -641,10 +640,11 @@ export default function PaymentPage() {
           monthlyAmount: monthlyAmount
         });
 
-        // Show success screen after animation completes
+        // The button shows "saved" for a moment, then the success screen
         setTimeout(() => {
+          setJustSaved(false);
           setIsPaymentComplete(true);
-        }, 2100);
+        }, 1200);
 
       } else if (successfulPayments.length > 0 && failedPayments.length > 0) {
         // Partial success
@@ -1351,10 +1351,12 @@ export default function PaymentPage() {
         await fetchPayments();
         window.dispatchEvent(new Event('buildingAlertsChanged'));
         setIsProcessing(false);
+        setJustSaved(true);
+        const emailSavedMessage = response.emailSaved ? 'הקבלה עודכנה ונשמרה במערכת' : 'הקבלה עודכנה';
+        toast.success('התשלום עודכן בהצלחה', `${savedSummary(toNumber(amount), [selectedMonth])}\n${emailSavedMessage}`);
 
         setTimeout(() => {
-          const emailSavedMessage = response.emailSaved ? 'הקבלה עודכנה ונשמרה במערכת' : 'הקבלה עודכנה';
-          toast.success('התשלום עודכן בהצלחה', emailSavedMessage);
+          setJustSaved(false);
           resetFormFields();
           setEditingPaymentId(null);
           setOriginalPaymentData(null);
@@ -1607,9 +1609,9 @@ export default function PaymentPage() {
     const uniqueId = `${keyPrefix}-${Math.random().toString(36).substr(2, 9)}`;
 
     return (
-      <div key={`grid-${uniqueId}`} className={styles.monthsGrid}>
+      <div key={`grid-${uniqueId}`} className="grid grid-cols-6 gap-gutter-xs">
         {monthsArray.map((month, index) => (
-          <span key={`month-${uniqueId}-${month}-${index}`} className={styles.monthItem}>
+          <span key={`month-${uniqueId}-${month}-${index}`} className="px-gutter-xs py-[2px] rounded border border-light-outline-variant bg-light-surface-container-low text-center font-mono text-mono-md tabular-nums text-light-on-surface">
             {month}
           </span>
         ))}
@@ -1759,12 +1761,18 @@ export default function PaymentPage() {
   };
 
   // UPDATED: Helper functions for button text and processing messages
+  // "₪900 · ינואר, פברואר 2026" for the toast after saving
+  const savedSummary = (total, monthNumbers) => {
+    const names = monthNumbers.map((n) => months.find((m) => parseInt(m.value) === parseInt(n))?.label).filter(Boolean);
+    return `${ilsExact(total)} · ${names.join(', ')} ${paymentYear}`;
+  };
+
   const getProcessingMessage = () => {
     const newMonthsCount = getNewlySelectedMonths().length;
     if (newMonthsCount > 1) {
-      return `יוצר ${newMonthsCount} תשלומים...`;
+      return `שומר ${newMonthsCount} תשלומים...`;
     } else {
-      return "יוצר תשלום...";
+      return "שומר תשלום...";
     }
   };
 
@@ -1886,7 +1894,7 @@ export default function PaymentPage() {
   // "pending" / "cleared" for months paid by check
   const paidMonthChecks = paidMonthValues((p) => (isCheckPayment(p) ? checkStatusOf(p) : null));
   // Missing fields are marked in the form on submit (ui/fieldErrors), so the button stays clickable
-  const submitDisabled = isProcessing || paidBusy;
+  const submitDisabled = isProcessing || paidBusy || justSaved;
 
   const availableYears = [...new Set(groupedPayments.map((g) => g.year).filter(Boolean))]
     .sort((a, b) => b - a)
@@ -1984,7 +1992,7 @@ export default function PaymentPage() {
         <PaymentFormModal
           isEdit={isEditMode}
           onClose={() => { setFormApartment(""); if (isEditMode) handleCancelEdit(); else setCurrentView("list"); }}
-          canEscape={!isProcessing && !paidBusy}
+          canEscape={!isProcessing && !paidBusy && !justSaved}
           subtitle={selectedTenant ? [apartmentNumber && `דירה ${apartmentNumber}`, monthlyAmountValue > 0 && `${ils(monthlyAmountValue)} לחודש`].filter(Boolean).join(' · ') : ''}
           tenants={{
             options: tenantOptions,
@@ -2011,6 +2019,7 @@ export default function PaymentPage() {
           onCancelPaid={handleCancelPaid}
           paidBusy={paidBusy}
           isProcessing={isProcessing}
+          justSaved={justSaved}
           amount={amount}
           onAmount={setAmount}
           amountInfo={{
@@ -2037,7 +2046,7 @@ export default function PaymentPage() {
           onEmail={setEmail}
           notes={additionalPaymentDetails}
           onNotes={setAdditionalPaymentDetails}
-          submitLabel={isEditMode ? (isProcessing ? "מעדכן תשלום..." : "עדכן תשלום") : getSubmitButtonText()}
+          submitLabel={isEditMode ? (isProcessing ? "שומר תשלום..." : "עדכן תשלום") : getSubmitButtonText()}
           submitDisabled={submitDisabled}
           onSubmit={isEditMode ? handleUpdatePayment : handleSubmit}
         />
@@ -2092,18 +2101,6 @@ export default function PaymentPage() {
           buildingId={buildingId || getBuildingId()}
         />
       )}
-
-      {/* Success Animation */}
-      {showSuccessAnimation && (
-        <div className={styles.successOverlay}>
-          <div className={styles.successCircle}>
-            <svg className={styles.successCheckmark} viewBox="0 0 52 52">
-              <path className={styles.checkmarkPath} fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
-            </svg>
-          </div>
-        </div>
-      )}
-
     </>
   );
 }
