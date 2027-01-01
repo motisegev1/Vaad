@@ -241,7 +241,7 @@ const useSubscriptionMonitoring = (userData) => {
         }
       }
 
-      // The server's lock state (SubscriptionRules.IsLocked, with the grace days) is the one the API enforces
+      // The server's lock state (SubscriptionRules.IsLocked) is the one the API enforces
       if (typeof subscriptionData.isLocked === 'boolean') {
         isExpired = subscriptionData.isLocked;
         if (isExpired) warningType = 'expired';

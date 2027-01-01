@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Vaad_Api.ModelDTO;
 using Vaad_Api.Models;
+using Vaad_Api.Middleware;
 using Vaad_Api.Services;
 using VaadReact.Server.Data;
 
@@ -139,6 +140,8 @@ namespace Vaad_Api.Controllers
                     return BadRequest(new { success = false, message = "קישור לא תקין או פג תוקף" });
                 }
 
+                if (await SubscriptionLock.RefusePublicLinkAsync(HttpContext, buildingId) is { } refused) return refused;
+
                 _logger.LogInformation("External task access: Building {BuildingId}, Task {TaskId}", buildingId, taskId);
 
                 // Get task with building information
@@ -220,6 +223,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "קישור לא תקין או פג תוקף" });
                 }
+
+                if (await SubscriptionLock.RefusePublicLinkAsync(HttpContext, buildingId) is { } refused) return refused;
 
                 _logger.LogInformation("Updating external task: Building {BuildingId}, Task {TaskId}", buildingId, taskId);
 

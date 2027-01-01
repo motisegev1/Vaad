@@ -14,7 +14,8 @@ import { HEBREW_MONTHS, formatDate, ils } from '../lib/format';
 
 const APPROVABLE = new Set(['pending', 'unpaid', 'upcoming']);
 
-export default function SubscriptionMonthsPanel({ buildingId, initialYear, onChanged }) {
+// refreshKey: a new value reloads the months (a payment was recorded / the block was lifted outside this panel).
+export default function SubscriptionMonthsPanel({ buildingId, initialYear, refreshKey = 0, onChanged }) {
   const [year, setYear] = useState(initialYear || new Date().getFullYear());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -34,7 +35,7 @@ export default function SubscriptionMonthsPanel({ buildingId, initialYear, onCha
     }
   }, [buildingId]);
 
-  useEffect(() => { load(year); }, [load, year]);
+  useEffect(() => { load(year); }, [load, year, refreshKey]);
 
   const years = data?.years?.length ? data.years : [year];
   const pendingTotal = data?.pendingTotal || 0;

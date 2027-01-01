@@ -27,6 +27,7 @@ namespace Vaad_Api.Controllers
             if (buildingId is not > 0) return false;
             if (User.FindFirst("isAdmin")?.Value == "true") return true;
             if (CurrentUserId is not int userId) return false;
+            if (await SubscriptionLock.IsLockedForRequestAsync(HttpContext, buildingId.Value)) return false;
             var write = ViewOnlyMiddleware.IsWrite(HttpContext); // a view-only user may only read
             return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
                                                               (ub.IsManager == "כן" || ub.IsVaad == "כן") &&

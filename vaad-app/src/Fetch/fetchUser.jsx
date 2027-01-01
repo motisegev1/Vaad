@@ -206,6 +206,7 @@ export const createUser = async (userData) => {
       IsManager: convertToHebrewBoolean(userData.IsManager),
       IsVaad: convertToHebrewBoolean(userData.IsVaad),
       IsTenant: convertToHebrewBoolean(userData.IsTenant),
+      ViewOnly: userData.ViewOnly, // true = a vaad member who may only look
 
       // Additional fields
       RelationshipType: userData.RelationshipType,
@@ -309,6 +310,7 @@ export const updateUserForManagement = async (userData) => {
       IsManager: convertToHebrewBoolean(userData.IsManager),
       IsVaad: convertToHebrewBoolean(userData.IsVaad),
       IsTenant: convertToHebrewBoolean(userData.IsTenant),
+      ViewOnly: userData.ViewOnly, // true = a vaad member who may only look
 
       // Additional fields
       RelationshipType: userData.RelationshipType,

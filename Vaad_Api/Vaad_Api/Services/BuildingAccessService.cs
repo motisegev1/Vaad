@@ -13,7 +13,7 @@ namespace Vaad_Api.Services
     /// One place for "may the caller touch this building?" decisions.
     ///
     /// Staff (JWT) rule: a system admin (isAdmin claim), or an ACTIVE UserBuildings row for (userId claim, buildingId)
-    /// with IsManager or IsVaad = "כן". The isManager / isVaad claims are NOT enough - they describe one building only.
+    /// with IsManager or IsVaad = "כן", while the building's subscription is not locked. The isManager / isVaad claims are NOT enough - they describe one building only.
     ///
     /// Public external dashboard: a signed, unforgeable token for one building (see CreateDashboardTokenAsync) with an
     /// expiry date, revocable per building (Building.DashboardLinkVersion). Sent by the page as the "X-Dashboard-Token" header (or ?bid= query). Endpoints the dashboard reads are [AllowAnonymous] and
@@ -33,7 +33,8 @@ namespace Vaad_Api.Services
         /// (ViewOnlyMiddleware.IsWrite) a view-only member is refused.</summary>
         Task<bool> CanManageAsync(ClaimsPrincipal user, int buildingId);
 
-        /// <summary>Same as CanManageAsync, or the request carries a valid dashboard token for this building.</summary>
+        /// <summary>Same as CanManageAsync, or the request carries a valid dashboard token for this building
+        /// (refused, like staff, while the building's subscription is locked).</summary>
         Task<bool> CanReadBuildingAsync(HttpContext httpContext, int buildingId);
 
         /// <summary>The building a valid dashboard token (header X-Dashboard-Token or ?bid=) grants, else null.</summary>
@@ -74,6 +75,7 @@ namespace Vaad_Api.Services
             if (user?.Identity?.IsAuthenticated != true) return false;
             if (IsAdmin(user)) return true;
             if (UserId(user) is not int userId) return false;
+            if (_http.HttpContext is { } request && await SubscriptionLock.IsLockedForRequestAsync(request, buildingId)) return false;
             var write = _http.HttpContext is { } http && ViewOnlyMiddleware.IsWrite(http);
             return await _context.UserBuildings.AnyAsync(ub => ub.UserID == userId && ub.BuildingID == buildingId && ub.IsActive &&
                                                               (ub.IsManager == "כן" || ub.IsVaad == "כן") &&
@@ -82,7 +84,8 @@ namespace Vaad_Api.Services
 
         public async Task<bool> CanReadBuildingAsync(HttpContext httpContext, int buildingId)
         {
-            if (await DashboardBuildingIdAsync(httpContext.Request) == buildingId) return true;
+            if (await DashboardBuildingIdAsync(httpContext.Request) == buildingId)
+                return await SubscriptionLock.RefusePublicLinkAsync(httpContext, buildingId) == null;
             return await CanManageAsync(httpContext.User, buildingId);
         }
 
@@ -94,7 +97,13 @@ namespace Vaad_Api.Services
         }
 
         public Microsoft.AspNetCore.Mvc.ObjectResult Forbidden(string? message = null) =>
-            new(new { success = false, message = message ?? DefaultForbiddenMessage }) { StatusCode = StatusCodes.Status403Forbidden };
+            new(new
+            {
+                success = false,
+                message = _http.HttpContext is { } http && SubscriptionLock.WasRefused(http)
+                    ? SubscriptionLock.Message
+                    : message ?? DefaultForbiddenMessage
+            }) { StatusCode = StatusCodes.Status403Forbidden };
 
         /* ---------- dashboard token: "d2." + base64url(buildingId[4] | linkVersion[4] | expiry unix seconds[8] | HMAC-SHA256[16]) ----------
            Links sent before 2026-12-31 are "d1." + base64url(buildingId[4] | HMAC[16]), with no expiry. They keep working until

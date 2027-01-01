@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.Tokens;
 using Vaad_Api.Filters;
+using Vaad_Api.Middleware;
 using Vaad_Api.Models;
 using Vaad_Api.Services;
 using Vaad_Api.Validation;
@@ -309,7 +310,21 @@ namespace Vaad_Api.Controllers
 
             if (apartments.Count == 0) return null;
 
+            // The building's subscription is over: no entry. With several apartments, start in one that is open
             var primary = apartments[0];
+            var open = false;
+            foreach (var apartment in apartments)
+            {
+                if (await SubscriptionLock.IsBuildingLockedAsync(_context, _cache, apartment.buildingId)) continue;
+                primary = apartment;
+                open = true;
+                break;
+            }
+            if (!open)
+            {
+                return StatusCode(StatusCodes.Status402PaymentRequired,
+                    new { code = BuildingAccessMiddleware.LockedCode, message = SubscriptionLock.TenantMessage });
+            }
 
             var claims = new[]
             {

@@ -11,6 +11,7 @@ import { isValidIsraeliId } from '../../utils/israeliId';
 import { isValidEmail, isValidPhone, toInt, validateFields } from '../../utils/formValidation';
 import { messageFromBody } from '../../utils/apiError';
 import ExistingPersonDialog from './ExistingPersonDialog';
+import { COMMITTEE_LEVELS, NO_COMMITTEE, committeeOf } from './committee';
 
 const PLACEHOLDER_PHONE = '000-0000000';
 
@@ -57,11 +58,10 @@ const Section = ({ icon, title, columns = 'md:grid-cols-2', children }) => (
   </section>
 );
 
-// Manager and vaad member have the same rights (full management access); both log in with their e-mail.
+// Resident, and at most one of the two vaad levels
 const ROLE_OPTIONS = [
-  { name: 'IsTenant', label: 'דייר', description: 'גישה לפורטל הדיירים בלבד' },
-  { name: 'IsVaad', label: 'חבר ועד', description: 'גישה מלאה למערכת הניהול · נדרש דוא"ל' },
-  { name: 'IsManager', label: 'מנהל', description: 'גישה מלאה למערכת הניהול · נדרש דוא"ל' },
+  { level: 'tenant', label: 'דייר', description: 'גישה לפורטל הדיירים בלבד' },
+  ...COMMITTEE_LEVELS,
 ];
 
 // Header dropdown with secondary actions (remove from apartment, delete...) for an existing user
@@ -138,6 +138,7 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
     Phone: '',
     IsManager: 'לא', // Default to 'לא' (No) for new users
     IsVaad: 'לא',
+    ViewOnly: false, // of a vaad member: may look, not change
     IsTenant: 'כן', // Also default tenant to 'כן' for new users
     RelationshipType: 'בעלים', // default: owner
     ApartmentNumber: '',
@@ -161,24 +162,29 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
   const [isAutoFilling, setIsAutoFilling] = useState(false);
   const [previousEmail, setPreviousEmail] = useState('');
 
-  // Managers and vaad members have the same (full) rights and log in with their e-mail
-  const isStaff = formData.IsManager === 'כן' || formData.IsVaad === 'כן';
+  // Vaad members, view-only or not, log in with their e-mail
+  const committee = committeeOf(formData);
+  const isStaff = !!committee;
 
-  // Role toggles; granting management access asks for confirmation first
-  const toggleRole = async (name) => {
-    const turningOn = formData[name] !== 'כן';
-    if (turningOn && (name === 'IsManager' || name === 'IsVaad') && !isStaff) {
+  // Role toggles. Choosing one vaad level replaces the other; access that is added asks for confirmation first
+  const toggleRole = async (role) => {
+    if (role.level === 'tenant') {
+      setFormData(prev => ({ ...prev, IsTenant: prev.IsTenant === 'כן' ? 'לא' : 'כן' }));
+      return;
+    }
+    const turningOn = committee?.level !== role.level;
+    if (turningOn && (!isStaff || role.level === 'manager')) {
       const who = formData.FullName?.trim() || 'המשתמש';
       const ok = await confirmAction({
         tone: 'primary',
         icon: 'shield_person',
-        title: name === 'IsManager' ? 'מתן הרשאת מנהל' : 'הגדרה כחבר ועד',
-        message: `${who} יקבל גישה מלאה למערכת הניהול של הבניין: דיירים, תשלומים, הוצאות, ספקים ודוחות.\nהכניסה למערכת היא עם כתובת דוא"ל, ולכן יש להזין דוא"ל.`,
+        title: `הגדרה כ${role.label}`,
+        message: `${who} ${role.confirm}\nהכניסה למערכת היא עם כתובת דוא"ל, ולכן יש להזין דוא"ל.`,
         confirmLabel: 'אישור הרשאה',
       });
       if (!ok) return;
     }
-    setFormData(prev => ({ ...prev, [name]: turningOn ? 'כן' : 'לא' }));
+    setFormData(prev => ({ ...prev, ...(turningOn ? role.fields : NO_COMMITTEE) }));
     if (!turningOn && errors.Email) setErrors(prev => ({ ...prev, Email: '' }));
   };
   
@@ -230,6 +236,7 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
         Phone: formatPhoneNumber(user.Phone || ''),
         IsManager: user.IsManager || 'לא',
         IsVaad: user.IsVaad || 'לא',
+        ViewOnly: user.ViewOnly === true,
         IsTenant: user.IsTenant || 'לא',
         RelationshipType: user.RelationshipType || 'בעלים',
         ParkingNumber: user.ParkingNumber || '',
@@ -258,6 +265,7 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
         Phone: '',
         IsManager: 'לא', // Default to 'לא' (No) for new users
         IsVaad: 'לא',
+        ViewOnly: false,
         IsTenant: 'כן', // Default to 'כן' (Yes) for new users
         RelationshipType: 'בעלים', // default: owner
         ApartmentNumber: '',
@@ -393,7 +401,7 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
 
     // Email - optional for residents, required for managers / vaad members (they log in with it)
     if (!formData.Email?.trim() && isStaff) {
-      newErrors.Email = 'חבר ועד או מנהל חייב כתובת דוא"ל לכניסה למערכת';
+      newErrors.Email = 'חבר ועד חייב כתובת דוא"ל לכניסה למערכת';
     } else if (formData.Email?.trim() && !isValidEmail(formData.Email)) {
       newErrors.Email = 'כתובת דוא"ל לא תקינה';
     }
@@ -513,6 +521,7 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
           Phone: formatPhoneNumber(userData.phone || userData.Phone || ''),
           IsManager: currentBuildingData.isManager === 'כן' ? 'כן' : 'לא',
           IsVaad: currentBuildingData.isVaad === 'כן' ? 'כן' : 'לא',
+          ViewOnly: currentBuildingData.viewOnly === true,
           IsTenant: currentBuildingData.isTenant === 'כן' ? 'כן' : 'לא',
           RelationshipType: userData.relationshipType || userData.RelationshipType || 'בעלים',
           ...ownerFields({
@@ -526,15 +535,9 @@ const UserForm = ({ user, initialApartmentId = null, onSave, onCancel, moreActio
         }));
 
         // Show success message with building-specific role info
-        const roleText = currentBuildingData.isManager === 'כן' && currentBuildingData.isVaad === 'כן' 
-          ? 'מנהל וחבר ועד' 
-          : currentBuildingData.isManager === 'כן' 
-            ? 'מנהל' 
-            : currentBuildingData.isVaad === 'כן' 
-              ? 'חבר ועד' 
-              : currentBuildingData.isTenant === 'כן' 
-                ? 'דייר' 
-                : 'משתמש';
+        const roleText = committeeOf({
+          IsManager: currentBuildingData.isManager, IsVaad: currentBuildingData.isVaad, ViewOnly: currentBuildingData.viewOnly
+        })?.label || (currentBuildingData.isTenant === 'כן' ? 'דייר' : 'משתמש');
         
         toast.success('נתוני המשתמש נטענו אוטומטית', `${userData.fullName || userData.FullName} (${roleText})`);
       }
@@ -625,6 +628,7 @@ const handleSubmit = async (e, existingPerson) => {
       IsManager: finalFormData.IsManager, // Will be converted to Hebrew in fetchUser
       IsVaad: finalFormData.IsVaad,
       IsTenant: finalFormData.IsTenant,
+      ViewOnly: finalFormData.ViewOnly,
 
       ...(existingPerson && { ExistingPerson: existingPerson }),
 
@@ -849,19 +853,19 @@ const handleSubmit = async (e, existingPerson) => {
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
                   {ROLE_OPTIONS.map(role => {
-                    const on = formData[role.name] === 'כן';
+                    const on = role.level === 'tenant' ? formData.IsTenant === 'כן' : committee?.level === role.level;
                     return (
                       <label
-                        key={role.name}
+                        key={role.level}
                         className={`flex items-start gap-gutter-sm p-gutter-md rounded-md border cursor-pointer transition-colors duration-state-change ${
                           on ? 'border-light-primary bg-light-primary-soft/40' : 'border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low'
                         }`}
                       >
                         <input
                           type="checkbox"
-                          name={role.name}
+                          name={role.level}
                           checked={on}
-                          onChange={() => toggleRole(role.name)}
+                          onChange={() => toggleRole(role)}
                           className="mt-[3px] w-4 h-4 shrink-0 accent-light-primary"
                         />
                         <span className="flex flex-col gap-[2px] min-w-0">
@@ -924,7 +928,7 @@ const handleSubmit = async (e, existingPerson) => {
                 help={(
                   <span id="email-help" className={help}>
                     {isStaff
-                      ? 'חובה לחבר ועד ולמנהל - משמש לכניסה למערכת הניהול'
+                      ? 'חובה לחבר ועד - משמש לכניסה למערכת הניהול'
                       : user
                         ? 'לא חובה לדייר, אבל בלי דוא"ל הדייר יתבקש להזין כתובת בכניסה לפורטל'
                         : 'לא חובה לדייר, אבל בלי דוא"ל הדייר יתבקש להזין כתובת בכניסה לפורטל. דוא"ל של משתמש קיים יטען את פרטיו אוטומטית'}

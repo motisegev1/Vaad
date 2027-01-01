@@ -1,6 +1,6 @@
 import { authStorage } from '../../utils/authStorage';
 import { useState, useEffect, useRef } from "react";
-import { Calendar, Clock, AlertTriangle, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, Gavel } from "lucide-react";
+import { Calendar, Clock, AlertTriangle, Lock, Building2, Wallet, TrendingUp, TrendingDown, Scale, ClipboardList, Megaphone, Gavel } from "lucide-react";
 import { getDashboardMeetings } from '../../Fetch/fetchMeetings';
 import { getTasks } from '../../Fetch/fetchTasks';
 import { getListUsersExternalDashboard } from '../../Fetch/fetchUser';
@@ -26,6 +26,7 @@ export default function BuildingCommitteeDashboard() {
   const buildingCreateDateRef = useRef(null);
   const [loadingBuilding, setLoadingBuilding] = useState(true);
   const [buildingError, setBuildingError] = useState(null);
+  const [lockedMessage, setLockedMessage] = useState(''); // the building's subscription is over (402)
 
   // State to track if page is visible (for pause/resume timers)
   const [isPageVisible, setIsPageVisible] = useState(true);
@@ -356,6 +357,10 @@ export default function BuildingCommitteeDashboard() {
       try {
         await getBuildingDataExternal();
       } catch (error) {
+        if (error.status === 402) {
+          setLockedMessage(error.message);
+          return;
+        }
         if (error.status === 400) {
           setBuildingError(error.message);
           return;
@@ -612,6 +617,15 @@ export default function BuildingCommitteeDashboard() {
     return () => clearInterval(refreshTimer);
   }, [buildingId, isPageVisible]);
 
+  // Subscription over: keep asking, so the screen comes back by itself once the payment is renewed
+  useEffect(() => {
+    if (!lockedMessage) return undefined;
+    const timer = setInterval(() => {
+      getBuildingDataExternal().then(() => window.location.reload()).catch(() => {});
+    }, 300000); // 5 minutes
+    return () => clearInterval(timer);
+  }, [lockedMessage]);
+
   // Effect to get building data from URL parameters
   useEffect(() => {
     const initializeDashboard = async () => {
@@ -689,6 +703,8 @@ export default function BuildingCommitteeDashboard() {
               setBuildingCreateDate(bData.createDate);
             }
 
+          } else if (buildingData.reason?.status === 402) {
+            setLockedMessage(buildingData.reason.message);
           } else {
             setBuildingError(`שגיאה בטעינת נתוני הבניין: ${buildingData?.reason?.message || buildingData?.value?.message || 'תגובה לא תקינה מהשרת'}`);
           }
@@ -912,7 +928,7 @@ export default function BuildingCommitteeDashboard() {
   const formatMessageDate = (value) => safeDateFormat(value, 'he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
 
   // Loading / error states for the building itself
-  if (loadingBuilding || buildingError) {
+  if (loadingBuilding || buildingError || lockedMessage) {
     return (
       <div dir="rtl" className="tw min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 font-body">
         {loadingBuilding ? (
@@ -920,10 +936,10 @@ export default function BuildingCommitteeDashboard() {
         ) : (
           <div className="bg-white rounded-xl border border-[#E2E8F0] p-8 max-w-lg text-center flex flex-col items-center gap-3">
             <span className="w-14 h-14 rounded-xl bg-[#FEF2F2] border border-[#FECDD3] text-[#BA1A1A] flex items-center justify-center">
-              <AlertTriangle size={28} />
+              {lockedMessage ? <Lock size={28} /> : <AlertTriangle size={28} />}
             </span>
-            <h2 className="font-headline text-2xl font-bold text-[#0F172A]">שגיאה בטעינת לוח הבקרה</h2>
-            <p className="text-lg text-[#475569]">{buildingError}</p>
+            <h2 className="font-headline text-2xl font-bold text-[#0F172A]">{lockedMessage ? 'תוקף המנוי של הבניין פג' : 'שגיאה בטעינת לוח הבקרה'}</h2>
+            <p className="text-lg text-[#475569]">{lockedMessage || buildingError}</p>
           </div>
         )}
       </div>

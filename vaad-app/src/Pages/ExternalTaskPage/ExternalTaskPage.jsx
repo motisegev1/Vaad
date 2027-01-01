@@ -36,6 +36,7 @@ const ExternalTaskPage = () => {
   const [building, setBuilding] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [locked, setLocked] = useState(false); // the building's subscription is over (402)
   const [updating, setUpdating] = useState(false);
   const [updateSuccess, setUpdateSuccess] = useState(false);
   
@@ -65,6 +66,7 @@ const ExternalTaskPage = () => {
     try {
       setLoading(true);
       setError('');
+      setLocked(false);
 
       const response = await fetch(`${API_URL}/api/ExternalTask/GetTask/${taskId}/${encryptedBuildingId}`, {
         method: 'GET',
@@ -91,6 +93,7 @@ const ExternalTaskPage = () => {
         setError(data.message || 'שגיאה בטעינת המשימה');
       }
     } catch (err) {
+      setLocked(err.status === 402);
       setError(err.status ? err.message : 'שגיאה בחיבור לשרת');
     } finally {
       setLoading(false);
@@ -194,6 +197,7 @@ const ExternalTaskPage = () => {
         setError(data.message || 'שגיאה בעדכון המשימה');
       }
     } catch (err) {
+      setLocked(err.status === 402);
       setError(err.status ? err.message : 'שגיאה בחיבור לשרת');
     } finally {
       setUpdating(false);
@@ -217,11 +221,11 @@ const ExternalTaskPage = () => {
     );
   }
 
-  if (error && !task) {
+  if (error && (!task || locked)) {
     return (
       <div className={page} dir="rtl">
         <div className="max-w-md mx-auto mt-section rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
-          <EmptyState icon="error" text="שגיאה בטעינת המשימה">
+          <EmptyState icon={locked ? 'lock' : 'error'} text={locked ? 'תוקף המנוי של הבניין פג' : 'שגיאה בטעינת המשימה'}>
             <p className="font-body text-body-md">{error}</p>
             <Button icon="refresh" onClick={loadTask}>נסה שוב</Button>
           </EmptyState>

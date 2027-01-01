@@ -79,6 +79,7 @@ export default function BuildingCardPage() {
   const card = useBuildingCard(id);
   const { building } = card;
   const [payOpen, setPayOpen] = useState(false);
+  const [monthsKey, setMonthsKey] = useState(0); // the months panel loads its own data: a new key reloads it
 
   const setTab = (value) => {
     setParams((prev) => {
@@ -144,7 +145,7 @@ export default function BuildingCardPage() {
       ) : building ? (
         <div role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label} className={tab === 'history' ? 'flex-1 md:min-h-0 flex flex-col' : undefined}>
           {tab === 'details' && <DetailsTab building={building} onSaved={(b) => card.setBuilding(b)} />}
-          {tab === 'billing' && <BillingTab building={building} year={card.year} onPay={() => setPayOpen(true)} reload={card.reload} />}
+          {tab === 'billing' && <BillingTab building={building} year={card.year} onPay={() => setPayOpen(true)} reload={card.reload} monthsKey={monthsKey} onUnblocked={() => setMonthsKey((k) => k + 1)} />}
           {tab === 'history' && <HistoryTab building={building} reload={card.reload} />}
         </div>
       ) : null}
@@ -153,7 +154,7 @@ export default function BuildingCardPage() {
         <AdminPaymentDialog
           building={building}
           onClose={() => setPayOpen(false)}
-          onSaved={() => { setPayOpen(false); card.reload(); }}
+          onSaved={() => { setPayOpen(false); setMonthsKey((k) => k + 1); card.reload(); }}
         />
       )}
     </div>
@@ -245,7 +246,7 @@ function blockReason(building) {
   if (!sub) return 'לא נמצא מנוי לבניין';
   if (sub.status === 'Suspended') return 'המנוי הושעה';
   if (sub.status === 'Trial') return 'תקופת הניסיון הסתיימה';
-  return 'התשלום עבר את מועד הפירעון ותקופת החסד';
+  return 'תוקף התשלום פג';
 }
 
 const validDate = (v) => v && new Date(v).getFullYear() > 2000;
@@ -259,7 +260,7 @@ function InfoItem({ label, children, dir }) {
   );
 }
 
-function BillingTab({ building, year, onPay, reload }) {
+function BillingTab({ building, year, onPay, reload, monthsKey, onUnblocked }) {
   const [unblocking, setUnblocking] = useState(false);
   const sub = building.subscription;
   const status = currentStatusOf(building);
@@ -281,6 +282,7 @@ function BillingTab({ building, year, onPay, reload }) {
     try {
       const res = await unblockBuilding(building.buildingId);
       toast.success('החסימה בוטלה', res?.nextPaymentDue ? `הבניין פעיל עד ${formatDate(res.nextPaymentDue)}` : undefined);
+      onUnblocked();
       await reload();
     } catch (err) {
       toast.error('ביטול החסימה נכשל', err.message);
@@ -335,7 +337,7 @@ function BillingTab({ building, year, onPay, reload }) {
           <InfoItem label="התקבל החודש" dir="ltr">{ils(building.billing?.paidThisMonth, { empty: '₪0' })}</InfoItem>
         </dl>
 
-        <SubscriptionMonthsPanel buildingId={building.buildingId} initialYear={year} onChanged={reload} />
+        <SubscriptionMonthsPanel buildingId={building.buildingId} initialYear={year} refreshKey={monthsKey} onChanged={reload} />
       </section>
     </div>
   );

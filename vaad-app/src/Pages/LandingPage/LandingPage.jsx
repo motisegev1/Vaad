@@ -5,8 +5,6 @@ import Login from './../Account/Login';
 import Registry from './../Account/Registry';
 import EmailVerification from './../Account/EmailVerification';
 import Issue from '../Issues/Issue';
-import { getBuildingSubscription } from '../../Fetch/fetchSubscription';
-import { isTrialBypassUser } from '../../utils/trialBypass';
 import { tenantSession } from '../../utils/tenantSession';
 import { pendingLogin } from '../../utils/pendingLogin';
 import { AUTH_IMAGE, AuthBackdrop } from '../../components/auth/AuthShell';
@@ -123,50 +121,14 @@ const LandingPage = ({
   useEffect(() => {
     if (fromLoginLink) return undefined;
 
-    const checkAuthAndSubscription = async () => {
-      if (isAuthenticated && userData) {
-
-        // Whitelisted emails always get in, regardless of trial/subscription status
-        if (isTrialBypassUser(userData?.email)) {
-          navigate('/app/dashboard', { replace: true });
-          return;
-        }
-
-        // Check subscription status before redirecting to dashboard
-        if (userData.buildingId) {
-          try {
-            const subscription = await getBuildingSubscription(userData.buildingId);
-
-            let subscriptionData;
-            if (subscription?.success && subscription.data) {
-              subscriptionData = subscription.data;
-            } else if (subscription?.trialEndDate) {
-              subscriptionData = subscription;
-            }
-
-            if (subscriptionData) {
-              const trialEndDate = new Date(subscriptionData.trialEndDate);
-              const currentDate = new Date();
-              const isExpired = currentDate > trialEndDate;
-
-              if (isExpired) {
-                // Don't redirect - let the App.js subscription monitoring handle it
-                return;
-              }
-            }
-          } catch (error) {
-            // If we can't check subscription, still redirect (assume it's a network issue)
-          }
-        }
-
-        // Only redirect if subscription is not expired
-        navigate('/app/dashboard', { replace: true });
-      }
+    // Signed in: into the app. A building whose subscription is over gets the lock screen there (App.js LayoutWrapper)
+    const enterApp = () => {
+      if (isAuthenticated && userData) navigate('/app/dashboard', { replace: true });
     };
 
     // Add a small delay to prevent race conditions with App.js
     const timeout = setTimeout(() => {
-      checkAuthAndSubscription();
+      enterApp();
     }, 300);
 
     return () => clearTimeout(timeout);

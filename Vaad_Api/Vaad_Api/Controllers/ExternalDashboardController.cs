@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
 using Vaad_Api.ModelDTO;
+using Vaad_Api.Middleware;
 using Vaad_Api.Services;
 using VaadReact.Server.Data;
 using VaadReact.Server.Models;
@@ -179,6 +180,8 @@ namespace Vaad_Api.Controllers
                 {
                     return BadRequest(new { success = false, message = "הקישור אינו תקין או שפג תוקפו" });
                 }
+
+                if (await SubscriptionLock.RefusePublicLinkAsync(HttpContext, buildingId) is { } refused) return refused;
 
                 // Get building data
                 var building = await _context.Buildings

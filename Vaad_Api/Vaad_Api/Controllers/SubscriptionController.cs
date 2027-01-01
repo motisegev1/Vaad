@@ -400,7 +400,7 @@ namespace Vaad_Api.Controllers
          * POST api/Subscription/{buildingId}/unblock   [AdminOnly]
          * Lifts a block by hand: SubscriptionStatus = "Active"; when NextPaymentDue is missing or already in the past,
          * NextPaymentDue = today + 30 days (SubscriptionRules.ManualUnblockDays). That gives the building 30 days to pay;
-         * after them (+ the 7 grace days) the normal lock rule applies again. A building without a subscription gets an
+         * after them the normal lock rule applies again. A building without a subscription gets an
          * Active one on the same terms. The coverage of the latest payment is pinned first, so moving NextPaymentDue
          * does not paint unpaid months as paid. The unblock is noted in Subscription.Notes.
          * The route value is named "id", not "buildingId", on purpose: BuildingAccessMiddleware (when enabled) answers
@@ -433,7 +433,7 @@ namespace Vaad_Api.Controllers
                     };
                     _context.Subscriptions.Add(subscription);
                 }
-                else if (!subscription.NextPaymentDue.HasValue || subscription.NextPaymentDue.Value < DateTime.Today)
+                else if (!subscription.NextPaymentDue.HasValue || subscription.NextPaymentDue.Value <= now)
                 {
                     var latestPayment = await _context.PaymentApps
                         .Where(p => p.SubscriptionID == subscription.SubscriptionID && p.PaymentStatus == "Completed")
@@ -442,7 +442,7 @@ namespace Vaad_Api.Controllers
                     SubscriptionRules.FreezeLatestPaymentCoverage(subscription, latestPayment);
                 }
 
-                if (!subscription.NextPaymentDue.HasValue || subscription.NextPaymentDue.Value < DateTime.Today)
+                if (!subscription.NextPaymentDue.HasValue || subscription.NextPaymentDue.Value <= now)
                 {
                     subscription.NextPaymentDue = DateTime.Today.AddDays(SubscriptionRules.ManualUnblockDays);
                 }

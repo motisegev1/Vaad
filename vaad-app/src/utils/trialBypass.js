@@ -4,4 +4,4 @@
 export const BYPASS_TRIAL_EMAILS = ['motisegev1@gmail.com'];
 
 export const isTrialBypassUser = (email) =>
-    Boolean(email) && BYPASS_TRIAL_EMAILS.includes(email);
+    Boolean(email) && BYPASS_TRIAL_EMAILS.includes(String(email).trim().toLowerCase());
